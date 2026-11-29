@@ -53,6 +53,25 @@ setup() {
     [[ $output == *"made-up"* ]]
 }
 
+@test "ci-checks: removing a gate's entry from gates-active.json is an error" {
+    jq 'del(.gates["cairn-coverage"])' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    run scripts/gates/ci-checks --list
+    [ "$status" -eq 2 ]
+    [[ $output == *"no entry for gate 'cairn-coverage'"* ]]
+}
+
+@test "ci-checks: gates-active.json only tightens (on, never off)" {
+    jq '.gates["cairn-coverage"].active = true' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    git commit -q -am "on" --no-verify
+    run scripts/gates/ci-checks --list
+    [ "$status" -eq 0 ]
+    jq '.gates["cairn-coverage"].active = false' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    git commit -q -am "off" --no-verify
+    run scripts/gates/ci-checks --list
+    [ "$status" -eq 2 ]
+    [[ $output == *"only tightens"* ]]
+}
+
 @test "ci-checks: all pass on a clean tree, so the tree id is cached" {
     run scripts/gates/ci-checks
     echo "$output"

@@ -7,7 +7,7 @@ setup() {
     mkdir -p "$GH_STUB_DIR"
     export PATH="$ROOT/tests/stubs:$PATH"
     export WAIT_CI_INTERVAL=0.05
-    export WAIT_CI_DEADLINE=3
+    export WAIT_CI_DEADLINE=10
     export WAIT_CI_LOG_DIR="$BATS_TEST_TMPDIR/logs"
     NEW=1111111111111111111111111111111111111111
     OLD=0000000000000000000000000000000000000000
@@ -45,13 +45,30 @@ done_ok='{"status": "completed", "conclusion": "success", "attempt": 1}'
     scenario '{"runs": [
       {"databaseId": 20, "workflow": "ci.yml", "event": "push", "headBranch": "main",
        "headSha": "'$NEW'", "displayTitle": "x", "createdAt": "'$(iso -300)'",
-       "views": [{"status": "queued", "conclusion": "", "attempt": 2},
-                 {"status": "in_progress", "conclusion": "", "attempt": 2},
-                 {"status": "completed", "conclusion": "success", "attempt": 2}]}]}'
+       "views": [{"status": "completed", "conclusion": "failure", "attempt": 1}],
+       "rerunViews": [{"status": "queued", "conclusion": "", "attempt": 2},
+                      {"status": "in_progress", "conclusion": "", "attempt": 2},
+                      {"status": "completed", "conclusion": "success", "attempt": 2}]}]}'
+    run "$ROOT/scripts/wait-ci" -R owner/repo "$NEW"
+    [ "$status" -eq 1 ] # the red attempt 1
+    rm -f "$GH_STUB_DIR"/count.*
     gh run rerun 20 --failed -R owner/repo
     run "$ROOT/scripts/wait-ci" -R owner/repo "$NEW"
     [ "$status" -eq 0 ]
-    [[ $output == *"attempt 2"* ]]
+    [[ $output == *"attempt 2 completed: conclusion success"* ]]
+    [ "$(cat "$GH_STUB_DIR/count.view.20")" -ge 3 ]
+}
+
+@test "a gh error while polling is retried, not read as a red run" {
+    scenario '{"runs": [
+      {"databaseId": 22, "workflow": "ci.yml", "event": "push", "headBranch": "main",
+       "headSha": "'$NEW'", "displayTitle": "x", "createdAt": "'$(iso 0)'",
+       "views": [{"status": "in_progress", "conclusion": "", "attempt": 1}, '"$done_ok"']}]}'
+    export GH_STUB_FAIL_VIEWS=2
+    run "$ROOT/scripts/wait-ci" -R owner/repo "$NEW"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [[ $output == *"failed; retrying"* ]]
 }
 
 @test "after a rerun with a stale first read: --min-attempt skips the old attempt's red result" {
@@ -73,11 +90,11 @@ done_ok='{"status": "completed", "conclusion": "success", "attempt": 1}'
       {"databaseId": 30, "workflow": "ci.yml", "event": "push", "headBranch": "main",
        "headSha": "'$OLD'", "displayTitle": "older", "createdAt": "'$(iso -600)'",
        "views": ['"$done_ok"']}]}'
-    export WAIT_CI_DEADLINE=1
+    export WAIT_CI_DEADLINE=2
     start=$(date +%s)
     run "$ROOT/scripts/wait-ci" -R owner/repo "$NEW"
     [ "$status" -eq 3 ]
-    [ $(($(date +%s) - start)) -ge 1 ]
+    [ $(($(date +%s) - start)) -ge 2 ]
     [[ $output == *"no run"* ]]
     [ "$(cat "$GH_STUB_DIR/count.list")" -ge 2 ]
 }

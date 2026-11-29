@@ -10,6 +10,7 @@
 //   - absolute home paths (anything under /home, /Users or C:\Users): never allowed.
 // Short letter runs (under three letters) can't identify anyone and aren't checked.
 //
+// A file holding a NUL byte fails unless its extension is a known binary type (BINARY_OK).
 // Exempt: tests/fixtures/genericness/** and the third-party notice files *.LICENSE in
 // genericness.d/. The lockfile gets the identifier checks only (its hashes aren't words).
 //
@@ -32,6 +33,8 @@ const EXEMPT = [
   /^tests\/fixtures\/genericness\//,
   /^scripts\/gates\/genericness\.d\/[^/]+\.LICENSE$/,
 ];
+// Binary formats the gate can't read; any other file holding a NUL byte (UTF-16 text, say) fails.
+const BINARY_OK = /\.(png|jpe?g|gif|webp|ico|avif|woff2?|ttf|otf|pdf|zip|gz|tgz)$/i;
 const IDENTIFIERS_ONLY = [/(^|\/)pnpm-lock\.yaml$/];
 const SUFFIXES = ['s', 'es', 'ed', 'd', 'ing', 'er', 'ly'];
 const TLDS =
@@ -43,7 +46,7 @@ const URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"'`)\]]+/gi;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/g;
 const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
 const DOMAIN = new RegExp(
-  `\\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLDS})\\b(?![.\\w-])`,
+  `\\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(?:${TLDS})\\b(?![\\w-]|\\.[\\w-])`,
   'gi',
 );
 const TILDE = /(?<![\w~])~([A-Za-z][\w-]*)(?=\/)/g;
@@ -198,8 +201,9 @@ function content(path) {
   return textOf(readFileSync(abs));
 }
 
+const BINARY = Symbol('binary');
 function textOf(buf) {
-  return buf.subarray(0, 8192).includes(0) ? null : buf.toString('utf8');
+  return buf.includes(0) ? BINARY : buf.toString('utf8');
 }
 
 // ---- check
@@ -208,6 +212,17 @@ for (const path of files) {
   if (exempt && EXEMPT.some((re) => re.test(path))) continue;
   for (const f of checkLine(path, { wordsToo: true })) findings.push({ path, line: 0, ...f });
   const text = content(path);
+  if (text === BINARY) {
+    if (!BINARY_OK.test(path)) {
+      findings.push({
+        path,
+        line: 0,
+        kind: 'unreadable (binary or not UTF-8) and not a known binary type',
+        token: path,
+      });
+    }
+    continue;
+  }
   if (text === null) continue;
   const wordsToo = !IDENTIFIERS_ONLY.some((re) => re.test(path));
   text.split('\n').forEach((line, i) => {

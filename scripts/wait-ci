@@ -15,10 +15,12 @@
 # `gh workflow run`); --dispatched-at <unix seconds> overrides it.
 #
 # Then it polls `gh run view <id> --json status,conclusion,attempt` until the run completes. After
-# `gh run rerun`, the run shows the new attempt; --min-attempt <n> also ignores any read of an
-# older attempt (pass the red attempt + 1 when a stale read is possible).
+# `gh run rerun`, GitHub shows the new attempt (queued) at once, so a plain wait-ci waits for it.
+# --min-attempt <n> also ignores any read of an older attempt: a caller re-running a red attempt
+# <n-1> should pass it, in case a read is stale.
 #
-# Exit: 0 success · 1 any other conclusion · 2 usage · 3 no run appeared within the deadline.
+# Exit: 0 success · 1 any other conclusion · 2 usage, or gh failing for the deadline's length ·
+# 3 no run appeared within the deadline. A gh error is retried, never read as red.
 # The deadline (WAIT_CI_DEADLINE, seconds, default 900) covers the run appearing, and reaching
 # --min-attempt; polling uses WAIT_CI_INTERVAL (seconds, default 15). The log (progress lines,
 # plus `gh run view --log-failed` on a red run) goes to --log, or by default to
@@ -117,8 +119,22 @@ until id=$(find_run) && [[ -n $id ]]; do
 done
 say "found run $id"
 
+failing_since=''
 while :; do
-    view=$(gh run view "$id" -R "$repo" --json status,conclusion,attempt)
+    # A gh error (network, rate limit) is retried, never read as a red run; one that persists
+    # for the deadline's length exits 2.
+    if ! view=$(gh run view "$id" -R "$repo" --json status,conclusion,attempt 2>>"$log") ||
+        ! jq -e '.status' <<<"$view" >/dev/null 2>&1; then
+        failing_since=${failing_since:-$(date +%s)}
+        if (($(date +%s) - failing_since >= deadline_s)); then
+            say "gh run view $id kept failing for ${deadline_s}s: exit 2"
+            exit 2
+        fi
+        say "gh run view $id failed; retrying"
+        sleep "$interval"
+        continue
+    fi
+    failing_since=''
     status=$(jq -r '.status' <<<"$view")
     conclusion=$(jq -r '.conclusion // ""' <<<"$view")
     attempt=$(jq -r '.attempt // 1' <<<"$view")

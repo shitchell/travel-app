@@ -8,7 +8,8 @@
 #   ci-checks --list                print the check set, with each gate's state, and exit
 #
 # Always-on checks are listed in CHECKS below. Gates that turn on later are in GATED, each a
-# no-op until .ai/gates-active.json flags it on ("tightening only": flags go on, never off).
+# no-op until .ai/gates-active.json flags it on. Every GATED name needs an entry there, and a
+# flag that is on at the base commit can't be off now ("tightening only": on, never off).
 #
 # Tree-id cache: when every check passes on a clean working tree, the tree id is appended to
 # $(git rev-parse --git-common-dir)/ci-checks-passed, shared by the main checkout and its
@@ -68,6 +69,28 @@ while read -r name; do
     [[ " ${gated_names[*]} " == *" $name "* ]] ||
         die "$gates_file names gate '$name', which ci-checks doesn't define"
 done < <(jq -r '.gates | keys[]' "$gates_file")
+for name in "${gated_names[@]}"; do
+    jq -e --arg n "$name" '.gates | has($n)' "$gates_file" >/dev/null ||
+        die "$gates_file has no entry for gate '$name' (removing one would turn it off)"
+done
+
+# Tightening only (BUILD 6): no gate active in the base may be off now. The base is the merge-base
+# with origin/main, or, on main itself, the first parent. With neither, there's nothing to compare.
+tightening_base() {
+    local head om
+    head=$(git rev-parse HEAD)
+    if om=$(git rev-parse --verify --quiet origin/main) && [[ $om != "$head" ]]; then
+        git merge-base HEAD origin/main 2>/dev/null && return
+    fi
+    git rev-parse --verify --quiet HEAD^1 || true
+}
+base=$(tightening_base)
+if [[ -n $base ]] && base_json=$(git show "$base:$gates_file" 2>/dev/null); then
+    while read -r name; do
+        jq -e --arg n "$name" '.gates[$n].active == true' "$gates_file" >/dev/null ||
+            die "gate '$name' is active at ${base:0:12} but not now: $gates_file only tightens"
+    done < <(jq -r '.gates | to_entries[] | select(.value.active == true) | .key' <<<"$base_json")
+fi
 
 gate_active() { jq -e --arg n "$1" '.gates[$n].active == true' "$gates_file" >/dev/null; }
 gate_until() { jq -r --arg n "$1" '.gates[$n].until // "it is flagged on"' "$gates_file"; }
@@ -105,6 +128,12 @@ if [[ $mode == cached ]]; then
     fi
 fi
 
+# What gets cached is decided now, before the checks run, so a change made during the run
+# can't be cached unchecked.
+start_tree=$(git rev-parse HEAD^{tree})
+start_clean=false
+clean_tree && start_clean=true
+
 logdir=$(mktemp -d)
 trap 'rm -rf "$logdir"' EXIT
 failed=()
@@ -140,10 +169,9 @@ if ((${#failed[@]})); then
     exit 1
 fi
 
-if clean_tree; then
-    tree=$(git rev-parse HEAD^{tree})
-    echo "$tree" >>"$cache"
-    echo "ci-checks: all passed; tree $tree cached"
+if $start_clean && clean_tree && [[ $(git rev-parse HEAD^{tree}) == "$start_tree" ]]; then
+    echo "$start_tree" >>"$cache"
+    echo "ci-checks: all passed; tree $start_tree cached"
 else
     echo "ci-checks: all passed (working tree has local changes, so nothing cached)"
 fi

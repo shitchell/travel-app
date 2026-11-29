@@ -3,5 +3,11 @@
   "compilerOptions": {
     "types": ["node", "vite/client"]
   },
-  "include": ["packages/*/src", "packages/*/*.config.ts", "*.config.ts", "*.config.js"]
+  "include": [
+    "packages/*/src",
+    "packages/*/*.config.ts",
+    "*.config.ts",
+    "*.config.js",
+    "vitest.setup.ts"
+  ]
 }

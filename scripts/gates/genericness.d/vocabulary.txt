@@ -33,6 +33,7 @@ atomically
 auth
 autocomplete
 avd
+avif
 backend
 backoff
 barcode
@@ -94,6 +95,7 @@ dedupe
 deduped
 dedupes
 deferral
+del
 deliverable
 denylist
 dev
@@ -145,6 +147,7 @@ geofences
 geofencing
 geolocation
 ghsa
+gif
 git
 github
 gitignore
@@ -163,6 +166,7 @@ hostname
 hostnames
 html
 http
+ico
 ics
 idc
 img
@@ -181,6 +185,7 @@ japanese
 jda
 jexl
 jittered
+jpe
 json
 jsonforms
 jsonl
@@ -219,6 +224,7 @@ november
 npmrc
 nrt
 ntfy
+nul
 nvmrc
 oidc
 onebag
@@ -226,6 +232,7 @@ openstreetmaps
 optionality
 org
 osm
+otf
 outbox
 overridable
 paracord
@@ -337,6 +344,7 @@ tsc
 tsconfig
 tseslint
 tsx
+ttf
 twa
 tweakable
 txt
@@ -375,6 +383,7 @@ varname
 vcs
 vevent
 vhost
+viewcalls
 viewport
 vite
 vitest
@@ -387,8 +396,10 @@ wcag
 webapp
 webcal
 webmanifest
+webp
 weefancy
 whitespace
+woff
 workbox
 workspace
 worktree

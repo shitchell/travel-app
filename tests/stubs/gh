@@ -11,7 +11,8 @@
 #                 "views": [ {"status": "queued", "conclusion": "", "attempt": 1}, ... ] } ] }
 #
 # Each `gh run view <id>` advances that run's view (the last one sticks); `gh run list`
-# shows each listed run's current view. Every call is appended to $GH_STUB_DIR/calls.
+# shows each listed run's current view. `gh run rerun <id>` replaces the run's views with its
+# "rerunViews". Every call is appended to $GH_STUB_DIR/calls.
 set -euo pipefail
 
 dir=${GH_STUB_DIR:?GH_STUB_DIR not set}
@@ -86,12 +87,21 @@ case $sub in
             echo "stub log for run $id"
             exit 0
         fi
+        # GH_STUB_FAIL_VIEWS=<k>: the first k views fail, like a network error.
+        if (($(counter viewcalls) <= ${GH_STUB_FAIL_VIEWS:-0})); then
+            echo "gh stub: simulated API error" >&2
+            exit 1
+        fi
         n=$(peek "view.$id")
         view_of "$id" "$n"
         counter "view.$id" >/dev/null
         ;;
     rerun)
-        echo "stub: rerun $*" >&2
+        # Like GitHub: the run switches to its next attempt at once (the scenario's rerunViews).
+        id=$1
+        jq --argjson id "$id" '(.runs[] | select(.databaseId == $id)) |= (.views = .rerunViews)' \
+            "$scenario" >"$scenario.new" && mv "$scenario.new" "$scenario"
+        rm -f "$dir/count.view.$id"
         ;;
     *)
         echo "gh stub: unsupported run subcommand: $sub" >&2
