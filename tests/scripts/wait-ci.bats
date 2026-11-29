@@ -109,13 +109,13 @@ done_ok='{"status": "completed", "conclusion": "success", "attempt": 1}'
 @test "--dispatch: matches displayTitle, ignoring an older run of the same workflow" {
     scenario '{"runs": [
       {"databaseId": 50, "workflow": "e2e.yml", "event": "workflow_dispatch", "headBranch": "main",
-       "headSha": "aaaa", "displayTitle": "'$NEW'", "createdAt": "'$(iso -900)'",
+       "headSha": "'$OLD'", "displayTitle": "'$NEW'", "createdAt": "'$(iso -900)'",
        "views": ['"$done_ok"']},
       {"databaseId": 51, "workflow": "e2e.yml", "event": "workflow_dispatch", "headBranch": "main",
-       "headSha": "aaaa", "displayTitle": "'$OLD'", "createdAt": "'$(iso -5)'",
+       "headSha": "'$OLD'", "displayTitle": "'$OLD'", "createdAt": "'$(iso -5)'",
        "views": ['"$done_ok"']},
       {"databaseId": 52, "workflow": "e2e.yml", "event": "workflow_dispatch", "headBranch": "main",
-       "headSha": "aaaa", "displayTitle": "'$NEW'", "createdAt": "'$(iso 0)'", "listedFrom": 3,
+       "headSha": "'$OLD'", "displayTitle": "'$NEW'", "createdAt": "'$(iso 0)'", "listedFrom": 3,
        "views": [{"status": "in_progress", "conclusion": "", "attempt": 1},
                  {"status": "completed", "conclusion": "failure", "attempt": 1}]}]}'
     run "$ROOT/scripts/wait-ci" --dispatch e2e.yml -R owner/repo "$NEW"

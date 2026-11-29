@@ -5,7 +5,7 @@
 #
 # scenario.json:
 #   { "runs": [ { "databaseId": 1, "workflow": "ci.yml", "event": "push",
-#                 "headBranch": "main", "headSha": "abc", "displayTitle": "abc",
+#                 "headBranch": "main", "headSha": "<sha>", "displayTitle": "<sha>",
 #                 "createdAt": "2026-01-01T00:00:00Z",
 #                 "listedFrom": 2,          # first `run list` call (1-based) that lists it
 #                 "views": [ {"status": "queued", "conclusion": "", "attempt": 1}, ... ] } ] }
