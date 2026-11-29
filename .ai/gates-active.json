@@ -1,0 +1,12 @@
+{
+  "gates": {
+    "trip-validate": {
+      "active": false,
+      "until": "the trip CLI ships `trip validate` (its CLI chunk), run on the demo data"
+    },
+    "cairn-coverage": {
+      "active": false,
+      "until": "stage 1 lands the .gvp/ library"
+    }
+  }
+}

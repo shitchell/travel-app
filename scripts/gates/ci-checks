@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# ci-checks: THE check set (BUILD 7.1, check parity). ci.yml, lefthook's pre-push, a chunk's tier
+# pipeline and L0's pre-merge run all call this script, so local and CI checks can't drift.
+#
+#   ci-checks                       run every check on the working tree
+#   ci-checks --if-uncached <rev>   skip when <rev>'s tree already passed (pre-push); otherwise
+#                                   <rev> must be the clean, checked-out HEAD, and the checks run
+#   ci-checks --list                print the check set, with each gate's state, and exit
+#
+# Always-on checks are listed in CHECKS below. Gates that turn on later are in GATED, each a
+# no-op until .ai/gates-active.json flags it on ("tightening only": flags go on, never off).
+#
+# Tree-id cache: when every check passes on a clean working tree, the tree id is appended to
+# $(git rev-parse --git-common-dir)/ci-checks-passed, shared by the main checkout and its
+# worktrees. Only this script writes it.
+#
+# Exit: 0 all passed (or cached) · 1 a check failed · 2 usage or setup error.
+set -uo pipefail
+
+die() {
+    echo "ci-checks: $*" >&2
+    exit 2
+}
+
+top=$(git rev-parse --show-toplevel) || die "not in a git repository"
+cd "$top" || die "cannot cd to $top"
+gates_file=.ai/gates-active.json
+cache="$(git rev-parse --path-format=absolute --git-common-dir)/ci-checks-passed"
+
+# name | command
+CHECKS=(
+    "typecheck|pnpm run -s typecheck"
+    "lint|pnpm run -s lint"
+    "stylelint|pnpm run -s stylelint"
+    "genericness|scripts/gates/genericness"
+    "secrets|scripts/gates/secrets"
+    "test (unit, scripts)|pnpm run -s test"
+    "test:golden|pnpm run -s test:golden"
+    "test:cli|pnpm run -s test:cli"
+    "build|pnpm run -s build"
+    "test:e2e|pnpm run -s test:e2e"
+)
+
+# flag name in gates-active.json | command
+GATED=(
+    "trip-validate|pnpm exec trip validate"
+    "cairn-coverage|cairn validate --coverage"
+)
+
+mode=run rev=''
+case ${1:-} in
+    '') ;;
+    --list) mode=list ;;
+    --if-uncached)
+        [[ -n ${2:-} ]] || die "--if-uncached needs a revision"
+        mode=cached rev=$2
+        ;;
+    *) die "usage: ci-checks [--list | --if-uncached <rev>]" ;;
+esac
+
+command -v jq >/dev/null || die "jq is required"
+[[ -f $gates_file ]] || die "$gates_file is missing"
+jq -e '.gates | type == "object"' "$gates_file" >/dev/null 2>&1 || die "$gates_file has no .gates object"
+
+gated_names=()
+for g in "${GATED[@]}"; do gated_names+=("${g%%|*}"); done
+while read -r name; do
+    [[ " ${gated_names[*]} " == *" $name "* ]] ||
+        die "$gates_file names gate '$name', which ci-checks doesn't define"
+done < <(jq -r '.gates | keys[]' "$gates_file")
+
+gate_active() { jq -e --arg n "$1" '.gates[$n].active == true' "$gates_file" >/dev/null; }
+gate_until() { jq -r --arg n "$1" '.gates[$n].until // "it is flagged on"' "$gates_file"; }
+
+# The full list of [name|command] to run, plus skip notes.
+plan=("${CHECKS[@]}")
+skips=()
+for g in "${GATED[@]}"; do
+    name=${g%%|*}
+    if gate_active "$name"; then
+        plan+=("$g")
+    else
+        skips+=("$name: not active until $(gate_until "$name")")
+    fi
+done
+
+if [[ $mode == list ]]; then
+    for c in "${plan[@]}"; do echo "RUN   ${c%%|*}: ${c#*|}"; done
+    for s in "${skips[@]}"; do echo "SKIP  $s"; done
+    exit 0
+fi
+
+clean_tree() { [[ -z $(git status --porcelain) ]]; }
+
+if [[ $mode == cached ]]; then
+    tree=$(git rev-parse --verify --quiet "$rev^{tree}") || die "cannot resolve $rev"
+    if [[ -f $cache ]] && grep -qxF "$tree" "$cache"; then
+        echo "ci-checks: tree $tree already passed; skipping"
+        exit 0
+    fi
+    if [[ $tree != "$(git rev-parse HEAD^{tree})" ]] || ! clean_tree; then
+        echo "ci-checks: tree $tree hasn't passed, and isn't the clean checked-out HEAD." >&2
+        echo "ci-checks: check out the commit being pushed (no local changes) and run scripts/gates/ci-checks." >&2
+        exit 1
+    fi
+fi
+
+logdir=$(mktemp -d)
+trap 'rm -rf "$logdir"' EXIT
+failed=()
+results=()
+i=0
+for c in "${plan[@]}"; do
+    name=${c%%|*} cmd=${c#*|}
+    i=$((i + 1))
+    log="$logdir/$i.log"
+    start=$SECONDS
+    bash -c "$cmd" >"$log" 2>&1
+    rc=$?
+    secs=$((SECONDS - start))
+    last=$(grep -v '^[[:space:]]*$' "$log" | tail -n 1 | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-120)
+    if ((rc == 0)); then
+        results+=("PASS  $name (${secs}s): $last")
+    else
+        results+=("FAIL  $name (${secs}s, exit $rc)")
+        failed+=("$name")
+        echo "===== $name failed: $cmd"
+        cat "$log"
+        echo "===== end of $name"
+    fi
+done
+
+echo
+echo "ci-checks summary:"
+printf '  %s\n' "${results[@]}"
+for s in "${skips[@]}"; do echo "  SKIP  $s"; done
+
+if ((${#failed[@]})); then
+    echo "ci-checks: ${#failed[@]} check(s) failed: ${failed[*]}"
+    exit 1
+fi
+
+if clean_tree; then
+    tree=$(git rev-parse HEAD^{tree})
+    echo "$tree" >>"$cache"
+    echo "ci-checks: all passed; tree $tree cached"
+else
+    echo "ci-checks: all passed (working tree has local changes, so nothing cached)"
+fi
+exit 0

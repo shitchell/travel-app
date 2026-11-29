@@ -1,0 +1,40 @@
+# Git hooks (BUILD 7.1). Committed, so forks get them; install with `lefthook install`.
+# pre-commit is the fast, staged-only subset; scripts/gates/ci-checks is the full check set.
+
+pre-commit:
+  piped: true
+  jobs:
+    - name: format
+      glob: '*.{ts,tsx,js,mjs,cjs,json,css,yml,yaml}'
+      run: pnpm exec prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    - name: lint
+      glob: '*.{ts,tsx,js,mjs,cjs}'
+      run: pnpm exec eslint --max-warnings 0 {staged_files}
+    - name: stylelint
+      glob: '*.css'
+      run: pnpm exec stylelint --max-warnings 0 {staged_files}
+    - name: typecheck
+      glob: '*.{ts,tsx}'
+      run: pnpm run -s typecheck
+    - name: genericness
+      run: scripts/gates/genericness --staged
+    - name: secrets
+      run: gitleaks git --staged --pre-commit --redact --no-banner
+    - name: vitest-related
+      glob: '*.{ts,tsx}'
+      run: pnpm exec vitest related --run --passWithNoTests {staged_files}
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm exec commitlint --edit {1}
+    - name: refs-trailer
+      run: scripts/gates/refs-trailer {1}
+
+# Only pushes that update refs/heads/main run anything (scripts/gates/pre-push reads the refs).
+pre-push:
+  jobs:
+    - name: main-gates
+      use_stdin: true
+      run: scripts/gates/pre-push

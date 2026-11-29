@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# refs-trailer <commit-msg file> (lefthook commit-msg, BUILD 7.1): a feat or fix commit that
+# touches packages/core must carry a GVP `Refs:` trailer naming the decisions it implements.
+set -euo pipefail
+
+msg=${1:?usage: refs-trailer <commit message file>}
+subject=$(grep -v '^#' "$msg" | grep -m1 -v '^[[:space:]]*$' || true)
+type=${subject%%[(:!]*}
+[[ $type == feat || $type == fix ]] || exit 0
+git diff --cached --name-only | grep -q '^packages/core/' || exit 0
+if git interpret-trailers --parse "$msg" | grep -qE '^Refs: *[^ ]'; then
+    exit 0
+fi
+echo "refs-trailer: a $type commit touching packages/core needs a 'Refs: <GVP ids>' trailer" >&2
+exit 1
