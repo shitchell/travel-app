@@ -1,0 +1,53 @@
+# Self-hosted deploy (DESIGN 10): the same per-config build, rsynced to SELF_HOST_TARGET over SSH.
+# The job runs only when the repo variable SELF_HOST_TARGET is set (a fork that doesn't set it
+# never runs it). `if:` can't read secrets, so the key is checked inside a step. The target's host
+# key is pinned by the SELF_HOST_KNOWN_HOSTS variable.
+name: Self-host
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-host
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.SELF_HOST_TARGET != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check the deploy key and pinned host key
+        env:
+          SSH_KEY: ${{ secrets.SELF_HOST_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.SELF_HOST_KNOWN_HOSTS }}
+        run: |
+          [ -n "$SSH_KEY" ] || { echo "secret SELF_HOST_SSH_KEY is not set"; exit 1; }
+          [ -n "$KNOWN_HOSTS" ] || { echo "variable SELF_HOST_KNOWN_HOSTS is not set"; exit 1; }
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build for this deployment's config
+        env:
+          TRIP_DEPLOY_CONFIG: ${{ vars.TRIP_DEPLOY_CONFIG }}
+        run: pnpm --filter @trip/app run build
+      - name: Rsync to the target
+        env:
+          SSH_KEY: ${{ secrets.SELF_HOST_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.SELF_HOST_KNOWN_HOSTS }}
+          TARGET: ${{ vars.SELF_HOST_TARGET }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" >~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" >~/.ssh/known_hosts
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes" \
+            packages/app/dist/ "$TARGET"
