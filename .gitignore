@@ -1,0 +1,7 @@
+.claude/worktrees/
+node_modules/
+dist/
+.ai/STATE.md
+.ai/state-archive/
+.ai/driver-stop
+.ai/.avd.lock
