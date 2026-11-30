@@ -1,0 +1,32 @@
+# Allowlisted identifiers for the genericness gate: hosts, IPs, emails and ~name forms.
+# One per line; `*.domain` matches any subdomain, `*@domain` any address at that domain.
+# Owner-specific hosts and addresses never belong here (they live in the data repo).
+
+# Reserved for documentation (RFC 2606, RFC 5737)
+example.com
+example.org
+example.net
+*.example.com
+*.example.org
+*.example.net
+*@example.com
+*@example.org
+192.0.2.1
+127.0.0.1
+0.0.0.0
+
+# The demo dataset's mount root
+~demo
+
+# The demo dataset's per-user roots and placeholders in the design docs
+~user
+~name
+
+# Public services named by the design (schema defaults) and the CI's sources
+github.com
+api.github.com
+tile.openstreetmap.org
+nominatim.openstreetmap.org
+photon.komoot.io
+climate-api.open-meteo.com
+registry.npmjs.org

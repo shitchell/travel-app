@@ -1,0 +1,1 @@
+Pushes go to https://ntfy.shitchell.com/alerts
