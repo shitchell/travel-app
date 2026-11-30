@@ -5,15 +5,20 @@
 #
 # Steps: create the AVD with avdmanager from the system image trip-main's config.ini names
 # (default system-images;android-37.0;google_apis_playstore;x86_64), device pixel_6; cold-boot
-# it through scripts/avd-run to clear Chrome's first-run screens (Chrome opened on about:blank,
+# it through scripts/avd-run to clear Chrome's first-run screens (Chrome opened on about:blank;
+# dumps are polled, up to AVD_THROWAWAY_CHROME_WAIT, until one has a com.android.chrome node,
+# else it prints the last dump's texts and the packages seen and stops, exit 3, saving nothing;
 # then, in bounded rounds with a short settle between, `input tap` on the first button
-# `uiautomator dump` shows from a fixed list, re-dumping after each tap); save the snapshot
+# `uiautomator dump` shows from a fixed list, re-dumping after each tap, a miss counted only on
+# a dump that shows Chrome); save the snapshot
 # `clean` only once a dump shows Chrome's omnibox (an `:id/url_bar` or `:id/search_box_text`
 # node, or the text "Search or type web address") and no first-run text ("Make Chrome your
 # own", "Stay signed out", "Accept & continue", "Terms of Service"), else print that dump's
 # texts and stop (exit 3) without saving; run <cmd> through avd-run booted from `clean`; and
 # delete the AVD on every exit path, signals included (after avd-run has stopped the device).
-# avdmanager's create and delete are bounded (120s). No Google account is ever added.
+# avdmanager's create and delete are bounded (120s). No Google account is ever added. SIGPIPE is
+# ignored from the first line (a dead output reader can't end it before the delete); avdmanager,
+# adb and avd-run's children get it back at its default.
 #
 # Properties it serves: D1 (every boot, the snapshot boot included, goes through avd-run, so
 # under its lock) and D7 (it refuses trip-main's name, and any name outside trip-throwaway-*,
@@ -22,11 +27,13 @@
 # Options: --name (default trip-throwaway-<pid>); --wait and --task go to both avd-run calls;
 # --timeout, --idle and --hold to the run of <cmd>. avd-throwaway sets --boot and --snapshot
 # itself. Settings (environment): AVD_THROWAWAY_FIRST_RUN_TIMEOUT (600, the first-run step's
-# timeout), AVD_THROWAWAY_ROUND (1, seconds between first-run rounds); avd-run's reach it too.
+# timeout), AVD_THROWAWAY_ROUND (1, seconds between first-run rounds), AVD_THROWAWAY_CHROME_WAIT
+# (120, how long the first run waits for Chrome to show); avd-run's reach it too.
 #
-# Exit: <cmd>'s code (or avd-run's: 75 device-busy, 124 timeout, 3 boot failed) · 3 Chrome's
-# first run not cleared (nothing saved) · 1 create or snapshot save failed · 2 usage or refusal
-# · 128+N ended by signal N.
+# Exit: <cmd>'s code (or avd-run's: 75 device-busy, 124 timeout, 3 boot failed) · 3 Chrome
+# never showed, or its first run not cleared (nothing saved) · 1 create or snapshot save failed
+# · 2 usage or refusal · 128+N ended by signal N.
+trap '' PIPE
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -39,6 +46,12 @@ usage() {
     exit 2
 }
 say() { echo "avd-throwaway: $*" >&2; }
+# adb_do <seconds> <adb args...>: a bounded adb call, with SIGPIPE back at its default.
+adb_do() {
+    local t=$1
+    shift
+    timeout "$t" env --default-signal=PIPE adb "$@"
+}
 
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 command -v adb >/dev/null 2>&1 || PATH=$PATH:$sdk/platform-tools
@@ -97,7 +110,7 @@ dump_nodes() {
 tap_target() {
     dump_nodes | LABELS=$first_run_buttons awk -F '\t' '
         BEGIN { n = split(ENVIRON["LABELS"], l, "|"); for (i = 1; i <= n; i++) want[l[i]] = 1 }
-        ($1 in want) && $3 != "" { print $3; exit }'
+        !found && ($1 in want) && $3 != "" { print $3; found = 1 }'
 }
 
 # cleared: reads a dump; succeeds when it shows Chrome's omnibox and no first-run text.
@@ -109,32 +122,60 @@ cleared() {
         END { exit !(omnibox && !blocked) }'
 }
 
+# shows_chrome: reads a dump; succeeds when a node is Chrome's (package="com.android.chrome").
+shows_chrome() { grep -q 'package="com\.android\.chrome"'; }
+# packages: reads a dump; prints its nodes' packages, one per line.
+packages() { grep -oE 'package="[^"]*"' | sed -E 's/^package="(.*)"$/\1/'; }
+
 first_run() {
     local s=${ANDROID_SERIAL:?--first-run runs under avd-run} round misses=0 xy out dump=''
-    local pause=${AVD_THROWAWAY_ROUND:-1} ok=0
-    timeout 30 adb -s "$s" shell am start -a android.intent.action.VIEW -d about:blank \
+    local pause=${AVD_THROWAWAY_ROUND:-1} ok=0 deadline seen='' reuse=0
+    adb_do 30 -s "$s" shell am start -a android.intent.action.VIEW -d about:blank \
         com.android.chrome >&2
-    for ((round = 1; round <= 15; round++)); do
+    # A fresh AVD draws Chrome's first screen well after boot: wait for it before counting misses.
+    deadline=$(($(date +%s) + ${AVD_THROWAWAY_CHROME_WAIT:-120}))
+    while :; do
         sleep "$pause"
-        dump=$(timeout 60 adb -s "$s" exec-out uiautomator dump /dev/tty 2>/dev/null)
+        dump=$(adb_do 60 -s "$s" exec-out uiautomator dump /dev/tty 2>/dev/null)
+        seen=$(printf '%s\n' "$seen" "$(packages <<<"$dump")" | awk 'NF && !s[$0]++')
+        shows_chrome <<<"$dump" && break
+        if (($(date +%s) >= deadline)); then
+            say "Chrome never showed in ${AVD_THROWAWAY_CHROME_WAIT:-120}s; not saving clean"
+            say "the last dump's texts:"
+            dump_nodes <<<"$dump" | awk -F '\t' '$1 != "" { print "  " $1; n++ } END { if (!n) print "  (none)" }' >&2
+            say "packages seen: $(paste -sd ' ' <<<"${seen:-none}")"
+            return 3
+        fi
+    done
+    say "Chrome shows; clearing its first run"
+    reuse=1
+    for ((round = 1; round <= 15; round++)); do
+        if ((reuse)); then
+            reuse=0
+        else
+            sleep "$pause"
+            dump=$(adb_do 60 -s "$s" exec-out uiautomator dump /dev/tty 2>/dev/null)
+        fi
         xy=$(tap_target <<<"$dump")
         if [[ -n $xy ]]; then
             misses=0
             say "first run: tap $xy"
             # shellcheck disable=SC2086 # "x y"
-            timeout 30 adb -s "$s" shell input tap $xy >&2
+            adb_do 30 -s "$s" shell input tap $xy >&2
             continue
         fi
         if cleared <<<"$dump"; then
             ok=1
             break
         fi
+        # Only a dump that shows Chrome counts as a miss (not one taken mid-transition).
+        shows_chrome <<<"$dump" || continue
         ((++misses >= 3)) && break
     done
     if ((!ok)); then
         # The rounds may have ended on a tap: look once more.
         sleep "$pause"
-        dump=$(timeout 60 adb -s "$s" exec-out uiautomator dump /dev/tty 2>/dev/null)
+        dump=$(adb_do 60 -s "$s" exec-out uiautomator dump /dev/tty 2>/dev/null)
         cleared <<<"$dump" && ok=1
     fi
     if ((!ok)); then
@@ -143,7 +184,7 @@ first_run() {
         dump_nodes <<<"$dump" | awk -F '\t' '$1 != "" { print "  " $1 }' >&2
         return 3
     fi
-    out=$(timeout 120 adb -s "$s" emu avd snapshot save clean 2>&1)
+    out=$(adb_do 120 -s "$s" emu avd snapshot save clean 2>&1)
     if [[ $? -ne 0 || $out == *KO* ]]; then
         say "snapshot save clean failed: $out"
         return 1
@@ -189,7 +230,8 @@ created=0 child='' finished=0
 delete_avd() {
     ((created)) || return 0
     checked_name "$name" || return 1
-    timeout -k 5 120 avdmanager delete avd -n "$name" >&2 || say "delete of $name failed"
+    timeout -k 5 120 env --default-signal=PIPE avdmanager delete avd -n "$name" >&2 ||
+        say "delete of $name failed"
     created=0
 }
 
@@ -230,7 +272,8 @@ run_avd() {
 
 say "creating $name from $image"
 created=1
-if ! echo no | timeout -k 5 120 avdmanager create avd -n "$name" -k "$image" -d pixel_6 --force >&2; then
+if ! timeout -k 5 120 env --default-signal=PIPE avdmanager create avd -n "$name" -k "$image" -d pixel_6 \
+    --force <<<no >&2; then
     say "avdmanager create failed"
     exit 1
 fi

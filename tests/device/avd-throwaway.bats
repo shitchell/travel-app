@@ -240,3 +240,45 @@ taps() { sed -nE 's/^adb .*input tap ([0-9]+) ([0-9]+).*/\1 \2/p' "$AVD_STUB_LOG
     [ "$RC" = 0 ]
     deleted "$(created_name)"
 }
+
+# ---------------------------------------------------------------- waiting for Chrome to show
+
+# launcher_screen <file>: what a fresh AVD shows before Chrome draws (as seen live): one
+# package="android" FrameLayout, no text.
+launcher_screen() {
+    printf '%s' "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node index=\"0\" text=\"\" resource-id=\"\" class=\"android.widget.FrameLayout\" package=\"android\" content-desc=\"\" bounds=\"[0,0][1080,2400]\" /></hierarchy>" \
+        >"$1"
+}
+
+@test "first run waits for Chrome (launcher-only dumps first) before counting misses, then taps and saves clean" {
+    export AVD_THROWAWAY_ROUND=0.3
+    mkdir -p "$AVD_STUB_DIR/ui.dumps" "$AVD_STUB_DIR/ui.queue"
+    # More launcher-only dumps than the misses a first run allows (3).
+    for i in 1 2 3 4; do launcher_screen "$AVD_STUB_DIR/ui.dumps/0$i.xml"; done
+    chrome_signin_screen "$AVD_STUB_DIR/ui.dumps/05.xml"
+    chrome_signin_screen "$AVD_STUB_DIR/ui.xml"
+    omnibox_screen "$AVD_STUB_DIR/ui.queue/01.xml"
+    run throwaway -- device-cmd
+    [ "$status" -eq 0 ]
+    [ -z "$(compgen -G "$AVD_STUB_DIR/ui.dumps/*")" ]
+    [ "$(taps)" = "540 2050" ]
+    (($(line_of '^adb .*input tap') < $(line_of '^adb .*emu avd snapshot save clean')))
+    cmd_started
+    deleted "$(created_name)"
+}
+
+@test "first run where Chrome never shows: exit 3, nothing saved, texts and packages printed, AVD deleted" {
+    export AVD_THROWAWAY_ROUND=0.3 AVD_THROWAWAY_CHROME_WAIT=2
+    launcher_screen "$AVD_STUB_DIR/ui.xml"
+    run throwaway -- device-cmd
+    [ "$status" -eq 3 ]
+    [[ $output == *"Chrome never showed in 2s"* ]]
+    [[ $output == *"packages seen: android"* ]]
+    not grep -qE '^adb .*emu avd snapshot save' "$AVD_STUB_LOG"
+    not grep -qE '^adb .*input tap' "$AVD_STUB_LOG"
+    not cmd_started
+    [ "$(emulator_starts)" -eq 1 ]
+    deleted "$(created_name)"
+    lock_free
+    no_emulator_alive
+}

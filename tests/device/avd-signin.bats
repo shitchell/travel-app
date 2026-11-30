@@ -50,8 +50,48 @@ up() {
     [ "$RC" = 0 ]
     out_has signin "check: account listed: yes; sign-in screen: none"
     out_has signin "check passed"
+    # The hold's banner names the release that works for a sitting.
+    out_has signin "held: serial emulator-5554; release with: press Enter in avd-signin"
     dead "$A"
     assert_clean_stop
+}
+
+@test "a viewer that exits at once is reported (its log, the retry command), and the device stays held" {
+    accounts_ok
+    : >"$AVD_STUB_DIR/scrcpy-fail"
+    signin_bg
+    up
+    out_has signin "The viewer didn't start"
+    out_has signin "$REPO/.ai/.avd.viewer.log"
+    out_has signin "scrcpy -s emulator-5554 --window-title trip-main"
+    grep -q '^scrcpy-fail ' "$AVD_STUB_LOG"
+    sleep 1
+    held_now
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+    out_has signin "check passed"
+    assert_clean_stop
+}
+
+@test "a hold that ends while the sitting waits at the go-on prompt: it says so and exits non-zero" {
+    accounts_none
+    signin_bg
+    up
+    A=$(hold_pid)
+    enter
+    wait_for 15 out_has signin "Press Enter to go on"
+    kill -KILL "$(emulator_pid)"
+    wait_for 15 dead "$A"
+    enter
+    reap "$S" 20
+    [ "$RC" != still-running ]
+    [ "$RC" -ne 0 ]
+    out_has signin "the hold has ended: avd-run exited 3"
+    # No second check claimed the device was still held.
+    [ "$(grep -c '^check: ' "$TMP/signin.out")" -eq 1 ]
+    lock_free
+    dead "$(scrcpy_pid)"
 }
 
 @test "avd-signin opens the viewer on the held serial, and stops it when done" {
@@ -201,6 +241,7 @@ up() {
     enter
     reap "$S" 20
     [ "$RC" = 0 ]
+    [ "$(grep -c '^adb .*emu kill' "$AVD_STUB_LOG")" -eq 2 ]
     no_overlap
 }
 

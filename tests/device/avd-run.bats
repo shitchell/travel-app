@@ -135,6 +135,9 @@ waiter_case() {
     [ -n "$second" ]
     ((gone < second))
     no_overlap
+    # Exactly the two stops' emu kills: a waiter whose own stale stop (D3) had to kill the
+    # first emulator would add a third.
+    [ "$(grep -c '^adb .*emu kill' "$AVD_STUB_LOG")" -eq 2 ]
     assert_clean_stop 2
 }
 
@@ -241,6 +244,7 @@ waiter_case() {
     reap "$W" 20
     [ "$RC" = 0 ]
     [ "$(emulator_starts)" -eq 2 ]
+    [ "$(grep -c '^adb .*emu kill' "$AVD_STUB_LOG")" -eq 2 ]
     no_overlap
 }
 
@@ -648,5 +652,184 @@ snapshot_load() { grep '^emulator-snapshot-load ' "$AVD_STUB_LOG" | sed -n "${1}
     [ "$(parent_comm "$(cat "$AVD_STUB_DIR/start-server.pid")")" = timeout ]
     rm -f "$AVD_STUB_DIR/start-server-hang"
     reap "$H" 20
+    [ "$RC" = 0 ]
+}
+
+# ---------------------------------------------------------------- SIGPIPE (a dead output reader)
+
+# avd_run_dead_stderr <name> <avd-run args...>: avd-run in the background (as bg does) with its
+# stderr into a pipe whose reader has already gone, so every write to it fails. BG is its pid.
+avd_run_dead_stderr() {
+    local name=$1
+    shift
+    mkfifo "$TMP/$name.pipe"
+    (cd "$REPO" && exec setsid env --default-signal=INT "$REPO/scripts/avd-run" "$@") \
+        >"$TMP/$name.out" 2>"$TMP/$name.pipe" 3>&- 5>&- &
+    BG=$!
+    PIDS+=("$BG")
+    # Opening the read end waits for avd-run's open of the write end; then the reader goes.
+    exec 6<"$TMP/$name.pipe"
+    exec 6<&-
+}
+
+@test "SIGPIPE: avd-run whose stderr reader has exited runs and ends normally, after a clean stop" {
+    avd_run_dead_stderr holder trip-main -- device-cmd --wait-go
+    H=$BG
+    wait_up 15 "$H" holding "$H"
+    wait_up 10 "$H" cmd_started
+    go
+    reap "$H" 15
+    [ "$RC" = 0 ]
+    assert_clean_stop
+}
+
+@test "SIGPIPE: avd-run whose stderr reader has exited, SIGTERMed while the cmd runs: exit 143 after a clean stop" {
+    avd_run_dead_stderr holder trip-main -- device-cmd --sleep 60
+    H=$BG
+    wait_up 15 "$H" holding "$H"
+    wait_up 10 "$H" cmd_started
+    kill -TERM "$H"
+    reap "$H" 15
+    [ "$RC" = 143 ]
+    assert_clean_stop
+    dead "$(cmd_pid)"
+}
+
+# ---------------------------------------------------------------- the fork window (D2)
+
+# fork_signal_at <command>: SIGTERM reaches avd-run right before <command> (tests/device/
+# fork-window.bash, through BASH_ENV), i.e. after a background fork, before its pid is assigned.
+fork_signal_at() {
+    export BASH_ENV="$ROOT/tests/device/fork-window.bash" AVD_TEST_FORK_AT=$1
+}
+
+@test "a signal between the emulator's fork and its pid's assignment leaves no emulator; the lock goes after it" {
+    export AVD_RUN_STOP_TIMEOUT=2
+    fork_signal_at 'emu_pid=$!'
+    for i in 1 2 3 4 5; do
+        run avd_run trip-main -- device-cmd
+        [ "$status" -eq 143 ]
+        # Nothing ran past avd-run's exit (the lock's release) ...
+        no_emulator_alive
+        # ... and no emulator it missed starts up afterwards.
+        sleep 1
+        no_emulator_alive
+        lock_free
+        [ ! -e "$HOLDER" ]
+    done
+    not cmd_started
+    no_overlap
+}
+
+@test "a signal between the cmd's fork and its pid's assignment: the cmd doesn't outlive the run" {
+    fork_signal_at 'cmd_pid=$! cmd_pgid=$!'
+    for i in 1 2 3; do
+        rm -f "$AVD_STUB_DIR/cmd.pid"
+        run avd_run trip-main -- device-cmd --sleep 60
+        [ "$status" -eq 143 ]
+        sleep 1
+        c=$(cmd_pid || true)
+        [ -z "$c" ] || dead "$c"
+        assert_clean_stop "$i"
+    done
+}
+
+# ---------------------------------------------------------------- D3: a stale emulator that stays
+
+@test "D3: an emulator-* serial still listed after the stale stop (another port): exit 3, nothing boots" {
+    # A second stub emulator on emulator-5556 whose console ignores emu kill.
+    printf 'emulator-5556\tdevice\n' >"$AVD_STUB_DIR/devices"
+    export AVD_RUN_STOP_TIMEOUT=1
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 3 ]
+    [[ $output == *"a stale emulator still runs: emulator-5556"* ]]
+    grep -qE '^adb .*-s emulator-5556 emu kill' "$AVD_STUB_LOG"
+    [ "$(emulator_starts)" -eq 0 ]
+    not cmd_started
+    lock_free
+    [ ! -e "$HOLDER" ]
+}
+
+# ---------------------------------------------------------------- D6: checked record writes
+
+@test "D6: the clean=no record can't be written before the boot (the record path is a directory): exit 3, nothing boots" {
+    saved_record
+    mkdir "$REPO/.ai/.avd.trip-main.boot"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 3 ]
+    [[ $output == *"can't write the boot record"* ]]
+    [ "$(emulator_starts)" -eq 0 ]
+    not cmd_started
+    lock_free
+    [ ! -e "$HOLDER" ]
+}
+
+@test "D6: the clean=no record can't be written (its tmp path is unwritable), a stale clean=yes in place: exit 3, nothing boots" {
+    saved_record
+    printf 'last=saved clean=yes\n' >"$REPO/.ai/.avd.trip-main.boot"
+    # The record is replaced through <record>.tmp (one writer: the lock is held).
+    mkdir "$REPO/.ai/.avd.trip-main.boot.tmp"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 3 ]
+    [[ $output == *"can't write the boot record"* ]]
+    [ "$(emulator_starts)" -eq 0 ]
+    not cmd_started
+    lock_free
+}
+
+# ---------------------------------------------------------------- D6: evidence of a Quick Boot save
+
+@test "D6: a saved-mode stop that saved no Quick Boot state (no fresh snapshot.pb) is recorded clean=no" {
+    saved_record
+    : >"$AVD_STUB_DIR/no-quick-boot-save"
+    # An older snapshot.pb doesn't count.
+    mkdir -p "$ANDROID_AVD_HOME/trip-main.avd/snapshots/default_boot"
+    touch -d '1 hour ago' "$ANDROID_AVD_HOME/trip-main.avd/snapshots/default_boot/snapshot.pb"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    [ "$(boot_record)" = "last=saved clean=no" ]
+    [[ $output == *"saved no Quick Boot state"* ]]
+    # With the save, the same stop is clean.
+    rm -f "$AVD_STUB_DIR/no-quick-boot-save"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    has_flag "$(emulator_args 2)" -no-snapshot-load
+    grep -q '^emulator-quick-boot-save ' "$AVD_STUB_LOG"
+    [ "$(boot_record)" = "last=saved clean=yes" ]
+}
+
+# ---------------------------------------------------------------- D3: pid reuse
+
+@test "D3 leaves a reused pid alone: stale cmd_pgid and --exec records naming another live group survive" {
+    setsid sleep 300 &
+    A=$!
+    PIDS+=("$A")
+    setsid sleep 300 &
+    B=$!
+    PIDS+=("$B")
+    wait_for 3 test "$(ps -o pgid= -p "$A" | tr -d ' ')" = "$A"
+    wait_for 3 test "$(ps -o pgid= -p "$B" | tr -d ' ')" = "$B"
+    # A dead holder's records name those groups, with start times that aren't theirs.
+    printf 'pid=999999\navd=trip-main\ntask=old\nserial=emulator-5554\nmode=run\nready=0\ncmd_pgid=%s\ncmd_pgid_start=1\nstarted=1\n' \
+        "$A" >"$HOLDER"
+    printf '%s\n1\n' "$B" >"$REPO/.ai/.avd.exec.$B"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    alive "$A"
+    alive "$B"
+    [[ $output == *"not stopping process group $A"* ]]
+    [[ $output == *"not stopping process group $B"* ]]
+    [ ! -e "$REPO/.ai/.avd.exec.$B" ]
+    assert_clean_stop
+}
+
+@test "the holder file records the cmd group leader's start time (cmd_pgid_start)" {
+    start_holder -- device-cmd --wait-go
+    g=$(holder_field cmd_pgid)
+    t=$(holder_field cmd_pgid_start)
+    [ -n "$t" ]
+    [ "$t" = "$(sed -E 's/^.*\) //' "/proc/$g/stat" | awk '{ print $20 }')" ]
+    go
+    reap "$H" 15
     [ "$RC" = 0 ]
 }

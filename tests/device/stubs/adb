@@ -11,6 +11,8 @@
 #                                   omnibox showing)
 #   $AVD_STUB_DIR/ui.queue/         screens shown next: each `input tap` moves the first file
 #                                   (by name) there to ui.xml
+#   $AVD_STUB_DIR/ui.dumps/         screens shown first, in order: each dump consumes the first
+#                                   file (by name) there, before ui.xml is shown
 #   $AVD_STUB_DIR/console-dead      `emu kill` fails and the emulator keeps running
 #   $AVD_STUB_DIR/start-server-hang `start-server` hangs (pid in start-server.pid) while it exists
 #   $AVD_STUB_DIR/sync-delay        `shell sync` takes that many seconds
@@ -116,7 +118,12 @@ emu_pid=$(cat "$dir/emulator.pid")
 booted() { [[ $(cat "$dir/booted" 2>/dev/null) == "$emu_pid" ]]; }
 
 ui() {
-    if [[ -f $dir/ui.xml ]]; then
+    local next
+    next=$(find "$dir/ui.dumps" -maxdepth 1 -type f 2>/dev/null | sort | head -n 1)
+    if [[ -n $next ]]; then
+        cat "$next"
+        rm -f "$next"
+    elif [[ -f $dir/ui.xml ]]; then
         cat "$dir/ui.xml"
     else
         printf '%s' "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node index=\"0\" text=\"\" resource-id=\"\" class=\"android.widget.FrameLayout\" package=\"com.android.chrome\" bounds=\"[0,0][1080,2400]\"><node index=\"0\" text=\"about:blank\" resource-id=\"com.android.chrome:id/url_bar\" class=\"android.widget.EditText\" package=\"com.android.chrome\" bounds=\"[150,100][900,200]\" /></node></hierarchy>"

@@ -9,6 +9,10 @@
 # A second stub emulator started while one is alive is recorded in $AVD_STUB_DIR/overlap.
 # It logs `emulator-snapshot-load <pid> <what>`: `none` (-no-snapshot, -no-snapshot-load),
 # the -snapshot name, or `default_boot` (the Quick Boot snapshot, when nothing says otherwise).
+# On `emu kill`, unless the boot was -no-snapshot, it saves Quick Boot state as the real one does:
+# it writes snapshots/default_boot/snapshot.pb in the AVD dir ($ANDROID_AVD_HOME/<avd>.ini's
+# path=) and logs `emulator-quick-boot-save <pid>`; while $AVD_STUB_DIR/no-quick-boot-save
+# exists it skips that.
 set -u
 dir=${AVD_STUB_DIR:?stub emulator: AVD_STUB_DIR unset}
 log=${AVD_STUB_LOG:?stub emulator: AVD_STUB_LOG unset}
@@ -27,10 +31,11 @@ for ((i = 0; i < ${#args[@]}; i++)); do
     [[ ${args[i]} == -avd ]] && avd=${args[i + 1]:-}
 done
 echo "$avd" >"$dir/emulator.avd"
-load=default_boot
+load=default_boot save=1
 for ((i = 0; i < ${#args[@]}; i++)); do
     case ${args[i]} in
-        -no-snapshot | -no-snapshot-load) load=none ;;
+        -no-snapshot) load=none save=0 ;;
+        -no-snapshot-load) load=none ;;
         -snapshot) load=${args[i + 1]:-} ;;
     esac
 done
@@ -58,6 +63,14 @@ while [[ ! -e $dir/kill.$pid ]]; do
     sleep 0.05 &
     wait $!
 done
+if ((save)) && [[ ! -e $dir/no-quick-boot-save ]]; then
+    avd_dir=$(sed -n 's/^path=//p' "${ANDROID_AVD_HOME:-}/$avd.ini" 2>/dev/null | head -n 1)
+    if [[ -n $avd_dir ]]; then
+        mkdir -p "$avd_dir/snapshots/default_boot"
+        : >"$avd_dir/snapshots/default_boot/snapshot.pb"
+        printf 'emulator-quick-boot-save %s\n' "$pid" >>"$log"
+    fi
+fi
 sleep "${AVD_STUB_SHUTDOWN_DELAY:-0}" &
 wait $!
 gone kill 0

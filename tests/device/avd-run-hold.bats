@@ -16,9 +16,20 @@ start_hold() {
     wait_up 15 "$H" held "$H"
 }
 
-@test "held mode prints the serial and how to release it" {
+@test "held mode prints the serial and how to release it (--release with its own pid)" {
     start_hold --idle 30
-    wait_for 5 out_has hold "held: serial emulator-5554; release with: scripts/avd-run --release"
+    wait_for 5 out_has hold "held: serial emulator-5554; release with: scripts/avd-run --release $H"
+}
+
+@test "a hold whose emulator exits ends: 'the emulator exited during the hold', exit 3, lock free" {
+    start_hold --idle 30
+    kill -KILL "$(emulator_pid)"
+    reap "$H" 15
+    [ "$RC" = 3 ]
+    out_has hold "the emulator exited during the hold"
+    lock_free
+    [ ! -e "$HOLDER" ]
+    no_emulator_alive
 }
 
 @test "held mode survives several --exec calls, each with the held serial, on one boot" {
@@ -126,6 +137,7 @@ start_hold() {
     reap "$W" 20
     [ "$RC" = 0 ]
     [ "$(emulator_starts)" -eq 2 ]
+    [ "$(grep -c '^adb .*emu kill' "$AVD_STUB_LOG")" -eq 2 ]
     no_overlap
 }
 
@@ -186,14 +198,16 @@ start_hold() {
     [ "$(emulator_starts)" -eq 1 ]
 }
 
-@test "the driver rule's wait floor is AVD_RUN_IDLE + avd-run's own cleanup bound + 60" {
-    export AVD_RUN_IDLE=2 AVD_RUN_STOP_TIMEOUT=5
+@test "the driver rule's wait floor is AVD_RUN_IDLE + AVD_RUN_BOOT_TIMEOUT + avd-run's own cleanup bound + 60" {
+    export AVD_RUN_IDLE=2 AVD_RUN_STOP_TIMEOUT=5 AVD_RUN_BOOT_TIMEOUT=100
     TRIP_DRIVER=1 run avd_run trip-main --wait 1 -- device-cmd
     [ "$status" -eq 0 ]
     w=$(sed -nE 's/.*driver unit: waiting up to ([0-9]+)(\.[0-9]+)?s .*/\1/p' <<<"$output")
     [ -n "$w" ]
-    # Over idle + 60 by at least cleanup's sync and emulator waits (each the stop timeout).
-    ((w >= 2 + 60 + 2 * 5))
+    # Over idle + boot timeout + 60 by at least cleanup's sync and emulator waits (each the
+    # stop timeout).
+    ((w >= 2 + 100 + 60 + 2 * 5))
+    [[ $output == *"boot timeout 100s"* ]]
     [[ $output == *"cleanup bound"* ]]
 }
 
@@ -234,7 +248,7 @@ exec_files() { compgen -G "$REPO/.ai/.avd.exec.*" || true; }
     assert_clean_stop
 }
 
-@test "--exec runs its cmd in its own process group, registered as .ai/.avd.exec.<pgid> while it runs" {
+@test "--exec runs its cmd in its own process group, registered as .ai/.avd.exec.<pgid> (with its start time) while it runs" {
     start_hold --idle 30
     bg exec "$REPO/scripts/avd-run" --exec -- device-cmd --wait-go
     E=$BG
@@ -242,7 +256,9 @@ exec_files() { compgen -G "$REPO/.ai/.avd.exec.*" || true; }
     exec_file=$(exec_files)
     [ -n "$exec_file" ]
     g=${exec_file##*.avd.exec.}
-    [ "$(cat "$exec_file")" = "$g" ]
+    # Lines: the pgid, then its leader's start time (/proc/<pgid>/stat field 22).
+    [ "$(sed -n 1p "$exec_file")" = "$g" ]
+    [ "$(sed -n 2p "$exec_file")" = "$(sed -E 's/^.*\) //' "/proc/$g/stat" | awk '{ print $20 }')" ]
     [ "$(ps -o pgid= -p "$(cmd_pid)" | tr -d ' ')" = "$g" ]
     [ "$(ps -o pgid= -p "$E" | tr -d ' ')" != "$g" ]
     go

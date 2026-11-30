@@ -19,38 +19,54 @@
 #   D2  One emulator, only while the holder holds .ai/.avd.lock (fd 9, flock), in the main
 #       checkout's .ai/ (resolved from this script's directory with the caller's GIT_* variables
 #       ignored, so every worktree, and a caller in another repo, shares it). Traps (INT TERM HUP
-#       EXIT) are set only once the lock is held, so a signalled waiter touches nothing. Cleanup
-#       first ignores INT, TERM and HUP (`trap ''`, inherited by what it starts), marks the
-#       holder file mode=stopping, ready=0, then TERM-then-KILLs <cmd>'s whole process group
+#       EXIT) are set only once the lock is held, so a signalled waiter touches nothing. SIGPIPE
+#       is ignored from the first line (a dead stderr reader can't end it before cleanup); the
+#       emulator, <cmd>, --exec's cmd and adb get it back at its default. `$!` is recorded
+#       before each fork (the emulator, <cmd>, --exec's cmd) with a launching flag, so a signal
+#       between the fork and the pid's assignment still finds the child: cleanup adopts `$!`.
+#       Cleanup first ignores INT, TERM and HUP (`trap ''`, inherited by what it starts), marks
+#       the holder file mode=stopping, ready=0, then TERM-then-KILLs <cmd>'s whole process group
 #       (cmd_pgid, even when timeout itself has exited) and every registered --exec group, runs
 #       `adb shell sync`, then `adb emu kill`, polls for the emulator to exit (KILL of its
 #       process group after the stop timeout), and only once the emulator pid is gone lets the
 #       lock go. The adb server, the emulator (under setsid) and <cmd> all run with fd 9 closed.
 #       <cmd> runs in the background and is `wait`ed on, so a signal's cleanup starts at once.
 #   D3  Once it holds the lock, it first stops what a SIGKILLed holder left: the previous holder
-#       file's cmd_pgid group and registered --exec groups, then every `emulator-*` serial in
-#       `adb devices` (`adb shell sync`, bounded, then `emu kill`; never another serial, e.g. a
-#       phone over Wi-Fi), and the previous emulator_pid if it still runs.
+#       file's cmd_pgid group and registered --exec groups (each only when its leader still runs
+#       with the recorded start time, /proc/<pgid>/stat field 22, so a reused pid is left alone
+#       and its stale record dropped), then every `emulator-*` serial in `adb devices` (`adb
+#       shell sync`, bounded, then `emu kill`; never another serial, e.g. a phone over Wi-Fi),
+#       and the previous emulator_pid if it still runs. If any `emulator-*` serial is still
+#       listed after that, or that emulator_pid still runs, it boots nothing: "a stale emulator
+#       still runs", exit 3.
 #   D4  The lock wait has a deadline (then exit 75, device-busy, naming the holder) and <cmd> a
 #       timeout (exit 124). Every adb and emulator-console call is bounded. With TRIP_DRIVER set,
-#       the wait is at least AVD_RUN_IDLE + the worst-case cleanup (the sum of cleanup's own
-#       timeouts) + 60, so a default hold left by an earlier unit has expired and stopped first.
+#       the wait is at least AVD_RUN_IDLE + AVD_RUN_BOOT_TIMEOUT + the worst-case cleanup (the
+#       sum of cleanup's own timeouts) + 60, so a default hold left by an earlier unit has
+#       expired and stopped first. (A hold started with a <cmd> can outlast that by the cmd's run.)
 #   D5  --hold, --exec and --release. The holder file says ready=1 only once the hold has
 #       reached its poll loop; --exec runs only then (mode=hold, ready=1, a live holder), in its
-#       own process group, registered as .ai/.avd.exec.<pgid> while it runs, and a signal to it
-#       stops that group. --release with no pid refuses to end the owner's sitting (a holder
-#       task starting `signin:`); with a pid it ends only that holder's hold.
+#       own process group, registered as .ai/.avd.exec.<pgid> (lines: the pgid, its leader's
+#       start time) while it runs, and a signal to it stops that group. The hold's banner names
+#       its release (`scripts/avd-run --release <pid>`, or Enter in avd-signin for a `signin:`
+#       task). A hold whose emulator exits ends: "the emulator exited during the hold", exit 3.
+#       --release with no pid refuses to end the owner's sitting (a holder task starting
+#       `signin:`); with a pid it ends only that holder's hold.
 #   D6  The boot mode is read from .ai/avd.json (`{"<avd>": {"boot": "cold"|"saved"}}`); an AVD
 #       not listed cold-boots. cold is -no-snapshot (no load, no save). saved, for trip-main,
 #       loads its Quick Boot snapshot only when its boot record (.ai/.avd.trip-main.boot) says
-#       `last=saved clean=yes`: the record is written `clean=no` right before each boot and
-#       `clean=yes` only after a booted emulator's sync and emu kill succeeded and it exited on
-#       its own within the stop timeout. Otherwise it boots -no-snapshot-load (cold, saving fresh
-#       state on the clean stop), so a stale snapshot never rolls /data back.
+#       `last=saved clean=yes`: the record is written `clean=no` right before each boot (and
+#       read back; if that fails it boots nothing, exit 3), and `clean=yes` only after a booted
+#       emulator's sync and emu kill succeeded and it exited on its own within the stop timeout,
+#       and, in saved mode, the AVD's snapshots/default_boot/snapshot.pb is newer than this
+#       boot's start (the kill saved Quick Boot state; the AVD dir is the `path=` in
+#       <avd home>/<avd>.ini, avd home $ANDROID_AVD_HOME, else $ANDROID_USER_HOME/avd, else
+#       $HOME/.android/avd). Otherwise it boots -no-snapshot-load (cold, saving fresh state on
+#       the clean stop), so a stale snapshot never rolls /data back.
 #   D7  --wipe-data (and --snapshot) naming trip-main is refused before anything starts.
 #
 # Runtime files (gitignored) in the main checkout's .ai/: .avd.lock, .avd.holder (pid, avd, task,
-# serial, mode run|hold|stopping, ready, emulator_pid, cmd_pgid, started), .avd.release,
+# serial, mode run|hold|stopping, ready, emulator_pid, cmd_pgid, cmd_pgid_start, started), .avd.release,
 # .avd.active (the hold's activity stamp), .avd.exec.<pgid> (a running --exec), .avd.<avd>.boot
 # (trip-main's boot record), .avd.emulator.log (the emulator's output).
 #
@@ -59,9 +75,11 @@
 # cleanup waits after `emu kill` before killing the emulator), AVD_RUN_POLL (1: the hold's poll).
 # When adb or emulator isn't on PATH, $ANDROID_HOME's platform-tools and emulator are appended.
 #
-# Exit: <cmd>'s own code · 0 a hold released · 2 usage or refusal · 3 boot failed · 75
-# device-busy (or --exec with no ready hold) · 124 <cmd> timed out · 128+N ended by signal N
-# (after full cleanup).
+# Exit: <cmd>'s own code · 0 a hold released · 1 lock or state dir failure · 2 usage or refusal
+# · 3 boot failed or refused (a stale emulator still runs, the boot record can't be written, the
+# emulator exited during a hold) · 75 device-busy (or --exec with no ready hold) · 124 <cmd>
+# timed out · 128+N ended by signal N (after full cleanup).
+trap '' PIPE
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -89,6 +107,22 @@ alive() {
     stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
     stat=${stat##*) }
     [[ ${stat%% *} != Z ]]
+}
+
+# start_time <pid>: the process's start time (/proc/<pid>/stat field 22), its identity across
+# pid reuse.
+start_time() {
+    local stat f
+    [[ ${1:-} =~ ^[0-9]+$ ]] || return 1
+    stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+    stat=${stat##*) }
+    read -ra f <<<"$stat"
+    [[ -n ${f[19]:-} ]] && echo "${f[19]}"
+}
+
+# same_leader <pgid> <start time>: that group's leader still runs and is the recorded process.
+same_leader() {
+    [[ -n ${2:-} ]] && alive "$1" && [[ $(start_time "$1") == "$2" ]]
 }
 
 # ---------------------------------------------------------------- arguments
@@ -206,15 +240,19 @@ stop_group() {
     fi
 }
 
-# stop_execs: every registered --exec group (a running hold's, or a dead holder's) goes.
+# stop_execs: every registered --exec group (a running hold's, or a dead holder's) goes, when
+# its leader is still the recorded process; a stale record (pid gone or reused) is dropped.
 stop_execs() {
-    local f g
+    local f g t
     for f in "$state"/.avd.exec.*; do
         [[ -e $f ]] || continue
-        g=$(head -n 1 "$f" 2>/dev/null)
-        if [[ $g =~ ^[0-9]+$ ]]; then
+        g=$(sed -n 1p "$f" 2>/dev/null) t=$(sed -n 2p "$f" 2>/dev/null)
+        if [[ $g =~ ^[0-9]+$ ]] && same_leader "$g" "$t"; then
             say "stopping a --exec (process group $g)"
             stop_group "$g" 3000
+        else
+            say "not stopping process group ${g:-?} from $f: its leader isn't the recorded" \
+                "--exec (gone, or the pid was reused); dropping the stale record"
         fi
         rm -f "$f"
     done
@@ -265,8 +303,12 @@ case $action in
             done
         ) </dev/null >/dev/null 2>&1 &
         stamp_pid=$!
-        exec_pgid='' exec_file=''
+        exec_pgid='' exec_file='' exec_launching=0 pre_fork=$stamp_pid
         end_exec() {
+            # A signal between the fork and the assignment: the fork already set $!.
+            if [[ -z $exec_pgid ]] && ((exec_launching)) && [[ ${!:-} != "$pre_fork" ]]; then
+                exec_pgid=$!
+            fi
             kill "$stamp_pid" 2>/dev/null
             [[ -n $exec_pgid ]] && stop_group "$exec_pgid" 3000
             [[ -n $exec_pgid ]] && wait "$exec_pgid" 2>/dev/null
@@ -282,10 +324,13 @@ case $action in
         trap 'on_exec_signal 15' TERM
         trap 'on_exec_signal 1' HUP
         # timeout makes itself a process group leader: its pid is <cmd>'s process group.
-        timeout -k 5 "$timeout_s" "${cmd[@]}" <&0 &
+        exec_launching=1
+        timeout -k 5 "$timeout_s" env --default-signal=PIPE "${cmd[@]}" <&0 &
         exec_pgid=$!
+        exec_launching=0
         exec_file=$state/.avd.exec.$exec_pgid
-        echo "$exec_pgid" >"$exec_file"
+        printf '%s\n%s\n' "$exec_pgid" "$(start_time "$exec_pgid")" >"$state/.avd.exec-tmp.$exec_pgid" &&
+            mv -f "$state/.avd.exec-tmp.$exec_pgid" "$exec_file"
         # A hold that started stopping meanwhile may have missed the registration.
         if [[ $(field pid) != "$h_pid" || $(field mode) != hold || $(field ready) != 1 ]]; then
             end_exec
@@ -312,16 +357,18 @@ task=${task//$'\n'/ }
 
 # The worst case of cleanup's own timeouts (stop_cmd, stop_execs, shell sync, emu kill, the
 # emulator's exit, the KILL fallback), each with timeout's -k grace; the driver rule adds it.
-readonly cmd_grace=5 exec_grace=5 kill_t=15 kill_wait=10
+readonly cmd_grace=8 exec_grace=5 kill_t=15 kill_wait=10
 cleanup_bound=$(awk -v s="$stop_timeout" -v c="$cmd_grace" -v e="$exec_grace" -v k="$kill_t" \
     -v w="$kill_wait" 'BEGIN { print c + e + (s + 2) + (k + 2) + s + w }')
 
 effective_wait=$wait_s
 if [[ -n ${TRIP_DRIVER:-} ]]; then
-    floor=$(awk -v i="${AVD_RUN_IDLE:-1800}" -v b="$cleanup_bound" 'BEGIN { print i + b + 60 }')
+    floor=$(awk -v i="${AVD_RUN_IDLE:-1800}" -v t="$boot_timeout" -v b="$cleanup_bound" \
+        'BEGIN { print i + t + b + 60 }')
     effective_wait=$(awk -v w="$wait_s" -v f="$floor" 'BEGIN { print (w > f ? w : f) }')
     say "driver unit: waiting up to ${effective_wait}s for the device (idle" \
-        "${AVD_RUN_IDLE:-1800}s + cleanup bound ${cleanup_bound}s + 60s, or --wait if longer)"
+        "${AVD_RUN_IDLE:-1800}s + boot timeout ${boot_timeout}s + cleanup bound" \
+        "${cleanup_bound}s + 60s, or --wait if longer)"
 fi
 
 boot_mode=$boot
@@ -350,10 +397,12 @@ fi
 
 stale_pid=$(field emulator_pid)
 stale_cmd_pgid=$(field cmd_pgid)
+stale_cmd_start=$(field cmd_pgid_start)
 rm -f "$active"
 [[ $mode == hold ]] && rm -f "$release"
 started=$(date +%s)
-emu_pid='' cmd_pid='' cmd_pgid='' ready=0 cleaned=0 booted=0 stop_clean=0 recorded=0
+emu_pid='' cmd_pid='' cmd_pgid='' cmd_pgid_start='' ready=0 cleaned=0 booted=0 stop_clean=0
+recorded=0 launching='' pre_fork='' boot_start_ms=0
 
 write_holder() {
     local tmp=$holder.tmp.$$
@@ -366,14 +415,34 @@ write_holder() {
         echo "ready=$ready"
         [[ -z $emu_pid ]] || echo "emulator_pid=$emu_pid"
         [[ -z $cmd_pgid ]] || echo "cmd_pgid=$cmd_pgid"
+        [[ -z $cmd_pgid_start ]] || echo "cmd_pgid_start=$cmd_pgid_start"
         echo "started=$started"
     } >"$tmp" && mv -f "$tmp" "$holder"
 }
 
-# write_boot_record <last> <yes|no>: trip-main's boot record (D6), replaced atomically.
+# write_boot_record <last> <yes|no>: trip-main's boot record (D6), replaced atomically, then read
+# back; fails when the write or the read-back does. (One writer: the lock is held.)
 write_boot_record() {
-    local tmp=$boot_record.tmp.$$
-    echo "last=$1 clean=$2" >"$tmp" && mv -f "$tmp" "$boot_record"
+    local tmp=$boot_record.tmp want="last=$1 clean=$2"
+    if ! { echo "$want" >"$tmp" && mv -f "$tmp" "$boot_record"; } 2>/dev/null; then
+        rm -f "$tmp" 2>/dev/null
+        return 1
+    fi
+    [[ $(head -n 1 "$boot_record" 2>/dev/null) == "$want" ]]
+}
+
+# quick_boot_saved: this AVD's Quick Boot snapshot (snapshots/default_boot/snapshot.pb in the AVD
+# dir its <avd home>/<avd>.ini names) was written after this boot started.
+quick_boot_saved() {
+    local home dir m
+    home=${ANDROID_AVD_HOME:-}
+    if [[ -z $home ]]; then
+        if [[ -n ${ANDROID_USER_HOME:-} ]]; then home=$ANDROID_USER_HOME/avd; else home=$HOME/.android/avd; fi
+    fi
+    dir=$(sed -n 's/^path=//p' "$home/$avd.ini" 2>/dev/null | head -n 1 | tr -d '\r')
+    [[ -n $dir ]] || return 1
+    m=$(stat -c %.3Y "$dir/snapshots/default_boot/snapshot.pb" 2>/dev/null | tr -d .)
+    [[ $m =~ ^[0-9]+$ ]] && ((m > boot_start_ms))
 }
 
 # Every adb call runs with fd 9 closed: a dead adb server is restarted by the next call, which
@@ -382,7 +451,7 @@ write_boot_record() {
 adb_t() {
     local t=$1
     shift
-    timeout -k 2 "$t" env --default-signal=INT,TERM,HUP adb "$@" 9>&-
+    timeout -k 2 "$t" env --default-signal=INT,TERM,HUP,PIPE adb "$@" 9>&-
 }
 
 # wait_gone <pid> <ms>: polls until the pid has exited, up to <ms> (a signal can't cut it short).
@@ -393,15 +462,32 @@ wait_gone() {
 }
 
 # stop_cmd: <cmd>'s whole process group (timeout's), even when timeout has already exited and
-# only a background leftover remains.
+# only a background leftover remains. A cmd caught right after its fork (not yet its own group
+# leader) is KILLed by pid, then its group is swept again.
 stop_cmd() {
     if alive "$cmd_pid"; then
         say "stopping <cmd> (pid $cmd_pid)"
         kill -TERM "$cmd_pid" 2>/dev/null
     fi
-    [[ -n $cmd_pgid ]] && stop_group "$cmd_pgid" $((cmd_grace * 1000 - 2000))
+    [[ -n $cmd_pgid ]] && stop_group "$cmd_pgid" 3000
+    if alive "$cmd_pid" && ! wait_gone "$cmd_pid" 1000; then
+        kill -KILL "$cmd_pid" 2>/dev/null
+        [[ -n $cmd_pgid ]] && stop_group "$cmd_pgid" 1000
+    fi
     [[ -n $cmd_pid ]] && wait "$cmd_pid" 2>/dev/null
     cmd_pid=''
+}
+
+# adopt_fork: a signal that came between a fork and its pid's assignment (bash sets $! at the
+# fork) leaves the pid variable empty while launching: take $!.
+adopt_fork() {
+    local last=${!:-}
+    [[ -n $launching && -n $last && $last != "$pre_fork" ]] || return 0
+    case $launching in
+        emulator) [[ -n $emu_pid ]] || emu_pid=$last ;;
+        cmd) [[ -n $cmd_pid ]] || cmd_pid=$last cmd_pgid=$last ;;
+    esac
+    launching=''
 }
 
 # stop_emulator: sync, emu kill, then poll for the exit; sets stop_clean when all three went
@@ -446,13 +532,20 @@ cleanup() {
     trap '' INT TERM HUP
     ((cleaned)) && return 0
     cleaned=1
+    adopt_fork
     mode=stopping ready=0
     write_holder
     stop_cmd
     stop_execs
     stop_emulator
     if ((recorded && stop_clean)); then
-        write_boot_record "$boot_mode" yes
+        if [[ $boot_mode == saved ]] && ! quick_boot_saved; then
+            say "the stop saved no Quick Boot state (snapshots/default_boot/snapshot.pb not" \
+                "written since this boot); recording clean=no"
+            write_boot_record "$boot_mode" no || say "couldn't write $boot_record"
+        else
+            write_boot_record "$boot_mode" yes || say "couldn't record the clean stop in $boot_record"
+        fi
     fi
     rm -f "$holder" "$active"
     # fd 9 closes, and the lock is released, when this process exits.
@@ -472,12 +565,20 @@ write_holder
 
 adb_t 30 start-server >/dev/null 2>&1 || say "adb start-server failed"
 
+# stale_emulator_runs: the previous holder's emulator_pid still runs, as an emulator.
+stale_emulator_runs() {
+    alive "$stale_pid" && grep -qE 'emulator|qemu' <(tr '\0' ' ' <"/proc/$stale_pid/cmdline" 2>/dev/null)
+}
+
 # D3: what a dead holder left goes before this one boots.
 stop_stale() {
     local list s deadline
-    if group_alive "$stale_cmd_pgid"; then
+    if same_leader "$stale_cmd_pgid" "$stale_cmd_start"; then
         say "stopping the previous holder's <cmd> (process group $stale_cmd_pgid)"
         stop_group "$stale_cmd_pgid" 3000
+    elif group_alive "$stale_cmd_pgid"; then
+        say "not stopping process group $stale_cmd_pgid: its leader isn't the previous holder's" \
+            "<cmd> (gone, or the pid was reused)"
     fi
     stop_execs
     list=$(adb_t 15 devices 2>/dev/null | awk 'NR > 1 && $1 ~ /^emulator-[0-9]+$/ { print $1 }')
@@ -493,8 +594,7 @@ stop_stale() {
             sleep 0.2
         done
     fi
-    if alive "$stale_pid" &&
-        tr '\0' ' ' <"/proc/$stale_pid/cmdline" 2>/dev/null | grep -qE 'emulator|qemu'; then
+    if stale_emulator_runs; then
         say "stopping the previous holder's emulator (pid $stale_pid)"
         kill -TERM -- "-$stale_pid" 2>/dev/null
         kill -TERM "$stale_pid" 2>/dev/null
@@ -513,8 +613,13 @@ boot_failed() {
     exit 3
 }
 
-if adb_t 15 devices 2>/dev/null | awk 'NR > 1 { print $1 }' | grep -qxF "$serial"; then
-    boot_failed "$serial is still in adb devices after the stale-emulator stop"
+# Nothing boots beside an emulator that survived the stale stop (any emulator-* serial).
+left=$(adb_t 15 devices 2>/dev/null | awk 'NR > 1 && $1 ~ /^emulator-[0-9]+$/ { printf "%s ", $1 }')
+stale_emulator_runs && left+="pid $stale_pid "
+if [[ -n $left ]]; then
+    say "a stale emulator still runs: ${left% }; not booting"
+    cleanup
+    exit 3
 fi
 
 flags=(-avd "$avd" -no-window -no-audio -no-boot-anim -port "$port")
@@ -540,12 +645,19 @@ elif [[ $avd == "$protected" ]]; then
 fi
 ((wipe)) && flags+=(-wipe-data)
 if [[ $avd == "$protected" ]]; then
-    write_boot_record "$boot_mode" no
+    if ! write_boot_record "$boot_mode" no; then
+        say "can't write the boot record $boot_record (clean=no before the boot); not booting"
+        cleanup
+        exit 3
+    fi
     recorded=1
 fi
 say "booting $avd (${flags[*]:2})"
-setsid emulator "${flags[@]}" </dev/null >>"$state/.avd.emulator.log" 2>&1 9>&- &
+boot_start_ms=$(now_ms)
+pre_fork=${!:-} launching=emulator
+setsid env --default-signal=PIPE emulator "${flags[@]}" </dev/null >>"$state/.avd.emulator.log" 2>&1 9>&- &
 emu_pid=$!
+launching=''
 write_holder
 
 deadline=$(($(now_ms) + $(to_ms "$boot_timeout")))
@@ -570,9 +682,11 @@ if ((${#cmd[@]})); then
     # Backgrounded and waited on: bash defers a trap until a foreground child exits. `<&0` keeps
     # stdin (a background job's would be /dev/null). timeout makes itself a process group
     # leader, so its pid is <cmd>'s process group, recorded for cleanup and for D3.
-    timeout -k 3 "$timeout_s" "${cmd[@]}" <&0 9>&- &
-    cmd_pid=$!
-    cmd_pgid=$cmd_pid
+    pre_fork=${!:-} launching=cmd
+    timeout -k 3 "$timeout_s" env --default-signal=PIPE "${cmd[@]}" <&0 9>&- &
+    cmd_pid=$! cmd_pgid=$!
+    launching=''
+    cmd_pgid_start=$(start_time "$cmd_pgid")
     write_holder
     wait "$cmd_pid"
     rc=$?
@@ -587,8 +701,14 @@ if [[ $mode == hold ]]; then
     touch "$active"
     ready=1
     write_holder
-    echo "held: serial $serial; release with: scripts/avd-run --release" >&2
+    if [[ $task == signin:* ]]; then how="press Enter in avd-signin"; else how="scripts/avd-run --release $$"; fi
+    echo "held: serial $serial; release with: $how" >&2
     while :; do
+        if ! alive "$emu_pid"; then
+            say "the emulator exited during the hold"
+            cleanup
+            exit 3
+        fi
         if [[ -e $release ]]; then
             rm -f "$release"
             say "released: release file"

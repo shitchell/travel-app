@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A stub scrcpy (the viewer) for the device-owner tests: it never opens a window. It logs
 # `scrcpy <argv>` and `scrcpy-env ...` to $AVD_STUB_LOG, writes its pid to
-# $AVD_STUB_DIR/scrcpy.pid, and stays alive until signalled.
+# $AVD_STUB_DIR/scrcpy.pid, and stays alive until signalled. While $AVD_STUB_DIR/scrcpy-fail
+# exists it exits 1 at once (logging `scrcpy-fail <pid>`), as with no display session.
 set -u
 dir=${AVD_STUB_DIR:?stub scrcpy: AVD_STUB_DIR unset}
 log=${AVD_STUB_LOG:?stub scrcpy: AVD_STUB_LOG unset}
@@ -11,6 +12,11 @@ echo $$ >"$dir/scrcpy.pid"
 printf 'scrcpy %s\n' "$*" >>"$log"
 printf 'scrcpy-env ADB=%s WAYLAND_DISPLAY=%s DISPLAY=%s XDG_RUNTIME_DIR=%s\n' "${ADB-<unset>}" \
     "${WAYLAND_DISPLAY-<unset>}" "${DISPLAY-<unset>}" "${XDG_RUNTIME_DIR-<unset>}" >>"$log"
+if [[ -e $dir/scrcpy-fail ]]; then
+    echo "ERROR: Could not open display (stub)" >&2
+    printf 'scrcpy-fail %s\n' "$$" >>"$log"
+    exit 1
+fi
 trap 'printf "scrcpy-exit %s\n" "$$" >>"$log"; exit 0' TERM INT HUP
 while :; do
     sleep 0.1 &
