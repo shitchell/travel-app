@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# A stub Android emulator for the device-owner tests (BUILD 5.4.1). It never starts the real one. It logs
+# `emulator-start <pid> <argv>` to $AVD_STUB_LOG, writes its pid to $AVD_STUB_DIR/emulator.pid,
+# "boots" after $AVD_STUB_BOOT_DELAY (marks $AVD_STUB_DIR/booted), and stays alive until the
+# stub adb's `emu kill` asks it to exit (then it waits $AVD_STUB_SHUTDOWN_DELAY seconds, logs
+# `emulator-exit <pid> kill` and exits) or until it is signalled.
+#
+# $AVD_STUB_DIR/emulator.mode: `die` (exit at once, boot failure) or `hang` (never boots).
+# A second stub emulator started while one is alive is recorded in $AVD_STUB_DIR/overlap.
+set -u
+dir=${AVD_STUB_DIR:?stub emulator: AVD_STUB_DIR unset}
+log=${AVD_STUB_LOG:?stub emulator: AVD_STUB_LOG unset}
+exec 3>&- </dev/null >>"$dir/emulator.out" 2>&1
+pid=$$
+echo "$pid" >>"$dir/pids"
+if [[ -s $dir/emulator.pid ]] && kill -0 "$(cat "$dir/emulator.pid")" 2>/dev/null; then
+    printf 'OVERLAP: %s started while %s runs\n' "$pid" "$(cat "$dir/emulator.pid")" >>"$dir/overlap"
+fi
+printf 'emulator-start %s %s\n' "$pid" "$*" >>"$log"
+echo "$pid" >"$dir/emulator.pid"
+echo "$pid" >>"$dir/emulator.pids"
+avd=
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+    [[ ${args[i]} == -avd ]] && avd=${args[i + 1]:-}
+done
+echo "$avd" >"$dir/emulator.avd"
+
+gone() {
+    printf 'emulator-exit %s %s\n' "$pid" "$1" >>"$log"
+    if [[ $(cat "$dir/emulator.pid" 2>/dev/null) == "$pid" ]]; then
+        rm -f "$dir/emulator.pid" "$dir/booted"
+    fi
+    exit "$2"
+}
+trap 'gone TERM 143' TERM
+trap 'gone INT 130' INT
+trap 'gone HUP 129' HUP
+
+mode=$(cat "$dir/emulator.mode" 2>/dev/null || true)
+[[ $mode == die ]] && gone died 1
+if [[ $mode != hang ]]; then
+    sleep "${AVD_STUB_BOOT_DELAY:-0.2}" &
+    wait $!
+    echo "$pid" >"$dir/booted"
+fi
+while [[ ! -e $dir/kill.$pid ]]; do
+    sleep 0.05 &
+    wait $!
+done
+sleep "${AVD_STUB_SHUTDOWN_DELAY:-0}" &
+wait $!
+gone kill 0

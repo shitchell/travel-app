@@ -1,0 +1,471 @@
+#!/usr/bin/env bats
+# scripts/avd-run, the one device owner (BUILD 5.4.1, D1-D4, D7), against the stub adb and
+# emulator: the exit paths and signals, the stale emulator after a SIGKILL, waits and
+# `device-busy`, the cmd timeout, the lock's descriptor, the refusals, and the boot flags.
+# Held mode and the driver-unit rule are in avd-run-hold.bats.
+
+load helpers
+
+setup() { common_setup; }
+teardown() { common_teardown; }
+
+# start_holder [avd-run args after the AVD]: avd-run trip-main in the background; returns once
+# it holds the device, the emulator has booted and the cmd has started. H is its pid.
+start_holder() {
+    avd_run_bg holder trip-main "$@"
+    H=$BG
+    wait_up 15 "$H" holding "$H"
+    wait_up 10 "$H" cmd_started
+}
+
+has_flag() { [[ " $1 " == *" $2 "* ]]; }
+
+# ---------------------------------------------------------------- exit paths (D2)
+
+@test "normal exit: avd-run returns the cmd's 0; lock free, no emulator, sync then emu kill" {
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    assert_clean_stop
+}
+
+@test "an error in the cmd: avd-run returns the cmd's exit code (7) after the same clean stop" {
+    run avd_run trip-main -- device-cmd --exit 7
+    [ "$status" -eq 7 ]
+    assert_clean_stop
+}
+
+@test "an error at boot (no sys.boot_completed in the boot timeout): exit 3, lock free, no emulator" {
+    echo hang >"$AVD_STUB_DIR/emulator.mode"
+    export AVD_RUN_BOOT_TIMEOUT=2
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 3 ]
+    not cmd_started
+    lock_free
+    no_emulator_alive
+    [ ! -e "$HOLDER" ]
+}
+
+@test "an error at boot (the emulator exits at once): exit 3, lock free, cmd never runs" {
+    echo die >"$AVD_STUB_DIR/emulator.mode"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 3 ]
+    not cmd_started
+    lock_free
+    no_emulator_alive
+    [ ! -e "$HOLDER" ]
+}
+
+@test "SIGINT to the process group (a terminal interrupt) while the cmd runs: exit 130 after a clean stop" {
+    start_holder -- device-cmd --sleep 60
+    kill -INT -- "-$H"
+    reap "$H" 15
+    [ "$RC" = 130 ]
+    assert_clean_stop
+}
+
+@test "SIGTERM to avd-run alone while the cmd runs: exit 143 after a clean stop" {
+    start_holder -- device-cmd --sleep 60
+    kill -TERM "$H"
+    reap "$H" 15
+    [ "$RC" = 143 ]
+    assert_clean_stop
+    dead "$(cmd_pid)"
+}
+
+@test "SIGHUP to avd-run alone (a closed tmux window): exit 129 after a clean stop" {
+    start_holder -- device-cmd --sleep 60
+    kill -HUP "$H"
+    reap "$H" 15
+    [ "$RC" = 129 ]
+    assert_clean_stop
+    dead "$(cmd_pid)"
+}
+
+@test "a signal while the cmd runs: cleanup starts within a few seconds, not when the cmd ends" {
+    start_holder -- device-cmd --sleep 60
+    t0=$(now_ms)
+    kill -TERM "$H"
+    wait_for 5 grep -qE '^adb .*-s emulator-5554 shell sync' "$AVD_STUB_LOG"
+    (($(now_ms) - t0 < 5000))
+    reap "$H" 10
+    [ "$RC" = 143 ]
+    (($(now_ms) - t0 < 10000))
+    dead "$(cmd_pid)"
+    assert_clean_stop
+}
+
+@test "a signal while a cmd that ignores TERM runs: the cmd is killed and avd-run ends promptly" {
+    start_holder -- bash -c 'trap "" TERM INT HUP; printf "cmd-start %s\n" $$ >>"$AVD_STUB_LOG"
+        echo $$ >"$AVD_STUB_DIR/cmd.pid"; while :; do sleep 0.1; done'
+    stubborn=$(cmd_pid)
+    t0=$(now_ms)
+    kill -TERM "$H"
+    reap "$H" 20
+    [ "$RC" = 143 ]
+    (($(now_ms) - t0 < 15000))
+    dead "$stubborn"
+    assert_clean_stop
+}
+
+# ------------------------------------------- a waiter never boots while the first shuts down
+
+# waiter_case <how>: a holder (stub shutdown takes 2s) and a blocked waiter; the holder ends by
+# <how>; the waiter's emulator starts only after the first emulator's exit.
+waiter_case() {
+    export AVD_STUB_SHUTDOWN_DELAY=2
+    local cmd=(device-cmd --wait-go)
+    [[ $1 == error ]] && cmd+=(--exit 7)
+    start_holder -- "${cmd[@]}"
+    first=$(emulator_pid)
+    avd_run_bg waiter trip-main --wait 30 -- device-cmd
+    W=$BG
+    sleep 0.5
+    alive "$W"
+    [ "$(emulator_starts)" -eq 1 ]
+    case $1 in
+        normal | error) go ;;
+        INT) kill -INT -- "-$H" ;;
+        TERM | HUP) kill "-$1" "$H" ;;
+    esac
+    reap "$W" 30
+    [ "$RC" = 0 ]
+    gone=$(line_of "^emulator-exit $first ")
+    second=$(line_of '^emulator-start ' 2)
+    [ -n "$gone" ]
+    [ -n "$second" ]
+    ((gone < second))
+    no_overlap
+    assert_clean_stop 2
+}
+
+@test "a waiter never boots while the first emulator is shutting down: normal exit" {
+    waiter_case normal
+}
+
+@test "a waiter never boots while the first emulator is shutting down: cmd error" {
+    waiter_case error
+}
+
+@test "a waiter never boots while the first emulator is shutting down: SIGINT" {
+    waiter_case INT
+}
+
+@test "a waiter never boots while the first emulator is shutting down: SIGTERM to avd-run alone" {
+    waiter_case TERM
+}
+
+@test "a waiter never boots while the first emulator is shutting down: SIGHUP to avd-run alone" {
+    waiter_case HUP
+}
+
+# ---------------------------------------------------------------- SIGKILL and stale emulators (D3)
+
+@test "SIGKILL to a holder: the next holder stops the stale emulator before it boots its own" {
+    start_holder -- device-cmd --sleep 60
+    stale=$(emulator_pid)
+    kill -KILL "$H"
+    reap "$H" 5
+    [ "$RC" = 137 ]
+    alive "$stale"
+    lock_free
+    run avd_run trip-main --wait 5 -- device-cmd
+    [ "$status" -eq 0 ]
+    dead "$stale"
+    kill1=$(line_of '^adb .*-s emulator-5554 emu kill')
+    gone=$(line_of "^emulator-exit $stale ")
+    second=$(line_of '^emulator-start ' 2)
+    [ -n "$kill1" ]
+    [ -n "$gone" ]
+    [ -n "$second" ]
+    ((kill1 < gone && gone < second))
+    no_overlap
+    lock_free
+    no_emulator_alive
+}
+
+@test "SIGKILL to a holder whose emulator's console is dead: the next holder kills its emulator_pid" {
+    export AVD_RUN_STOP_TIMEOUT=2
+    start_holder -- device-cmd --sleep 60
+    stale=$(emulator_pid)
+    [ "$(holder_field emulator_pid)" = "$stale" ]
+    kill -KILL "$H"
+    reap "$H" 5
+    [ "$RC" = 137 ]
+    : >"$AVD_STUB_DIR/console-dead"
+    avd_run_bg next trip-main --wait 5 -- device-cmd --wait-go
+    N=$BG
+    wait_up 30 "$N" holding "$N"
+    dead "$stale"
+    no_overlap
+    rm -f "$AVD_STUB_DIR/console-dead"
+    go
+    reap "$N" 20
+    [ "$RC" = 0 ]
+    lock_free
+    no_emulator_alive
+}
+
+@test "the stale-emulator stop touches only emulator-* serials, never a phone over Wi-Fi" {
+    printf '192.0.2.1:5555\tdevice\n' >"$AVD_STUB_DIR/devices"
+    start_holder -- device-cmd --sleep 60
+    kill -KILL "$H"
+    reap "$H" 5
+    [ "$RC" = 137 ]
+    run avd_run trip-main --wait 5 -- device-cmd
+    [ "$status" -eq 0 ]
+    [ ! -e "$AVD_STUB_DIR/phone-touched" ]
+    not grep -qE '^adb .*192\.0\.2\.1' "$AVD_STUB_LOG"
+    # Every emu kill names an emulator serial.
+    [ -z "$(grep -E '^adb .*emu kill' "$AVD_STUB_LOG" | grep -vE -- '-s emulator-[0-9]+ ')" ]
+    no_overlap
+    no_emulator_alive
+}
+
+# ---------------------------------------------------------------- waits and device-busy (D4)
+
+@test "a second caller waits while one holds the device, and boots nothing until it is free" {
+    start_holder --task "first" -- device-cmd --wait-go
+    avd_run_bg waiter trip-main --wait 20 -- device-cmd
+    W=$BG
+    sleep 1.5
+    alive "$W"
+    [ "$(emulator_starts)" -eq 1 ]
+    [ "$(holder_field pid)" = "$H" ]
+    [ "$(grep -c '^cmd-start ' "$AVD_STUB_LOG")" -eq 1 ]
+    go
+    reap "$H" 15
+    [ "$RC" = 0 ]
+    reap "$W" 20
+    [ "$RC" = 0 ]
+    [ "$(emulator_starts)" -eq 2 ]
+    no_overlap
+}
+
+@test "at its deadline a waiter exits 75 (device-busy) naming the holder's pid, AVD and task" {
+    start_holder --task "spike 3: explore" -- device-cmd --wait-go
+    t0=$(now_ms)
+    run avd_run trip-main --wait 2 -- device-cmd
+    elapsed=$(($(now_ms) - t0))
+    [ "$status" -eq 75 ]
+    ((elapsed >= 1800 && elapsed < 8000))
+    [[ $output == *device-busy* ]]
+    [[ $output == *"$H"* ]]
+    [[ $output == *trip-main* ]]
+    [[ $output == *"spike 3: explore"* ]]
+    # It left the holder alone and ran nothing.
+    [ "$(emulator_starts)" -eq 1 ]
+    [ "$(grep -c '^cmd-start ' "$AVD_STUB_LOG")" -eq 1 ]
+    holding "$H"
+}
+
+@test "AVD_RUN_WAIT sets the default wait deadline" {
+    start_holder -- device-cmd --wait-go
+    export AVD_RUN_WAIT=1
+    t0=$(now_ms)
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 75 ]
+    (($(now_ms) - t0 < 6000))
+    [[ $output == *device-busy* ]]
+}
+
+@test "a waiter signalled (INT, TERM, HUP) while blocked on the lock leaves the holder's emulator alone" {
+    start_holder --task holder -- device-cmd --wait-go
+    emu=$(emulator_pid)
+    for signal in INT TERM HUP; do
+        avd_run_bg "waiter-$signal" trip-main --wait 30 -- device-cmd
+        W=$BG
+        sleep 0.5
+        alive "$W"
+        if [[ $signal == INT ]]; then kill -INT -- "-$W"; else kill "-$signal" "$W"; fi
+        reap "$W" 5
+        rc=$RC
+        [ "$rc" != still-running ]
+        [ "$rc" -ne 0 ]
+    done
+    alive "$emu"
+    holding "$H"
+    [ "$(holder_field task)" = holder ]
+    [ "$(emulator_starts)" -eq 1 ]
+    not grep -qE '^adb .*(shell sync|emu kill)' "$AVD_STUB_LOG"
+    go
+    reap "$H" 15
+    [ "$RC" = 0 ]
+    assert_clean_stop
+}
+
+@test "a cmd that hangs past its timeout is stopped (exit 124) and the device is released" {
+    t0=$(now_ms)
+    run avd_run trip-main --timeout 2 -- device-cmd --sleep 60
+    [ "$status" -eq 124 ]
+    (($(now_ms) - t0 < 15000))
+    dead "$(cmd_pid)"
+    assert_clean_stop
+}
+
+@test "AVD_RUN_TIMEOUT sets the default cmd timeout" {
+    export AVD_RUN_TIMEOUT=2
+    run avd_run trip-main -- device-cmd --sleep 60
+    [ "$status" -eq 124 ]
+    assert_clean_stop
+}
+
+# ---------------------------------------------------------------- the lock's descriptor (D2)
+
+@test "no emulator, adb server or cmd holds the lock's descriptor (/proc/<pid>/fd)" {
+    start_holder -- device-cmd --wait-go
+    # The check can see the lock: avd-run itself holds it.
+    holds_lock_fd "$H"
+    emu=$(emulator_pid)
+    daemon=$(cat "$AVD_STUB_DIR/adb-daemon.pid")
+    alive "$emu"
+    alive "$daemon"
+    for p in "$emu" $(descendants "$emu") "$daemon" $(descendants "$daemon"); do
+        if holds_lock_fd "$p"; then
+            echo "pid $p ($(tr '\0' ' ' <"/proc/$p/cmdline")) holds the lock" >&2
+            false
+        fi
+    done
+    not grep -qF -- "$LOCK" "$AVD_STUB_DIR/cmd.fd"
+    go
+    reap "$H" 15
+    [ "$RC" = 0 ]
+    # The adb server outlives the run and still doesn't hold the lock.
+    alive "$daemon"
+    not holds_lock_fd "$daemon"
+    lock_free
+}
+
+@test "an adb server restarted by a later adb call (in cleanup) doesn't hold the lock" {
+    start_holder -- device-cmd --wait-go
+    old=$(cat "$AVD_STUB_DIR/adb-daemon.pid")
+    kill -KILL "$old"
+    wait_for 5 dead "$old"
+    go
+    reap "$H" 15
+    [ "$RC" = 0 ]
+    new=$(cat "$AVD_STUB_DIR/adb-daemon.pid")
+    [ "$new" != "$old" ]
+    alive "$new"
+    not holds_lock_fd "$new"
+    lock_free
+}
+
+# ---------------------------------------------------------------- the holder file and --status
+
+@test "the holder file names pid, AVD, task, serial, mode=run, emulator_pid and start time" {
+    start_holder --task "device tester: C12" -- device-cmd --wait-go
+    [ "$(holder_field pid)" = "$H" ]
+    [ "$(holder_field avd)" = trip-main ]
+    [ "$(holder_field task)" = "device tester: C12" ]
+    [ "$(holder_field serial)" = emulator-5554 ]
+    [ "$(holder_field mode)" = run ]
+    [ "$(holder_field emulator_pid)" = "$(emulator_pid)" ]
+    started=$(holder_field started)
+    now=$(date +%s)
+    ((started <= now && started > now - 60))
+    go
+    reap "$H" 15
+    [ "$RC" = 0 ]
+    [ ! -e "$HOLDER" ]
+}
+
+@test "the default task is the cmd line" {
+    start_holder -- device-cmd --wait-go
+    [[ $(holder_field task) == *device-cmd* ]]
+}
+
+@test "--status prints the holder while the device is held, and free when it isn't" {
+    run avd_run --status
+    [ "$status" -eq 0 ]
+    [[ $output == *free* ]]
+    start_holder --task probe -- device-cmd --wait-go
+    run avd_run --status
+    [ "$status" -eq 0 ]
+    [[ $output == *"pid=$H"* ]]
+    [[ $output == *"task=probe"* ]]
+}
+
+@test "the cmd runs with ANDROID_SERIAL=emulator-5554, after the adb server was started" {
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    grep -q '^cmd-start [0-9]* serial=emulator-5554$' "$AVD_STUB_LOG"
+    server=$(line_of '^adb .*start-server')
+    boot=$(line_of '^emulator-start ')
+    [ -n "$server" ]
+    [ -n "$boot" ]
+    ((server < boot))
+}
+
+# ---------------------------------------------------------------- refusals (D7)
+
+@test "trip-main with --wipe-data is refused (exit 2): nothing started, no lock wait" {
+    start_holder -- device-cmd --wait-go
+    : >"$AVD_STUB_LOG"
+    t0=$(now_ms)
+    run avd_run trip-main --wipe-data --wait 10 -- device-cmd
+    [ "$status" -eq 2 ]
+    (($(now_ms) - t0 < 3000))
+    [ ! -s "$AVD_STUB_LOG" ]
+    holding "$H"
+}
+
+@test "trip-main with --wipe-data is refused (exit 2) when the device is free too" {
+    run avd_run trip-main --wipe-data -- device-cmd
+    [ "$status" -eq 2 ]
+    [ ! -s "$AVD_STUB_LOG" ]
+    [ ! -e "$HOLDER" ]
+}
+
+@test "--wipe-data on a throwaway name reaches the emulator as -wipe-data" {
+    run avd_run trip-throwaway-1 --wipe-data -- device-cmd
+    [ "$status" -eq 0 ]
+    line=$(emulator_args)
+    has_flag "$line" "-avd trip-throwaway-1"
+    has_flag "$line" -wipe-data
+}
+
+# ---------------------------------------------------------------- boot flags and D6's record
+
+@test "an AVD not in .ai/avd.json cold-boots headless on port 5554 (-no-snapshot)" {
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    line=$(emulator_args)
+    for f in "-avd trip-main" -no-window -no-audio -no-boot-anim "-port 5554" -no-snapshot; do
+        has_flag "$line" "$f"
+    done
+}
+
+@test "D6's record boot=saved in .ai/avd.json boots trip-main from saved state (no snapshot flags)" {
+    printf '{"trip-main": {"boot": "saved", "evidence": "test"}}\n' >"$REPO/.ai/avd.json"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    line=$(emulator_args)
+    has_flag "$line" "-avd trip-main"
+    not has_flag "$line" -no-snapshot
+    not has_flag "$line" -snapshot
+    not has_flag "$line" -wipe-data
+}
+
+@test "D6's record boot=cold in .ai/avd.json boots trip-main with -no-snapshot" {
+    printf '{"trip-main": {"boot": "cold", "evidence": "test"}}\n' >"$REPO/.ai/avd.json"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    has_flag "$(emulator_args)" -no-snapshot
+}
+
+@test "--boot overrides D6's record for one run (saved over cold, cold over saved)" {
+    printf '{"trip-main": {"boot": "cold", "evidence": "test"}}\n' >"$REPO/.ai/avd.json"
+    run avd_run trip-main --boot saved -- device-cmd
+    [ "$status" -eq 0 ]
+    not has_flag "$(emulator_args 1)" -no-snapshot
+    printf '{"trip-main": {"boot": "saved", "evidence": "test"}}\n' >"$REPO/.ai/avd.json"
+    run avd_run trip-main --boot cold -- device-cmd
+    [ "$status" -eq 0 ]
+    has_flag "$(emulator_args 2)" -no-snapshot
+}
+
+@test "--snapshot <name> boots from that snapshot (-snapshot <name>)" {
+    run avd_run trip-throwaway-1 --snapshot clean -- device-cmd
+    [ "$status" -eq 0 ]
+    has_flag "$(emulator_args)" "-snapshot clean"
+}

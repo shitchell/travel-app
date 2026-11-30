@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# A stub adb for the device-owner tests (BUILD 5.4.1). It never talks to a real adb server or
+# device. Each call is logged as `adb <argv>` to $AVD_STUB_LOG. It models one emulator
+# (emulator-5554, alive while the stub emulator's pid in $AVD_STUB_DIR/emulator.pid is) plus any
+# extra `adb devices` lines in $AVD_STUB_DIR/devices (e.g. a phone, `192.0.2.1:5555	device`).
+#
+# start-server (and any other call, as real adb does) spawns a long-lived stub daemon that
+# inherits the caller's descriptors, so the fd test can see a leaked lock. Scripted replies:
+#   $AVD_STUB_DIR/dumpsys-account   `shell dumpsys account` (default: no accounts)
+#   $AVD_STUB_DIR/ui.xml            `uiautomator dump` (default: an empty screen)
+#   $AVD_STUB_DIR/console-dead      `emu kill` fails and the emulator keeps running
+# A call aimed at a non-emulator serial is recorded in $AVD_STUB_DIR/phone-touched.
+set -u
+dir=${AVD_STUB_DIR:?stub adb: AVD_STUB_DIR unset}
+log=${AVD_STUB_LOG:?stub adb: AVD_STUB_LOG unset}
+self=$(readlink -f "$0")
+
+if [[ ${1:-} == __daemon ]]; then
+    printf 'adb-daemon-start %s\n' "$$" >>"$log"
+    while :; do
+        sleep 0.2
+    done
+fi
+
+printf 'adb %s\n' "$*" >>"$log"
+
+alive() { [[ -s $1 ]] && kill -0 "$(cat "$1")" 2>/dev/null; }
+daemon_alive() { alive "$dir/adb-daemon.pid"; }
+emulator_alive() { alive "$dir/emulator.pid"; }
+start_daemon() {
+    daemon_alive && return 0
+    # Only stdio is redirected: every other descriptor of the caller is inherited, as with a
+    # real adb server forked by the client.
+    "$self" __daemon </dev/null >/dev/null 2>&1 &
+    echo $! >"$dir/adb-daemon.pid"
+    echo $! >>"$dir/pids"
+    echo "* daemon started successfully" >&2
+}
+devices() {
+    emulator_alive && printf 'emulator-5554\tdevice\n'
+    [[ -f $dir/devices ]] && cat "$dir/devices"
+    return 0
+}
+
+serial=${ANDROID_SERIAL:-}
+while (($#)); do
+    case $1 in
+        -s) serial=${2:-}; shift 2 ;;
+        -e) serial=emulator-5554; shift ;;
+        -d) serial=$(devices | awk '$1 !~ /^emulator-/ {print $1; exit}'); shift ;;
+        *) break ;;
+    esac
+done
+sub=${1:-}
+shift || true
+
+case $sub in
+    start-server) start_daemon; exit 0 ;;
+    kill-server)
+        if daemon_alive; then kill "$(cat "$dir/adb-daemon.pid")" 2>/dev/null; fi
+        rm -f "$dir/adb-daemon.pid"
+        exit 0
+        ;;
+    version) echo "Android Debug Bridge version 0.0.0-stub"; exit 0 ;;
+esac
+start_daemon 2>/dev/null
+
+case $sub in
+    devices)
+        echo "List of devices attached"
+        devices
+        echo
+        exit 0
+        ;;
+    forward | reverse) exit 0 ;;
+esac
+
+# A device command: resolve the target.
+if [[ -z $serial ]]; then
+    n=$(devices | grep -c .)
+    if ((n > 1)); then echo "adb: more than one device/emulator" >&2; exit 1; fi
+    serial=$(devices | awk '{print $1; exit}')
+fi
+if [[ $serial != emulator-* ]]; then
+    if [[ -n $serial ]] && devices | grep -q "^$serial[[:space:]]"; then
+        printf '%s %s %s\n' "$serial" "$sub" "$*" >>"$dir/phone-touched"
+        exit 0
+    fi
+fi
+
+if [[ $sub == wait-for-device || $sub == wait-for-any-device ]]; then
+    for _ in $(seq 600); do
+        emulator_alive && exit 0
+        sleep 0.05
+    done
+    exit 1
+fi
+
+if [[ $serial != emulator-5554 ]] || ! emulator_alive; then
+    echo "adb: device '${serial:-}' not found" >&2
+    exit 1
+fi
+emu_pid=$(cat "$dir/emulator.pid")
+booted() { [[ $(cat "$dir/booted" 2>/dev/null) == "$emu_pid" ]]; }
+
+ui() {
+    if [[ -f $dir/ui.xml ]]; then
+        cat "$dir/ui.xml"
+    else
+        printf '%s' "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node index=\"0\" text=\"\" resource-id=\"\" class=\"android.widget.FrameLayout\" package=\"com.android.launcher3\" bounds=\"[0,0][1080,2400]\" /></hierarchy>"
+    fi
+}
+
+case $sub in
+    emu)
+        case "$*" in
+            kill)
+                if [[ -e $dir/console-dead ]]; then
+                    echo "error: could not connect to emulator console" >&2
+                    exit 1
+                fi
+                : >"$dir/kill.$emu_pid"
+                echo "OK: killing emulator, bye bye"
+                exit 0
+                ;;
+            "avd snapshot save "*)
+                echo "${*##* }" >>"$dir/snapshots"
+                echo OK
+                exit 0
+                ;;
+            "avd name") cat "$dir/emulator.avd"; echo OK; exit 0 ;;
+            *) echo OK; exit 0 ;;
+        esac
+        ;;
+    shell | exec-out)
+        cmd="$*"
+        case $cmd in
+            *"getprop sys.boot_completed"*) booted && echo 1 || echo; exit 0 ;;
+            *"dumpsys account"*)
+                if [[ -f $dir/dumpsys-account ]]; then cat "$dir/dumpsys-account"; else printf 'Accounts: 0\n'; fi
+                exit 0
+                ;;
+            *"uiautomator dump"*)
+                path=${cmd##*uiautomator dump}
+                path=${path# }
+                path=${path%% *}
+                if [[ -z $path || $path == /dev/tty ]]; then
+                    ui
+                    echo "UI hierarchy dumped to: /dev/tty"
+                else
+                    echo "$path" >>"$dir/ui-dumped"
+                    echo "UI hierarchy dumped to: $path"
+                fi
+                exit 0
+                ;;
+            "cat "*)
+                if grep -qxF -- "${cmd#cat }" "$dir/ui-dumped" 2>/dev/null; then ui; exit 0; fi
+                echo "cat: ${cmd#cat }: No such file or directory" >&2
+                exit 1
+                ;;
+            *) exit 0 ;;
+        esac
+        ;;
+    pull)
+        if grep -qxF -- "${1:-}" "$dir/ui-dumped" 2>/dev/null; then
+            dst=${2:-.}
+            [[ -d $dst ]] && dst="$dst/$(basename "$1")"
+            ui >"$dst"
+            exit 0
+        fi
+        echo "adb: error: remote object '${1:-}' does not exist" >&2
+        exit 1
+        ;;
+    *) exit 0 ;;
+esac
