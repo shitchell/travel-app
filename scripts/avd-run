@@ -13,7 +13,11 @@
 # Options: --task <text> (who holds it, for device-busy; default the cmd line, or `hold`),
 # --wait <s> (lock deadline), --timeout <s> (cmd timeout), --idle <s> (hold's idle timeout),
 # --boot cold|saved (overrides .ai/avd.json for one run), --snapshot <name> (boot from a named
-# snapshot; refused for trip-main), --wipe-data (refused for trip-main).
+# snapshot; refused for trip-main), --wipe-data (refused for trip-main), --gpu <mode> (the
+# emulator's -gpu, e.g. swiftshader_indirect) and --feature <[-]Name> (repeatable; the emulator's
+# -feature, e.g. -Vulkan): graphics flags for throwaway boots (avd-throwaway passes them), whose
+# snapshot save the emulator refuses while a guest app renders with Vulkan (residue R1); both
+# refused for trip-main.
 #
 # Properties it serves (BUILD 5.4.1):
 #   D2  One emulator, only while the holder holds .ai/.avd.lock (fd 9, flock), in the main
@@ -63,7 +67,7 @@
 #       <avd home>/<avd>.ini, avd home $ANDROID_AVD_HOME, else $ANDROID_USER_HOME/avd, else
 #       $HOME/.android/avd). Otherwise it boots -no-snapshot-load (cold, saving fresh state on
 #       the clean stop), so a stale snapshot never rolls /data back.
-#   D7  --wipe-data (and --snapshot) naming trip-main is refused before anything starts.
+#   D7  --wipe-data (and --snapshot, --gpu, --feature) naming trip-main is refused before anything starts.
 #
 # Runtime files (gitignored) in the main checkout's .ai/: .avd.lock, .avd.holder (pid, avd, task,
 # serial, mode run|hold|stopping, ready, emulator_pid, cmd_pgid, cmd_pgid_start, started), .avd.release,
@@ -128,7 +132,7 @@ same_leader() {
 
 # ---------------------------------------------------------------- arguments
 
-action=run avd='' mode=run task='' boot='' snapshot='' wipe=0 cmd=() release_pid=''
+action=run avd='' mode=run task='' boot='' snapshot='' wipe=0 cmd=() release_pid='' gpu='' features=()
 wait_s=${AVD_RUN_WAIT:-600}
 timeout_s=${AVD_RUN_TIMEOUT:-1800}
 idle_s=${AVD_RUN_IDLE:-1800}
@@ -162,6 +166,8 @@ while (($#)); do
         --snapshot) [[ $action == run ]] || usage; need "$@"; snapshot=$2; shift 2 ;;
         --hold) [[ $action == run ]] || usage; mode=hold; shift ;;
         --wipe-data) [[ $action == run ]] || usage; wipe=1; shift ;;
+        --gpu) [[ $action == run ]] || usage; need "$@"; gpu=$2; shift 2 ;;
+        --feature) [[ $action == run ]] || usage; need "$@"; features+=("$2"); shift 2 ;;
         *) say "unknown argument $1"; usage ;;
     esac
 done
@@ -177,8 +183,17 @@ if [[ $action == run ]]; then
     if [[ -n $snapshot && $avd == "$protected" ]]; then
         refuse "refusing --snapshot on $protected (it boots only from its own fresh state; BUILD 5.4.1 D6)"
     fi
+    # D6: trip-main boots only in the configuration its marker test proved.
+    if [[ (-n $gpu || ${#features[@]} -gt 0) && $avd == "$protected" ]]; then
+        refuse "refusing --gpu/--feature on $protected (its boots stay as D6 proved them; BUILD 5.4.1 D6)"
+    fi
     [[ -z $boot || $boot == cold || $boot == saved ]] || refuse "--boot is cold or saved, not $boot"
     [[ -z $snapshot || $snapshot =~ ^[A-Za-z0-9._-]+$ ]] || refuse "bad snapshot name: $snapshot"
+    # Graphics flags (residue R1): one word each, so nothing else reaches the emulator's argv.
+    [[ -z $gpu || $gpu =~ ^[a-z][a-z0-9_]*$ ]] || refuse "bad --gpu mode: $gpu"
+    for f in "${features[@]}"; do
+        [[ $f =~ ^-?[A-Z][A-Za-z0-9]*$ ]] || refuse "bad --feature (a feature name, - to turn it off): $f"
+    done
     [[ $mode == hold || ${#cmd[@]} -gt 0 ]] || refuse "no <cmd> given (or use --hold)"
 fi
 [[ $action != exec || ${#cmd[@]} -gt 0 ]] || refuse "--exec needs -- <cmd>"
@@ -646,6 +661,8 @@ elif [[ $avd == "$protected" ]]; then
     fi
 fi
 ((wipe)) && flags+=(-wipe-data)
+[[ -n $gpu ]] && flags+=(-gpu "$gpu")
+for f in "${features[@]}"; do flags+=(-feature "$f"); done
 if [[ $avd == "$protected" ]]; then
     if ! write_boot_record "$boot_mode" no; then
         say "can't write the boot record $boot_record (clean=no before the boot); not booting"

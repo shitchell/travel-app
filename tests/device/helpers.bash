@@ -42,6 +42,8 @@ common_setup() {
 
     export AVD_RUN_WAIT=5 AVD_RUN_TIMEOUT=60 AVD_RUN_IDLE=30 AVD_RUN_BOOT_TIMEOUT=10
     export AVD_RUN_STOP_TIMEOUT=5 AVD_RUN_POLL=0.2 AVD_STUB_BOOT_DELAY=0.2 AVD_STUB_SHUTDOWN_DELAY=0
+    # The first-run settle (live default 5 s, residue R1) kept short for the stubs.
+    export AVD_THROWAWAY_ROUND=1
     unset TRIP_DRIVER ANDROID_SERIAL ADB AVD_SIGNIN_IDLE AVD_SIGNIN_VIEWER
     LOCK="$REPO/.ai/.avd.lock"
     HOLDER="$REPO/.ai/.avd.holder"

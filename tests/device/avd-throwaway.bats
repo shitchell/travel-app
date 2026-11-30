@@ -282,3 +282,53 @@ launcher_screen() {
     lock_free
     no_emulator_alive
 }
+
+# ---------------------------------------------------------------- graphics (residue R1)
+
+# Chrome rendering with Vulkan makes the emulator refuse `snapshot save` (UNSUPPORTED_VK_APP), so
+# both throwaway boots run with the graphics flags chosen by AVD_THROWAWAY_GRAPHICS.
+graphics_case() {
+    run throwaway -- device-cmd
+    [ "$status" -eq 0 ]
+    first=$(emulator_args 1)
+    second=$(emulator_args 2)
+    for flag in "$@"; do
+        has_flag "$first" "$flag"
+        has_flag "$second" "$flag"
+    done
+}
+
+@test "by default both throwaway boots run with Vulkan off for the guest (-feature -Vulkan)" {
+    graphics_case "-feature -Vulkan"
+}
+
+@test "AVD_THROWAWAY_GRAPHICS=swiftshader boots both with -gpu swiftshader_indirect" {
+    export AVD_THROWAWAY_GRAPHICS=swiftshader
+    graphics_case "-gpu swiftshader_indirect"
+    not has_flag "$first" "-feature -Vulkan"
+}
+
+@test "AVD_THROWAWAY_GRAPHICS=host adds no graphics flag; an unknown value is refused (exit 2)" {
+    export AVD_THROWAWAY_GRAPHICS=host
+    run throwaway -- device-cmd
+    [ "$status" -eq 0 ]
+    not has_flag "$(emulator_args 1)" -gpu
+    not has_flag "$(emulator_args 1)" -feature
+    not has_flag "$(emulator_args 2)" -gpu
+    not has_flag "$(emulator_args 2)" -feature
+    export AVD_THROWAWAY_GRAPHICS=bogus
+    run throwaway -- device-cmd
+    [ "$status" -eq 2 ]
+}
+
+@test "the first-run settle defaults to 5 s (live, Chrome with Vulkan off draws slowly)" {
+    unset AVD_THROWAWAY_ROUND
+    ui_with_text "No thanks"
+    mkdir -p "$AVD_STUB_DIR/ui.queue"
+    omnibox_screen "$AVD_STUB_DIR/ui.queue/01.xml"
+    t0=$(now_ms)
+    run throwaway -- device-cmd
+    [ "$status" -eq 0 ]
+    # Two rounds (the tap, then the cleared screen), each after the settle.
+    (($(now_ms) - t0 >= 9000))
+}

@@ -1,27 +1,26 @@
 # Device-owner chunk: residue (BUILD 5.4.1 legal moves)
 
-Each item fails safe (no second emulator, no unlocked run, no loss of `trip-main`'s state). Each
+Each open item fails safe (no second emulator, no unlocked run, no loss of `trip-main`'s state). Each
 one has a detection story and a candidate next step. Found and recorded by the chunk's L1,
 2026-11-30, after the chunk's two review fix rounds.
 
-## R1. `avd-throwaway` can't save its `clean` snapshot once Chrome renders with Vulkan
+## R1. (Resolved) `avd-throwaway` couldn't save its `clean` snapshot once Chrome rendered with Vulkan
 
-- **What:** live, at the round-2 code, the first run cleared Chrome 145's screens: Chrome was
-  detected, two taps, and the end state (omnibox, no first-run text) was verified. Then
-  `adb emu avd snapshot save clean` answered
-  `KO: Snapshot save is skipped. Reason: UNSUPPORTED_VK_APP`. The emulator refuses snapshots
-  while a guest app uses Vulkan. The chunk's first implementation "saved" it only because it saved before Chrome had
-  drawn its first-run screen.
-- **Why it's safe:** `avd-throwaway` exits 1 ("snapshot save clean failed: ..."), runs no
-  `<cmd>`, and deletes the AVD. `trip-main` isn't touched. Callers see a failed throwaway run,
-  never a pass.
-- **Detection:** that exit and message, at any throwaway run, including stage 0 step 5b's check
-  ("a throwaway AVD is created, booted and deleted through the owner"). **So 5b's throwaway leg
-  fails until this is fixed.**
-- **Candidate fix (not proven live):** boot throwaway AVDs with Vulkan off for the guest
-  (`-feature -Vulkan`), or with a software GPU (`-gpu swiftshader_indirect`), so Chrome uses GLES
-  and the snapshot can be saved. That needs an `avd-run` option to pass the flag through (D1
-  keeps every boot inside `avd-run`), a stub test, and one live throwaway run.
+- **What it was:** after the first run cleared Chrome 145's screens, `adb emu avd snapshot save
+clean` answered `KO: Snapshot save is skipped. Reason: UNSUPPORTED_VK_APP`. It failed safe: exit
+  1, AVD deleted, `trip-main` untouched.
+- **Fix:** `avd-run --gpu <mode>` and `--feature <[-]Name>` (validated single words, refused for
+  `trip-main`), and `avd-throwaway` boots both of its boots with `--feature -Vulkan` by default
+  (`AVD_THROWAWAY_GRAPHICS`: `no-vulkan`, `swiftshader` or `host`). With Vulkan off, Chrome draws
+  more slowly, so the first run's settle between rounds went from 1 s to 5 s.
+- **Live evidence (2026-11-30):** at a 1 s settle, `no-vulkan` found Chrome but dumps with no texts
+  until its misses ran out, and `swiftshader` never got Chrome to the foreground in 120 s. At a 5 s
+  settle, `no-vulkan` ran the whole cycle twice, the second time with every default: create, two
+  first-run taps, `snapshot clean saved`, boot from `clean` (Chrome's omnibox on about:blank),
+  delete, exit 0. `trip-main`'s disk images and boot record were unchanged.
+- **If it comes back:** `avd-throwaway` exits 1 with the `KO` message (Vulkan again) or 3 (first run
+  not cleared), and deletes the AVD. Try `AVD_THROWAWAY_GRAPHICS=swiftshader` with a longer
+  `AVD_THROWAWAY_CHROME_WAIT`, or a longer `AVD_THROWAWAY_ROUND`.
 
 ## R2. A hold started with a `<cmd>` can outlast the driver's wait floor
 

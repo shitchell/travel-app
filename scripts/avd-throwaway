@@ -27,8 +27,10 @@
 # Options: --name (default trip-throwaway-<pid>); --wait and --task go to both avd-run calls;
 # --timeout, --idle and --hold to the run of <cmd>. avd-throwaway sets --boot and --snapshot
 # itself. Settings (environment): AVD_THROWAWAY_FIRST_RUN_TIMEOUT (600, the first-run step's
-# timeout), AVD_THROWAWAY_ROUND (1, seconds between first-run rounds), AVD_THROWAWAY_CHROME_WAIT
-# (120, how long the first run waits for Chrome to show); avd-run's reach it too.
+# timeout), AVD_THROWAWAY_ROUND (5, seconds between first-run rounds), AVD_THROWAWAY_CHROME_WAIT
+# (120, how long the first run waits for Chrome to show), AVD_THROWAWAY_GRAPHICS (no-vulkan: both
+# boots get avd-run --feature -Vulkan; swiftshader: --gpu swiftshader_indirect; host: neither; the
+# emulator won't save a snapshot while Chrome renders with Vulkan); avd-run's reach it too.
 #
 # Exit: <cmd>'s code (or avd-run's: 75 device-busy, 124 timeout, 3 boot failed) · 3 Chrome
 # never showed, or its first run not cleared (nothing saved) · 1 create or snapshot save failed
@@ -129,7 +131,7 @@ packages() { grep -oE 'package="[^"]*"' | sed -E 's/^package="(.*)"$/\1/'; }
 
 first_run() {
     local s=${ANDROID_SERIAL:?--first-run runs under avd-run} round misses=0 xy out dump=''
-    local pause=${AVD_THROWAWAY_ROUND:-1} ok=0 deadline seen='' reuse=0
+    local pause=${AVD_THROWAWAY_ROUND:-5} ok=0 deadline seen='' reuse=0
     adb_do 30 -s "$s" shell am start -a android.intent.action.VIEW -d about:blank \
         com.android.chrome >&2
     # A fresh AVD draws Chrome's first screen well after boot: wait for it before counting misses.
@@ -213,6 +215,18 @@ while (($#)); do
 done
 checked_name "$name" || exit 2
 ((hold || ${#cmd[@]})) || usage
+
+# Graphics for both boots (residue R1): the emulator refuses `snapshot save` while a guest app
+# renders with Vulkan (UNSUPPORTED_VK_APP), as Chrome does once it has drawn.
+case ${AVD_THROWAWAY_GRAPHICS:-no-vulkan} in
+    no-vulkan) both+=(--feature -Vulkan) ;;
+    swiftshader) both+=(--gpu swiftshader_indirect) ;;
+    host) ;;
+    *)
+        say "AVD_THROWAWAY_GRAPHICS is no-vulkan, swiftshader or host, not $AVD_THROWAWAY_GRAPHICS"
+        exit 2
+        ;;
+esac
 
 avd_home=${ANDROID_AVD_HOME:-${ANDROID_USER_HOME:-$HOME/.android}/avd}
 image=$default_image

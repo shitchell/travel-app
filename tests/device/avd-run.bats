@@ -836,3 +836,41 @@ fork_signal_at() {
     reap "$H" 15
     [ "$RC" = 0 ]
 }
+
+# ---------------------------------------------------------------- graphics flags (residue R1)
+
+@test "--gpu and --feature reach the emulator as -gpu and -feature (repeatable)" {
+    run avd_run trip-throwaway-1 --gpu swiftshader_indirect --feature -Vulkan --feature -GLESDynamicVersion \
+        -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    has_flag "$args" "-gpu swiftshader_indirect"
+    has_flag "$args" "-feature -Vulkan"
+    has_flag "$args" "-feature -GLESDynamicVersion"
+}
+
+@test "a bad --gpu or --feature value is refused (exit 2) before anything starts" {
+    run avd_run trip-throwaway-1 --gpu 'host;x' -- device-cmd
+    [ "$status" -eq 2 ]
+    run avd_run trip-throwaway-1 --feature '-Vulkan -wipe-data' -- device-cmd
+    [ "$status" -eq 2 ]
+    run avd_run trip-throwaway-1 --feature -- -- device-cmd
+    [ "$status" -eq 2 ]
+    [ ! -s "$AVD_STUB_LOG" ]
+}
+
+@test "--gpu or --feature naming trip-main is refused (exit 2): nothing started" {
+    run avd_run trip-main --feature -Vulkan -- device-cmd
+    [ "$status" -eq 2 ]
+    run avd_run trip-main --gpu swiftshader_indirect -- device-cmd
+    [ "$status" -eq 2 ]
+    [ ! -s "$AVD_STUB_LOG" ]
+}
+
+@test "trip-main's boot flags carry no -gpu or -feature" {
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    not has_flag "$args" -gpu
+    not has_flag "$args" -feature
+}
