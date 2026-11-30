@@ -37,6 +37,8 @@ jobs:
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
           echo "$RUNNER_TEMP" >>"$GITHUB_PATH"
+      - name: Install GNU parallel (bats --jobs for the approval-gate suites)
+        run: sudo apt-get install -y --no-install-recommends parallel
       - run: pnpm install --frozen-lockfile
       - run: scripts/gates/ci-checks
 
