@@ -139,7 +139,18 @@ nudge() {
     dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
     pid=$(tr -d "[:space:]" 2>/dev/null <"$dir/driver-pid") || return 0
     [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null || return 0
-    tr '\0' '\n' 2>/dev/null <"/proc/$pid/cmdline" | grep -q 'next-unit' || return 0
+    # The driver itself: an argv element that is next-unit or <path>/next-unit (not the L0's
+    # "/next-unit" slash command), and no --stop or --check.
+    local -a argv=()
+    local a is_driver=0
+    mapfile -d '' -t argv 2>/dev/null <"/proc/$pid/cmdline" || return 0
+    for a in "${argv[@]}"; do
+        case $a in
+            --stop | --check) return 0 ;;
+            next-unit | ?*/next-unit) is_driver=1 ;;
+        esac
+    done
+    ((is_driver)) || return 0
     : 2>/dev/null >"$dir/driver-nudge" || return 0
     echo "nudged the running driver (pid $pid)"
 }

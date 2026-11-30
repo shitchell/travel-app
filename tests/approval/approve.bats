@@ -337,6 +337,23 @@ nudge_file() { echo "$(git rev-parse --path-format=absolute --git-common-dir)/dr
     [ "$status" -eq 0 ]
     [ ! -e "$(nudge_file)" ]
     [[ $output != *nudged* ]]
+    # the driver's own L0 (claude -p /next-unit) and next-unit --stop aren't the driver either
+    bash -c 'sleep 30; :' claude -p /next-unit >/dev/null 2>&1 3>&- &
+    other=$!
+    STUB_PIDS+=("$other")
+    advertise "$other"
+    protected_chunk chunk/4-x
+    approve_yes chunk/4-x
+    [ "$status" -eq 0 ]
+    [ ! -e "$(nudge_file)" ]
+    bash -c 'sleep 30; :' bash scripts/next-unit --stop >/dev/null 2>&1 3>&- &
+    other=$!
+    STUB_PIDS+=("$other")
+    advertise "$other"
+    protected_chunk chunk/5-x
+    approve_yes chunk/5-x
+    [ "$status" -eq 0 ]
+    [ ! -e "$(nudge_file)" ]
     # control: a live next-unit in its place is nudged
     stub_driver
     advertise "$STUB"
