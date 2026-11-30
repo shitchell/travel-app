@@ -1,0 +1,194 @@
+{
+  "branch": "stage/0-ground",
+  "items": [
+    {
+      "item": "path:.claude/agents/chunk-supervisor.md",
+      "state": "100644 d9fcdb99c1729cc6d17a704c5bf039d77ef517ea"
+    },
+    {
+      "item": "path:.claude/agents/device-tester.md",
+      "state": "100644 f7310aa31068d1fbb5ce5d16b07a9fa95092fccd"
+    },
+    {
+      "item": "path:.claude/agents/implementer.md",
+      "state": "100644 9b715704e233e8e636534e2b1e31839c36532812"
+    },
+    {
+      "item": "path:.claude/agents/reviewer-lens.md",
+      "state": "100644 04b6c39e90d0b4fbc608155db1da88eddd5c6b2e"
+    },
+    {
+      "item": "path:.claude/agents/spike-runner.md",
+      "state": "100644 79c75d8fedc0d987f04ac650f0fc546d45e10498"
+    },
+    {
+      "item": "path:.claude/agents/test-author.md",
+      "state": "100644 744a2dc6856c949a75fa191421ca1cad7376b7f8"
+    },
+    {
+      "item": "path:.claude/hooks/fast-feedback.sh",
+      "state": "100755 5a2eccaeb0c6b74e5f3e6aa52e6ff9588c66b1bd"
+    },
+    {
+      "item": "path:.claude/hooks/guard-generic.sh",
+      "state": "100755 1e79182d681291fb47dd0648b6afa7f6dd53a83a"
+    },
+    {
+      "item": "path:.claude/hooks/guard-git.sh",
+      "state": "100755 214a32b8c48807ea6455eaa8f5e228780efb0b48"
+    },
+    {
+      "item": "path:.claude/hooks/guard-protected.sh",
+      "state": "100755 4868a40747148f2115d815bb54e34dd191f4c623"
+    },
+    {
+      "item": "path:.claude/hooks/guard-readonly.sh",
+      "state": "100755 5932b891e9f143e445824ed8efe93e0a7644094b"
+    },
+    {
+      "item": "path:.claude/hooks/guard-state.sh",
+      "state": "100755 a614396d0bb5dd51da91094551821b8fc1fe76d0"
+    },
+    {
+      "item": "path:.claude/hooks/lib/classify.mjs",
+      "state": "100644 3cc6e7f01889d733787db3c92a8d8f2596c46337"
+    },
+    {
+      "item": "path:.claude/hooks/lib/guard-generic.mjs",
+      "state": "100644 b63bb2073240b6fca87e7c528c910035990e9cb3"
+    },
+    {
+      "item": "path:.claude/hooks/lib/guard-git.mjs",
+      "state": "100644 eb0793cec42ab31703132ae3f07864e4795bcc36"
+    },
+    {
+      "item": "path:.claude/hooks/lib/guard-protected.mjs",
+      "state": "100644 cdc2631ec7dbd557802dbf1344ee3179f3eda8c2"
+    },
+    {
+      "item": "path:.claude/hooks/lib/guard-readonly.mjs",
+      "state": "100644 f2a92c2fa7f8161f74fb251d854b860ef13697e8"
+    },
+    {
+      "item": "path:.claude/hooks/lib/guard-state.mjs",
+      "state": "100644 d576e66ee232bee555cf05e409d0884424428246"
+    },
+    {
+      "item": "path:.claude/hooks/lib/hook.mjs",
+      "state": "100644 6cecd4fca188ab2b47db39601d10eed18e5c2bc6"
+    },
+    {
+      "item": "path:.claude/hooks/lib/paths.mjs",
+      "state": "100644 3e9c8ccffdc0dbb5bcbd70d5af1182bb5b894299"
+    },
+    {
+      "item": "path:.claude/hooks/lib/shell.mjs",
+      "state": "100644 87087dfbfbcb07a81b55c3d7a2ce9612b4487918"
+    },
+    {
+      "item": "path:.claude/hooks/lib/validate-report.mjs",
+      "state": "100644 e7e3412d34c12a91b6a399ad963bd973fa674987"
+    },
+    {
+      "item": "path:.claude/hooks/report-check.sh",
+      "state": "100755 21c1a7d2959408570e7943307e87a008c6b23749"
+    },
+    {
+      "item": "path:.claude/hooks/session-start.sh",
+      "state": "100755 5420a02890fd3bd504f09a978f954eb7f885da62"
+    },
+    {
+      "item": "path:.claude/settings.json",
+      "state": "100644 8776df3e3c906c08e429adc642d0f1b59c1d5164"
+    },
+    {
+      "item": "path:.github/workflows/ci.yml",
+      "state": "100644 0b4afb5b0bd1f0c8034150fac6caf772ebe320bb"
+    },
+    {
+      "item": "path:.github/workflows/pages.yml",
+      "state": "100644 0f35f7c19b05a422446ae3c8727a2cbc73d26cf3"
+    },
+    {
+      "item": "path:.github/workflows/self-host.yml",
+      "state": "100644 f34fe78975d0f1ef4505bc16ffc148b76e6c48cc"
+    },
+    {
+      "item": "path:lefthook.yml",
+      "state": "100644 4933bb61a6cbeab5266f54d710e94b139cca08f2"
+    },
+    {
+      "item": "path:scripts/approve",
+      "state": "100755 f2b2d2e7ca2d71e3c5507ee55c01d2ee86c46903"
+    },
+    {
+      "item": "path:scripts/gates/approval-check",
+      "state": "100755 798001332e957b2cb58a2e4793dc56233e8f5b82"
+    },
+    {
+      "item": "path:scripts/gates/approval-lib.sh",
+      "state": "100644 50076e02e7f3554b0f4daf071aff603e17126310"
+    },
+    {
+      "item": "path:scripts/gates/cairn-version",
+      "state": "100644 831446cbd27a6de403344b21c9fa93a25357f43d"
+    },
+    {
+      "item": "path:scripts/gates/ci-checks",
+      "state": "100755 2d4083636625da625a52dfbf0122770f305c8abd"
+    },
+    {
+      "item": "path:scripts/gates/end-states",
+      "state": "100755 9017654f203eed4879e3513028bbf97042f1f269"
+    },
+    {
+      "item": "path:scripts/gates/genericness",
+      "state": "100755 284ddad169b0dcfa51ed865a981d6c761fc99a1b"
+    },
+    {
+      "item": "path:scripts/gates/genericness.d/base-words.LICENSE",
+      "state": "100644 b1b5d3a10a151744c21b4548db2742ad6a92e4cb"
+    },
+    {
+      "item": "path:scripts/gates/genericness.d/base-words.txt",
+      "state": "100644 193016c2ca6d44c46b57b2e3c98d0adbe3068223"
+    },
+    {
+      "item": "path:scripts/gates/genericness.d/identifiers.txt",
+      "state": "100644 4c6a4bde8644c9f8fdb0d1bcb2669f7d43f185de"
+    },
+    {
+      "item": "path:scripts/gates/genericness.d/vocabulary.txt",
+      "state": "100644 3a32d10f8dc33dca16ed56c3cf055b1f625a8e72"
+    },
+    {
+      "item": "path:scripts/gates/genericness.mjs",
+      "state": "100644 a0a1701eba84ad74524533b6232cb5389bd35540"
+    },
+    {
+      "item": "path:scripts/gates/lint-cache.sh",
+      "state": "100644 215692944077fa93fa0b9ac757d59ee51d7d12af"
+    },
+    {
+      "item": "path:scripts/gates/lint-staged-cached",
+      "state": "100755 833bdb07bcc5902ff26facd65487731212a87ffd"
+    },
+    {
+      "item": "path:scripts/gates/pre-push",
+      "state": "100755 4c47e9d492ec2ce208b99c142b4b9e5a8efc64b4"
+    },
+    {
+      "item": "path:scripts/gates/protected-paths",
+      "state": "100644 54a4c2b80f7feafbc65337e796c26a6ff77e5d81"
+    },
+    {
+      "item": "path:scripts/gates/refs-trailer",
+      "state": "100755 b7b8feee94ca221287204b00a80f1dfb776b8ced"
+    },
+    {
+      "item": "path:scripts/gates/secrets",
+      "state": "100755 adffdef52b529e985022db99999ccb26caeb9dde"
+    }
+  ],
+  "shownHead": "b3d90fdee7ffbb93b39a0bfdc3e42467c0d9214b"
+}
