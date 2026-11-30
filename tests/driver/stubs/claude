@@ -14,7 +14,7 @@ fi
 n=$(($(cat "$dir/claude.count" 2>/dev/null || echo 0) + 1))
 echo "$n" >"$dir/claude.count"
 printf '%s\n' "$@" >"$dir/claude.argv.$n"
-echo "TRIP_DRIVER=${TRIP_DRIVER:-unset} CEILING=${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-unset} cwd=$PWD" \
+echo "TRIP_DRIVER=${TRIP_DRIVER:-unset} CEILING=${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-unset} API_KEY=${ANTHROPIC_API_KEY-unset} cwd=$PWD" \
     >"$dir/claude.env.$n"
 : >"$dir/claude.running.$n"
 state=$PWD/.ai/STATE.md
