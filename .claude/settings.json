@@ -90,7 +90,19 @@
       "Bash(mkdir -p *)",
       "Bash(test *)",
       "Bash(pwd)",
-      "Bash(date *)"
+      "Bash(date *)",
+      "Bash(pnpm -s test)",
+      "Bash(pnpm -s test *)",
+      "Bash(pnpm exec bats *)",
+      "Bash(bash -n *)",
+      "Bash(pnpm view *)",
+      "Bash(npm view *)",
+      "Bash(cairn --version)",
+      "Bash(cairn validate *)",
+      "Bash(git --version)",
+      "Bash(gh --version)",
+      "Bash(claude --version)",
+      "Bash(apt-cache policy *)"
     ]
   },
   "hooks": {
