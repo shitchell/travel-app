@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# pre-commit lint (lefthook's lint and stylelint jobs): eslint --max-warnings 0 on the staged
+# js/ts files and stylelint --max-warnings 0 on the staged css, skipping each file whose STAGED
+# content fast-feedback.sh already linted clean under the current lint config (lint-cache.sh).
+# Files that pass here are recorded too, when the working copy (what the linters read) is the
+# staged content.
+#
+# Usage: lint-staged-cached [file...]   (repo-relative paths, as lefthook's {staged_files})
+# Exit: 0 clean, else the failing linter's status.
+
+set -uo pipefail
+
+# shellcheck source=scripts/gates/lint-cache.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lint-cache.sh"
+
+top=$(git rev-parse --show-toplevel) || exit 2
+cd "$top" || exit 2
+cache=$(lint_cache_file "$top") || exit 2
+bin="$top/node_modules/.bin"
+
+eslint_files=() eslint_keys=() style_files=() style_keys=() skipped=0
+for f in "$@"; do
+    blob=$(git ls-files -s -- "$f" | awk 'NR == 1 { print $2 }')
+    [[ -n $blob ]] || continue # not staged (deleted, say)
+    key=$(lint_cache_key "$top" "$f" "$blob")
+    if lint_cache_has "$cache" "$key"; then
+        skipped=$((skipped + 1))
+        continue
+    fi
+    [[ $(git hash-object -- "$f" 2>/dev/null) == "$blob" ]] || key='' # don't record it
+    case $f in
+        *.ts | *.tsx | *.js | *.mjs | *.cjs) eslint_files+=("$f") eslint_keys+=("$key") ;;
+        *.css) style_files+=("$f") style_keys+=("$key") ;;
+    esac
+done
+
+if ((skipped > 0)); then
+    s=s
+    ((skipped == 1)) && s=''
+    echo "lint-staged-cached: $skipped file$s already linted clean, skipped"
+fi
+
+rc=0
+if ((${#eslint_files[@]} > 0)); then
+    if "$bin/eslint" --max-warnings 0 --no-warn-ignored -- "${eslint_files[@]}"; then
+        for k in "${eslint_keys[@]}"; do [[ -z $k ]] || lint_cache_add "$cache" "$k"; done
+    else
+        rc=$?
+    fi
+fi
+if ((${#style_files[@]} > 0)); then
+    if "$bin/stylelint" --max-warnings 0 -- "${style_files[@]}"; then
+        for k in "${style_keys[@]}"; do [[ -z $k ]] || lint_cache_add "$cache" "$k"; done
+    else
+        rc=$?
+    fi
+fi
+exit "$rc"

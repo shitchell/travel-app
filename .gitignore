@@ -5,3 +5,4 @@ dist/
 .ai/state-archive/
 .ai/driver-stop
 .ai/.avd.lock
+.ai/reports/
