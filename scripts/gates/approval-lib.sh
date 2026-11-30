@@ -18,10 +18,10 @@
 # Protected items and end states
 #   al_patterns <rev>...         prints the union (sorted, unique) of the protected-path patterns
 #                                in scripts/gates/protected-paths of each <rev> (zeros skipped;
-#                                each line trimmed of surrounding whitespace). rc 5 when no <rev>
-#                                holds the file, or when any <rev> holds something other than a
-#                                regular file there (a symlink, a submodule, a directory): fail
-#                                closed.
+#                                each line trimmed of surrounding whitespace). rc 3 when any <rev>
+#                                holds something other than a regular file there (a symlink, a
+#                                submodule, a directory): refused outright, like a symlink under a
+#                                protected path. rc 5 when no <rev> holds the file: fail closed.
 #   al_states <rev> <patterns-file>
 #                                prints a JSON object {item: state} of every protected item at
 #                                <rev>: path items "path:<p>" -> "<mode> <blob oid>" for paths
@@ -30,11 +30,15 @@
 #                                a pattern names), or a protected path that isn't valid UTF-8;
 #                                rc 4 for cairn trouble; rc 5 when <rev> isn't a commit. Cached
 #                                per commit and patterns file within the run. AL_SKIP_ELEMENTS=1
-#                                leaves element items out (CI's fallback when cairn fails).
+#                                leaves element items out (CI's fallback when cairn fails); the
+#                                .gvp shape check (al_gvp_shape, rc 3) still runs.
+#   al_gvp_shape <rev>           prints the oid of <rev>'s top-level .gvp tree. rc 1 when the tree
+#                                has no .gvp entry; rc 3 when .gvp isn't a directory (a symlink, a
+#                                submodule or a file) or holds a symlink or submodule anywhere
+#                                below it. No cairn call.
 #   al_elements <rev>            prints {item: state} for <rev>'s .gvp/ elements ({} when the
-#                                tree has no top-level .gvp entry: no cairn call). rc 3 when .gvp
-#                                isn't a directory (a symlink, a submodule or a file) or holds a
-#                                symlink or submodule anywhere below it (checked before cairn).
+#                                tree has no top-level .gvp entry: no cairn call). rc 3 as
+#                                al_gvp_shape (checked first, before cairn).
 #                                rc 4 on a missing cairn, a version other than the pin, a failing export or
 #                                an export of the wrong shape. The pin is read from the first of
 #                                $AL_PIN_REVS (default: <rev>) holding scripts/gates/cairn-version.
@@ -170,8 +174,8 @@ al_patterns() {
             '') ;;
             100644 | 100755) revs+=("$rev") ;;
             *)
-                echo "approval: $AL_PATTERNS_PATH at $rev isn't a regular file (mode $mode)" >&2
-                return 5
+                echo "approval: refused: $AL_PATTERNS_PATH at $rev isn't a regular file (mode $mode)" >&2
+                return 3
                 ;;
         esac
     done
@@ -220,31 +224,43 @@ al_cairn_check() {
     return 4
 }
 
-al_elements() {
-    local rev=$1 gvp d entry meta path mode oid n=0 item canon
+al_gvp_shape() {
+    local rev=$1 entry mode='' gvp
     while IFS= read -r -d '' entry; do
-        [[ ${entry#*$'\t'} == .gvp ]] && mode=${entry%% *} && break
+        [[ ${entry#*$'\t'} == .gvp ]] && mode=${entry%% *} gvp=${entry%%$'\t'*} && break
     done < <(git ls-tree -z --full-tree "$rev")
-    if [[ -z ${mode:-} ]]; then
-        echo '{}'
-        return 0
-    fi
+    [[ -n $mode ]] || return 1
     if [[ $mode != 040000 ]]; then
         echo "approval: refused: .gvp at $rev isn't a directory (mode $mode)" >&2
         return 3
     fi
-    gvp=$(git rev-parse -q --verify "$rev:.gvp") || return 4
+    gvp=${gvp##* }
+    if [[ ! -f $AL_TMP/gvp-$gvp.shape ]]; then
+        while IFS= read -r -d '' entry; do
+            mode=${entry%% *}
+            if [[ $mode == 120000 || $mode == 160000 ]]; then
+                echo "approval: refused: .gvp/${entry#*$'\t'} is a symlink or submodule ($rev)" >&2
+                return 3
+            fi
+        done < <(git ls-tree -r -z "$gvp")
+        : >"$AL_TMP/gvp-$gvp.shape"
+    fi
+    printf '%s\n' "$gvp"
+}
+
+al_elements() {
+    local rev=$1 gvp d entry meta path mode oid n=0 item canon rc
+    gvp=$(al_gvp_shape "$rev")
+    rc=$?
+    if ((rc == 1)); then
+        echo '{}'
+        return 0
+    fi
+    ((rc == 0)) || return "$rc"
     if [[ -f $AL_TMP/gvp-$gvp.json ]]; then
         cat "$AL_TMP/gvp-$gvp.json"
         return 0
     fi
-    while IFS= read -r -d '' entry; do
-        mode=${entry%% *}
-        if [[ $mode == 120000 || $mode == 160000 ]]; then
-            echo "approval: refused: .gvp/${entry#*$'\t'} is a symlink or submodule ($rev)" >&2
-            return 3
-        fi
-    done < <(git ls-tree -r -z "$gvp")
     AL_PIN_REVS=${AL_PIN_REVS:-$rev} al_cairn_check || return 4
     d=$(mktemp -d -p "$AL_TMP") || return 4
     mkdir -p "$d/tree/.gvp" "$d/h"
@@ -319,6 +335,9 @@ al_states() {
     done < <(git ls-tree -r -z --full-tree "$commit")
     ef=$(mktemp -p "$AL_TMP")
     if [[ -n ${AL_SKIP_ELEMENTS:-} ]]; then
+        al_gvp_shape "$commit" >/dev/null
+        rc=$?
+        ((rc == 0 || rc == 1)) || return "$rc"
         echo '{}' >"$ef"
     else
         al_elements "$commit" >"$ef"

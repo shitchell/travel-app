@@ -1,6 +1,7 @@
 # Shared fixtures for the approval-gate bite tests (BUILD 6.1): a bare `origin`, a clone `$W`
 # holding copies of the real gate scripts from this worktree, a stub ci-checks and a stub cairn.
-# No git mocks: every case runs real git against real local repos.
+# Every case runs real git against real local repos; git_wrap only shadows it for the few cases
+# one git can't produce (an older git, a race).
 
 bats_require_minimum_version 1.5.0
 
@@ -220,6 +221,18 @@ ci_check() {
     git clone -q "$ORIGIN" "$c"
     git -C "$c" fetch -q --no-tags origin 'refs/approvals/*:refs/approvals/*'
     run --separate-stderr bash -c 'cd "$1" && scripts/gates/approval-check --ci "$2" "$3"' _ "$c" "$1" "$2"
+}
+
+# git_wrap <bash body>: put a `git` first on PATH that runs <body> (with "$@" as git's arguments
+# and $REAL_GIT the git it shadows) and execs the real git when <body> falls through. For the few
+# cases real git can't produce here (another git version, a race between two processes).
+git_wrap() {
+    REAL_GIT=$(command -v git)
+    export REAL_GIT
+    mkdir -p "$T/wrap"
+    printf '#!/usr/bin/env bash\n%s\nexec "$REAL_GIT" "$@"\n' "$1" >"$T/wrap/git"
+    chmod +x "$T/wrap/git"
+    export PATH="$T/wrap:$PATH"
 }
 
 # gvp_doc <documentPath> <source> <elements json array> [meta json]: one exported document.

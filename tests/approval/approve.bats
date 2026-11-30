@@ -210,6 +210,26 @@ record_json() {
     run ! git --git-dir="$ORIGIN" rev-parse -q --verify refs/approvals/chunk/20-x
 }
 
+@test "A30: a driver poll fetching the record between approve's push and update-ref is success" {
+    protected_chunk chunk/30-x
+    approve_yes chunk/30-x
+    first=$(git rev-parse refs/approvals/chunk/30-x)
+    sed -i 's/^l3$/l3 again/' .claude/hooks/a.sh
+    commit 'fix: again'
+    # the poll's fetch, run right after approve's own push of the record
+    git_wrap 'if [[ $1 == push && $* == *:refs/approvals/* ]]; then
+    "$REAL_GIT" "$@" || exit
+    exec "$REAL_GIT" fetch -q --no-tags origin "refs/approvals/*:refs/approvals/*"
+fi'
+    approve_yes chunk/30-x
+    [ "$status" -eq 0 ]
+    [[ $output == *"chunk/30-x: approved at"* ]]
+    record=$(git rev-parse refs/approvals/chunk/30-x)
+    [ "$record" != "$first" ]
+    [ "$(git rev-parse "$record^")" = "$first" ]
+    [ "$record" = "$(git --git-dir="$ORIGIN" rev-parse refs/approvals/chunk/30-x)" ]
+}
+
 @test "A30: offline (origin gone): the local ref isn't moved and approve exits non-zero" {
     protected_chunk chunk/30-x
     mv "$ORIGIN" "$T/away.git"

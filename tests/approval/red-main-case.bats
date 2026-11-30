@@ -85,6 +85,22 @@ case_is() {
     [[ $output == "stop: "*"no Chunk: trailer"* ]]
 }
 
+@test "A39: a raw merge message ending in blank lines is read as approval-check reads it" {
+    chunk chunk/40-x
+    put src/chunk-40-x.txt x
+    commit 'feat: chunk/40-x'
+    git switch -q main
+    M=$(printf 'merge: chunk/40-x\n\nChunk: chunk/40-x\n\n' |
+        git commit-tree -p main -p chunk/40-x "$(git rev-parse 'chunk/40-x^{tree}')")
+    [[ $(git cat-file commit "$M"; echo x) == *$'Chunk: chunk/40-x\n\nx' ]]
+    git merge -q --ff-only "$M"
+    git push -q --no-verify origin main
+    git fetch -q origin
+    case_is "$M"
+    [ "$status" -eq 0 ]
+    [ "$output" = plain ]
+}
+
 @test "A39: a reland merge (Chunk: chunk/<n>-<slug>-r<k>) is the declared stop" {
     landed chunk/40-x-r1
     case_is "$M"

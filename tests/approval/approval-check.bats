@@ -377,6 +377,44 @@ matches() {
     [ "$(git rev-parse refs/approvals/chunk/11-x)" != "$other" ]
 }
 
+@test "A10: --matches on a fast-forward record the local ref can't take (a lock) warns, never 2" {
+    protected_chunk chunk/11-x
+    make_record chunk/11-x chunk/11-x "$A"
+    local_record=$(git rev-parse refs/approvals/chunk/11-x)
+    next=$(git commit-tree -p "$local_record" -m 'approval: again' "$(git rev-parse "$local_record^{tree}")")
+    git push -q --no-verify origin "$next:refs/approvals/chunk/11-x"
+    # this git reports a held lock as a failed fast-forward (flag " ")
+    : >"$(git rev-parse --git-dir)/refs/approvals/chunk/11-x.lock"
+    matches chunk/11-x
+    [ "$status" -eq 0 ]
+    [[ $stderr == *warning* ]]
+    rm "$(git rev-parse --git-dir)/refs/approvals/chunk/11-x.lock"
+    # git before 2.50 flags the same failure "!": shown here by a fetch that downloads the record,
+    # leaves the ref, and reports each update as "!"
+    git_wrap 'if [[ $1 == fetch && " $* " == *" --porcelain "* ]]; then
+    "$REAL_GIT" "$@" --dry-run | sed "s/^ /!/"
+    exit 1
+fi'
+    matches chunk/11-x
+    [ "$status" -eq 0 ]
+    [ "${lines[${#lines[@]} - 1]}" = "approval-check: pass" ]
+    [[ $stderr == *warning* ]]
+    [ "$(git rev-parse refs/approvals/chunk/11-x)" = "$local_record" ]
+}
+
+@test "A10: --matches on a git without fetch --porcelain (exit 129) is 2, naming the version" {
+    protected_chunk chunk/11-x
+    make_record chunk/11-x chunk/11-x "$A"
+    git_wrap 'if [[ $1 == fetch && " $* " == *" --porcelain "* ]]; then
+    echo "error: unknown option \`porcelain'"'"'" >&2
+    exit 129
+fi'
+    matches chunk/11-x
+    [ "$status" -eq 2 ]
+    [ "${lines[${#lines[@]} - 1]}" = "approval-check: error" ]
+    [[ $stderr == *"2.41"* ]]
+}
+
 @test "A10: --matches with origin unreachable warns and uses the local records" {
     protected_chunk chunk/11-x
     make_record chunk/11-x chunk/11-x "$A"
@@ -552,6 +590,21 @@ matches() {
     [[ $output != *"::error::"* ]]
 }
 
+@test "A19: CI: a raw merge message ending in blank lines still names its Chunk: branch" {
+    protected_chunk chunk/19-x
+    before=$(git rev-parse main)
+    git switch -q main
+    m=$(printf 'merge: chunk/19-x\n\nChunk: chunk/19-x\n\n' |
+        git commit-tree -p main -p chunk/19-x "$(git rev-parse 'chunk/19-x^{tree}')")
+    [[ $(git cat-file commit "$m"; echo x) == *$'Chunk: chunk/19-x\n\nx' ]]
+    git merge -q --ff-only "$m"
+    git push -q --no-verify origin main
+    ci_check "$before" "$m"
+    [ "$status" -eq 1 ]
+    [[ $output == *"::error::"*"(Chunk: chunk/19-x)"* ]]
+    [[ $output != *"names no Chunk: branch"* ]]
+}
+
 @test "A19: CI: a --no-ff Chunk: merge matching its record passes, with no annotation" {
     protected_chunk chunk/19-x
     make_record chunk/19-x chunk/19-x "$A"
@@ -644,6 +697,24 @@ matches() {
     branches_file chunk/21-gvp-in-link
     check_range
     reason_is mismatch
+}
+
+@test "A21: in CI's cairn fallback, a .gvp that became a symlink is still refused (mismatch)" {
+    chunk chunk/21-gvp
+    put_export "$(gvp_doc project @local "[$(principle P1 'Keep it small.')]")"
+    commit 'feat: gvp'
+    land chunk/21-gvp
+    chunk chunk/21-gvp-link
+    git rm -q -r .gvp
+    ln -s src .gvp
+    commit 'feat: .gvp as a link'
+    before=$(git rev-parse main)
+    land chunk/21-gvp-link
+    STUB_CAIRN_FAIL=1 ci_check "$before" "$(git rev-parse main)"
+    [ "$status" -eq 1 ]
+    [[ $output == *"::warning::"*"undetermined"* ]]
+    [[ $output == *"::error::"* ]]
+    [ "${lines[${#lines[@]} - 1]}" = "approval-check: mismatch" ]
 }
 
 # gvp_chunk <branch> <P1 extra json> [meta json]: a branch that adds .gvp/ with P1 (and D1).
@@ -794,7 +865,7 @@ approved_gvp_chunk() {
     [ "$status" -ne 0 ]
 }
 
-@test "A24: a protected-path list that is a symlink or submodule fails closed (error)" {
+@test "A24: a protected-path list that is a symlink or submodule is refused outright (mismatch)" {
     chunk chunk/24-ln
     git rm -q scripts/gates/protected-paths
     ln -s ../../README.md scripts/gates/protected-paths
@@ -806,10 +877,43 @@ approved_gvp_chunk() {
     for b in chunk/24-ln chunk/24-sub; do
         run --separate-stderr scripts/gates/end-states --changed "$ZERO" "$b"
         [ "$status" -eq 1 ]
-        [[ $stderr == *"end-states: error"* && $stderr == *"scripts/gates/protected-paths"* ]]
+        [[ $stderr == *"end-states: mismatch"* && $stderr == *"scripts/gates/protected-paths"* ]]
     done
     pre_push_check "$ZERO" "$(git rev-parse chunk/24-ln)"
-    reason_is error
+    reason_is mismatch
+    pre_push_check "$(git rev-parse main)" "$(git rev-parse chunk/24-sub)"
+    reason_is mismatch
+    git switch -q main
+    git merge -q --no-ff --no-verify -m 'merge: chunk/24-ln' -m 'Chunk: chunk/24-ln' chunk/24-ln
+    branches_file chunk/24-ln
+    check_range
+    reason_is mismatch
+}
+
+@test "A24: CI is red on a protected-path list that became a symlink; with no list anywhere, it warns" {
+    chunk chunk/24-ln
+    git rm -q scripts/gates/protected-paths
+    ln -s ../../README.md scripts/gates/protected-paths
+    commit 'chore: the list as a link'
+    before=$(git rev-parse main)
+    land chunk/24-ln
+    ci_check "$before" "$(git rev-parse main)"
+    [ "$status" -eq 1 ]
+    [[ $output == *"::error::"*"scripts/gates/protected-paths"* ]]
+    [ "${lines[${#lines[@]} - 1]}" = "approval-check: mismatch" ]
+    chunk chunk/24-none
+    git rm -q scripts/gates/protected-paths
+    commit 'chore: drop the list'
+    land chunk/24-none
+    chunk chunk/24-still-none
+    put README.md 'no list'
+    commit 'docs: still no list'
+    before=$(git rev-parse main)
+    land chunk/24-still-none
+    ci_check "$before" "$(git rev-parse main)"
+    [ "$status" -eq 0 ]
+    [[ $output == *"::warning::"*"no protected-path list"* ]]
+    [[ $output != *"::error::"* ]]
 }
 
 @test "A24: an indented pattern line still protects its paths" {
@@ -820,7 +924,11 @@ approved_gvp_chunk() {
     run --separate-stderr scripts/gates/end-states --changed main chunk/24-indent
     [ "$status" -eq 0 ]
     jq -e 'map(.item) | index("path:docs/guard/rule.md")' <<<"$output"
-    [[ $output != *"an indented comment"* ]]
+    put '# an indented comment' 'not protected'
+    commit 'docs: a file named like the comment'
+    run --separate-stderr scripts/gates/end-states --changed main chunk/24-indent
+    [ "$status" -eq 0 ]
+    jq -e 'map(.item) | index("path:# an indented comment") | not' <<<"$output"
 }
 
 @test "A25: a deep path under a glob pattern and non-ASCII protected names are detected" {

@@ -4,7 +4,8 @@
 # element items' canonical JSON, the raw git diff of path items), ask, and on "y"/"yes" record
 # the shown end states as refs/approvals/<branch>, pushed to origin first (never forced).
 # A branch whose head moves while it is shown (A20) or whose record can't be pushed (A30) fails
-# and records nothing. Exit 0 if no branch failed, 1 otherwise, 2 on usage.
+# and records nothing. A local ref already at the pushed record when approve moves it (a driver
+# poll fetched it first) is success. Exit 0 if no branch failed, 1 otherwise, 2 on usage.
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -120,7 +121,11 @@ approve_one() {
         echo "approve: $b: pushing the record failed; nothing recorded locally" >&2
         return 1
     fi
-    git update-ref "refs/approvals/$b" "$commit" "${previous:-$AL_ZERO}" || return 1
+    # A driver poll may have fetched the pushed record into the local ref already: that's success.
+    if ! git update-ref "refs/approvals/$b" "$commit" "${previous:-$AL_ZERO}" &&
+        [[ $(git rev-parse -q --verify "refs/approvals/$b") != "$commit" ]]; then
+        return 1
+    fi
     echo "$b: approved at $head (record $commit)"
 }
 

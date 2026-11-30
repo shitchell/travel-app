@@ -15,8 +15,10 @@
 #                                          refs/approvals/* from origin first (never forced): a
 #                                          record origin rewrote (not a fast-forward of the local
 #                                          one) is exit 2 with git's message; any other fetch
-#                                          failure (offline) warns and uses the local records.
-#                                          Needs git >= 2.41 (fetch --porcelain).
+#                                          failure (offline, a local ref that couldn't be
+#                                          updated) warns and uses the local records.
+#                                          Needs git >= 2.41 (fetch --porcelain): an older git
+#                                          (a usage error, exit 129) is exit 2.
 #                                          Exit 0 matched · 1 no record or not covered (also when
 #                                          nothing protected changed) · 2 anything else
 #   approval-check --write-branches <branch>...
@@ -113,7 +115,12 @@ core() {
     fi
     pf=$(mktemp -p "$AL_TMP")
     cf=$(mktemp -p "$AL_TMP")
-    al_patterns "$old" "$new" >"$pf" || return
+    al_patterns "$old" "$new" >"$pf"
+    rc=$?
+    if ((rc != 0)); then
+        REASON=$(al_reason "$rc")
+        return
+    fi
     AL_PIN_REVS="$new $old" al_changed "$old" "$new" "$pf" >"$cf"
     rc=$?
     if ((rc != 0)); then
@@ -248,12 +255,14 @@ mode_range() {
 }
 
 # trailer_branch <commit>: the Chunk: trailer's branch: the last "Chunk:" line of the message's
-# last paragraph, its value trimmed and any refs/heads/ dropped. A value holding whitespace is no
+# last paragraph (trailing blank lines ignored: a paragraph starts at a non-empty line after an
+# empty one), its value trimmed and any refs/heads/ dropped. A value holding whitespace is no
 # trailer (prints nothing). scripts/red-main-case reads it the same way.
 trailer_branch() {
     local v
     v=$(git cat-file commit "$1" | awk '
-        body { if ($0 == "") { block = "" } else { block = block $0 "\n" } ; next }
+        body && $0 == "" { gap = 1 ; next }
+        body { if (gap) { block = "" ; gap = 0 } ; block = block $0 "\n" ; next }
         $0 == "" { body = 1 }
         END { printf "%s", block }' | sed -n 's/^Chunk:\(.*\)$/\1/p' | tail -n 1)
     v=${v#"${v%%[![:space:]]*}"}
@@ -277,13 +286,16 @@ mode_ci() {
     fi
     pf=$(mktemp -p "$AL_TMP")
     cf=$(mktemp -p "$AL_TMP")
-    al_patterns "$before" "$after" >"$pf" || {
+    al_patterns "$before" "$after" >"$pf"
+    rc=$?
+    if ((rc == 0)); then
+        export AL_PIN_REVS="$after $before"
+        al_changed "$before" "$after" "$pf" >"$cf"
+        rc=$?
+    elif ((rc != 3)); then
         echo "::warning::approval-check: no protected-path list in $before or $after"
         finish pass
-    }
-    export AL_PIN_REVS="$after $before"
-    al_changed "$before" "$after" "$pf" >"$cf"
-    rc=$?
+    fi
     if ((rc == 4)); then
         echo "::warning::approval-check: element states undetermined; checking path items only"
         export AL_SKIP_ELEMENTS=1
@@ -292,7 +304,8 @@ mode_ci() {
     fi
     if ((rc == 3)); then
         echo "::error::approval-check: a protected item refused outright at $after (a symlink or" \
-            "submodule under a protected path or .gvp, or a name that isn't valid UTF-8)"
+            "submodule under a protected path or .gvp, a .gvp or scripts/gates/protected-paths" \
+            "of the wrong kind, or a name that isn't valid UTF-8)"
         finish mismatch
     elif ((rc != 0)); then
         echo "::warning::approval-check: states can't be determined ($(al_reason "$rc"))"
@@ -360,18 +373,36 @@ mode_ci() {
     finish "${violation:-pass}"
 }
 
-# fetch_records: refs/approvals/* from origin, never forced. A rejected (rewritten) record exits
-# 2; any other failure warns on stderr and carries on with the local refs.
+# fetch_records: refs/approvals/* from origin, never forced. A rewritten record (a "!" line whose
+# local old oid exists and whose new oid isn't its descendant) exits 2, as does a git too old
+# for --porcelain (exit 129); any other failure, a "!" that would have been a fast-forward (a
+# local ref update that failed, a lock held, say) included, warns on stderr and carries on with
+# the local refs.
 fetch_records() {
-    local out err
+    local out err rc flag old new ref rewritten=''
     git remote get-url origin >/dev/null 2>&1 || return 0
     out=$(mktemp -p "$AL_TMP") err=$(mktemp -p "$AL_TMP")
-    git fetch --porcelain --no-tags origin 'refs/approvals/*:refs/approvals/*' >"$out" 2>"$err" &&
-        return 0
-    if grep -q '^!' "$out"; then
+    git fetch --porcelain --no-tags origin 'refs/approvals/*:refs/approvals/*' >"$out" 2>"$err"
+    rc=$?
+    ((rc == 0)) && return 0
+    if ((rc == 129)); then
+        cat "$err" >&2
+        echo "approval-check: git fetch --porcelain is a usage error (exit 129): --matches needs" \
+            "git >= 2.41; this is $(git --version)" >&2
+        echo "approval-check: error"
+        exit 2
+    fi
+    while read -r flag old new ref; do
+        [[ $flag == '!' ]] || continue
+        al_is_zero "$old" && continue
+        git cat-file -e "$old^{commit}" 2>/dev/null || continue
+        git merge-base --is-ancestor "$old" "$new" 2>/dev/null && continue
+        rewritten+="! $old $new $ref"$'\n'
+    done <"$out"
+    if [[ -n $rewritten ]]; then
         echo "approval-check: origin holds a record that isn't a fast-forward of the local one" \
             "(fetches into refs/approvals/* are never forced):" >&2
-        grep '^!' "$out" >&2
+        printf '%s' "$rewritten" >&2
         cat "$err" >&2
         echo "approval-check: error"
         exit 2
