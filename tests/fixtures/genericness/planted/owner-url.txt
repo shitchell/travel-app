@@ -1,1 +1,1 @@
-Pushes go to https://ntfy.shitchell.com/alerts
+Pushes go to https://ntfy.jqexampleowner.com/alerts

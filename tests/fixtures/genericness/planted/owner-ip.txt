@@ -1,1 +1,1 @@
-ssh into 192.168.0.84 first
+ssh into 10.91.83.27 first
