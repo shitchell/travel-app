@@ -1,2 +1,5 @@
 packages:
   - packages/*
+# lefthook's install script would run `lefthook install`; hooks are installed deliberately instead.
+allowBuilds:
+  lefthook: false
