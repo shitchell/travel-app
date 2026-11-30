@@ -65,7 +65,7 @@ The "things to do" terms answer two questions: is it a catalog entry or somethin
 
 ## Places and time
 
-- **Location**: a place with attributes (climate, tz, currency, languages, geo, plus code), arranged by `parent` and grouped by `member_of`: `ph.bicol.calabanga`, `schengen`. *`locations.json`.*
+- **Location**: a place with attributes (climate, tz, currency, languages, geo, plus code), arranged by `parent` and grouped by `member_of`: `ph.region.hometown`, `schengen`. *`locations.json`.*
 - **Plus Code**: an Open Location Code, an offline, token-free code for any lat/lon. It's used where addresses are unreliable, and stored in full form.
 - **Seeder**: a plugin that fills Location attributes from a public source (Photon/Nominatim, Open-Meteo, CLDR). Seeded values record `seeded_from` and never overwrite user edits.
 - **Place picker**: the UI for choosing a place: search, drop a pin, current location, or paste a Plus Code or Maps link.

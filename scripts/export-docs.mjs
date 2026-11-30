@@ -7,16 +7,21 @@
 //   --owner       an owner name to replace with "the owner" (repeatable). Names are also read from
 //                 <source dir>/export-docs.owners (one per line, # comments), so they never need
 //                 to be written into this repo.
+//                 <source dir>/export-docs.scrub, if present, maps other identifying text (say, the
+//                 places of a real trip) to generic text: one `<text> => <replacement>` per line
+//                 (# comment lines; an empty replacement deletes). It stays with the private source.
 //   --out         output directory (default: <repo>/docs)
 //
 // Scrubbing:
+//   - export-docs.scrub entries are replaced first: exact and case-sensitive, whole words at the
+//     edges, the longest <text> winning where two overlap;
 //   - owner names (case-insensitive, whole words; "Name's" too) become "the owner" ("The owner"
 //     at a sentence or cell start);
 //   - references to the private design docs (DECISIONS, DEPLOY, BUILD, VERSIONING) are removed:
 //     a parenthetical naming one goes, otherwise the prose sentence naming one goes, and a line
 //     left empty goes;
 //   - DESIGN-v*.md becomes DESIGN.md (the exported name); trailing whitespace is trimmed.
-// Anything left over (a reference in a table, a name the rules missed) fails the export (exit 1),
+// Anything left over (a reference in a table, a name the rules missed, a scrub <text> in any case) fails the export (exit 1),
 // so the rules are fixed rather than docs/ being hand-edited. Exit 2 on usage errors.
 
 import { execFileSync } from 'node:child_process';
@@ -71,6 +76,27 @@ if (existsSync(ownersFile)) {
 if (!owners.length) die(`no owner names: pass --owner <name> or write ${ownersFile}`);
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Word guards only where the edge is a word character, so `"name": "X"` entries work too.
+const word = (s) =>
+  `${/^\w/.test(s) ? '(?<![\\w-])' : ''}${esc(s)}${/\w$/.test(s) ? '(?![\\w-])' : ''}`;
+
+const scrubMap = new Map();
+const scrubFile = join(src, 'export-docs.scrub');
+if (existsSync(scrubFile)) {
+  readFileSync(scrubFile, 'utf8')
+    .split('\n')
+    .forEach((raw, i) => {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) return;
+      const m = /^(.*?)\s*=>\s*(.*)$/.exec(line);
+      if (!m || !m[1]) die(`${scrubFile}:${i + 1}: expected '<text> => <replacement>'`);
+      scrubMap.set(m[1], m[2]);
+    });
+}
+const scrubKeys = [...scrubMap.keys()].sort((a, b) => b.length - a.length);
+const SCRUB = scrubKeys.length ? new RegExp(scrubKeys.map(word).join('|'), 'g') : null;
+const SCRUB_LEFT = scrubKeys.length ? new RegExp(scrubKeys.map(word).join('|'), 'i') : null;
+const scrubLocal = (line) => (SCRUB ? line.replace(SCRUB, (m) => scrubMap.get(m)) : line);
 const OWNER = new RegExp(`(?<![\\w-])(?:${owners.map(esc).join('|')})('s)?(?![\\w-])`, 'gi');
 
 // ---- transforms
@@ -114,7 +140,7 @@ function scrub(text) {
   const lines = [];
   let fence = false;
   for (const raw of text.split('\n')) {
-    let line = raw;
+    let line = scrubLocal(raw);
     if (/^\s*(```|~~~)/.test(line)) fence = !fence;
     line = line.replace(/`?DESIGN-v\*\.md`?/g, (m) => m.replace('DESIGN-v*.md', 'DESIGN.md'));
     if (hasRef(line)) {
@@ -138,7 +164,7 @@ const leftovers = [];
 for (const f of FILES) {
   const result = scrub(readFileSync(join(src, f), 'utf8'));
   result.split('\n').forEach((line, i) => {
-    if (hasRef(line) || new RegExp(OWNER.source, 'i').test(line)) {
+    if (hasRef(line) || new RegExp(OWNER.source, 'i').test(line) || SCRUB_LEFT?.test(line)) {
       leftovers.push(`${f}:${i + 1}: ${line.trim()}`);
     }
   });

@@ -23,6 +23,42 @@ setup() {
     diff -u "$FIX/expected/DESIGN.md" "$OUT/DESIGN.md"
 }
 
+@test "the source dir's export-docs.scrub maps identifying text to generic text" {
+    cp -r "$FIX/src" "$BATS_TEST_TMPDIR/src"
+    printf '\nWe stay in Meadow, in Meadow Shire: `uk.meadow` ("name": "Meadow").\n' \
+        >>"$BATS_TEST_TMPDIR/src/DESIGN.md"
+    cat >"$BATS_TEST_TMPDIR/src/export-docs.scrub" <<'SCRUB'
+# a private mapping
+Meadow Shire => the county
+Meadow => the town
+uk.meadow => uk.town
+"name": "Meadow" => "name": "Town"
+SCRUB
+    run "$ROOT/scripts/export-docs" --owner Robin --out "$OUT" "$BATS_TEST_TMPDIR/src"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    tail -1 "$OUT/DESIGN.md" | grep -qxF 'We stay in the town, in the county: `uk.town` ("name": "Town").'
+    run grep -ci meadow "$OUT/DESIGN.md"
+    [ "$output" = 0 ]
+}
+
+@test "a scrub entry left over in another case fails the export" {
+    cp -r "$FIX/src" "$BATS_TEST_TMPDIR/src"
+    printf '\nMEADOW again.\n' >>"$BATS_TEST_TMPDIR/src/DESIGN.md"
+    printf 'Meadow => the town\n' >"$BATS_TEST_TMPDIR/src/export-docs.scrub"
+    run "$ROOT/scripts/export-docs" --owner Robin --out "$OUT" "$BATS_TEST_TMPDIR/src"
+    [ "$status" -eq 1 ]
+    [[ $output == *"MEADOW again."* ]]
+}
+
+@test "a malformed export-docs.scrub line is a usage error" {
+    cp -r "$FIX/src" "$BATS_TEST_TMPDIR/src"
+    printf 'Meadow the town\n' >"$BATS_TEST_TMPDIR/src/export-docs.scrub"
+    run "$ROOT/scripts/export-docs" --owner Robin --out "$OUT" "$BATS_TEST_TMPDIR/src"
+    [ "$status" -eq 2 ]
+    [[ $output == *"export-docs.scrub:1"* ]]
+}
+
 @test "with no owner names at all it refuses" {
     run "$ROOT/scripts/export-docs" --out "$OUT" "$FIX/src"
     [ "$status" -eq 2 ]
