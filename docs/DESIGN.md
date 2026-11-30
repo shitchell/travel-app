@@ -100,7 +100,7 @@ The 2026-11 trip guide was one HTML file, pushed by Pushbullet. The owner's verd
 
 | Kind | Convention | Example |
 |---|---|---|
-| Catalog / authored entities | dot paths, lowercase, kebab inside a segment | `power.bank.small`, `ph.bicol.calabanga`, `hike.elephant-mountain` |
+| Catalog / authored entities | dot paths, lowercase, kebab inside a segment | `power.bank.small`, `ph.region.hometown`, `hike.elephant-mountain` |
 | Models | `brand.model`, or `generic.<thing>` | `weefancy.vt103c`, `generic.earplugs.foam` |
 | Owned units | model + `#n` | `weefancy.vt103c#2` |
 | Trips | `YYYY-MM-slug` | `2026-11-taiwan-philippines` |
@@ -149,7 +149,7 @@ The 2026-11 trip guide was one HTML file, pushed by Pushbullet. The owner's verd
   "legs": [
     { "location": "tw.taipei",          "from": "2026-11-08", "to": "2026-11-09" },
     { "location": "ph.metro-manila",    "from": "2026-11-09", "to": "2026-11-15" },
-    { "location": "ph.bicol.calabanga", "from": "2026-11-16", "to": "2026-11-20" }
+    { "location": "ph.region.hometown", "from": "2026-11-16", "to": "2026-11-20" }
   ],
   "kits+": ["formal"],
   "optional_activities": ["hike.elephant-mountain", { "activity": "food.vegetarian.local-search", "note": "素食 in Maps" }],
@@ -556,9 +556,9 @@ Added in v7, because the viability review found that relative due dates fail on 
                         "languages": ["tl", "en"], "bugs": 3, "indoor": { "ac_c": 16 },
                         "climate_by_month": { "11": { "lo_c": 24, "hi_c": 31, "rain_mm": 180 } },
                         "seeded_from": { "climate_by_month": { "src": "open-meteo", "on": "2026-11-23" } } },
-"ph.bicol":           { "name": "Bicol", "parent": "ph", "languages": ["bcl", "tl"], "member_of": ["typhoon-belt"] },
-"ph.bicol.calabanga": { "name": "Calabanga, Camarines Sur", "parent": "ph.bicol", "rural": true,
-                        "geo": { "lat": 13.708, "lon": 123.215, "radius_m": 3000 }, "plus_code": "7Q6…", "osm": "R20264776" }
+"ph.region":          { "name": "Region", "parent": "ph", "languages": ["tl"], "member_of": ["typhoon-belt"] },
+"ph.region.hometown": { "name": "Home Town, Province", "parent": "ph.region", "rural": true,
+                        "geo": { "lat": 12.345, "lon": 123.456, "radius_m": 3000 }, "plus_code": "7Q6…", "osm": "R12345678" }
 ```
 
 - **Inheritance:** a child inherits attributes from its `parent`, and its own value wins. `member_of` adds non-geographic groupings (Schengen, typhoon belt) that `in_location(…)` can match (`V6`).
@@ -1303,7 +1303,7 @@ tokens = built-in token defaults
 
 **Fonts (advanced):**
 
-- `font.body`, `font.heading`, `font.mono`, plus **per-script** fallbacks: CJK is needed for 繁體中文 phrases, and Latin with diacritics for Tagalog and Bikol.
+- `font.body`, `font.heading`, `font.mono`, plus **per-script** fallbacks: CJK is needed for 繁體中文 phrases, and Latin with diacritics for Tagalog and the regional languages.
 - The choices:
   - a system stack (the default; zero bytes, always offline);
   - one of a few bundled, precached fonts.
@@ -1387,7 +1387,7 @@ Rationale (the owner): "i would like this to work as smoothly as possible for a 
 
 ### 17.2 Place picker
 
-- **Search:** Photon (komoot, over OpenStreetMap). It's built for type-ahead, needs no key, and sends CORS `*`. Verified: "calabanga" returned the town relation, with Camarines Sur, PH, 4405 and its extent.
+- **Search:** Photon (komoot, over OpenStreetMap). It's built for type-ahead, needs no key, and sends CORS `*`. Verified: a small town's name returned the town relation, with its province, country, postal code and extent.
 - **Nominatim** is used for one-shot geocoding and reverse lookups. Its policy forbids client-side autocomplete.
 - **Drop a pin:** MapLibre GL or Leaflet with OSM tiles (light use).
 - **Use my current location** (the Location Service).

@@ -38,7 +38,6 @@ backend
 backoff
 barcode
 baz
-bcl
 bivvy
 bivy
 biz
@@ -415,16 +414,12 @@ yml
 yyyy
 zod
 
-# Place names in the design's worked examples (the reference trip). Generic words, but they
-# describe one real trip: kept pending a decision on scrubbing them from docs/.
-bicol
-bikol
-calabanga
-camarines
+# Place names in the design's worked examples (the reference trip): countries and major cities,
+# which are generic examples, and everyday words used there. The trip's small localities (town,
+# province, region) are scrubbed from docs/ by the private export-docs.scrub, so they stay out.
 manila
 palengke
 pasalubong
 philippines
-sur
 taipei
 taiwan
