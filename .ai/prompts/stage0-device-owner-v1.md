@@ -1,0 +1,13 @@
+# Stage 0 · device-owner chunk (tier 2) — L1 prompt, v1
+
+You are the `chunk-supervisor` for stage 0's **device-owner chunk** (BUILD-v48 §5.4.1, step 5a). Tier 2 pipeline as §4.2. Spec, read in full: `../travel-data/docs/design/BUILD-v48.md` §5.4 (239-260) and **§5.4.1 (262-294): properties D1-D7, every mandatory test case, the candidate implementation, legal moves and test seam, the "not chosen" `flock -o`**; stage 0 step 5a/5b (grep "5a." / "5b.").
+
+**Worktree:** `.claude/worktrees/device-owner`, branch `chunk/s0-device-owner` from `stage/0-ground`. L0 merges it with a local `--no-ff`.
+
+**Deliver:** `scripts/avd-run <avd> [--hold] -- <cmd>` (the one owner: `.ai/.avd.lock`, D1-D5, D7), the throwaway-AVD script (create from the same Play image, clean snapshot taken after Chrome's first-run screens, delete after; refuses `trip-main`), and `scripts/avd-signin "<task>"` (held mode on `trip-main`, opens the viewer, prints the task, holds until Enter, then checks `dumpsys account` + no sign-in screen in `uiautomator dump`; on failure offers to go on). **Viewer (settled with the owner in stage 0 step 1):** this machine *does* have a display — the owner's GNOME Wayland session (`WAYLAND_DISPLAY=wayland-0`, Xwayland `DISPLAY=:0`, `XDG_RUNTIME_DIR=/run/user/<uid>`). So `avd-signin` launches `scrcpy` (5.0.1, `ADB=$ANDROID_HOME/platform-tools/adb`) as a window on that session; the emulator itself stays `-no-window`. BUILD-v48's "no display server" premise is wrong; don't build cage or SSH-tunnel paths.
+
+Environment facts (step 1): SDK at `$ANDROID_HOME` (`~/Android/Sdk`; env in the user's shell profile), image `system-images;android-37.0;google_apis_playstore;x86_64`, AVD `trip-main` created, Chrome first-run already dismissed on it, booted once with `-no-snapshot-save` (no saved Quick Boot state yet). Boot ≈ 80 s. D6: prove both boot modes on `trip-main` with a `/data` marker and pick the one that keeps it; record the choice where `avd-run` reads it.
+
+**Legal moves:** a fail-safe case failure (spurious `device-busy`, skipped tier, stale emulator D3 clears) may ship as residue in `.ai/residue/device-owner.md` with its detection story; anything that could let two emulators run, one run unlocked, or lose `trip-main`'s state is a tier-2 escalation to L0 ("accept this fallback's cost").
+
+**Rules:** never wipe or delete `trip-main`; never sign it in (the owner does, step 5b); device runs as background commands; `git` wrapper only; `ci-checks` green; no absolute home paths in tracked files. Write `.ai/reports/s0-device-owner.json` per schema. On completion one ntfy push via `scripts/notify`: "device-owner chunk merged-ready; the device sitting is queued for the approval sitting".
