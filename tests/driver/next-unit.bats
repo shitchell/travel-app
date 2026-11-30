@@ -274,21 +274,24 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
 
 @test "--stop during an approval poll ends it within one interval" {
     state await-approval "travel-app chunk/7-guide"
-    export NEXT_UNIT_INTERVAL=1
+    export NEXT_UNIT_INTERVAL=5
     driver_bg
     wait_for 10 bash -c "[ -s '$STUB_DIR/approval-check.calls' ]"
-    # From the request being written to the driver's exit: within one interval (plus one
-    # l0-running scan, which may run when the interval ends).
+    # The poll's nap checks the request every NEXT_UNIT_STOP_POLL tick, so the request file can
+    # be consumed before a test could see it: time from launching --stop instead. The budget is
+    # under one interval (5 s), with room for --stop's own start and l0-running scans, so a
+    # driver that only looked at the request once an interval ended would fail it.
+    start=$(date +%s%N)
     ("$ROOT/scripts/next-unit" --stop >"$BATS_TEST_TMPDIR/stop.out" 2>&1; echo "$?" >"$BATS_TEST_TMPDIR/stop.rc") 3>&- &
     PIDS+=($!)
-    wait_for 10 test -e "$REPO/.ai/driver-stop"
-    start=$(date +%s%N)
     wait_for 10 driver_done
     took=$((($(date +%s%N) - start) / 1000000))
-    echo "driver exited ${took}ms after the request (interval 1000ms)"
-    ((took < 1000 + 1000))
+    echo "driver exited ${took}ms after --stop was launched (interval 5000ms)"
+    ((took < 3500))
     wait_for 10 test -e "$BATS_TEST_TMPDIR/stop.rc"
     [ "$(cat "$BATS_TEST_TMPDIR/stop.rc")" -eq 0 ]
+    [[ $(cat "$BATS_TEST_TMPDIR/stop.out") == *"the driver has exited"* ]]
+    [ ! -e "$REPO/.ai/driver-stop" ]
     [ "$(pushes)" = "driver stopped" ]
     [ "$(claude_runs)" -eq 0 ]
 }
