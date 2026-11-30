@@ -15,6 +15,7 @@ const PROTECTED = [
   /^\.claude\/hooks\//,
   /^\.claude\/agents\//,
   /^scripts\/gates\//,
+  /^scripts\/approve$/,
 ];
 const GUARDED_REPOS = new Set(['travel-app', 'travel-data']);
 
@@ -46,7 +47,7 @@ function check(abs) {
 
 // The same paths, matched anywhere in a target's literal text.
 const NAMES_PROTECTED =
-  /(^|\/)(lefthook\.yml|\.claude\/settings\.json)$|(^|\/)(\.claude\/(hooks|agents)|\.github\/workflows|scripts\/gates)(\/|$)|refs\/approvals|packed-refs/;
+  /(^|\/)(lefthook\.yml|\.claude\/settings\.json|scripts\/approve)$|(^|\/)(\.claude\/(hooks|agents)|\.github\/workflows|scripts\/gates)(\/|$)|refs\/approvals|packed-refs/;
 
 guard('protected', (input) => {
   const { paths, unknown } = targetsOf(input);
