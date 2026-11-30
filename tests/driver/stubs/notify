@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# A stub scripts/notify: each push's title is one line of $STUB_DIR/pushes; the full push goes
+# to $STUB_DIR/pushes.full.
+dir=${STUB_DIR:?}
+printf '%s\n' "$1" >>"$dir/pushes"
+printf '%s\n%s\n---\n' "$1" "${2:-}" >>"$dir/pushes.full"

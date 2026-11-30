@@ -1,0 +1,475 @@
+#!/usr/bin/env bash
+# next-unit: the driver (BUILD 3.1). A bash loop the owner starts once, in tmux, in travel-app's
+# main checkout; it runs one fresh headless L0 at a time, in the foreground.
+#
+#   next-unit              run the loop
+#   next-unit --dry-run    run the loop's checks, waits and polls, but print the L0 command
+#                          instead of starting it, and exit 0 there
+#   next-unit --stop       request a stop (.ai/driver-stop) and return once the driver has exited
+#                          (an L0 run in progress is waited out, never killed)
+#   next-unit --check      for /next-unit: exit 1 with a report while a driver runs and
+#                          TRIP_DRIVER is unset; otherwise exit 0
+#
+# Each cycle: read STATE.md (missing, or any `stop:`, stops it; an `interactive` next unit
+# stops it before the unit) -> wait, with scripts/wait-ci, for each `lastPushed` sha's ci.yml
+# push run (exit 3 makes the driver write `stop: no-run <repo> <sha>`, its only write) -> when
+# the next action is `await-approval` and both runs are green, poll the `waiting:` branches with
+# `scripts/gates/approval-check --matches <branch>` until one has a matching record (a red run
+# starts an L0 at once) -> run the L0 -> check the run (exit code, result, system/init, the
+# guards' canary, permission denials, STATE.md's `stop:`, no progress).
+#
+# Accident catchers, through scripts/l0-running: it refuses to start beside a Claude session in
+# the checkout or another driver, and checks again before every L0 run and between the cycles of
+# every wait and poll; a session found then makes it exit with one push and no `stop:`. The stop
+# request is checked at the same points, so a wait or poll ends within one interval.
+#
+# Every stop sends exactly one push (scripts/notify) with the reason and the last L0's summary.
+#
+# Settings (environment; the tests shorten them):
+#   NEXT_UNIT_INTERVAL         seconds between wait/poll cycles (default 30)
+#   NEXT_UNIT_STOP_POLL        seconds between --stop's checks for the driver (default 2)
+#   NEXT_UNIT_NO_PROGRESS_MAX  no-progress runs in a row that stop the loop (default 2)
+#   NEXT_UNIT_LOG_DIR          L0 stream-json logs (default $XDG_STATE_HOME/next-unit,
+#                              or ~/.local/state/next-unit)
+#   NEXT_UNIT_WAIT_CI, NEXT_UNIT_NOTIFY, NEXT_UNIT_APPROVAL_CHECK   helper overrides (tests)
+# The Claude Code version is pinned in .ai/claude-version; `claude --version` must match it.
+#
+# The approval-check interface it assumes (the approval-gate chunk builds the script; BUILD 6.1):
+#   scripts/gates/approval-check --matches <branch>, run with its cwd in the waiting repo's main
+#   checkout (travel-app's, or a sibling checkout named like the repo): exit 0 when
+#   refs/approvals/<branch> exists and lists exactly the branch's current end states; exit 1 when
+#   there's no record, or it doesn't match (keep polling); any other exit is an error, which
+#   stops the driver. It reads local refs; it may fetch refs/approvals/* first.
+#
+# Exit: 0 stopped on request, before an interactive unit, or on finding a session · 1 a stop
+# condition · 2 usage, or a refusal to start.
+set -uo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+usage() {
+    sed -n '4,10p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+
+mode=run
+case ${1:-} in
+    '') ;;
+    --dry-run) mode=dry ;;
+    --stop) mode=stop ;;
+    --check) mode=check ;;
+    -h | --help) usage ;;
+    *) echo "next-unit: unknown argument $1" >&2; usage ;;
+esac
+(($# <= 1)) || usage
+
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+    echo "next-unit: run it inside travel-app's checkout" >&2
+    exit 2
+}
+main=$(cd "$common/.." && pwd -P)
+state=$main/.ai/STATE.md
+stopfile=$main/.ai/driver-stop
+version_file=$main/.ai/claude-version
+
+interval=${NEXT_UNIT_INTERVAL:-30}
+stop_poll=${NEXT_UNIT_STOP_POLL:-2}
+no_progress_max=${NEXT_UNIT_NO_PROGRESS_MAX:-2}
+logdir=${NEXT_UNIT_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/next-unit}
+wait_ci=${NEXT_UNIT_WAIT_CI:-$here/wait-ci}
+notify=${NEXT_UNIT_NOTIFY:-$here/notify}
+l0_running=$here/l0-running
+
+# l0r [args]: scripts/l0-running, failing closed: its exit 2 (a usage or checkout error) never
+# reads as "nothing found".
+l0r() {
+    local rc
+    "$l0_running" "$@"
+    rc=$?
+    if ((rc > 1)); then
+        echo "next-unit: scripts/l0-running failed (exit $rc); refusing to go on" >&2
+        exit 2
+    fi
+    return "$rc"
+}
+
+say() { printf '%s next-unit: %s\n' "$(date +%H:%M:%S)" "$*"; }
+
+stop_hint='run scripts/next-unit --stop, then start again'
+
+# ---------------------------------------------------------------- --check, --stop
+
+if [[ $mode == check ]]; then
+    [[ -n ${TRIP_DRIVER:-} ]] && exit 0
+    drivers=$(l0r --drivers)
+    rc=$?
+    ((rc > 1)) && exit 2
+    if ((rc == 0)); then
+        echo "next-unit --check: a driver is running, so /next-unit only reports:"
+        printf '  %s\n' "$drivers"
+        echo "To work interactively, $stop_hint."
+        exit 1
+    fi
+    exit 0
+fi
+
+if [[ $mode == stop ]]; then
+    l0r --drivers -q
+    rc=$?
+    ((rc > 1)) && exit 2
+    if ((rc == 1)); then
+        rm -f "$stopfile"
+        say "no driver is running"
+        exit 0
+    fi
+    : >"$stopfile"
+    say "stop requested; waiting for the driver to exit (an L0 run in progress is waited out)"
+    while l0r --drivers -q; do sleep "$stop_poll"; done
+    rm -f "$stopfile"
+    say "the driver has exited"
+    exit 0
+fi
+
+# ---------------------------------------------------------------- the loop's helpers
+
+cd "$main" || exit 2
+bg_pid=''
+last_summary='(no L0 run yet)'
+
+kill_tree() {
+    local c
+    for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
+    kill "$1" 2>/dev/null || true
+}
+cleanup() {
+    [[ -n $bg_pid ]] && kill_tree "$bg_pid"
+    bg_pid=''
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+push() { "$notify" "$1" "$2" || true; }
+
+# finish <exit code> <title> [<detail>]: one push, then exit.
+finish() {
+    local rc=$1 title=$2 detail=${3:-}
+    cleanup
+    say "$title"
+    [[ -n $detail ]] && printf '%s\n' "$detail"
+    push "$title" "${detail:+$detail
+
+}Last L0: $last_summary"
+    exit "$rc"
+}
+
+field() { # field <name>: the first `<name>:` line's value
+    grep -m1 "^$1:" "$state" 2>/dev/null | sed "s/^$1:[[:space:]]*//; s/[[:space:]]*\$//"
+}
+fields() { # fields <name>: every `<name>:` line's value, one per line
+    grep "^$1:" "$state" 2>/dev/null | sed "s/^$1:[[:space:]]*//; s/[[:space:]]*\$//" | grep -v '^$'
+}
+
+# write_stop <value>: the driver's only STATE.md write, made only between L0 runs.
+write_stop() {
+    local tmp
+    tmp=$(mktemp) || return 1
+    awk -v v="$1" '!d && /^stop:/ { print "stop: " v; d = 1; next } { print }
+        END { if (!d) print "stop: " v }' "$state" >"$tmp" && cat "$tmp" >"$state"
+    rm -f "$tmp"
+}
+
+on_stop_request() {
+    rm -f "$stopfile"
+    finish 0 "driver stopped" "Stopped on request (scripts/next-unit --stop)."
+}
+
+# starttime <pid>: clock ticks since boot (field 22 of /proc/<pid>/stat).
+starttime() {
+    local s
+    read -r s 2>/dev/null <"/proc/$1/stat" || return 1
+    s=${s##*) }
+    set -- $s
+    printf '%s\n' "${20}"
+}
+
+# session_check: exit (one push, no stop:) on any Claude session in the checkout, or a driver
+# that started before this one. A younger driver is one refusing to start beside this one (or
+# that will, on finding this one): it isn't a reason for this driver to exit.
+session_check() {
+    local found='' line pid kind me out rc
+    out=$("$l0_running")
+    rc=$?
+    ((rc > 1)) && finish 1 "scripts/l0-running failed (exit $rc): driver stopped"
+    me=$(starttime $$)
+    while IFS= read -r line; do
+        [[ -n $line ]] || continue
+        read -r pid kind _ <<<"$line"
+        if [[ $kind == driver ]]; then
+            local t
+            t=$(starttime "$pid") || continue
+            ((t < me || (t == me && pid < $$))) || continue
+        fi
+        found+="$line"$'\n'
+    done <<<"$out"
+    found=${found%$'\n'}
+    if [[ -n $found ]]; then
+        finish 0 "interactive session found: driver stopped" \
+            "A Claude session or another driver is running in the checkout:
+$found"
+    fi
+}
+
+between_cycles() {
+    [[ -e $stopfile ]] && on_stop_request
+    session_check
+}
+
+# sleep_or <pid>: sleeps one interval, or less if <pid> exits first. Prints nothing.
+sleep_or() {
+    local sp which=''
+    sleep "$interval" &
+    sp=$!
+    wait -n -p which "$1" "$sp" 2>/dev/null
+    local rc=$?
+    if [[ $which == "$1" ]]; then
+        kill "$sp" 2>/dev/null
+        wait "$sp" 2>/dev/null
+        return "$rc"
+    fi
+    return 255
+}
+
+read_state() {
+    [[ -f $state ]] || finish 1 "STATE.md missing" \
+        "There's no $state, so no stop: can be recorded. Rebuild it in an interactive L0 (from .ai/STATE.template.md, git, the issues and refs/approvals/*)."
+    local s
+    s=$(field stop)
+    [[ -n $s ]] && finish 1 "stop: $s" "STATE.md records a stop; it's the next unit, for an interactive L0."
+    next=$(field next)
+    next_tag=${next%% *}
+    case $next_tag in
+        driver | await-approval) ;;
+        interactive) finish 0 "interactive unit next: $next" "Run it as an interactive L0 (plain claude, then /next-unit), then restart the driver." ;;
+        *) finish 1 "STATE.md has no valid next: line" "next: '$next' (expected driver, interactive or await-approval)" ;;
+    esac
+}
+
+# ci_wait <owner/repo> <sha>: scripts/wait-ci as a background job, checked between cycles.
+ci_wait() {
+    "$wait_ci" -R "$1" "$2" >>"$logdir/wait-ci.log" 2>&1 </dev/null &
+    bg_pid=$!
+    local rc
+    while :; do
+        sleep_or "$bg_pid"
+        rc=$?
+        ((rc == 255)) || break
+        between_cycles
+    done
+    bg_pid=''
+    return "$rc"
+}
+
+# repo_dir <repo>: a repo's main checkout (this one, or a sibling of it).
+repo_dir() {
+    if [[ $1 == "$(basename "$main")" || $1 == */"$(basename "$main")" ]]; then
+        printf '%s\n' "$main"
+    elif [[ -d $main/../${1##*/} ]]; then
+        (cd "$main/../${1##*/}" && pwd -P)
+    else
+        return 1
+    fi
+}
+
+# approval_matched: 0 once any waiting: branch has a record matching its current end states.
+approval_matched() {
+    local line repo branches dir cmd b rc
+    while IFS= read -r line; do
+        read -r repo branches <<<"$line"
+        dir=$(repo_dir "$repo") || finish 1 "waiting: names $repo, which has no checkout beside this one"
+        cmd=${NEXT_UNIT_APPROVAL_CHECK:-$dir/scripts/gates/approval-check}
+        [[ -x $cmd ]] || finish 1 "approval-check missing" "$cmd isn't executable, so waiting: can't be polled."
+        for b in $branches; do
+            (cd "$dir" && "$cmd" --matches "$b") >>"$logdir/approval-check.log" 2>&1
+            rc=$?
+            case $rc in
+                0) say "approval record matches $repo $b"; return 0 ;;
+                1) ;;
+                *) finish 1 "approval-check failed (exit $rc) for $repo $b" ;;
+            esac
+        done
+    done < <(fields waiting)
+    return 1
+}
+
+# check_run <log>: the stop conditions read from one L0 run's stream-json output.
+check_run() {
+    local log=$1 verdict missing
+    jq -e -s 'any(.[]; .type == "result")' "$log" >/dev/null 2>&1 ||
+        finish 1 "L0 run produced no result" "See $log."
+    last_summary=$(jq -r -s '[.[] | select(.type == "result")] | last | .result // ""' "$log" | cut -c1-600)
+    if jq -e -s '[.[] | select(.type == "result")] | last | .is_error == true' "$log" >/dev/null; then
+        finish 1 "L0 run errored (usage limit or API error): $(jq -r -s '[.[] | select(.type == "result")] | last | .terminal_reason // .subtype // "error"' "$log")" "See $log."
+    fi
+
+    # system/init must list the project's agents and skills.
+    missing=$(jq -r -s --argjson agents "$(expected agents)" --argjson skills "$(expected skills)" '
+        ([.[] | select(.type == "system" and .subtype == "init")] | first) as $i
+        | if $i == null then "no system/init event"
+          else ([$agents[] | select(. as $a | ($i.agents // []) | index($a) | not) | "agent " + .]
+              + [$skills[] | select(. as $s | ($i.skills // []) | index($s) | not) | "skill " + .])
+              | join(", ") end' "$log") || finish 1 "couldn't read system/init from the run (jq failed)" "See $log."
+    [[ -z $missing ]] || finish 1 "system/init is missing: $missing" "See $log."
+
+    # Denials: each permission_denials entry is matched to its tool_result by tool_use_id (the
+    # entries carry no reason text); a guard's result carries its `[guard:<name>]` prefix.
+    verdict=$(jq -r -s '
+        (map(select(.type == "user") | .message.content[]?
+             | select(type == "object" and .type == "tool_result" and (.tool_use_id | type) == "string")
+             | {key: .tool_use_id,
+                value: (if (.content | type) == "string" then .content
+                        else ([.content[]? | .text? // empty] | join("\n")) end)})
+         | from_entries) as $results
+        | ([.[] | select(.type == "result")] | last | .permission_denials // [])
+        | map(. + {guard: ((($results[.tool_use_id] // "") | capture("\\[guard:(?<g>[^\\]]+)\\]") | .g) // null)})
+        | . as $d
+        | ($d | map(select(.guard == null))) as $plain
+        | ($d | map(select(.guard != null and .guard != "git:canary"))) as $g
+        | if ($plain | length) > 0 then
+            "a denial not from a guard hook (a missing allow rule?): " + ($plain[0] | "\(.tool_name) \(.tool_input | tostring | .[0:200])")
+          elif ([range(1; $g | length) | select($g[.].guard == $g[. - 1].guard and $g[.].tool_input == $g[. - 1].tool_input)] | length) > 0 then
+            "the same guard denial twice in a row: " + ([range(1; $g | length) | select($g[.].guard == $g[. - 1].guard and $g[.].tool_input == $g[. - 1].tool_input) | $g[.]][0] | "[guard:\(.guard)] \(.tool_input | tostring | .[0:200])")
+          elif ($d | any(.guard == "git:canary")) | not then
+            "no [guard:git:canary] denial: the guards are not proven"
+          else "" end' "$log") || finish 1 "couldn't read the run's denials (jq failed)" "See $log."
+    [[ -z $verdict ]] || finish 1 "L0 run: $verdict" "See $log."
+}
+
+# expected <agents|skills>: the project's own, as a JSON array.
+expected() {
+    local f names=()
+    if [[ $1 == agents ]]; then
+        for f in "$main"/.claude/agents/*.md; do
+            [[ -f $f ]] || continue
+            n=$(sed -n '/^---$/,/^---$/{s/^name:[[:space:]]*//p}' "$f" | head -n 1)
+            names+=("${n:-$(basename "$f" .md)}")
+        done
+    else
+        for f in "$main"/.claude/skills/*/SKILL.md; do
+            [[ -f $f ]] && names+=("$(basename "$(dirname "$f")")")
+        done
+    fi
+    if ((${#names[@]})); then printf '%s\n' "${names[@]}" | jq -R . | jq -s -c .; else echo '[]'; fi
+}
+
+# ---------------------------------------------------------------- start
+
+command -v jq >/dev/null || { echo "next-unit: jq is required" >&2; exit 2; }
+
+want=$(tr -d '[:space:]' <"$version_file" 2>/dev/null)
+[[ -n $want ]] || { echo "next-unit: $version_file is missing or empty (the pinned Claude Code version)" >&2; exit 2; }
+have=$(claude --version 2>/dev/null | awk '{print $1; exit}')
+if [[ $have != "$want" ]]; then
+    echo "next-unit: refusing to start: claude is ${have:-missing}, but the pinned version is $want ($version_file)" >&2
+    exit 2
+fi
+
+found=$(l0r)
+rc=$?
+((rc > 1)) && exit 2
+if ((rc == 0)); then
+    {
+        echo "next-unit: refusing to start: a Claude session or another driver is running in the checkout:"
+        printf '  %s\n' "$found"
+        echo "Close it (or stop that driver with scripts/next-unit --stop), then start again."
+    } >&2
+    exit 2
+fi
+
+# A request left by a crashed driver is removed at start: only now, once no other driver runs
+# (a live request, for a driver that is running, must survive a second one refusing to start).
+[[ -e $stopfile ]] && { say "removing a stale $stopfile"; rm -f "$stopfile"; }
+
+mkdir -p "$logdir"
+L0_CMD=(claude -p "/next-unit" --permission-mode acceptEdits --permission-prompts none
+    --max-turns 300 --output-format stream-json --verbose)
+no_progress=0
+run_n=0
+
+while :; do
+    [[ -e $stopfile ]] && on_stop_request
+    read_state
+    session_check
+
+    # Step 3: wait for each lastPushed sha's ci.yml push run: travel-app's and travel-data's.
+    for r in travel-app travel-data; do
+        fields lastPushed | grep -qE "^([^ ]+/)?$r " ||
+            finish 1 "STATE.md has no lastPushed line for $r" "Both repos' runs must be green before anything else (BUILD 3.1 step 3)."
+    done
+    red=()
+    while IFS= read -r line; do
+        read -r repo sha extra <<<"$line"
+        [[ -n $repo && $sha =~ ^[0-9a-f]{7,40}$ && -z ${extra:-} ]] ||
+            finish 1 "STATE.md has a malformed lastPushed line" "lastPushed: $line (expected <owner>/<repo> <sha>)"
+        say "waiting for the ci.yml push run of $repo $sha"
+        ci_wait "$repo" "$sha"
+        rc=$?
+        case $rc in
+            0) ;;
+            1) red+=("$repo $sha"); say "red: $repo $sha (the next L0 handles it)" ;;
+            3)
+                write_stop "no-run $repo $sha"
+                finish 1 "stop: no-run $repo $sha" "scripts/wait-ci found no ci.yml push run for $sha within its deadline."
+                ;;
+            *) finish 1 "scripts/wait-ci failed (exit $rc) for $repo $sha" "See $logdir/wait-ci.log." ;;
+        esac
+    done < <(fields lastPushed)
+
+    # await-approval with green runs: poll the waiting: branches, starting no L0.
+    if [[ $next_tag == await-approval ]] && ((${#red[@]} == 0)); then
+        [[ -n $(fields waiting) ]] || finish 1 "await-approval with no waiting: branches" "Nothing to poll; STATE.md needs an interactive look."
+        say "await-approval: polling the waiting: branches"
+        until approval_matched; do
+            sleep "$interval"
+            between_cycles
+        done
+    fi
+
+    between_cycles
+    if [[ $mode == dry ]]; then
+        say "dry run: would start an L0 (TRIP_DRIVER=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0): ${L0_CMD[*]}"
+        exit 0
+    fi
+
+    # Step 4: one fresh headless L0, in the foreground.
+    run_n=$((run_n + 1))
+    before_hash=$(sha256sum "$state" | cut -d' ' -f1)
+    before_next=$next
+    before_waiting=$(fields waiting)
+    log="$logdir/$(date -u +%Y%m%dT%H%M%SZ)-$$-$run_n.jsonl"
+    say "starting L0 run $run_n (log: $log)"
+    TRIP_DRIVER=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 DISABLE_AUTOUPDATER=1 \
+        "${L0_CMD[@]}" </dev/null >"$log" 2>"$log.err"
+    rc=$?
+    say "L0 run $run_n exited $rc"
+
+    # Step 5: check the run, then the stop conditions.
+    if ((rc != 0)); then
+        last_summary=$(jq -r -s '[.[] | select(.type == "result")] | last | .result // ""' "$log" 2>/dev/null | cut -c1-600)
+        last_summary=${last_summary:-(no result)}
+        finish 1 "L0 exited $rc" "See $log and $log.err."
+    fi
+    check_run "$log"
+    read_state
+
+    np=false
+    [[ -f $state && $(sha256sum "$state" | cut -d' ' -f1) == "$before_hash" ]] && np=true
+    [[ $before_next == await-approval && $next == await-approval && $(fields waiting) == "$before_waiting" ]] && np=true
+    if $np; then
+        no_progress=$((no_progress + 1))
+        say "no progress ($no_progress of $no_progress_max)"
+        ((no_progress >= no_progress_max)) &&
+            finish 1 "no progress: the same next action ($next) with STATE.md unchanged, $no_progress runs in a row"
+    else
+        no_progress=0
+    fi
+done
