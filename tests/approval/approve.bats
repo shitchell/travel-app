@@ -7,8 +7,14 @@ load approval-helpers
 A=path:.claude/hooks/a.sh
 
 setup() {
+    STUB_PIDS=()
     gate_setup
     if [[ $BATS_TEST_DESCRIPTION != A17:* ]]; then seed_main; fi
+}
+
+teardown() {
+    local p
+    for p in "${STUB_PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
 }
 
 # protected_chunk <branch>: a branch whose one commit edits a.sh's l2.
@@ -263,6 +269,111 @@ fi'
     approve_yes chunk/30-x
     [ "$status" -eq 1 ]
     [ "$(git rev-parse refs/approvals/chunk/30-x)" = "$first" ]
+}
+
+# ---------------------------------------------------------------- the driver nudge
+
+# stub_driver: a live process whose argv0 is next-unit (a stand-in driver); STUB is its pid.
+stub_driver() {
+    bash -c 'exec -a next-unit sleep 30' >/dev/null 2>&1 3>&- &
+    STUB=$!
+    STUB_PIDS+=("$STUB")
+    local _
+    for _ in $(seq 100); do
+        tr '\0' '\n' </proc/"$STUB"/cmdline 2>/dev/null | grep -qx next-unit && return 0
+        sleep 0.05
+    done
+    echo "stub driver never exec'd"
+    return 1
+}
+# advertise <pid>: write <pid> as the repo's driver-pid, as a listening driver does.
+advertise() { echo "$1" >"$(git rev-parse --path-format=absolute --git-common-dir)/driver-pid"; }
+nudge_file() { echo "$(git rev-parse --path-format=absolute --git-common-dir)/driver-nudge"; }
+
+@test "P1: approve with no driver-pid file writes no driver-nudge" {
+    protected_chunk chunk/1-x
+    approve_yes chunk/1-x
+    [ "$status" -eq 0 ]
+    git rev-parse -q --verify refs/approvals/chunk/1-x
+    [ ! -e "$(nudge_file)" ]
+    [[ $output != *nudged* ]]
+    # control: the same approval with a live driver advertised does nudge
+    stub_driver
+    advertise "$STUB"
+    protected_chunk chunk/2-x
+    approve_yes chunk/2-x
+    [ "$status" -eq 0 ]
+    [ -e "$(nudge_file)" ]
+}
+
+@test "P2: approve with driver-pid naming a live next-unit creates driver-nudge and still exits 0" {
+    stub_driver
+    advertise "$STUB"
+    protected_chunk chunk/1-x
+    approve_yes chunk/1-x
+    [ "$status" -eq 0 ]
+    git rev-parse -q --verify refs/approvals/chunk/1-x
+    [ -e "$(nudge_file)" ]
+    [ ! -s "$(nudge_file)" ] # an empty request file
+    [[ $output == *"nudged the running driver (pid $STUB)"* ]]
+    [ -z "$stderr" ]
+}
+
+@test "P3: driver-pid naming a dead pid, or a live process that isn't next-unit, writes nothing" {
+    sleep 0 &
+    dead=$!
+    wait "$dead"
+    advertise "$dead"
+    protected_chunk chunk/1-x
+    approve_yes chunk/1-x
+    [ "$status" -eq 0 ]
+    [ ! -e "$(nudge_file)" ]
+    sleep 30 >/dev/null 2>&1 3>&- &
+    other=$!
+    STUB_PIDS+=("$other")
+    advertise "$other"
+    protected_chunk chunk/2-x
+    approve_yes chunk/2-x
+    [ "$status" -eq 0 ]
+    [ ! -e "$(nudge_file)" ]
+    [[ $output != *nudged* ]]
+    # control: a live next-unit in its place is nudged
+    stub_driver
+    advertise "$STUB"
+    protected_chunk chunk/3-x
+    approve_yes chunk/3-x
+    [ "$status" -eq 0 ]
+    [ -e "$(nudge_file)" ]
+}
+
+@test "P4: a push failure (A30, origin gone) with a live driver writes no nudge; approve exits non-zero" {
+    stub_driver
+    advertise "$STUB"
+    protected_chunk chunk/30-x
+    mv "$ORIGIN" "$T/away.git"
+    approve_yes chunk/30-x
+    [ "$status" -eq 1 ]
+    run ! git rev-parse -q --verify refs/approvals/chunk/30-x
+    [ ! -e "$(nudge_file)" ]
+    # control: once the push succeeds, the same driver is nudged
+    mv "$T/away.git" "$ORIGIN"
+    approve_yes chunk/30-x
+    [ "$status" -eq 0 ]
+    [ -e "$(nudge_file)" ]
+}
+
+@test "P5: a skipped branch (answer n) with a live driver writes no nudge" {
+    stub_driver
+    advertise "$STUB"
+    protected_chunk chunk/1-x
+    run --separate-stderr scripts/approve chunk/1-x <<<n
+    [ "$status" -eq 0 ]
+    run ! git rev-parse -q --verify refs/approvals/chunk/1-x
+    [ ! -e "$(nudge_file)" ]
+    # control: answering y to the same branch nudges
+    run --separate-stderr scripts/approve chunk/1-x <<<y
+    [ "$status" -eq 0 ]
+    [ -e "$(nudge_file)" ]
 }
 
 # ---------------------------------------------------------------- A17

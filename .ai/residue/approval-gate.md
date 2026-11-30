@@ -45,14 +45,6 @@ satisfies; the others are accepted costs of the advisory layer, named so nobody 
   `APPROVAL_GATE_SRC=<travel-data root> bats tests/approval`. Any chunk touching these files runs
   both before merge; they skip when the variables are unset (as in CI).
 
-## `scripts/approve` doesn't nudge the driver
-
-- **What:** §6 says approve "also nudges the driver when it's running, so the wait ends at once".
-  The driver (`scripts/next-unit`) has no nudge input, so approve does nothing of the kind.
-- **Cost:** after an approval the driver notices it at its next poll, at most one
-  `NEXT_UNIT_INTERVAL` later (30 s by default). Escalated to L0 as an accepted cost.
-- **Detected by:** n/a (latency only; `--matches` fetches the records itself on every poll).
-
 ## travel-data's hooks run only once they're installed
 
 - **What:** travel-data has no node toolchain, so nothing installs its lefthook hooks (travel-app's
