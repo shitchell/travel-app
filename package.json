@@ -11,7 +11,7 @@
     "lint": "eslint . --max-warnings 0 && prettier --check .",
     "stylelint": "stylelint --max-warnings 0 \"packages/**/*.css\"",
     "format": "prettier --write .",
-    "test": "vitest run --project unit && bats tests/scripts",
+    "test": "vitest run --project unit && bats tests/scripts tests/driver",
     "test:golden": "scripts/test-tier golden",
     "test:cli": "scripts/test-tier cli",
     "test:e2e": "scripts/test-tier e2e",

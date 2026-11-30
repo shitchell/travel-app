@@ -1,6 +1,8 @@
 .claude/worktrees/
 node_modules/
 dist/
+# Live in travel-app's main checkout only, never committed (BUILD stage 0 step 6). No step runs
+# `git clean`; any added later must exclude them: `git clean -e .ai/ ...` (holds even with -x).
 .ai/STATE.md
 .ai/state-archive/
 .ai/driver-stop
