@@ -67,7 +67,8 @@ if ((save)) && [[ ! -e $dir/no-quick-boot-save ]]; then
     avd_dir=$(sed -n 's/^path=//p' "${ANDROID_AVD_HOME:-}/$avd.ini" 2>/dev/null | head -n 1)
     if [[ -n $avd_dir ]]; then
         mkdir -p "$avd_dir/snapshots/default_boot"
-        : >"$avd_dir/snapshots/default_boot/snapshot.pb"
+        date +%s%N >"$avd_dir/snapshots/default_boot/snapshot.pb"
+        touch "$avd_dir/snapshots/default_boot/snapshot.pb"
         printf 'emulator-quick-boot-save %s\n' "$pid" >>"$log"
     fi
 fi

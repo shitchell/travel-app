@@ -68,7 +68,8 @@
 # Runtime files (gitignored) in the main checkout's .ai/: .avd.lock, .avd.holder (pid, avd, task,
 # serial, mode run|hold|stopping, ready, emulator_pid, cmd_pgid, cmd_pgid_start, started), .avd.release,
 # .avd.active (the hold's activity stamp), .avd.exec.<pgid> (a running --exec), .avd.<avd>.boot
-# (trip-main's boot record), .avd.emulator.log (the emulator's output).
+# (trip-main's boot record), .avd.<avd>.boot-start (touched right before a boot),
+# .avd.emulator.log (the emulator's output).
 #
 # Settings (environment; each overridden by its option): AVD_RUN_WAIT (600), AVD_RUN_TIMEOUT
 # (1800), AVD_RUN_IDLE (1800), AVD_RUN_BOOT_TIMEOUT (300), AVD_RUN_STOP_TIMEOUT (60: how long
@@ -196,6 +197,7 @@ holder=$state/.avd.holder
 release=$state/.avd.release
 active=$state/.avd.active
 boot_record=$state/.avd.$avd.boot
+boot_stamp=$state/.avd.$avd.boot-start
 
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 command -v adb >/dev/null 2>&1 || PATH=$PATH:$sdk/platform-tools
@@ -402,7 +404,7 @@ rm -f "$active"
 [[ $mode == hold ]] && rm -f "$release"
 started=$(date +%s)
 emu_pid='' cmd_pid='' cmd_pgid='' cmd_pgid_start='' ready=0 cleaned=0 booted=0 stop_clean=0
-recorded=0 launching='' pre_fork='' boot_start_ms=0
+recorded=0 launching='' pre_fork=''
 
 write_holder() {
     local tmp=$holder.tmp.$$
@@ -432,17 +434,17 @@ write_boot_record() {
 }
 
 # quick_boot_saved: this AVD's Quick Boot snapshot (snapshots/default_boot/snapshot.pb in the AVD
-# dir its <avd home>/<avd>.ini names) was written after this boot started.
+# dir its <avd home>/<avd>.ini names) was written after this boot started: newer than the stamp
+# touched right before the boot (both times from the filesystem's clock, not the wall clock's).
 quick_boot_saved() {
-    local home dir m
+    local home dir
     home=${ANDROID_AVD_HOME:-}
     if [[ -z $home ]]; then
         if [[ -n ${ANDROID_USER_HOME:-} ]]; then home=$ANDROID_USER_HOME/avd; else home=$HOME/.android/avd; fi
     fi
     dir=$(sed -n 's/^path=//p' "$home/$avd.ini" 2>/dev/null | head -n 1 | tr -d '\r')
-    [[ -n $dir ]] || return 1
-    m=$(stat -c %.3Y "$dir/snapshots/default_boot/snapshot.pb" 2>/dev/null | tr -d .)
-    [[ $m =~ ^[0-9]+$ ]] && ((m > boot_start_ms))
+    [[ -n $dir && -e $boot_stamp ]] || return 1
+    [[ $dir/snapshots/default_boot/snapshot.pb -nt $boot_stamp ]]
 }
 
 # Every adb call runs with fd 9 closed: a dead adb server is restarted by the next call, which
@@ -653,7 +655,8 @@ if [[ $avd == "$protected" ]]; then
     recorded=1
 fi
 say "booting $avd (${flags[*]:2})"
-boot_start_ms=$(now_ms)
+rm -f "$boot_stamp"
+touch "$boot_stamp" 2>/dev/null
 pre_fork=${!:-} launching=emulator
 setsid env --default-signal=PIPE emulator "${flags[@]}" </dev/null >>"$state/.avd.emulator.log" 2>&1 9>&- &
 emu_pid=$!
