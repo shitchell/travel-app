@@ -9,6 +9,8 @@ BUILD is the build plan; when it and this file disagree, BUILD wins.
   Never call a git binary by its full path, and never bypass hooks.
 - Conventional commits, written to a file and committed with `git commit -F <file>`, after
   `git add -- <explicit paths>`. `feat`/`fix` in `packages/core` carry a GVP `Refs:` trailer.
+  A `--no-ff` merge keeps git's `Merge branch '<b>' into <target>` subject (commitlint
+  rejects a `merge:` type and skips that one).
 - `.claude/hooks/guard-git.sh` is the allowlist for mutating `git`/`gh` (BUILD 7.2). A
   `[guard:…]` denial names the allowed form; retry in that form instead of working around it.
 
