@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# red-main-case <sha>: the git side of the red-main plain case (BUILD 3.1, 6.1, A39). Prints
+# "plain" and exits 0 only when <sha> is refs/remotes/origin/main's head, has exactly two
+# parents, and its message carries a "Chunk: chunk/<...>" trailer naming a branch that isn't a
+# reland (-r<digits>). Otherwise prints "stop: <the condition that failed>" and exits 1; 2 on usage.
+# The issue label and "no recovery ran for this sha" stay with L0. Fetch origin first.
+set -uo pipefail
+export LC_ALL=C
+
+if (($# != 1)); then
+    echo "usage: red-main-case <sha>" >&2
+    exit 2
+fi
+
+stop() {
+    echo "stop: $*"
+    exit 1
+}
+
+sha=$(git rev-parse -q --verify "$1^{commit}") || stop "$1 isn't a commit here"
+head=$(git rev-parse -q --verify refs/remotes/origin/main^{commit}) ||
+    stop "no refs/remotes/origin/main"
+[[ $sha == "$head" ]] || stop "$sha isn't origin/main's head ($head)"
+
+msg=$(git cat-file commit "$sha") || stop "can't read $sha"
+header=${msg%%$'\n\n'*}
+parents=$(grep -c '^parent ' <<<"$header")
+((parents == 2)) || stop "$sha has $parents parents, not 2 (not a --no-ff merge)"
+
+body=${msg#*$'\n\n'}
+body=${body%$'\n'}
+# The trailer block is the message's last paragraph.
+last=$(awk 'BEGIN { RS = "" } { p = $0 } END { print p }' <<<"$body")
+branch=$(sed -n 's/^Chunk:[[:space:]]*\(refs\/heads\/\)\{0,1\}\([^[:space:]]*\)[[:space:]]*$/\2/p' \
+    <<<"$last" | tail -1)
+[[ -n $branch ]] || stop "$sha has no Chunk: trailer"
+[[ $branch == chunk/?* ]] || stop "the Chunk: trailer names $branch, not a chunk/* branch"
+[[ ! $branch =~ -r[0-9]+$ ]] || stop "the Chunk: trailer names a reland ($branch)"
+echo plain

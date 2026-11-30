@@ -33,7 +33,9 @@
 #                                missing cairn, a version other than the pin, a failing export or
 #                                an export of the wrong shape. The pin is read from the first of
 #                                $AL_PIN_REVS (default: <rev>) holding scripts/gates/cairn-version.
-#                                Cached per .gvp tree oid within the run.
+#                                Cached per .gvp tree oid within the run. Also leaves
+#                                $AL_TMP/gvp-<.gvp tree oid>.pairs: alternating lines of item
+#                                (a JSON string) and its canonical JSON (approve's display).
 #   al_changed <old> <new> [<patterns-file>]
 #                                prints a JSON array [{item, old, new}], sorted by item, of the
 #                                items whose state differs; <old> may be all zeros (every old
@@ -228,6 +230,7 @@ al_elements() {
         echo "approval: the cairn export at $rev isn't the expected shape: $(cat "$d/err")" >&2
         return 4
     fi
+    cp "$d/pairs" "$AL_TMP/gvp-$gvp.pairs" || return 4
     while IFS= read -r item && IFS= read -r canon; do
         n=$((n + 1))
         printf '%s\n' "$item" >>"$d/items"

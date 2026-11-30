@@ -44,10 +44,11 @@ Run `scripts/wait-ci -R <owner/repo> <sha>` for **each** `lastPushed:` line, as 
 command. On exit 3, write `stop: no-run <owner/repo> <sha>` and end the session. On a red run
 (exit 1), this unit handles it before anything else:
 
-- **The plain case** (all must hold): the repo is travel-app; the head `M` is a `--no-ff` merge
-  whose `Chunk:` trailer names a `chunk/*` branch that isn't a reland; `M` is still
-  `origin/main`'s head; the chunk's issue has the `repo:travel-app` label; and no recovery has
-  run for this sha (STATE.md records each red sha). Then: `gh run rerun <run id> --failed` and
+- **The plain case** (all must hold): the repo is travel-app; `scripts/red-main-case <M>`
+  prints `plain` (after `git fetch origin`: `M` is still `origin/main`'s head, a `--no-ff` merge
+  whose `Chunk:` trailer names a `chunk/*` branch that isn't a reland; it prints `stop: …`
+  otherwise); the chunk's issue has the `repo:travel-app` label; and no recovery has run for this
+  sha (STATE.md records each red sha). Then: `gh run rerun <run id> --failed` and
   `wait-ci` again (green means a flake: record it, done); else `git revert --no-edit -m 1 <M>`
   on main, the usual pre-push and push, and `wait-ci` on the revert; then reopen the chunk's
   issue with the CI log summary and create `<branch>-r1` from the new main, whose first commit

@@ -342,6 +342,7 @@ trystero
 tsc
 tsconfig
 tseslint
+tsv
 tsx
 ttf
 twa
