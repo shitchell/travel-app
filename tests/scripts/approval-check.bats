@@ -684,7 +684,12 @@ approved_gvp_chunk() {
     branches_file chunk/24-drop
     check_range
     reason_is no-record
-    make_record chunk/24-drop chunk/24-drop path:scripts/gates/protected-paths "$S"
+    # The record approve would write: settings.json's real new state (end-states <rev> alone
+    # uses <rev>'s own list, which no longer protects it, so make_record would say absent).
+    make_record_raw chunk/24-drop "$(jq -nS --arg s "$(path_state chunk/24-drop .claude/settings.json)" \
+        --arg p "$(path_state chunk/24-drop scripts/gates/protected-paths)" --arg h "$(git rev-parse chunk/24-drop)" \
+        '{branch: "chunk/24-drop", shownHead: $h, items: [{item: "path:.claude/settings.json", state: $s},
+        {item: "path:scripts/gates/protected-paths", state: $p}]}')"
     check_range
     reason_is pass
 }
@@ -733,6 +738,18 @@ approved_gvp_chunk() {
         'path:.claude/hooks/[x]*?.sh'
     check_range
     reason_is pass
+}
+
+@test "A25: a protected path whose name isn't valid UTF-8 is refused outright (mismatch)" {
+    chunk chunk/25-bad
+    put $'.claude/hooks/bad\377.sh' 'x'
+    commit 'feat: a name JSON cannot hold exactly'
+    run --separate-stderr scripts/gates/end-states chunk/25-bad
+    [ "$status" -eq 1 ]
+    merge_chunk chunk/25-bad
+    branches_file chunk/25-bad
+    check_range
+    reason_is mismatch
 }
 
 @test "A25: patterns are anchored and literal: look-alike paths aren't protected" {

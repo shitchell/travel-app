@@ -560,3 +560,6 @@ precompose
 refactor
 safecrlf
 unicode
+
+# Approval-gate scripts (stage 0 approval-gate chunk): jq builtins
+startswith

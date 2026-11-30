@@ -47,12 +47,15 @@ setup() {
     items=$(scripts/gates/end-states --changed main chunk/15-x | jq -r '.[].item')
     mapfile -t list <<<"$items"
     make_record chunk/15-x chunk/15-x "${list[@]}"
-    merge_chunk chunk/15-x
+    # L0's merge, on a detached HEAD: with local main left at origin/main, --matches still sees
+    # the branch's changes against its merge-base with main (a merged branch changes nothing).
+    git switch -q --detach main
+    git merge -q --no-ff --no-verify -m 'merge: chunk/15-x' -m 'Chunk: chunk/15-x' chunk/15-x
     branches_file chunk/15-x
     # the baseline, in the clean environment
-    base_states=$(scripts/gates/end-states main)
-    base_changed=$(scripts/gates/end-states --changed origin/main main)
-    base_check=$(scripts/gates/approval-check --range origin/main..main)
+    base_states=$(scripts/gates/end-states HEAD)
+    base_changed=$(scripts/gates/end-states --changed origin/main HEAD)
+    base_check=$(scripts/gates/approval-check --range origin/main..HEAD)
     base_matches=$(scripts/gates/approval-check --matches chunk/15-x)
 }
 
@@ -60,7 +63,7 @@ setup() {
 # and exit 0 (the baseline passes).
 same_everywhere() {
     local got
-    got=$(scripts/gates/end-states main) || {
+    got=$(scripts/gates/end-states HEAD) || {
         echo "$1: end-states failed"
         return 1
     }
@@ -68,12 +71,12 @@ same_everywhere() {
         echo "$1: end-states differ: $got"
         return 1
     }
-    got=$(scripts/gates/end-states --changed origin/main main)
+    got=$(scripts/gates/end-states --changed origin/main HEAD)
     [[ $got == "$base_changed" ]] || {
         echo "$1: changed items differ: $got"
         return 1
     }
-    got=$(scripts/gates/approval-check --range origin/main..main) || {
+    got=$(scripts/gates/approval-check --range origin/main..HEAD) || {
         echo "$1: range check refused: $got"
         return 1
     }
@@ -145,11 +148,11 @@ same_everywhere() {
 
 @test "A15: the same check in CI's fresh clone gives the identical result" {
     local c="$T/ci"
-    git push -q --no-verify origin chunk/15-x
+    git push -q --no-verify origin chunk/15-x HEAD:refs/heads/main
     git clone -q "$ORIGIN" "$c"
     git -C "$c" fetch -q --no-tags origin 'refs/approvals/*:refs/approvals/*'
     git -C "$c" config core.autocrlf true
-    run --separate-stderr bash -c 'cd "$1" && scripts/gates/end-states "$2"' _ "$c" "$(git rev-parse main)"
+    run --separate-stderr bash -c 'cd "$1" && scripts/gates/end-states "$2"' _ "$c" "$(git rev-parse HEAD)"
     [ "$status" -eq 0 ]
     [ "$output" = "$base_states" ]
 }
@@ -161,7 +164,7 @@ same_everywhere() {
         | walk(if type == "object" then to_entries | reverse | from_entries else . end)' \
         .gvp/export.json >"$T/reordered.json"
     cp "$T/reordered.json" .gvp/export.json
-    [ "$(cat .gvp/export.json)" != "$(git show main:.gvp/export.json)" ]
+    [ "$(cat .gvp/export.json)" != "$(git show chunk/15-x:.gvp/export.json)" ]
     commit 'style: reorder the export'
     run --separate-stderr scripts/gates/end-states chunk/15-x
     [ "$status" -eq 0 ]
