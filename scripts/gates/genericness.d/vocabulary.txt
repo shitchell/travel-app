@@ -576,3 +576,7 @@ sprintf
 sigpipe
 unwritable
 filesystem
+vulkan
+gles
+gpu
+swiftshader
