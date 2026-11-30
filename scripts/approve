@@ -6,6 +6,8 @@
 # A branch whose head moves while it is shown (A20) or whose record can't be pushed (A30) fails
 # and records nothing. A local ref already at the pushed record when approve moves it (a driver
 # poll fetched it first) is success. Exit 0 if no branch failed, 1 otherwise, 2 on usage.
+# Once a record is made, it nudges a driver listening to this repo (driver-pid, a live next-unit,
+# in the git common dir) by creating driver-nudge there; the nudge never changes the exit code.
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -117,7 +119,7 @@ approve_one() {
         echo "approve: $b: commit-tree gave no commit id" >&2
         return 1
     }
-    if ! git push origin "$commit:refs/approvals/$b"; then
+    if ! git push -q origin "$commit:refs/approvals/$b"; then
         echo "approve: $b: pushing the record failed; nothing recorded locally" >&2
         return 1
     fi
@@ -127,10 +129,25 @@ approve_one() {
         return 1
     fi
     echo "$b: approved at $head (record $commit)"
+    recorded=1
+}
+
+# nudge: when <git common dir>/driver-pid names a live next-unit, create driver-nudge beside it,
+# so the driver's approval poll ends its wait at once. Every error is ignored.
+nudge() {
+    local dir pid
+    dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+    pid=$(tr -d "[:space:]" 2>/dev/null <"$dir/driver-pid") || return 0
+    [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null || return 0
+    tr '\0' '\n' 2>/dev/null <"/proc/$pid/cmdline" | grep -q 'next-unit' || return 0
+    : 2>/dev/null >"$dir/driver-nudge" || return 0
+    echo "nudged the running driver (pid $pid)"
 }
 
 failed=0
+recorded=0
 for b in "$@"; do
     approve_one "$b" || failed=1
 done
+((recorded)) && { nudge || true; }
 exit "$failed"
