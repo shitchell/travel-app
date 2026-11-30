@@ -88,3 +88,23 @@ SCRIPT
     run "$ROOT/scripts/l0-running" --claude
     [ "$status" -eq 1 ]
 }
+
+@test "a program with scripts/next-unit open (an editor, a pager) isn't a driver" {
+    printf '#!/bin/bash\nsleep 600\n' >"$FAKE/less"
+    chmod +x "$FAKE/less"
+    (cd "$REPO" && exec "$FAKE/less" "$ROOT/scripts/next-unit") >/dev/null 2>&1 3>&- &
+    PIDS+=($!)
+    (cd "$REPO" && exec -a vim sleep 600) >/dev/null 2>&1 3>&- &
+    PIDS+=($!)
+    sleep 0.2
+    run "$ROOT/scripts/l0-running"
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "outside a git checkout: exit 2 (which the driver reads as a failure, never as nothing found)" {
+    cd "$BATS_TEST_TMPDIR"
+    mkdir -p plain-dir && cd plain-dir
+    run "$ROOT/scripts/l0-running"
+    [ "$status" -eq 2 ]
+}

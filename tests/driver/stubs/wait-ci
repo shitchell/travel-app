@@ -3,6 +3,7 @@
 # returns when that file says `hang`. Every call is appended to $STUB_DIR/wait-ci.calls.
 dir=${STUB_DIR:?}
 echo "$*" >>"$dir/wait-ci.calls"
+echo "$$" >>"$dir/wait-ci.pids"
 sha=${*: -1}
 v=$(cat "$dir/wait-ci.$sha" 2>/dev/null || echo 0)
 if [[ $v == hang ]]; then

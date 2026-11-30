@@ -105,7 +105,7 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     grep -q "$REPO --matches chunk/9-rules" "$STUB_DIR/approval-check.calls"
     : >"$STUB_DIR/approved.chunk_9-rules"
     wait_for 10 driver_done
-    wait "$DRIVER" || fail "exit $?"
+    wait "$DRIVER"
     grep -q "approval record matches travel-app chunk/9-rules" "$BATS_TEST_TMPDIR/driver.out"
     grep -q "dry run: would start an L0 (TRIP_DRIVER=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0): claude -p /next-unit --permission-mode acceptEdits --permission-prompts none --max-turns 300 --output-format stream-json --verbose" "$BATS_TEST_TMPDIR/driver.out"
     [ "$(claude_runs)" -eq 0 ]
@@ -206,11 +206,11 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     ! driver_done
     fake_claude "$REPO" comm
     wait_for 10 driver_done
-    wait "$DRIVER" || fail "exit $?"
+    wait "$DRIVER"
     [ "$(pushes)" = "interactive session found: driver stopped" ]
     [ -z "$(field stop)" ]
     [ "$(claude_runs)" -eq 0 ]
-    ! pgrep -f "$ROOT/tests/driver/stubs/wait-ci" >/dev/null
+    wait_for 5 no_wait_ci_left
 }
 
 @test "a Claude process appearing during an approval poll: exit with a push and no stop:" {
@@ -255,15 +255,21 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     export NEXT_UNIT_INTERVAL=1
     driver_bg
     wait_for 10 bash -c "[ -s '$STUB_DIR/wait-ci.calls' ]"
+    # From the request being written to the driver's exit: within one interval (plus one
+    # l0-running scan, which may run when the interval ends).
+    ("$ROOT/scripts/next-unit" --stop >"$BATS_TEST_TMPDIR/stop.out" 2>&1; echo "$?" >"$BATS_TEST_TMPDIR/stop.rc") 3>&- &
+    PIDS+=($!)
+    wait_for 10 test -e "$REPO/.ai/driver-stop"
     start=$(date +%s%N)
-    run "$ROOT/scripts/next-unit" --stop
+    wait_for 10 driver_done
     took=$((($(date +%s%N) - start) / 1000000))
-    [ "$status" -eq 0 ]
-    driver_done
-    ((took < 1800)) || fail "took ${took}ms, interval 1000ms"
+    echo "driver exited ${took}ms after the request (interval 1000ms)"
+    ((took < 1000 + 1000))
+    wait_for 10 test -e "$BATS_TEST_TMPDIR/stop.rc"
+    [ "$(cat "$BATS_TEST_TMPDIR/stop.rc")" -eq 0 ]
     [ "$(pushes)" = "driver stopped" ]
     [ "$(claude_runs)" -eq 0 ]
-    ! pgrep -f "$ROOT/tests/driver/stubs/wait-ci" >/dev/null
+    wait_for 5 no_wait_ci_left
 }
 
 @test "--stop during an approval poll ends it within one interval" {
@@ -271,12 +277,18 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     export NEXT_UNIT_INTERVAL=1
     driver_bg
     wait_for 10 bash -c "[ -s '$STUB_DIR/approval-check.calls' ]"
+    # From the request being written to the driver's exit: within one interval (plus one
+    # l0-running scan, which may run when the interval ends).
+    ("$ROOT/scripts/next-unit" --stop >"$BATS_TEST_TMPDIR/stop.out" 2>&1; echo "$?" >"$BATS_TEST_TMPDIR/stop.rc") 3>&- &
+    PIDS+=($!)
+    wait_for 10 test -e "$REPO/.ai/driver-stop"
     start=$(date +%s%N)
-    run "$ROOT/scripts/next-unit" --stop
+    wait_for 10 driver_done
     took=$((($(date +%s%N) - start) / 1000000))
-    [ "$status" -eq 0 ]
-    driver_done
-    ((took < 1800)) || fail "took ${took}ms, interval 1000ms"
+    echo "driver exited ${took}ms after the request (interval 1000ms)"
+    ((took < 1000 + 1000))
+    wait_for 10 test -e "$BATS_TEST_TMPDIR/stop.rc"
+    [ "$(cat "$BATS_TEST_TMPDIR/stop.rc")" -eq 0 ]
     [ "$(pushes)" = "driver stopped" ]
     [ "$(claude_runs)" -eq 0 ]
 }
@@ -425,4 +437,44 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [ "$status" -eq 1 ]
     [ "$(claude_runs)" -eq 2 ]
     [[ $(pushes) == "no progress:"* ]]
+}
+
+# ---------------------------------------------------------------- review-lens cases
+
+@test "a second driver refusing to start leaves the running driver's live stop request alone" {
+    state
+    scenario 'init; canary; wait_for_file "'"$STUB_DIR"'/release"; progress; result "done"'
+    driver_bg
+    wait_for 10 test -e "$STUB_DIR/claude.running.1"
+    ("$ROOT/scripts/next-unit" --stop >/dev/null 2>&1; echo "$?" >"$BATS_TEST_TMPDIR/stop.rc") 3>&- &
+    PIDS+=($!)
+    wait_for 5 test -e "$REPO/.ai/driver-stop"
+    run "$ROOT/scripts/next-unit"
+    [ "$status" -eq 2 ]
+    [ -e "$REPO/.ai/driver-stop" ] # not taken for a crashed driver's request
+    : >"$STUB_DIR/release"
+    wait_for 10 test -e "$BATS_TEST_TMPDIR/stop.rc"
+    driver_done
+    [ "$(claude_runs)" -eq 1 ]
+    [ "$(pushes)" = "driver stopped" ]
+}
+
+@test "an unreadable run (jq fails on the stream) stops, never passes" {
+    state
+    # A tool_result with no tool_use_id is skipped; a malformed permission_denials makes jq fail.
+    scenario 'init; canary; emit "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\"}]}}"; progress
+        emit "{\"type\":\"result\",\"is_error\":false,\"result\":\"r\",\"permission_denials\":\"oops\"}"'
+    run "$ROOT/scripts/next-unit"
+    [ "$status" -eq 1 ]
+    [ "$(pushes)" = "couldn't read the run's denials (jq failed)" ]
+    [ "$(claude_runs)" -eq 1 ]
+}
+
+@test "a STATE.md without both repos' lastPushed lines stops before any wait" {
+    state
+    sed -i '/^lastPushed: owner\/travel-data/d' "$REPO/.ai/STATE.md"
+    run "$ROOT/scripts/next-unit"
+    [ "$status" -eq 1 ]
+    [ "$(pushes)" = "STATE.md has no lastPushed line for travel-data" ]
+    [ "$(claude_runs)" -eq 0 ]
 }

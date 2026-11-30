@@ -55,12 +55,15 @@ is_claude() { # is_claude <pid>
     [[ $a0 == claude || $a0 == claude.exe ]]
 }
 
-is_driver() { # is_driver <pid>: next-unit as argv0 or a script argument, without --stop/--check
-    local a i
+is_driver() { # is_driver <pid>: next-unit run as a program (argv0), or by a shell (argv1), without
+    # --stop/--check. An editor or pager with the file open (`less scripts/next-unit`) isn't one.
+    local a a0
     load_argv "$1"
     for a in "${argv[@]}"; do [[ $a == --stop || $a == --check ]] && return 1; done
-    for i in 0 1 2; do [[ ${argv[i]:-} == */next-unit || ${argv[i]:-} == next-unit ]] && return 0; done
-    return 1
+    a0=${argv[0]:-}
+    [[ ${a0##*/} == next-unit ]] && return 0
+    [[ ${a0##*/} == bash || ${a0##*/} == sh ]] || return 1
+    [[ ${argv[1]:-} == */next-unit || ${argv[1]:-} == next-unit ]]
 }
 
 # The process table: ppid of every pid.

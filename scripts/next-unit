@@ -80,6 +80,19 @@ wait_ci=${NEXT_UNIT_WAIT_CI:-$here/wait-ci}
 notify=${NEXT_UNIT_NOTIFY:-$here/notify}
 l0_running=$here/l0-running
 
+# l0r [args]: scripts/l0-running, failing closed: its exit 2 (a usage or checkout error) never
+# reads as "nothing found".
+l0r() {
+    local rc
+    "$l0_running" "$@"
+    rc=$?
+    if ((rc > 1)); then
+        echo "next-unit: scripts/l0-running failed (exit $rc); refusing to go on" >&2
+        exit 2
+    fi
+    return "$rc"
+}
+
 say() { printf '%s next-unit: %s\n' "$(date +%H:%M:%S)" "$*"; }
 
 stop_hint='run scripts/next-unit --stop, then start again'
@@ -88,7 +101,10 @@ stop_hint='run scripts/next-unit --stop, then start again'
 
 if [[ $mode == check ]]; then
     [[ -n ${TRIP_DRIVER:-} ]] && exit 0
-    if drivers=$("$l0_running" --drivers); then
+    drivers=$(l0r --drivers)
+    rc=$?
+    ((rc > 1)) && exit 2
+    if ((rc == 0)); then
         echo "next-unit --check: a driver is running, so /next-unit only reports:"
         printf '  %s\n' "$drivers"
         echo "To work interactively, $stop_hint."
@@ -98,14 +114,17 @@ if [[ $mode == check ]]; then
 fi
 
 if [[ $mode == stop ]]; then
-    if ! "$l0_running" --drivers -q; then
+    l0r --drivers -q
+    rc=$?
+    ((rc > 1)) && exit 2
+    if ((rc == 1)); then
         rm -f "$stopfile"
         say "no driver is running"
         exit 0
     fi
     : >"$stopfile"
     say "stop requested; waiting for the driver to exit (an L0 run in progress is waited out)"
-    while "$l0_running" --drivers -q; do sleep "$stop_poll"; done
+    while l0r --drivers -q; do sleep "$stop_poll"; done
     rm -f "$stopfile"
     say "the driver has exited"
     exit 0
@@ -177,9 +196,13 @@ starttime() {
 # that started before this one. A younger driver is one refusing to start beside this one (or
 # that will, on finding this one): it isn't a reason for this driver to exit.
 session_check() {
-    local found='' line pid kind me
+    local found='' line pid kind me out rc
+    out=$("$l0_running")
+    rc=$?
+    ((rc > 1)) && finish 1 "scripts/l0-running failed (exit $rc): driver stopped"
     me=$(starttime $$)
     while IFS= read -r line; do
+        [[ -n $line ]] || continue
         read -r pid kind _ <<<"$line"
         if [[ $kind == driver ]]; then
             local t
@@ -187,7 +210,7 @@ session_check() {
             ((t < me || (t == me && pid < $$))) || continue
         fi
         found+="$line"$'\n'
-    done < <("$l0_running")
+    done <<<"$out"
     found=${found%$'\n'}
     if [[ -n $found ]]; then
         finish 0 "interactive session found: driver stopped" \
@@ -294,14 +317,14 @@ check_run() {
         | if $i == null then "no system/init event"
           else ([$agents[] | select(. as $a | ($i.agents // []) | index($a) | not) | "agent " + .]
               + [$skills[] | select(. as $s | ($i.skills // []) | index($s) | not) | "skill " + .])
-              | join(", ") end' "$log")
+              | join(", ") end' "$log") || finish 1 "couldn't read system/init from the run (jq failed)" "See $log."
     [[ -z $missing ]] || finish 1 "system/init is missing: $missing" "See $log."
 
     # Denials: each permission_denials entry is matched to its tool_result by tool_use_id (the
     # entries carry no reason text); a guard's result carries its `[guard:<name>]` prefix.
     verdict=$(jq -r -s '
         (map(select(.type == "user") | .message.content[]?
-             | select(type == "object" and .type == "tool_result")
+             | select(type == "object" and .type == "tool_result" and (.tool_use_id | type) == "string")
              | {key: .tool_use_id,
                 value: (if (.content | type) == "string" then .content
                         else ([.content[]? | .text? // empty] | join("\n")) end)})
@@ -317,7 +340,7 @@ check_run() {
             "the same guard denial twice in a row: " + ([range(1; $g | length) | select($g[.].guard == $g[. - 1].guard and $g[.].tool_input == $g[. - 1].tool_input) | $g[.]][0] | "[guard:\(.guard)] \(.tool_input | tostring | .[0:200])")
           elif ($d | any(.guard == "git:canary")) | not then
             "no [guard:git:canary] denial: the guards are not proven"
-          else "" end' "$log")
+          else "" end' "$log") || finish 1 "couldn't read the run's denials (jq failed)" "See $log."
     [[ -z $verdict ]] || finish 1 "L0 run: $verdict" "See $log."
 }
 
@@ -341,8 +364,6 @@ expected() {
 # ---------------------------------------------------------------- start
 
 command -v jq >/dev/null || { echo "next-unit: jq is required" >&2; exit 2; }
-# A request left by a crashed driver is removed at start.
-[[ -e $stopfile ]] && { say "removing a stale $stopfile"; rm -f "$stopfile"; }
 
 want=$(tr -d '[:space:]' <"$version_file" 2>/dev/null)
 [[ -n $want ]] || { echo "next-unit: $version_file is missing or empty (the pinned Claude Code version)" >&2; exit 2; }
@@ -352,7 +373,10 @@ if [[ $have != "$want" ]]; then
     exit 2
 fi
 
-if found=$("$l0_running"); then
+found=$(l0r)
+rc=$?
+((rc > 1)) && exit 2
+if ((rc == 0)); then
     {
         echo "next-unit: refusing to start: a Claude session or another driver is running in the checkout:"
         printf '  %s\n' "$found"
@@ -360,6 +384,10 @@ if found=$("$l0_running"); then
     } >&2
     exit 2
 fi
+
+# A request left by a crashed driver is removed at start: only now, once no other driver runs
+# (a live request, for a driver that is running, must survive a second one refusing to start).
+[[ -e $stopfile ]] && { say "removing a stale $stopfile"; rm -f "$stopfile"; }
 
 mkdir -p "$logdir"
 L0_CMD=(claude -p "/next-unit" --permission-mode acceptEdits --permission-prompts none
@@ -372,7 +400,11 @@ while :; do
     read_state
     session_check
 
-    # Step 3: wait for each lastPushed sha's ci.yml push run.
+    # Step 3: wait for each lastPushed sha's ci.yml push run: travel-app's and travel-data's.
+    for r in travel-app travel-data; do
+        fields lastPushed | grep -qE "^([^ ]+/)?$r " ||
+            finish 1 "STATE.md has no lastPushed line for $r" "Both repos' runs must be green before anything else (BUILD 3.1 step 3)."
+    done
     red=()
     while IFS= read -r line; do
         read -r repo sha extra <<<"$line"

@@ -56,6 +56,13 @@ field() { grep -m1 "^$1:" "$REPO/.ai/STATE.md" | sed "s/^$1:[[:space:]]*//"; }
 claude_runs() { cat "$STUB_DIR/claude.count" 2>/dev/null || echo 0; }
 pushes() { cat "$STUB_DIR/pushes" 2>/dev/null || true; }
 push_count() { pushes | grep -c . || true; }
+# no_wait_ci_left: every stub wait-ci this test started has exited (killed by the driver).
+no_wait_ci_left() {
+    local p
+    for p in $(cat "$STUB_DIR/wait-ci.pids" 2>/dev/null); do
+        ! kill -0 "$p" 2>/dev/null || return 1
+    done
+}
 calls() { cat "$STUB_DIR/$1.calls" 2>/dev/null | grep -c . || true; }
 
 # wait_for <seconds> <command...>: polls until the command succeeds; fails on timeout.

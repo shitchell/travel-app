@@ -12,6 +12,9 @@ shapes in `.ai/STATE.template.md`.
 
 ## 0. Only while no driver runs (interactive only)
 
+Headless (`TRIP_DRIVER=1`), the canary of step 1 is your first action. Interactively, this
+check comes first, since while a driver runs the session may do nothing but report.
+
 If `TRIP_DRIVER` is unset, run `scripts/next-unit --check` first. If it exits non-zero, a
 driver is running: **show the owner its output and do nothing else.** They run
 `scripts/next-unit --stop`, then starts again. With `TRIP_DRIVER=1` you are the driver's own
@@ -76,7 +79,8 @@ Before ~60% of your context window is used, or when the unit is done: update STA
 fields, Next action, Where we are, Open questions), add the unit to Recent units tagged
 `driver` or `interactive`, keep only the current state plus the last 3 units (move older
 entries to `.ai/state-archive/<yyyy-mm>.md`), and end the session. Batch any ntfy push into one
-per session (`scripts/notify`).
+per session (`scripts/notify`). Headless, send none when the session ends on a recorded `stop:`
+or before an interactive unit: the driver sends that stop's one push.
 
 Never run `git clean`; if a later step needs one, it must exclude `.ai/` (`-e .ai/`, which holds
 even with `-x`).
