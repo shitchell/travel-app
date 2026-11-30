@@ -697,15 +697,16 @@ avd_run_dead_stderr() {
 
 # ---------------------------------------------------------------- the fork window (D2)
 
-# fork_signal_at <command>: SIGTERM reaches avd-run right before <command> (tests/device/
-# fork-window.bash, through BASH_ENV), i.e. after a background fork, before its pid is assigned.
+# fork_signal_at <glob>: SIGTERM reaches avd-run right before the command matching <glob>
+# (tests/device/fork-window.bash, through BASH_ENV): after a background fork, before its pid is
+# assigned.
 fork_signal_at() {
     export BASH_ENV="$ROOT/tests/device/fork-window.bash" AVD_TEST_FORK_AT=$1
 }
 
 @test "a signal between the emulator's fork and its pid's assignment leaves no emulator; the lock goes after it" {
     export AVD_RUN_STOP_TIMEOUT=2
-    fork_signal_at 'emu_pid=$!'
+    fork_signal_at 'emu_pid=$!*'
     for i in 1 2 3 4 5; do
         run avd_run trip-main -- device-cmd
         [ "$status" -eq 143 ]
@@ -722,11 +723,13 @@ fork_signal_at() {
 }
 
 @test "a signal between the cmd's fork and its pid's assignment: the cmd doesn't outlive the run" {
-    fork_signal_at 'cmd_pid=$! cmd_pgid=$!'
+    fork_signal_at 'cmd_pid=$!*'
     for i in 1 2 3; do
         rm -f "$AVD_STUB_DIR/cmd.pid"
-        run avd_run trip-main -- device-cmd --sleep 60
-        [ "$status" -eq 143 ]
+        # Not `run`: a leaked cmd would hold its output pipe, and `run` would wait it out.
+        avd_run_bg "holder-$i" trip-main -- device-cmd --sleep 60
+        reap "$BG" 20
+        [ "$RC" = 143 ]
         sleep 1
         c=$(cmd_pid || true)
         [ -z "$c" ] || dead "$c"
