@@ -8,9 +8,10 @@ import { targetsOf } from './paths.mjs';
 const STATE = /(^|\/)\.ai\/(STATE\.md|state-archive(\/|$))/;
 
 guard('state', (input) => {
-  const targets = targetsOf(input) ?? [];
+  const { paths, unknown } = targetsOf(input);
   if (!isSubagent(input)) return;
-  const hit = targets.find((p) => STATE.test(p));
+  const hit =
+    paths.find((p) => STATE.test(p)) ?? unknown.find((t) => /STATE\.md|state-archive/.test(t));
   if (hit) {
     throw new Deny(
       `STATE.md has one writer, the main session (L0); this is a subagent (${input.agent_type ?? 'unknown type'}), ` +

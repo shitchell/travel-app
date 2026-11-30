@@ -40,6 +40,10 @@ export function parse(src) {
     if (!word) return;
     const w = word;
     word = null;
+    if (/\{[^{}]*,[^{}]*\}/.test(w.text) && !w.quoted) {
+      w.dynamic = true; // brace expansion
+      w.brace = true;
+    }
     if (redirectOp) {
       if (redirectOp === '<<' || redirectOp === '<<-') {
         heredocs.push({ delimiter: w.text, strip: redirectOp === '<<-' });
@@ -97,6 +101,13 @@ export function parse(src) {
     if (n === '(') {
       w.dynamic = true;
       return substitution(j + 2);
+    }
+    if (n === "'") {
+      // $'…' (ANSI-C quoting): taken literally, escapes dropped.
+      const close = src.indexOf("'", j + 2);
+      w.quoted = true;
+      w.text += src.slice(j + 2, close < 0 ? src.length : close).replace(/\\(.)/g, '$1');
+      return close < 0 ? src.length : close + 1;
     }
     if (n === '{') {
       const close = src.indexOf('}', j + 2);
@@ -287,6 +298,12 @@ const WRAPPERS = {
     flags: ['-0', '-r', '-t', '-p', '-x'],
     valued: ['-I', '-n', '-L', '-P', '-d', '-s', '-a'],
   },
+  setsid: { flags: ['-f', '-w', '-c', '--fork', '--wait'], valued: [] },
+  flock: { flags: ['-s', '-x', '-n', '-u', '-o'], valued: ['-w', '-E', '-c'], positional: 1 },
+  watch: { flags: ['-t', '-b', '-e', '-g', '-x', '-d'], valued: ['-n', '--interval'] },
+  chronic: { flags: [], valued: [] },
+  npx: { flags: ['-y', '--yes', '-q'], valued: ['-p', '--package'] },
+  pnpx: { flags: [], valued: [] },
   timeout: {
     flags: ['--preserve-status', '--foreground', '-v'],
     valued: ['-k', '-s'],
@@ -303,9 +320,31 @@ const WRAPPERS = {
 export function unwrap(words) {
   let ws = words;
   const assigns = [];
+  let viaXargs = false;
   for (;;) {
-    const w = WRAPPERS[basename(ws[0]?.text ?? '')];
-    if (!w) return { words: ws, assigns };
+    const name = basename(ws[0]?.text ?? '');
+    // pnpm exec / npm exec / yarn exec / pnpm dlx run their operand as a command.
+    if (
+      ['pnpm', 'npm', 'yarn'].includes(name) &&
+      ['exec', 'dlx', 'x'].includes(ws[1]?.text ?? '')
+    ) {
+      ws = ws.slice(2);
+      while (ws[0]?.text.startsWith('-')) ws = ws.slice(1);
+      continue;
+    }
+    if (name === 'env') {
+      const s = ws.findIndex(
+        (x) => x.text === '-S' || x.text === '--split-string' || /^-S./.test(x.text),
+      );
+      if (s > 0) {
+        const t = ws[s].text;
+        const script = t === '-S' || t === '--split-string' ? (ws[s + 1]?.text ?? '') : t.slice(2);
+        return { words: ws, assigns, viaXargs, script };
+      }
+    }
+    if (name === 'xargs') viaXargs = true;
+    const w = WRAPPERS[name];
+    if (!w) return { words: ws, assigns, viaXargs };
     let i = 1;
     let positional = w.positional ?? 0;
     while (i < ws.length) {
@@ -321,7 +360,7 @@ export function unwrap(words) {
       } else break;
     }
     ws = ws.slice(i);
-    if (!ws.length) return { words: ws, assigns };
+    if (!ws.length) return { words: ws, assigns, viaXargs };
   }
 }
 
@@ -369,22 +408,63 @@ export function walk(src, cwd) {
   const out = [];
   const opaque = [];
   const texts = [src];
+  let envChange = false;
   const visit = (text, dir, nested, depth) => {
     const p = parse(text);
     opaque.push(...p.opaque);
     let here = dir;
+    let moved = false;
     for (const c of p.commands) {
-      const { words, assigns } = unwrap(c.words);
+      // A cd's effect is certain only through an && chain: after a ";", "|", "&", "||" or a
+      // subshell, the cd may have failed, run in a subshell, or not run at all.
+      if (moved && c.sep !== '&&') here = null;
+      const { words, assigns, viaXargs, script } = unwrap(c.words);
       const all = [...c.assigns, ...assigns];
       const program = words[0]?.text ?? '';
       if (program === 'cd' || program === 'pushd') {
         const arg = words.find((w, i) => i > 0 && !w.text.startsWith('-'));
-        if (!arg) here = words.length > 1 ? null : homedir();
+        moved = true;
+        if (['||', '|', '&', '(', ')', '|&'].includes(c.sep)) here = null;
+        else if (!arg) here = words.length > 1 ? null : homedir();
         else if (arg.dynamic || here === null) here = null;
         else here = resolvePath(here, arg.text);
         continue;
       }
-      out.push({ words, assigns: all, redirects: c.redirects, cwd: here, nested });
+      if (!words.length && all.length) envChange = true;
+      if (['export', 'declare', 'typeset', 'local', 'source', '.'].includes(program))
+        envChange = true;
+      if (
+        program === 'set' &&
+        words.some((w) => /^-[A-Za-z]*a/.test(w.text) || w.text === 'allexport')
+      ) {
+        envChange = true;
+      }
+      out.push({ words, assigns: all, redirects: c.redirects, cwd: here, nested, viaXargs });
+      if (script !== undefined) {
+        texts.push(script);
+        if (depth < 3) visit(script, here, true, depth + 1);
+      }
+      // find -exec / -execdir / -ok run the words up to ";" or "+" as a command.
+      if (basename(program) === 'find') {
+        for (let i = 1; i < words.length; i++) {
+          if (!/^-(exec|execdir|ok|okdir)$/.test(words[i].text)) continue;
+          const end = words.findIndex((w, k) => k > i && (w.text === ';' || w.text === '+'));
+          const run = words.slice(i + 1, end < 0 ? words.length : end);
+          const placeholder = run.some((w) => w.text.includes('{}'));
+          out.push({
+            words: run,
+            assigns: [],
+            redirects: [],
+            cwd: here,
+            nested: true,
+            viaXargs: placeholder,
+          });
+        }
+      }
+      if (SHELLS.has(basename(program)) && innerScript(words) === null) {
+        if (!words.slice(1).some((w) => !w.text.startsWith('-')))
+          opaque.push('a shell reading its script from stdin');
+      }
       const inner = innerScript(words);
       if (inner !== null) {
         texts.push(inner);
@@ -398,7 +478,7 @@ export function walk(src, cwd) {
     }
   };
   visit(src, cwd, false, 0);
-  return { commands: out, opaque, texts };
+  return { commands: out, opaque, texts, envChange };
 }
 
 // Commands whose operands are files they write (or delete, move, or change the mode of).
@@ -431,12 +511,15 @@ const WRITERS = {
  */
 export function writeTargets(cmd) {
   const paths = [];
+  const unknownTexts = [];
   let unknown = false;
   let writes = false;
   const add = (w) => {
     writes = true;
-    if (w.dynamic || cmd.cwd === null) unknown = true;
-    else paths.push(resolvePath(cmd.cwd, w.text));
+    if (w.dynamic || cmd.cwd === null) {
+      unknown = true;
+      unknownTexts.push(w.text);
+    } else paths.push(resolvePath(cmd.cwd, w.text));
   };
   for (const r of cmd.redirects) {
     if (!/>/.test(r.op)) continue;
@@ -449,11 +532,17 @@ export function writeTargets(cmd) {
     for (const w of cmd.words.slice(1))
       if (w.text.startsWith('of=')) add({ ...w, text: w.text.slice(3) });
   }
-  if (!kind) return { paths, unknown, writes };
+  if (!kind) return { paths, unknown, unknownTexts, writes };
+  if (cmd.viaXargs) {
+    // xargs appends operands the guard can't see.
+    writes = true;
+    unknown = true;
+    unknownTexts.push('');
+  }
   const operands = cmd.words.slice(1).filter((w) => !w.text.startsWith('-') || w.text === '-');
   if (kind === 'in-place') {
     if (!cmd.words.some((w) => /^-[a-zA-Z]*i/.test(w.text) || w.text.startsWith('--in-place'))) {
-      return { paths, unknown, writes };
+      return { paths, unknown, unknownTexts, writes };
     }
     operands.forEach(add);
   } else if (kind === 'all') operands.forEach(add);
@@ -468,5 +557,5 @@ export function writeTargets(cmd) {
     if (t > 0 && cmd.words[t + 1]) add(cmd.words[t + 1]);
     else if (operands.length) add(operands[operands.length - 1]);
   }
-  return { paths, unknown, writes };
+  return { paths, unknown, unknownTexts, writes };
 }

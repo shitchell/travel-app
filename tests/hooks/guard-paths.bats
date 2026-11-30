@@ -288,3 +288,30 @@ planted() { cat "$ROOT/tests/fixtures/genericness/planted/$1"; }
     run_hook guard-generic.sh "$(hook_input Write "$(jq -nc --arg f "$WT/x.md" '{file_path: $f}')" "$WT")"
     denied generic "malformed"
 }
+
+# ---------------------------------------------------------------- targets the guard can't evaluate
+
+@test "protected: a write target it can't evaluate that names a protected path is denied" {
+    run_hook guard-protected.sh "$(bash_input 'echo x > "$PWD/lefthook.yml"' "$APP")"
+    denied protected "evaluate"
+    run_hook guard-protected.sh "$(bash_input 'echo x > "$(git rev-parse --git-dir)/refs/approvals/x"' "$WT")"
+    denied protected "evaluate"
+    run_hook guard-protected.sh "$(bash_input 'echo x > "$PWD/notes.md"' "$APP")"
+    allowed
+}
+
+@test "state: a subagent's write target it can't evaluate that names STATE.md is denied" {
+    run_hook guard-state.sh "$(bash_input 'echo x > "$PWD/.ai/STATE.md"' "$APP" implementer)"
+    denied state
+}
+
+@test "readonly: xargs into a writer, npm ci and diff --output from a reviewer-lens are denied" {
+    local c
+    for c in 'xargs rm < list' 'npm ci' 'git diff --output=x.patch' 'git log --output x.log'; do
+        run_hook guard-readonly.sh "$(bash_input "$c" "$WT" reviewer-lens)"
+        denied readonly || {
+            echo "for: $c"
+            return 1
+        }
+    done
+}

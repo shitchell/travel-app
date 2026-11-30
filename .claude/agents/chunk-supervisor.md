@@ -31,7 +31,7 @@ report's `tierRationale`. Tools go up a tier.
 - Tier 1: test-first (`test-author`), implement (`implementer`), one `reviewer-lens`, ready.
 - Tier 2: a spec gate (stop if the spec doesn't fix the behavior), test-first, implement, two
   lenses with severity ceilings, a fix loop (review first, at most 2 rounds), then ready, or
-  escalate with an issue labelled with the owner label (`$TRIP_OWNER_LABEL`) (`gh issue create`) holding an H5 patch set.
+  escalate with an issue labelled with the owner label (`git config trip.ownerLabel`) (`gh issue create`) holding an H5 patch set.
 - Tier 3: a `spike-runner` first; nothing else until it answers.
 
 Gates are `scripts/gates/ci-checks` plus the acceptance command (and the emulator suite when the

@@ -44,6 +44,17 @@ function check(abs) {
   );
 }
 
+// The same paths, matched anywhere in a target's literal text.
+const NAMES_PROTECTED =
+  /(^|\/)(lefthook\.yml|\.claude\/settings\.json)$|(^|\/)(\.claude\/(hooks|agents)|\.github\/workflows|scripts\/gates)(\/|$)|refs\/approvals|packed-refs/;
+
 guard('protected', (input) => {
-  for (const abs of targetsOf(input) ?? []) check(abs);
+  const { paths, unknown } = targetsOf(input);
+  for (const abs of paths) check(abs);
+  const hit = unknown.find((t) => NAMES_PROTECTED.test(t));
+  if (hit !== undefined) {
+    throw new Deny(
+      `a write target the guard can't evaluate (…${hit}) names a protected path or refs/approvals/; spell out the literal path`,
+    );
+  }
 });

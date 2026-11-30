@@ -4,14 +4,18 @@
 import { Deny, bashCommand, cwdOf, editTarget } from './hook.mjs';
 import { resolvePath, walk, writeTargets } from './shell.mjs';
 
-/** Absolute paths the tool call writes, or null for a tool that writes nothing. */
+/**
+ * What the tool call writes: `paths` (absolute), and `unknown`, the literal parts of Bash write
+ * targets the guard couldn't evaluate ("$PWD/x" gives "/x").
+ */
 export function targetsOf(input) {
   const cwd = cwdOf(input);
   const file = editTarget(input);
-  if (file !== null) return [resolvePath(cwd, file)];
+  if (file !== null) return { paths: [resolvePath(cwd, file)], unknown: [] };
   const command = bashCommand(input);
-  if (command === null) return null;
-  return walk(command, cwd).commands.flatMap((c) => writeTargets(c).paths);
+  if (command === null) return { paths: [], unknown: [] };
+  const t = walk(command, cwd).commands.map((c) => writeTargets(c));
+  return { paths: t.flatMap((x) => x.paths), unknown: t.flatMap((x) => x.unknownTexts) };
 }
 
 export { Deny };

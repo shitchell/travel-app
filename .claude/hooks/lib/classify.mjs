@@ -102,8 +102,33 @@ export function ghApiMutating(args) {
   return false;
 }
 
+/** Drops gh's global flags (-R/--repo, --hostname) that may precede the command group. */
+export function ghArgs(args) {
+  let i = 0;
+  while (i < args.length) {
+    const t = args[i];
+    if (t === '-R' || t === '--repo' || t === '--hostname') i += 2;
+    else if (/^(-R.|--repo=|--hostname=)/.test(t)) i++;
+    else break;
+  }
+  return args.slice(i);
+}
+
+// -c keys that make even a read-only git command run another program.
+export const RISKY_CONFIG =
+  /^(core\.(pager|editor|sshcommand|fsmonitor|hookspath|askpass|gitproxy)|alias\.|pager\.|sequence\.editor|diff\.external|diff\..*\.(command|textconv)|credential\.|gpg\.|filter\.|uploadpack\.|protocol\.)/i;
+
+// Subcommand names that change things (git's and gh's), for a command whose program name the
+// guard can't read ($G push, $(echo git) push, {git,push}).
+export const MUTATING_NAMES = new Set(['push', 'commit', 'merge', 'rebase', 'reset', 'revert',
+  'fetch', 'pull', 'tag', 'branch', 'checkout', 'switch', 'add', 'rm', 'mv', 'clean', 'stash',
+  'update-ref', 'worktree', 'cherry-pick', 'am', 'apply', 'restore', 'gc', 'prune', 'config',
+  'remote', 'notes', 'filter-branch', 'replace', 'symbolic-ref', 'clone', 'init', 'pr', 'issue',
+  'api', 'gist', 'run', 'workflow', 'repo', 'release', 'label', 'secret']); // prettier-ignore
+
 /** True when `gh <args>` (args after "gh", as strings) changes nothing. */
-export function ghReadOnly(args) {
+export function ghReadOnly(rawArgs) {
+  const args = ghArgs(rawArgs);
   const [group, action] = args;
   if (!group || group.startsWith('-') || group === 'help' || group === 'version') return true;
   if (group === 'pr') return false;

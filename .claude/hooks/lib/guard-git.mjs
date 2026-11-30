@@ -17,11 +17,21 @@ import {
   repoInfo,
 } from './hook.mjs';
 import { basename, resolvePath, walk } from './shell.mjs';
-import { ghApiMutating, ghReadOnly, gitReadOnly, parseGit, scanMutating } from './classify.mjs';
+import {
+  MUTATING_NAMES,
+  RISKY_CONFIG,
+  ghApiMutating,
+  ghArgs,
+  ghReadOnly,
+  gitReadOnly,
+  parseGit,
+  scanMutating,
+} from './classify.mjs';
 
-// The escalation label (BUILD 3) names the owner, so it lives in the environment, not in this
-// generic repo: TRIP_OWNER_LABEL, set in .claude/settings.local.json's env (untracked).
-const ownerLabel = () => process.env.TRIP_OWNER_LABEL ?? '';
+// The escalation label (BUILD 3) names the owner, so this generic repo doesn't spell it: it's
+// read from the repo's local git config, `git config trip.ownerLabel` (L0 sets it).
+const ownerLabel = (dir) =>
+  dir === null ? '' : (git(dir, ['config', '--get', 'trip.ownerLabel']) ?? '');
 const SPIKE = /^spike\/\d+-[a-z0-9][a-z0-9-]*$/;
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'source', '.']);
 
@@ -68,6 +78,12 @@ function options(args, { flags = [], valued = [] }) {
 function checkGit(cmd, who) {
   const g = parseGit(cmd.words);
   const a = g.args.map((w) => w.text);
+  const risky = g.configs.find((c) => RISKY_CONFIG.test(c));
+  if (risky) {
+    throw new Deny(
+      `-c ${risky.replace(/=.*/, '')} can make git run another program; it's denied on any git command`,
+    );
+  }
   if (g.infoOnly || gitReadOnly(g.sub, a)) return;
   const sub = g.sub;
   const what = `git ${sub}`;
@@ -121,7 +137,7 @@ function checkGit(cmd, who) {
       `unparseable shape: a mutating ${what} inside sh -c, eval or a command substitution; run it as a plain command`,
     );
   }
-  if ([...g.C, ...g.args].some((w) => w.dynamic)) {
+  if (cmd.viaXargs || [...g.C, ...g.args].some((w) => w.dynamic)) {
     throw new Deny(
       `${what} has an argument the guard can't evaluate ($VAR or $(…)); spell out the literal value`,
     );
@@ -129,6 +145,11 @@ function checkGit(cmd, who) {
   if (cmd.assigns.length) {
     const names = cmd.assigns.map((w) => w.text.replace(/=.*/, '')).join(', ');
     throw new Deny(`an env-var prefix (${names}) on a mutating ${what} is denied`);
+  }
+  if (who.envChange) {
+    throw new Deny(
+      `an env-var assignment or export in the same command line as a mutating ${what} is denied`,
+    );
   }
   for (const c of g.configs) {
     if (/^core\.hookspath/i.test(c))
@@ -325,6 +346,9 @@ function checkGit(cmd, who) {
       if (info.worktree && (same(a, ['main']) || same(a, ['--continue']) || same(a, ['--abort'])))
         return;
       mainOnly('git rebase (beyond rebase main inside a worktree)');
+      if (a.some((t) => t === '-x' || t === '--exec' || t.startsWith('--exec='))) {
+        throw new Deny("git rebase --exec / -x is denied: it runs commands the guard can't see");
+      }
       return;
     }
     case 'merge': {
@@ -374,7 +398,12 @@ function checkGit(cmd, who) {
           (git(dir, ['rev-list', '--parents', '-n', '1', 'HEAD']) ?? '').split(' ').length - 1;
         if (parents < 2)
           throw new Deny('HEAD is not a merge; git revert -m 1 reverts only the head merge');
+        const second = rev('HEAD^2');
+        const stageTip = ['stage/0-ground', 'stage/1-guiding'].some((b) =>
+          [`refs/heads/${b}`, `refs/remotes/origin/${b}`].some((r) => second && rev(r) === second),
+        );
         if (
+          stageTip ||
           /stage\/(0-ground|1-guiding)\b/.test(git(dir, ['log', '-1', '--format=%B', 'HEAD']) ?? '')
         ) {
           throw new Deny(
@@ -509,7 +538,7 @@ function checkPush(a, info, dir, who) {
 // ---------------------------------------------------------------- gh
 
 function checkGh(cmd, who) {
-  const t = cmd.words.slice(1).map((w) => w.text);
+  const t = ghArgs(cmd.words.slice(1).map((w) => w.text));
   const [group, action] = t;
   if (group === 'pr') {
     throw new Deny(
@@ -527,8 +556,13 @@ function checkGh(cmd, who) {
     throw new Deny(
       `unparseable shape: a mutating ${what} inside sh -c, eval or a command substitution`,
     );
-  if (cmd.words.some((w) => w.dynamic))
+  if (cmd.viaXargs || cmd.words.some((w) => w.dynamic))
     throw new Deny(`${what} has an argument the guard can't evaluate; spell out the literal value`);
+  if (who.envChange) {
+    throw new Deny(
+      `an env-var assignment or export in the same command line as a mutating ${what} is denied`,
+    );
+  }
   if (cmd.assigns.length) {
     throw new Deny(
       `an env-var prefix (${cmd.assigns.map((w) => w.text.replace(/=.*/, '')).join(', ')}) on a mutating ${what} is denied`,
@@ -551,18 +585,18 @@ function checkGh(cmd, who) {
       const labels = [...(o.opts['--add-label'] ?? []), ...(o.opts['--remove-label'] ?? [])];
       if (o.bad.length || o.operands.length !== 1 || !labels.length) {
         throw new Deny(
-          `gh issue edit is allowed only as gh issue edit <n> --add-label/--remove-label ${ownerLabel() || '<the owner label>'}`,
+          `gh issue edit is allowed only as gh issue edit <n> --add-label/--remove-label ${ownerLabel(cmd.cwd) || '<the owner label>'}`,
         );
       }
-      const label = ownerLabel();
+      const label = ownerLabel(cmd.cwd);
       if (!label) {
         throw new Deny(
-          'gh issue edit: TRIP_OWNER_LABEL (the escalation label) is unset, so no label edit is allowed',
+          'gh issue edit: git config trip.ownerLabel (the escalation label) is unset, so no label edit is allowed',
         );
       }
       if (labels.some((l) => l !== label)) {
         throw new Deny(
-          `gh issue edit may add or remove only the owner label (${label}, from TRIP_OWNER_LABEL)`,
+          `gh issue edit may add or remove only the owner label (${label}, from git config trip.ownerLabel)`,
         );
       }
       return;
@@ -633,8 +667,8 @@ function isApprove(words) {
 guard('git', (input) => {
   const command = bashCommand(input);
   if (command === null) return;
-  const who = { sub: isSubagent(input), agentType: input.agent_type ?? '' };
   const w = walk(command, cwdOf(input));
+  const who = { sub: isSubagent(input), agentType: input.agent_type ?? '', envChange: w.envChange };
   if (w.commands.some((c) => isApprove(c.words))) {
     throw new Deny("running scripts/approve is denied: approving is the owner's alone (A12)");
   }
@@ -648,6 +682,20 @@ guard('git', (input) => {
         throw new Deny(
           `unparseable shape (${w.opaque[0]}) containing a mutating "${m}"; run it as a plain command`,
         );
+    }
+  }
+  for (const c of w.commands) {
+    const head = c.words[0];
+    if (head?.dynamic) {
+      // A program name the guard can't read: judge it by its subcommand.
+      const tokens = head.brace
+        ? head.text.replace(/[{}]/g, '').split(',').slice(1)
+        : c.words.slice(1).map((x) => x.text);
+      if (MUTATING_NAMES.has(tokens[0] ?? '')) {
+        throw new Deny(
+          `a computed program name followed by "${tokens[0]}" is denied; name git or gh literally`,
+        );
+      }
     }
   }
   for (const c of w.commands) {

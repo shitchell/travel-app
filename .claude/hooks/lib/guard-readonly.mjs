@@ -8,7 +8,7 @@ import { ghReadOnly, gitReadOnly, parseGit, scanMutating } from './classify.mjs'
 
 const PM = new Set(['pnpm', 'npm', 'yarn', 'npx', 'pnpx']);
 const PM_WRITES = new Set(['install', 'i', 'add', 'remove', 'rm', 'uninstall', 'update', 'up', 'upgrade',
-  'link', 'unlink', 'dedupe', 'prune', 'patch', 'patch-commit', 'publish', 'format', 'import', 'rebuild']); // prettier-ignore
+  'ci', 'link', 'unlink', 'dedupe', 'prune', 'patch', 'patch-commit', 'publish', 'format', 'import', 'rebuild']); // prettier-ignore
 
 function mutation(c) {
   const t = c.words.map((w) => w.text);
@@ -24,6 +24,9 @@ function mutation(c) {
       )
     )
       return `git ${g.sub} changes the repo`;
+    if (g.args.some((w) => w.text === '--output' || w.text.startsWith('--output='))) {
+      return `git ${g.sub} --output writes a file`;
+    }
   }
   if (program === 'gh' && !ghReadOnly(t.slice(1)))
     return `gh ${t.slice(1, 3).join(' ')} changes GitHub`;

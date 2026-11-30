@@ -11,6 +11,7 @@ setup_file() {
     scratch_git "$app" branch chunk/3-merged
     scratch_git "$app" branch chunk/4-open
     scratch_git "$app" tag v0.0.1
+    git -C "$app" config trip.ownerLabel needs-owner
     mkdir -p "$app/.ai/spikes/public" "$app/.ai/spikes/private" "$app/sub"
     echo note >"$app/.ai/spikes/public/note.md"
     echo secret >"$app/.ai/spikes/private/note.md"
@@ -49,7 +50,6 @@ setup() {
     APP="$T/travel-app" DATA="$T/travel-data" E2E="$T/travel-data-e2e"
     WT="$APP/.claude/worktrees/c1" DATA_WT="$DATA/.claude/worktrees/c2" E2E_WT="$E2E/.claude/worktrees/s1"
     unset TRIP_DRIVER
-    export TRIP_OWNER_LABEL=needs-owner
 }
 
 main_run() { run_hook guard-git.sh "$(bash_input "$1" "${2:-$APP}")"; }
@@ -369,10 +369,9 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
     denied git
 }
 
-@test "denied: gh issue edit when the owner label isn't configured" {
-    unset TRIP_OWNER_LABEL
-    main_run 'gh issue edit 5 --add-label needs-owner'
-    denied git "TRIP_OWNER_LABEL"
+@test "denied: gh issue edit when the owner label isn't configured (fail closed)" {
+    main_run 'gh issue edit 5 --add-label needs-owner' "$DATA"
+    denied git "trip.ownerLabel"
 }
 
 @test "denied: branch -d of an unmerged branch, branch -D, and a non-chunk branch" {
@@ -682,5 +681,103 @@ git status"
     sub_run 'git status && git push origin main'
     denied git
     sub_run 'git add -- a.txt && git commit -F msg.txt'
+    allowed
+}
+
+# ---------------------------------------------------------------- shapes the review lens found
+
+@test "gh global flags before the group don't skip the checks" {
+    sub_run 'gh --repo o/r issue close 1'
+    denied git "main session only"
+    main_run 'gh -R o/r pr merge 1'
+    denied git "gh pr"
+    main_run 'gh --repo=o/r api -X POST repos/o/r/issues'
+    denied git "gh api"
+    sub_run 'gh -R o/r issue view 1'
+    allowed
+}
+
+@test "exported or bare env assignments beside a mutating command are denied" {
+    local c
+    for c in "export GIT_DIR=$APP/.git; git commit -o a.txt -m x" 'export LEFTHOOK=0; git commit -m x' \
+        'declare -x LEFTHOOK=0; git commit -m x' 'LEFTHOOK=0; git commit -m x' 'set -a; git commit -m x'; do
+        sub_run "$c"
+        denied git "env" || {
+            echo "for: $c"
+            return 1
+        }
+    done
+    sub_run 'export PAGER=cat; git log -1'
+    allowed
+}
+
+@test "a cd counts only through an && chain" {
+    local c
+    for c in "(cd $WT); git commit -m x" "cd $WT | cat; git commit -m x" "cd $WT & git commit -m x" \
+        "false && cd $WT; git commit -m x" "cd $WT; git commit -m x" "true || cd $WT && git commit -m x"; do
+        sub_run "$c" "$APP"
+        denied git || {
+            echo "for: $c"
+            return 1
+        }
+    done
+    sub_run "cd $WT && git add -- a.txt && git commit -m x" "$APP"
+    allowed
+}
+
+@test "commands run by find -exec, setsid, flock, pnpm exec, env -S, xargs or a piped shell are checked" {
+    local c
+    for c in 'find . -maxdepth 0 -exec git push origin chunk/1-demo \;' 'setsid git push origin chunk/1-demo' \
+        'flock /tmp/l git push origin chunk/1-demo' 'pnpm exec git push origin chunk/1-demo' \
+        'npx git push origin x' "env -S 'git push origin x'" "echo 'git push origin x' | bash" \
+        "bash <<<'git push origin x'" 'echo --no-verify | xargs git commit -m x' \
+        "bash <<'END'
+git push origin x
+END"; do
+        sub_run "$c"
+        denied git || {
+            echo "for: $c"
+            return 1
+        }
+    done
+}
+
+@test "a computed program name with a mutating git subcommand is denied" {
+    local c
+    for c in "\$'git' push origin x" '{git,push,origin,x}' '$(echo git) push origin x' 'G=git; $G push origin x'; do
+        sub_run "$c"
+        denied git || {
+            echo "for: $c"
+            return 1
+        }
+    done
+}
+
+@test "main-session rebase --exec / -x is denied" {
+    main_run "git rebase --exec 'git push --force origin main' main"
+    denied git "exec"
+    main_run 'git rebase -x true main'
+    denied git "exec"
+}
+
+@test "A37: a stage merge whose message doesn't name the branch is still found (HEAD^2 is the stage tip)" {
+    local r="$T/stage2/travel-app"
+    make_repo "$r"
+    scratch_git "$r" switch -q -c stage/1-guiding
+    echo z >"$r/z.txt"
+    scratch_git "$r" add -A
+    scratch_git "$r" commit -q -m 'feat: z' --no-verify
+    scratch_git "$r" switch -q main
+    scratch_git "$r" merge -q --no-ff --no-verify -m 'merge: the guiding baseline' stage/1-guiding
+    main_run 'git revert --no-edit -m 1 HEAD' "$r"
+    denied git "stage/"
+}
+
+@test "-c keys that run commands are denied even on read-only git" {
+    sub_run "git -c core.pager='git push origin chunk/1-demo #' log -1"
+    denied git "core.pager"
+    sub_run 'git -c alias.l=log l'
+    denied git "alias"
+    sub_run 'git -c color.ui=never log -1'
     allowed
 }
