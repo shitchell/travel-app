@@ -1,1 +1,1 @@
-Ask Shaun before merging.
+Ask Jorvaldine before merging.

@@ -1,1 +1,1 @@
-cd /home/guy/code && make
+cd /home/jqexample/code && make
