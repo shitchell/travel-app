@@ -564,3 +564,9 @@ unicode
 
 # Approval-gate scripts (stage 0 approval-gate chunk): jq builtins
 startswith
+
+# travel-data parity cases (stage 0 approval-gate chunk)
+cmp
+unapproved
+unforced
+yq

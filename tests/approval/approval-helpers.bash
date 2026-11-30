@@ -82,7 +82,7 @@ commit() {
     git commit -q --no-verify -m "$1"
 }
 
-# install_gate [dir]: copy the real gate files that exist in $GATE_SRC (modes kept), the real
+# install_gate [dir]: copy the real gate files that exist in $GATE_SRC (modes kept), its real
 # lefthook.yml, and a stub ci-checks that logs its call and passes.
 install_gate() {
     local d=${1:-.} f
@@ -90,7 +90,7 @@ install_gate() {
     for f in "${GATE_FILES[@]}"; do
         if [[ -e $GATE_SRC/$f ]]; then cp -p "$GATE_SRC/$f" "$d/$f"; fi
     done
-    cp "$ROOT/lefthook.yml" "$d/lefthook.yml"
+    cp "$GATE_SRC/lefthook.yml" "$d/lefthook.yml"
     printf '#!/usr/bin/env bash\necho "ci-checks $*" >>"$CI_RUNS"\n' >"$d/scripts/gates/ci-checks"
     chmod +x "$d/scripts/gates/ci-checks"
 }
