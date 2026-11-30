@@ -4,9 +4,17 @@
 // tree's own copy of the gate runs, on a scratch copy of the file at the same repo path.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { Deny, cwdOf, editTarget, existingDir, git, guard, repoInfo } from './hook.mjs';
 import { resolvePath } from './shell.mjs';
 
@@ -31,15 +39,27 @@ function newText(input, abs) {
     : old.replace(ti.old_string, () => ti.new_string);
 }
 
-/** Runs the gate on `text` at repo path `repoPath`; returns the findings as `kind: "token"` strings. */
+/**
+ * Runs the gate on `text` at repo path `repoPath`; returns the findings as `kind: "token"` strings.
+ * The gate and its lists are copied into the scratch tree first and the file is written over that
+ * copy, so an Edit of a list itself (adding a word to vocabulary.txt, as the denial says to) is
+ * judged by the list it leaves, not refused for the very word it adds.
+ */
 function findings(gate, repoPath, text) {
   const tmp = mkdtempSync(join(tmpdir(), 'guard-generic-'));
   try {
     spawnSync('git', ['init', '-q', tmp], { stdio: 'ignore' });
+    const gates = join(tmp, 'scripts', 'gates');
+    mkdirSync(gates, { recursive: true });
+    cpSync(gate, join(gates, basename(gate)));
+    cpSync(join(dirname(gate), 'genericness.d'), join(gates, 'genericness.d'), { recursive: true });
     const file = join(tmp, repoPath);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
-    const r = spawnSync(process.execPath, [gate, '--', repoPath], { cwd: tmp, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [join(gates, basename(gate)), '--', repoPath], {
+      cwd: tmp,
+      encoding: 'utf8',
+    });
     if (r.status === 0) return [];
     if (r.status !== 1)
       throw new Deny(

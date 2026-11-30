@@ -276,6 +276,21 @@ planted() { cat "$ROOT/tests/fixtures/genericness/planted/$1"; }
     allowed
 }
 
+@test "generic: an Edit adding a word to vocabulary.txt is judged by the list it leaves" {
+    # The new word is built at run time, so this file itself stays generic.
+    local vocab=$WT/scripts/gates/genericness.d/vocabulary.txt word
+    word=$(printf '%s' trip stop plan)
+    # Not yet in the vocabulary: prose using it is denied.
+    run_hook guard-generic.sh "$(write_input "$WT/notes.md" "The $word runs." "$WT")"
+    denied generic "$word"
+    # Adding it to the list itself, as the denial says to, is allowed.
+    run_hook guard-generic.sh "$(hook_input Edit "$(jq -nc --arg f "$vocab" --arg n "anonymization
+$word" '{file_path: $f, old_string: "anonymization", new_string: $n}')" "$WT")"
+    allowed
+    # The check ran on a scratch copy: the tree's list is unchanged.
+    ! grep -qx "$word" "$vocab"
+}
+
 @test "generic: identifiers already in the file don't block an unrelated edit" {
     planted owner-host.txt >"$WT/old.md"
     echo 'one more line' >>"$WT/old.md"

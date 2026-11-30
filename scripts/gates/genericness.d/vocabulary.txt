@@ -21,6 +21,7 @@ allowlisted
 american
 annotatable
 anonymization
+anthropic
 api
 aren
 arg
