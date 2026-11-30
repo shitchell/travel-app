@@ -52,3 +52,16 @@ satisfies; the others are accepted costs of the advisory layer, named so nobody 
 - **Cost:** after an approval the driver notices it at its next poll, at most one
   `NEXT_UNIT_INTERVAL` later (30 s by default). Escalated to L0 as an accepted cost.
 - **Detected by:** n/a (latency only; `--matches` fetches the records itself on every poll).
+
+## travel-data's hooks run only once they're installed
+
+- **What:** travel-data has no node toolchain, so nothing installs its lefthook hooks (travel-app's
+  are installed deliberately too: its lefthook build script is disabled). Until `lefthook install`
+  runs in travel-data's main checkout, its pre-push gate, gitleaks pre-commit and commit-msg
+  check don't run there.
+- **Cost:** a push to travel-data's `main` before that would bypass pre-push; CI's `guidance` job
+  still reports a proven violation.
+- **Detected by:** `ls "$(git -C <travel-data> rev-parse --git-path hooks)"` lists `pre-push`,
+  `pre-commit` and `commit-msg`. L0 runs `lefthook install` (lefthook 2.2.2 on `PATH`, the
+  version travel-app pins) in travel-data's main checkout right after merging this chunk there,
+  before any push of its `main`.

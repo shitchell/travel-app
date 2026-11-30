@@ -25,7 +25,7 @@ gate_setup() {
     T=$BATS_TEST_TMPDIR
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX \
         GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_CONFIG \
-        GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM LEFTHOOK LEFTHOOK_EXCLUDE
+        GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM LEFTHOOK LEFTHOOK_EXCLUDE XDG_CONFIG_HOME
     export HOME="$T/home" GIT_CONFIG_NOSYSTEM=1 LC_ALL=C
     mkdir -p "$HOME"
     printf '[user]\n\tname = t\n\temail = t@example.org\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n' \

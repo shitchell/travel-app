@@ -17,8 +17,11 @@
 #
 # Protected items and end states
 #   al_patterns <rev>...         prints the union (sorted, unique) of the protected-path patterns
-#                                in scripts/gates/protected-paths of each <rev> (zeros skipped).
-#                                rc 5 when no <rev> holds the file (fail closed).
+#                                in scripts/gates/protected-paths of each <rev> (zeros skipped;
+#                                each line trimmed of surrounding whitespace). rc 5 when no <rev>
+#                                holds the file, or when any <rev> holds something other than a
+#                                regular file there (a symlink, a submodule, a directory): fail
+#                                closed.
 #   al_states <rev> <patterns-file>
 #                                prints a JSON object {item: state} of every protected item at
 #                                <rev>: path items "path:<p>" -> "<mode> <blob oid>" for paths
@@ -29,8 +32,10 @@
 #                                per commit and patterns file within the run. AL_SKIP_ELEMENTS=1
 #                                leaves element items out (CI's fallback when cairn fails).
 #   al_elements <rev>            prints {item: state} for <rev>'s .gvp/ elements ({} when the
-#                                tree has no top-level .gvp/ directory: no cairn call). rc 4 on a
-#                                missing cairn, a version other than the pin, a failing export or
+#                                tree has no top-level .gvp entry: no cairn call). rc 3 when .gvp
+#                                isn't a directory (a symlink, a submodule or a file) or holds a
+#                                symlink or submodule anywhere below it (checked before cairn).
+#                                rc 4 on a missing cairn, a version other than the pin, a failing export or
 #                                an export of the wrong shape. The pin is read from the first of
 #                                $AL_PIN_REVS (default: <rev>) holding scripts/gates/cairn-version.
 #                                Cached per .gvp tree oid within the run. Also leaves
@@ -51,7 +56,8 @@
 # Records (refs/approvals/<branch> -> a commit whose tree holds record.json)
 #   al_chain <branch>            prints the reland chain, newest first, one name per line:
 #                                b-r<k>, b-r<k-1>, ..., b-r1, b (just <branch> if no -r<k>).
-#   al_record_read <name>        prints the record JSON (compact) at refs/approvals/<name>. rc 1
+#   al_record_read <name>        prints the record JSON (compact) at refs/approvals/<name>, that
+#                                exact ref (never a branch or tag rev-parse would guess). rc 1
 #                                when the ref doesn't exist; rc 4 when it can't be read (not a
 #                                commit, no record.json blob, invalid JSON, wrong shape).
 #   al_record_lookup <branch>    prints the record <branch>'s chain yields: the first ref that
@@ -140,29 +146,49 @@ al_compile() {
     AL_PRE="^(${pre:-/})\$"
 }
 
-al_patterns() {
-    local rev found=0 line
-    for rev in "$@"; do
-        al_is_zero "$rev" && continue
-        if [[ $(git cat-file -t "$rev:$AL_PATTERNS_PATH" 2>/dev/null) == blob ]]; then
-            found=1
-            git cat-file blob "$rev:$AL_PATTERNS_PATH"
-            echo
+# al_list_mode <rev>: the ls-tree mode of $AL_PATTERNS_PATH at <rev> (nothing when it's missing,
+# or when its directory isn't a tree there).
+al_list_mode() {
+    local dir=${AL_PATTERNS_PATH%/*} name=${AL_PATTERNS_PATH##*/} entry
+    [[ $(git cat-file -t "$1:$dir" 2>/dev/null) == tree ]] || return 0
+    while IFS= read -r -d '' entry; do
+        if [[ ${entry#*$'\t'} == "$name" ]]; then
+            entry=${entry%%$'\t'*}
+            printf '%s\n' "${entry%% *}"
+            return 0
         fi
-    done | while IFS= read -r line || [[ -n $line ]]; do
-        line=${line%$'\r'}
-        line=${line%"${line##*[![:space:]]}"}
-        [[ -z $line || $line == '#'* ]] && continue
-        printf '%s\n' "$line"
-    done | sort -u
+    done < <(git ls-tree -z "$1:$dir")
+}
+
+al_patterns() {
+    local rev mode line
+    local -a revs=()
     for rev in "$@"; do
         al_is_zero "$rev" && continue
-        [[ $(git cat-file -t "$rev:$AL_PATTERNS_PATH" 2>/dev/null) == blob ]] && found=1
+        mode=$(al_list_mode "$rev")
+        case $mode in
+            '') ;;
+            100644 | 100755) revs+=("$rev") ;;
+            *)
+                echo "approval: $AL_PATTERNS_PATH at $rev isn't a regular file (mode $mode)" >&2
+                return 5
+                ;;
+        esac
     done
-    if ((!found)); then
+    if ((${#revs[@]} == 0)); then
         echo "approval: no involved tree holds $AL_PATTERNS_PATH" >&2
         return 5
     fi
+    for rev in "${revs[@]}"; do
+        git cat-file blob "$rev:$AL_PATTERNS_PATH"
+        echo
+    done | while IFS= read -r line || [[ -n $line ]]; do
+        line=${line%$'\r'}
+        line=${line%"${line##*[![:space:]]}"}
+        line=${line#"${line%%[![:space:]]*}"}
+        [[ -z $line || $line == '#'* ]] && continue
+        printf '%s\n' "$line"
+    done | sort -u
 }
 
 # al_cairn_check: the pinned cairn is callable (checked once per run).
@@ -196,15 +222,29 @@ al_cairn_check() {
 
 al_elements() {
     local rev=$1 gvp d entry meta path mode oid n=0 item canon
-    gvp=$(git rev-parse -q --verify "$rev:.gvp" 2>/dev/null)
-    if [[ -z $gvp || $(git cat-file -t "$gvp") != tree ]]; then
+    while IFS= read -r -d '' entry; do
+        [[ ${entry#*$'\t'} == .gvp ]] && mode=${entry%% *} && break
+    done < <(git ls-tree -z --full-tree "$rev")
+    if [[ -z ${mode:-} ]]; then
         echo '{}'
         return 0
     fi
+    if [[ $mode != 040000 ]]; then
+        echo "approval: refused: .gvp at $rev isn't a directory (mode $mode)" >&2
+        return 3
+    fi
+    gvp=$(git rev-parse -q --verify "$rev:.gvp") || return 4
     if [[ -f $AL_TMP/gvp-$gvp.json ]]; then
         cat "$AL_TMP/gvp-$gvp.json"
         return 0
     fi
+    while IFS= read -r -d '' entry; do
+        mode=${entry%% *}
+        if [[ $mode == 120000 || $mode == 160000 ]]; then
+            echo "approval: refused: .gvp/${entry#*$'\t'} is a symlink or submodule ($rev)" >&2
+            return 3
+        fi
+    done < <(git ls-tree -r -z "$gvp")
     AL_PIN_REVS=${AL_PIN_REVS:-$rev} al_cairn_check || return 4
     d=$(mktemp -d -p "$AL_TMP") || return 4
     mkdir -p "$d/tree/.gvp" "$d/h"
@@ -349,7 +389,8 @@ al_chain() {
 
 al_record_read() {
     local name=$1 oid
-    oid=$(git rev-parse -q --verify "refs/approvals/$name") || return 1
+    git show-ref --verify -q "refs/approvals/$name" || return 1
+    oid=$(git show-ref --verify -s "refs/approvals/$name") || return 4
     if [[ $(git cat-file -t "$oid") != commit ||
         $(git cat-file -t "$oid:record.json" 2>/dev/null) != blob ]]; then
         echo "approval: refs/approvals/$name isn't a commit holding record.json" >&2

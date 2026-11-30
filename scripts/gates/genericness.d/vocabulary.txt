@@ -337,6 +337,7 @@ tmp
 tmpdir
 todo
 todos
+toolchain
 toplevel
 trystero
 tsc

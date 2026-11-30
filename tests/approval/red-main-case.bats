@@ -74,6 +74,17 @@ case_is() {
     [[ $output == stop:* ]]
 }
 
+@test "A39: the last Chunk: line counts; one whose value holds whitespace is no trailer" {
+    landed chunk/40-x $'Chunk: stage/0-ground\nChunk: chunk/40-x'
+    case_is "$M"
+    [ "$status" -eq 0 ]
+    [ "$output" = plain ]
+    landed chunk/40-y $'Chunk: chunk/40-y\nChunk: chunk/40-y extra'
+    case_is "$M"
+    [ "$status" -eq 1 ]
+    [[ $output == "stop: "*"no Chunk: trailer"* ]]
+}
+
 @test "A39: a reland merge (Chunk: chunk/<n>-<slug>-r<k>) is the declared stop" {
     landed chunk/40-x-r1
     case_is "$M"

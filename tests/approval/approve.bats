@@ -122,6 +122,15 @@ record_json() {
     [[ $output == *'+  "statement": "Keep it smaller."'* ]]
 }
 
+@test "approve: a protected path with a tab in its name shows that file's diff" {
+    chunk chunk/1-tab
+    put $'.claude/hooks/tab\there.sh' 'tabbed content'
+    commit 'feat: a tab in a name'
+    approve_yes chunk/1-tab
+    [ "$status" -eq 0 ]
+    [[ $output == *"+tabbed content"* ]]
+}
+
 @test "approve --notes: the notes file is printed first" {
     protected_chunk chunk/1-x
     printf 'LENS SUMMARY: fine\nRECOMMENDATION: approve\n' >"$T/notes"

@@ -55,7 +55,7 @@ show() {
     local b=$1 base=$2 head=$3 cf=$4 item old new
     printf '\n== %s\nhead: %s\nbase: %s\nprotected changes:\n' "$b" "$head" "$base"
     jq -r '.[] | "  \(.item): \(.old) -> \(.new)"' "$cf"
-    while IFS=$'\t' read -r item old new; do
+    while IFS= read -r -d '' item && IFS= read -r -d '' old && IFS= read -r -d '' new; do
         printf '\n-- %s\n' "$item"
         if [[ $item == gvp:* ]]; then
             element_json "$base" "$item" >"$AL_TMP/show-old"
@@ -66,7 +66,7 @@ show() {
             git --no-pager diff --no-ext-diff --no-textconv --no-color "$base" "$head" -- \
                 ":(literal)${item#path:}"
         fi
-    done < <(jq -r '.[] | [.item, .old, .new] | @tsv' "$cf")
+    done < <(jq -j '.[] | .item, "\u0000", .old, "\u0000", .new, "\u0000"' "$cf")
     echo
 }
 
@@ -102,7 +102,10 @@ approve_one() {
             "nothing recorded" >&2
         return 1
     fi
-    previous=$(git rev-parse -q --verify "refs/approvals/$b") || previous=''
+    previous=''
+    if git show-ref --verify -q "refs/approvals/$b"; then
+        previous=$(git show-ref --verify -s "refs/approvals/$b") || return 1
+    fi
     blob=$(jq -n -S --arg b "$b" --arg h "$head" --slurpfile c "$cf" \
         '{branch: $b, shownHead: $h, items: [$c[0][] | {item, state: .new}] | sort_by(.item)}' |
         git hash-object -w --no-filters --stdin) || return 1

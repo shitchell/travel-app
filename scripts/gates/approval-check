@@ -12,7 +12,11 @@
 #   approval-check --matches <branch>      (alias --branch) the driver's poll: does the branch's
 #                                          reland-chain record cover every item it changes
 #                                          against its merge-base with main? Fetches
-#                                          refs/approvals/* from origin first (never forced).
+#                                          refs/approvals/* from origin first (never forced): a
+#                                          record origin rewrote (not a fast-forward of the local
+#                                          one) is exit 2 with git's message; any other fetch
+#                                          failure (offline) warns and uses the local records.
+#                                          Needs git >= 2.41 (fetch --porcelain).
 #                                          Exit 0 matched · 1 no record or not covered (also when
 #                                          nothing protected changed) · 2 anything else
 #   approval-check --write-branches <branch>...
@@ -243,13 +247,19 @@ mode_range() {
     finish "$REASON"
 }
 
-# trailer_branch <commit>: the Chunk: trailer's branch in the message's last paragraph.
+# trailer_branch <commit>: the Chunk: trailer's branch: the last "Chunk:" line of the message's
+# last paragraph, its value trimmed and any refs/heads/ dropped. A value holding whitespace is no
+# trailer (prints nothing). scripts/red-main-case reads it the same way.
 trailer_branch() {
-    git cat-file commit "$1" | awk '
+    local v
+    v=$(git cat-file commit "$1" | awk '
         body { if ($0 == "") { block = "" } else { block = block $0 "\n" } ; next }
         $0 == "" { body = 1 }
-        END { printf "%s", block }' |
-        sed -n 's/^Chunk: *//p' | sed 's|^refs/heads/||; s/[[:space:]]*$//' | head -n 1
+        END { printf "%s", block }' | sed -n 's/^Chunk:\(.*\)$/\1/p' | tail -n 1)
+    v=${v#"${v%%[![:space:]]*}"}
+    v=${v%"${v##*[![:space:]]}"}
+    v=${v#refs/heads/}
+    if [[ $v != *[[:space:]]* ]]; then printf '%s' "$v"; fi
 }
 
 mode_ci() {
@@ -281,7 +291,8 @@ mode_ci() {
         rc=$?
     fi
     if ((rc == 3)); then
-        echo "::error::approval-check: a symlink or submodule under a protected path at $after"
+        echo "::error::approval-check: a protected item refused outright at $after (a symlink or" \
+            "submodule under a protected path or .gvp, or a name that isn't valid UTF-8)"
         finish mismatch
     elif ((rc != 0)); then
         echo "::warning::approval-check: states can't be determined ($(al_reason "$rc"))"
@@ -349,11 +360,30 @@ mode_ci() {
     finish "${violation:-pass}"
 }
 
+# fetch_records: refs/approvals/* from origin, never forced. A rejected (rewritten) record exits
+# 2; any other failure warns on stderr and carries on with the local refs.
+fetch_records() {
+    local out err
+    git remote get-url origin >/dev/null 2>&1 || return 0
+    out=$(mktemp -p "$AL_TMP") err=$(mktemp -p "$AL_TMP")
+    git fetch --porcelain --no-tags origin 'refs/approvals/*:refs/approvals/*' >"$out" 2>"$err" &&
+        return 0
+    if grep -q '^!' "$out"; then
+        echo "approval-check: origin holds a record that isn't a fast-forward of the local one" \
+            "(fetches into refs/approvals/* are never forced):" >&2
+        grep '^!' "$out" >&2
+        cat "$err" >&2
+        echo "approval-check: error"
+        exit 2
+    fi
+    echo "approval-check: warning: fetching refs/approvals/* from origin failed;" \
+        "using the local records" >&2
+    cat "$err" >&2
+}
+
 mode_matches() {
     local b=$1 head base pf cf rc rf uf
-    if git remote get-url origin >/dev/null 2>&1; then
-        git fetch -q --no-tags origin 'refs/approvals/*:refs/approvals/*' >/dev/null 2>&1 || true
-    fi
+    fetch_records
     head=$(git rev-parse -q --verify "refs/heads/$b^{commit}") || {
         say "no branch $b"
         echo "approval-check: error"

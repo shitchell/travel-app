@@ -365,6 +365,28 @@ matches() {
     [ "$status" -eq 2 ]
 }
 
+@test "A10: --matches on a record rewritten on origin (not a fast-forward) is 2, loudly" {
+    protected_chunk chunk/11-x
+    make_record chunk/11-x chunk/11-x "$A"
+    other=$(git commit-tree -m 'approval: rewritten' "$(git rev-parse refs/approvals/chunk/11-x^{tree})")
+    git push -q -f --no-verify origin "$other:refs/approvals/chunk/11-x"
+    matches chunk/11-x
+    [ "$status" -eq 2 ]
+    [ "${lines[${#lines[@]} - 1]}" = "approval-check: error" ]
+    [[ $stderr == *"refs/approvals/chunk/11-x"* ]]
+    [ "$(git rev-parse refs/approvals/chunk/11-x)" != "$other" ]
+}
+
+@test "A10: --matches with origin unreachable warns and uses the local records" {
+    protected_chunk chunk/11-x
+    make_record chunk/11-x chunk/11-x "$A"
+    git remote set-url origin "$T/gone.git"
+    matches chunk/11-x
+    [ "$status" -eq 0 ]
+    [ "${lines[${#lines[@]} - 1]}" = "approval-check: pass" ]
+    [[ $stderr == *warning* ]]
+}
+
 # ---------------------------------------------------------------- A13, A14
 
 @test "A13: one push with protected changes from two branches, one approved, is refused (A35)" {
@@ -518,6 +540,18 @@ matches() {
     [[ $output != *"::error::"* ]]
 }
 
+@test "A19: CI: with two Chunk: lines, the last one names the branch" {
+    protected_chunk chunk/19-x
+    make_record chunk/19-x chunk/19-x "$A"
+    before=$(git rev-parse main)
+    git switch -q main
+    git merge -q --no-ff --no-verify -m 'merge: chunk/19-x' -m $'Chunk: chunk/19-other\nChunk: chunk/19-x' chunk/19-x
+    git push -q --no-verify origin main
+    ci_check "$before" "$(git rev-parse main)"
+    [ "$status" -eq 0 ]
+    [[ $output != *"::error::"* ]]
+}
+
 @test "A19: CI: a --no-ff Chunk: merge matching its record passes, with no annotation" {
     protected_chunk chunk/19-x
     make_record chunk/19-x chunk/19-x "$A"
@@ -565,6 +599,49 @@ matches() {
     git switch -q main
     git merge -q --no-ff --no-verify -m 'merge: chunk/21-sub' -m 'Chunk: chunk/21-sub' chunk/21-sub
     branches_file chunk/21-sub
+    check_range
+    reason_is mismatch
+}
+
+@test "A21: a .gvp that isn't a directory (a symlink, a submodule or a file) is refused outright (mismatch)" {
+    chunk chunk/21-gvp-link
+    ln -s src .gvp
+    commit 'feat: .gvp as a link'
+    chunk chunk/21-gvp-sub main
+    git update-index --add --cacheinfo "160000,$(git rev-parse main),.gvp"
+    git commit -q --no-verify -m 'feat: .gvp as a submodule'
+    chunk chunk/21-gvp-file main
+    put .gvp 'not a directory'
+    commit 'feat: .gvp as a file'
+    for b in chunk/21-gvp-link chunk/21-gvp-sub chunk/21-gvp-file; do
+        run --separate-stderr scripts/gates/end-states "$b"
+        [ "$status" -eq 1 ]
+        [[ $stderr == *"end-states: mismatch"* && $stderr == *".gvp"* ]]
+    done
+    merge_chunk chunk/21-gvp-link
+    branches_file chunk/21-gvp-link
+    check_range
+    reason_is mismatch
+}
+
+@test "A21: a symlink or submodule under .gvp/ is refused outright (mismatch)" {
+    chunk chunk/21-gvp-in-link
+    put_export "$(gvp_doc project @local "[$(principle P1 'Keep it small.')]")"
+    ln -s export.json .gvp/link.json
+    commit 'feat: a link under .gvp'
+    chunk chunk/21-gvp-in-sub main
+    put_export "$(gvp_doc project @local "[$(principle P1 'Keep it small.')]")"
+    git add -A
+    git update-index --add --cacheinfo "160000,$(git rev-parse main),.gvp/sub"
+    git commit -q --no-verify -m 'feat: a submodule under .gvp'
+    run --separate-stderr scripts/gates/end-states chunk/21-gvp-in-link
+    [ "$status" -eq 1 ]
+    [[ $stderr == *"end-states: mismatch"* && $stderr == *".gvp/link.json"* ]]
+    run --separate-stderr scripts/gates/end-states chunk/21-gvp-in-sub
+    [ "$status" -eq 1 ]
+    [[ $stderr == *"end-states: mismatch"* && $stderr == *".gvp/sub"* ]]
+    merge_chunk chunk/21-gvp-in-link
+    branches_file chunk/21-gvp-in-link
     check_range
     reason_is mismatch
 }
@@ -717,6 +794,35 @@ approved_gvp_chunk() {
     [ "$status" -ne 0 ]
 }
 
+@test "A24: a protected-path list that is a symlink or submodule fails closed (error)" {
+    chunk chunk/24-ln
+    git rm -q scripts/gates/protected-paths
+    ln -s ../../README.md scripts/gates/protected-paths
+    commit 'chore: the list as a link'
+    chunk chunk/24-sub main
+    git rm -q scripts/gates/protected-paths
+    git update-index --add --cacheinfo "160000,$(git rev-parse main),scripts/gates/protected-paths"
+    git commit -q --no-verify -m 'chore: the list as a submodule'
+    for b in chunk/24-ln chunk/24-sub; do
+        run --separate-stderr scripts/gates/end-states --changed "$ZERO" "$b"
+        [ "$status" -eq 1 ]
+        [[ $stderr == *"end-states: error"* && $stderr == *"scripts/gates/protected-paths"* ]]
+    done
+    pre_push_check "$ZERO" "$(git rev-parse chunk/24-ln)"
+    reason_is error
+}
+
+@test "A24: an indented pattern line still protects its paths" {
+    chunk chunk/24-indent
+    printf '  docs/guard/**\n\t# an indented comment\n' >>scripts/gates/protected-paths
+    put docs/guard/rule.md 'a rule'
+    commit 'chore: protect docs/guard, indented'
+    run --separate-stderr scripts/gates/end-states --changed main chunk/24-indent
+    [ "$status" -eq 0 ]
+    jq -e 'map(.item) | index("path:docs/guard/rule.md")' <<<"$output"
+    [[ $output != *"an indented comment"* ]]
+}
+
 @test "A25: a deep path under a glob pattern and non-ASCII protected names are detected" {
     chunk chunk/25-x
     put scripts/gates/sub/deep/x.sh 'x'
@@ -861,6 +967,19 @@ setup_a26() {
     RECORD_BRANCH=chunk/28-b make_record chunk/28-a chunk/28-a "$A"
     merge_chunk chunk/28-a
     branches_file chunk/28-a
+    check_range
+    reason_is no-record
+}
+
+@test "A28: a branch or tag named refs/approvals/<b> isn't read as <b>'s record" {
+    protected_chunk chunk/28-guess
+    make_record chunk/28-guess chunk/28-guess "$A"
+    record=$(git rev-parse refs/approvals/chunk/28-guess)
+    git update-ref -d refs/approvals/chunk/28-guess
+    git update-ref refs/tags/refs/approvals/chunk/28-guess "$record"
+    git update-ref refs/heads/refs/approvals/chunk/28-guess "$record"
+    merge_chunk chunk/28-guess
+    branches_file chunk/28-guess
     check_range
     reason_is no-record
 }
