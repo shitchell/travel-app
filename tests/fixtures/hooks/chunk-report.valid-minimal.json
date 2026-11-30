@@ -1,0 +1,19 @@
+{
+  "chunk": "s0-example",
+  "branch": "chunk/s0-example",
+  "tier": 0,
+  "tierRationale": "A config-only change with no behavior to test.",
+  "worktree": ".claude/worktrees/s0-example",
+  "commits": ["0123456789abcdef0123456789abcdef01234567"],
+  "acceptance": {
+    "criterion": "The check set passes.",
+    "command": "scripts/gates/ci-checks",
+    "pastedOutput": "PASS  lint"
+  },
+  "gates": [{ "name": "ci-checks", "assertions": 10, "result": "pass" }],
+  "findings": [],
+  "deviationsFromPlan": [],
+  "residueCited": [],
+  "hypotheses": [],
+  "lessonsQueued": []
+}

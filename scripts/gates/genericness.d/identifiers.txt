@@ -30,3 +30,4 @@ nominatim.openstreetmap.org
 photon.komoot.io
 climate-api.open-meteo.com
 registry.npmjs.org
+json-schema.org

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "chunk-report.schema.json",
+  "title": "Chunk report",
+  "description": "What a chunk-supervisor hands L0 at .ai/reports/<chunk>.json (BUILD 4.3); checked by .claude/hooks/report-check.sh.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "chunk",
+    "branch",
+    "tier",
+    "tierRationale",
+    "worktree",
+    "commits",
+    "acceptance",
+    "gates",
+    "findings",
+    "deviationsFromPlan",
+    "residueCited",
+    "hypotheses",
+    "lessonsQueued"
+  ],
+  "properties": {
+    "chunk": {
+      "description": "The chunk name; also the report's file name.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "branch": { "type": "string", "minLength": 1 },
+    "tier": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "tierRationale": { "type": "string", "minLength": 1 },
+    "worktree": { "type": "string", "minLength": 1 },
+    "commits": {
+      "description": "Full commit ids (sha-1 or sha-256), oldest first.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$" },
+      "uniqueItems": true
+    },
+    "acceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["criterion", "command", "pastedOutput"],
+      "properties": {
+        "criterion": { "type": "string", "minLength": 1 },
+        "command": { "type": "string", "minLength": 1 },
+        "pastedOutput": {
+          "description": "The command's output, pasted as it ran.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "assertions", "result"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "assertions": {
+            "description": "How many assertions the gate ran.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "result": { "enum": ["pass", "fail", "skipped"] }
+        }
+      }
+    },
+    "findings": { "type": "array", "items": { "$ref": "review-finding.schema.json" } },
+    "deviationsFromPlan": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "residueCited": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "hypotheses": {
+      "description": "Open hypotheses, one testable claim per item (an array like its siblings, so L0 can count and quote each one; empty when there are none).",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "lessonsQueued": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+  }
+}

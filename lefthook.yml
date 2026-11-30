@@ -8,12 +8,13 @@ pre-commit:
       glob: '*.{ts,tsx,js,mjs,cjs,json,css,yml,yaml}'
       run: pnpm exec prettier --write --ignore-unknown {staged_files}
       stage_fixed: true
+    # lint and stylelint skip files whose staged content fast-feedback.sh already linted clean.
     - name: lint
       glob: '*.{ts,tsx,js,mjs,cjs}'
-      run: pnpm exec eslint --max-warnings 0 {staged_files}
+      run: scripts/gates/lint-staged-cached {staged_files}
     - name: stylelint
       glob: '*.css'
-      run: pnpm exec stylelint --max-warnings 0 {staged_files}
+      run: scripts/gates/lint-staged-cached {staged_files}
     - name: typecheck
       glob: '*.{ts,tsx}'
       run: pnpm run -s typecheck
