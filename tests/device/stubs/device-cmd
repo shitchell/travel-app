@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# The <cmd> the device-owner tests run under scripts/avd-run. It logs `cmd-start <pid>
+# serial=<ANDROID_SERIAL>` to $AVD_STUB_LOG, saves its descriptor list to $AVD_STUB_DIR/cmd.fd and
+# its pid to $AVD_STUB_DIR/cmd.pid, then acts on its arguments in order:
+#   --wait-go     wait (up to 60s) for $AVD_STUB_DIR/go
+#   --sleep <s>   sleep (in the background, so a signal is seen at once)
+#   --exit <n>    exit with <n>
+# It logs `cmd-end <pid> <code>` on a normal end and `cmd-term <pid>` when signalled.
+set -u
+dir=${AVD_STUB_DIR:?} log=${AVD_STUB_LOG:?}
+exec 3>&-
+echo $$ >>"$dir/pids"
+echo $$ >"$dir/cmd.pid"
+printf 'cmd-start %s serial=%s\n' "$$" "${ANDROID_SERIAL-<unset>}" >>"$log"
+for f in /proc/$$/fd/*; do
+    printf '%s -> %s\n' "$f" "$(readlink "$f")"
+done >"$dir/cmd.fd"
+trap 'printf "cmd-term %s\n" "$$" >>"$log"; exit 143' TERM INT HUP
+code=0
+while (($#)); do
+    case $1 in
+        --wait-go)
+            for _ in $(seq 1200); do
+                [[ -e $dir/go ]] && break
+                sleep 0.05 &
+                wait $!
+            done
+            shift
+            ;;
+        --sleep) sleep "$2" & wait $!; shift 2 ;;
+        --exit) code=$2; shift 2 ;;
+        *) shift ;;
+    esac
+done
+printf 'cmd-end %s %s\n' "$$" "$code" >>"$log"
+exit "$code"

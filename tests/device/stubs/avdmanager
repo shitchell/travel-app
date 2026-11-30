@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# A stub avdmanager for the device-owner tests (BUILD 5.4.1): `create avd -n <n> -k <image> ...`,
+# `delete avd -n <n>` and `list avd` on $ANDROID_AVD_HOME (a per-test directory). Each call is
+# logged as `avdmanager <argv>` to $AVD_STUB_LOG. While $AVD_STUB_DIR/avdmanager-hang exists, a
+# call hangs (its pid in $AVD_STUB_DIR/avdmanager.pid).
+set -u
+log=${AVD_STUB_LOG:?stub avdmanager: AVD_STUB_LOG unset}
+home=${ANDROID_AVD_HOME:?stub avdmanager: ANDROID_AVD_HOME unset}
+printf 'avdmanager %s\n' "$*" >>"$log"
+if [[ -n ${AVD_STUB_DIR:-} && -e $AVD_STUB_DIR/avdmanager-hang ]]; then
+    echo $$ >"$AVD_STUB_DIR/avdmanager.pid"
+    while [[ -e $AVD_STUB_DIR/avdmanager-hang ]]; do sleep 0.05; done
+fi
+verb=${1:-} what=${2:-}
+shift 2 || true
+name= image=
+while (($#)); do
+    case $1 in
+        -n | --name) name=${2:-}; shift 2 ;;
+        -k | --package) image=${2:-}; shift 2 ;;
+        *) shift ;;
+    esac
+done
+case "$verb $what" in
+    "create avd")
+        [[ -n $name && -n $image ]] || { echo "Error: create avd needs -n and -k" >&2; exit 1; }
+        mkdir -p "$home/$name.avd"
+        sysdir=${image//;//}
+        printf 'image.sysdir.1=%s/\n' "$sysdir" >"$home/$name.avd/config.ini"
+        printf 'path=%s\n' "$home/$name.avd" >"$home/$name.ini"
+        ;;
+    "delete avd")
+        if [[ ! -e $home/$name.ini && ! -d $home/$name.avd ]]; then
+            echo "Error: There is no Android Virtual Device named '$name'." >&2
+            exit 1
+        fi
+        rm -rf "${home:?}/$name.avd" "${home:?}/$name.ini"
+        echo "AVD '$name' deleted."
+        ;;
+    "list avd")
+        for f in "$home"/*.ini; do
+            [[ -e $f ]] && echo "    Name: $(basename "$f" .ini)"
+        done
+        ;;
+    *) echo "Error: unsupported stub verb: $verb $what" >&2; exit 1 ;;
+esac
+exit 0
