@@ -78,6 +78,9 @@ deleted() { grep -qE "^avdmanager delete avd .*-n $1( |\$)" "$AVD_STUB_LOG" && [
 
 @test "first run opens Chrome on about:blank and taps a first-run button inside its bounds" {
     ui_with_text "No thanks"
+    # The tap clears it: Chrome's omnibox shows next.
+    mkdir -p "$AVD_STUB_DIR/ui.queue"
+    omnibox_screen "$AVD_STUB_DIR/ui.queue/01.xml"
     run throwaway -- device-cmd
     [ "$status" -eq 0 ]
     grep -qE '^adb .*am start.*about:blank' "$AVD_STUB_LOG"
@@ -101,6 +104,9 @@ deleted() { grep -qE "^avdmanager delete avd .*-n $1( |\$)" "$AVD_STUB_LOG" && [
     t0=$(now_ms)
     run throwaway -- device-cmd
     (($(now_ms) - t0 < 90000))
+    [ "$status" -eq 3 ]
+    not grep -qE '^adb .*emu avd snapshot save' "$AVD_STUB_LOG"
+    not cmd_started
     n=$(created_name)
     deleted "$n"
     no_emulator_alive
@@ -156,4 +162,81 @@ deleted() { grep -qE "^avdmanager delete avd .*-n $1( |\$)" "$AVD_STUB_LOG" && [
     assert_sync_kill_order 1
     assert_sync_kill_order 2
     [ "$(emulator_starts)" -eq 2 ]
+}
+
+# ---------------------------------------------------------------- the first run's end state
+
+omnibox_screen() { ui_screen "$1" "about:blank|com.android.chrome:id/url_bar|[150,100][900,200]"; }
+# chrome_signin_screen <file>: Chrome 145's first-run sign-in screen, as seen live.
+chrome_signin_screen() {
+    ui_screen "$1" "Make Chrome your own||[0,300][1080,400]" \
+        "Sign in to get your bookmarks, passwords, and more on all your devices||[0,400][1080,500]" \
+        "Add account to device||[100,1800][980,1900]" "Stay signed out||[100,2000][980,2100]" \
+        "By continuing, you agree to the Terms of Service. To help improve the app, Chrome sends usage and crash data to Google. Manage||[0,2200][1080,2300]"
+}
+taps() { sed -nE 's/^adb .*input tap ([0-9]+) ([0-9]+).*/\1 \2/p' "$AVD_STUB_LOG"; }
+
+@test "first run clears Chrome 145's sign-in screen with Stay signed out, then saves clean" {
+    chrome_signin_screen "$AVD_STUB_DIR/ui.xml"
+    mkdir -p "$AVD_STUB_DIR/ui.queue"
+    omnibox_screen "$AVD_STUB_DIR/ui.queue/01.xml"
+    run throwaway -- device-cmd
+    [ "$status" -eq 0 ]
+    [ "$(taps)" = "540 2050" ]
+    (($(line_of '^adb .*input tap') < $(line_of '^adb .*emu avd snapshot save clean')))
+    cmd_started
+}
+
+@test "first run taps each listed button in turn, re-dumping after each (Don't allow, Not now, Done)" {
+    ui_screen "$AVD_STUB_DIR/ui.xml" "Don't allow||[0,0][100,100]"
+    mkdir -p "$AVD_STUB_DIR/ui.queue"
+    ui_screen "$AVD_STUB_DIR/ui.queue/01.xml" "Not now||[200,200][300,300]"
+    ui_screen "$AVD_STUB_DIR/ui.queue/02.xml" "Done||[400,400][500,500]"
+    omnibox_screen "$AVD_STUB_DIR/ui.queue/03.xml"
+    run throwaway -- device-cmd
+    [ "$status" -eq 0 ]
+    [ "$(taps | tr '\n' ,)" = "50 50,250 250,450 450," ]
+    grep -qE '^adb .*emu avd snapshot save clean' "$AVD_STUB_LOG"
+}
+
+@test "first run that can't clear Chrome's first-run screen saves nothing: exit 3, texts printed, AVD deleted" {
+    ui_screen "$AVD_STUB_DIR/ui.xml" "Make Chrome your own||[0,300][1080,400]" \
+        "Add account to device||[100,1800][980,1900]"
+    run throwaway -- device-cmd
+    [ "$status" -eq 3 ]
+    not grep -qE '^adb .*emu avd snapshot save' "$AVD_STUB_LOG"
+    [[ $output == *"Make Chrome your own"* ]]
+    [[ $output == *"Add account to device"* ]]
+    not cmd_started
+    [ "$(emulator_starts)" -eq 1 ]
+    deleted "$(created_name)"
+    lock_free
+    no_emulator_alive
+}
+
+@test "first run saves nothing on a screen without Chrome's omnibox (exit 3)" {
+    ui_screen "$AVD_STUB_DIR/ui.xml" "||[0,0][1080,2400]"
+    run throwaway -- device-cmd
+    [ "$status" -eq 3 ]
+    not grep -qE '^adb .*emu avd snapshot save' "$AVD_STUB_LOG"
+    deleted "$(created_name)"
+}
+
+@test "avdmanager create and delete are bounded (they run under timeout)" {
+    : >"$AVD_STUB_DIR/avdmanager-hang"
+    bg throwaway "$REPO/scripts/avd-throwaway" -- device-cmd --wait-go
+    T=$BG
+    wait_up 10 "$T" test -s "$AVD_STUB_DIR/avdmanager.pid"
+    [ "$(parent_comm "$(cat "$AVD_STUB_DIR/avdmanager.pid")")" = timeout ]
+    rm -f "$AVD_STUB_DIR/avdmanager-hang" "$AVD_STUB_DIR/avdmanager.pid"
+    wait_up 30 "$T" cmd_started
+    : >"$AVD_STUB_DIR/avdmanager-hang"
+    go
+    wait_up 20 "$T" test -s "$AVD_STUB_DIR/avdmanager.pid"
+    grep -q '^avdmanager delete avd ' "$AVD_STUB_LOG"
+    [ "$(parent_comm "$(cat "$AVD_STUB_DIR/avdmanager.pid")")" = timeout ]
+    rm -f "$AVD_STUB_DIR/avdmanager-hang"
+    reap "$T" 20
+    [ "$RC" = 0 ]
+    deleted "$(created_name)"
 }

@@ -188,8 +188,12 @@ own_emulator_booted() {
 }
 # holding <pid>: <pid> holds the device and its own emulator has booted.
 holding() { [[ $(holder_field pid) == "$1" ]] && own_emulator_booted; }
-# held <pid>: <pid> holds the device in held mode, its own emulator booted.
-held() { [[ $(holder_field pid) == "$1" && $(holder_field mode) == hold ]] && own_emulator_booted; }
+# held <pid>: <pid> holds the device in held mode, its own emulator booted, and the hold has
+# reached its poll loop (ready=1, so --exec may run).
+held() {
+    [[ $(holder_field pid) == "$1" && $(holder_field mode) == hold && $(holder_field ready) == 1 ]] &&
+        own_emulator_booted
+}
 cmd_started() { grep -q '^cmd-start ' "$AVD_STUB_LOG"; }
 cmd_pid() { cat "$AVD_STUB_DIR/cmd.pid" 2>/dev/null; }
 go() { : >"$AVD_STUB_DIR/go"; }
@@ -250,6 +254,28 @@ ui_with_text() {
     printf '%s' "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node index=\"0\" text=\"$1\" resource-id=\"\" class=\"android.widget.Button\" package=\"com.android.chrome\" clickable=\"true\" bounds=\"[100,200][300,400]\" /></hierarchy>" \
         >"$AVD_STUB_DIR/ui.xml"
 }
+
+# ui_screen <file> <node>...: writes a dump with one node per "<text>|<resource-id>|<bounds>"
+# (text and id XML-escaped as uiautomator does; bounds like [0,0][10,10]).
+ui_screen() {
+    local file=$1 n t r b
+    shift
+    {
+        printf '%s' "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\">"
+        for n in "$@"; do
+            IFS='|' read -r t r b <<<"$n"
+            t=${t//&/\&amp;}
+            t=${t//\'/\&apos;}
+            printf '<node index="0" text="%s" resource-id="%s" class="android.widget.Button" package="com.android.chrome" clickable="true" bounds="%s" />' \
+                "$t" "$r" "$b"
+        done
+        printf '</hierarchy>'
+    } >"$file"
+}
+# boot_record: trip-main's boot record (D6).
+boot_record() { cat "$REPO/.ai/.avd.trip-main.boot" 2>/dev/null; }
+# parent_comm <pid>: the command name of the process's parent.
+parent_comm() { ps -o comm= -p "$(ps -o ppid= -p "$1" | tr -d ' ')"; }
 
 # not <command...>: succeeds when the command fails (a bare `!` doesn't fail a bats test).
 not() { ! "$@"; }

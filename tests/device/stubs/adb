@@ -7,8 +7,13 @@
 # start-server (and any other call, as real adb does) spawns a long-lived stub daemon that
 # inherits the caller's descriptors, so the fd test can see a leaked lock. Scripted replies:
 #   $AVD_STUB_DIR/dumpsys-account   `shell dumpsys account` (default: no accounts)
-#   $AVD_STUB_DIR/ui.xml            `uiautomator dump` (default: an empty screen)
+#   $AVD_STUB_DIR/ui.xml            `uiautomator dump` (default: Chrome on about:blank, its
+#                                   omnibox showing)
+#   $AVD_STUB_DIR/ui.queue/         screens shown next: each `input tap` moves the first file
+#                                   (by name) there to ui.xml
 #   $AVD_STUB_DIR/console-dead      `emu kill` fails and the emulator keeps running
+#   $AVD_STUB_DIR/start-server-hang `start-server` hangs (pid in start-server.pid) while it exists
+#   $AVD_STUB_DIR/sync-delay        `shell sync` takes that many seconds
 # A call aimed at a non-emulator serial is recorded in $AVD_STUB_DIR/phone-touched.
 set -u
 dir=${AVD_STUB_DIR:?stub adb: AVD_STUB_DIR unset}
@@ -55,7 +60,14 @@ sub=${1:-}
 shift || true
 
 case $sub in
-    start-server) start_daemon; exit 0 ;;
+    start-server)
+        if [[ -e $dir/start-server-hang ]]; then
+            echo $$ >"$dir/start-server.pid"
+            while [[ -e $dir/start-server-hang ]]; do sleep 0.05; done
+        fi
+        start_daemon
+        exit 0
+        ;;
     kill-server)
         if daemon_alive; then kill "$(cat "$dir/adb-daemon.pid")" 2>/dev/null; fi
         rm -f "$dir/adb-daemon.pid"
@@ -107,7 +119,7 @@ ui() {
     if [[ -f $dir/ui.xml ]]; then
         cat "$dir/ui.xml"
     else
-        printf '%s' "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node index=\"0\" text=\"\" resource-id=\"\" class=\"android.widget.FrameLayout\" package=\"com.android.launcher3\" bounds=\"[0,0][1080,2400]\" /></hierarchy>"
+        printf '%s' "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\"><node index=\"0\" text=\"\" resource-id=\"\" class=\"android.widget.FrameLayout\" package=\"com.android.chrome\" bounds=\"[0,0][1080,2400]\"><node index=\"0\" text=\"about:blank\" resource-id=\"com.android.chrome:id/url_bar\" class=\"android.widget.EditText\" package=\"com.android.chrome\" bounds=\"[150,100][900,200]\" /></node></hierarchy>"
     fi
 }
 
@@ -135,6 +147,16 @@ case $sub in
     shell | exec-out)
         cmd="$*"
         case $cmd in
+            sync)
+                if [[ -s $dir/sync-delay ]]; then sleep "$(cat "$dir/sync-delay")"; fi
+                printf 'adb-sync-done %s\n' "$$" >>"$log"
+                exit 0
+                ;;
+            "input tap "*)
+                next=$(find "$dir/ui.queue" -maxdepth 1 -type f 2>/dev/null | sort | head -n 1)
+                if [[ -n $next ]]; then mv -f "$next" "$dir/ui.xml"; fi
+                exit 0
+                ;;
             *"getprop sys.boot_completed"*) booted && echo 1 || echo; exit 0 ;;
             *"dumpsys account"*)
                 if [[ -f $dir/dumpsys-account ]]; then cat "$dir/dumpsys-account"; else printf 'Accounts: 0\n'; fi

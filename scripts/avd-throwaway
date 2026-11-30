@@ -6,10 +6,14 @@
 # Steps: create the AVD with avdmanager from the system image trip-main's config.ini names
 # (default system-images;android-37.0;google_apis_playstore;x86_64), device pixel_6; cold-boot
 # it through scripts/avd-run to clear Chrome's first-run screens (Chrome opened on about:blank,
-# then `input tap` on the buttons `uiautomator dump` shows, from a fixed list, in bounded
-# rounds) and save the snapshot `clean`; run <cmd> through avd-run booted from `clean`; and
+# then, in bounded rounds with a short settle between, `input tap` on the first button
+# `uiautomator dump` shows from a fixed list, re-dumping after each tap); save the snapshot
+# `clean` only once a dump shows Chrome's omnibox (an `:id/url_bar` or `:id/search_box_text`
+# node, or the text "Search or type web address") and no first-run text ("Make Chrome your
+# own", "Stay signed out", "Accept & continue", "Terms of Service"), else print that dump's
+# texts and stop (exit 3) without saving; run <cmd> through avd-run booted from `clean`; and
 # delete the AVD on every exit path, signals included (after avd-run has stopped the device).
-# No Google account is ever added.
+# avdmanager's create and delete are bounded (120s). No Google account is ever added.
 #
 # Properties it serves: D1 (every boot, the snapshot boot included, goes through avd-run, so
 # under its lock) and D7 (it refuses trip-main's name, and any name outside trip-throwaway-*,
@@ -20,8 +24,9 @@
 # itself. Settings (environment): AVD_THROWAWAY_FIRST_RUN_TIMEOUT (600, the first-run step's
 # timeout), AVD_THROWAWAY_ROUND (1, seconds between first-run rounds); avd-run's reach it too.
 #
-# Exit: <cmd>'s code (or avd-run's: 75 device-busy, 124 timeout, 3 boot failed) · 1 create or
-# first run failed · 2 usage or refusal · 128+N ended by signal N.
+# Exit: <cmd>'s code (or avd-run's: 75 device-busy, 124 timeout, 3 boot failed) · 3 Chrome's
+# first run not cleared (nothing saved) · 1 create or snapshot save failed · 2 usage or refusal
+# · 128+N ended by signal N.
 set -uo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -54,47 +59,91 @@ checked_name() {
 
 # ---------------------------------------------------------------- --first-run (under avd-run)
 
-# tap_target: reads a uiautomator dump; prints the center "x y" of the first node whose text is
-# one of Chrome's first-run buttons.
-tap_target() {
-    LABELS='Use without an account|Accept & continue|No thanks|Got it|Continue|No, thanks|Skip' awk '
-        BEGIN { n = split(ENVIRON["LABELS"], l, "|"); for (i = 1; i <= n; i++) want[l[i]] = 1 }
+# Chrome's first-run buttons, tapped in the order a dump lists them (one per round).
+readonly first_run_buttons='Stay signed out|Use without an account|Accept & continue|No thanks|No, thanks|Not now|Don'"'"'t allow|Got it|Continue|Skip|Done'
+# Texts that mean a first-run screen still shows (substrings).
+readonly first_run_texts='Make Chrome your own|Stay signed out|Accept & continue|Terms of Service'
+
+# dump_nodes: reads a uiautomator dump; prints one line per node: "<text>\t<resource-id>\t<x y>"
+# (entities decoded; x y the center of its bounds, or empty).
+dump_nodes() {
+    awk '
+        function attr(node, name,    v) {
+            if (!match(node, " " name "=\"[^\"]*\"")) return ""
+            v = substr(node, RSTART + length(name) + 3, RLENGTH - length(name) - 4)
+            gsub(/&lt;/, "<", v); gsub(/&gt;/, ">", v); gsub(/&quot;/, "\"", v)
+            gsub(/&apos;|&#39;|&#x27;/, "'"'"'", v); gsub(/&amp;/, "\\&", v)
+            return v
+        }
         {
             rest = $0
             while (match(rest, /<node [^>]*>/)) {
                 node = substr(rest, RSTART, RLENGTH)
                 rest = substr(rest, RSTART + RLENGTH)
-                if (!match(node, / text="[^"]*"/)) continue
-                t = substr(node, RSTART + 7, RLENGTH - 8)
-                gsub(/&amp;/, "\\&", t)
-                if (!(t in want)) continue
-                if (!match(node, /bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"/)) continue
-                b = substr(node, RSTART + 8, RLENGTH - 9)
-                gsub(/[^0-9]+/, " ", b)
-                split(b, c, " ")
-                printf "%d %d\n", (c[1] + c[3]) / 2, (c[2] + c[4]) / 2
-                exit
+                xy = ""
+                b = attr(node, "bounds")
+                if (b ~ /^\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]$/) {
+                    gsub(/[^0-9]+/, " ", b)
+                    split(b, c, " ")
+                    xy = sprintf("%d %d", (c[1] + c[3]) / 2, (c[2] + c[4]) / 2)
+                }
+                printf "%s\t%s\t%s\n", attr(node, "text"), attr(node, "resource-id"), xy
             }
         }'
 }
 
+# tap_target: reads a dump; prints the center "x y" of the first node whose text is one of
+# Chrome's first-run buttons.
+tap_target() {
+    dump_nodes | LABELS=$first_run_buttons awk -F '\t' '
+        BEGIN { n = split(ENVIRON["LABELS"], l, "|"); for (i = 1; i <= n; i++) want[l[i]] = 1 }
+        ($1 in want) && $3 != "" { print $3; exit }'
+}
+
+# cleared: reads a dump; succeeds when it shows Chrome's omnibox and no first-run text.
+cleared() {
+    dump_nodes | TEXTS=$first_run_texts awk -F '\t' '
+        BEGIN { n = split(ENVIRON["TEXTS"], t, "|") }
+        $2 ~ /:id\/(url_bar|search_box_text)$/ || $1 == "Search or type web address" { omnibox = 1 }
+        { for (i = 1; i <= n; i++) if (index($1, t[i])) blocked = 1 }
+        END { exit !(omnibox && !blocked) }'
+}
+
 first_run() {
-    local s=${ANDROID_SERIAL:?--first-run runs under avd-run} round misses=0 xy out
-    local pause=${AVD_THROWAWAY_ROUND:-1}
-    adb -s "$s" shell am start -a android.intent.action.VIEW -d about:blank com.android.chrome >&2
+    local s=${ANDROID_SERIAL:?--first-run runs under avd-run} round misses=0 xy out dump=''
+    local pause=${AVD_THROWAWAY_ROUND:-1} ok=0
+    timeout 30 adb -s "$s" shell am start -a android.intent.action.VIEW -d about:blank \
+        com.android.chrome >&2
     for ((round = 1; round <= 15; round++)); do
         sleep "$pause"
-        xy=$(timeout 60 adb -s "$s" exec-out uiautomator dump /dev/tty 2>/dev/null | tap_target)
-        if [[ -z $xy ]]; then
-            ((++misses >= 3)) && break
+        dump=$(timeout 60 adb -s "$s" exec-out uiautomator dump /dev/tty 2>/dev/null)
+        xy=$(tap_target <<<"$dump")
+        if [[ -n $xy ]]; then
+            misses=0
+            say "first run: tap $xy"
+            # shellcheck disable=SC2086 # "x y"
+            timeout 30 adb -s "$s" shell input tap $xy >&2
             continue
         fi
-        misses=0
-        say "first run: tap $xy"
-        # shellcheck disable=SC2086 # "x y"
-        adb -s "$s" shell input tap $xy >&2
+        if cleared <<<"$dump"; then
+            ok=1
+            break
+        fi
+        ((++misses >= 3)) && break
     done
-    out=$(adb -s "$s" emu avd snapshot save clean 2>&1)
+    if ((!ok)); then
+        # The rounds may have ended on a tap: look once more.
+        sleep "$pause"
+        dump=$(timeout 60 adb -s "$s" exec-out uiautomator dump /dev/tty 2>/dev/null)
+        cleared <<<"$dump" && ok=1
+    fi
+    if ((!ok)); then
+        say "first run not cleared (no omnibox, or a first-run screen still shows); not saving clean"
+        say "the last dump's texts:"
+        dump_nodes <<<"$dump" | awk -F '\t' '$1 != "" { print "  " $1 }' >&2
+        return 3
+    fi
+    out=$(timeout 120 adb -s "$s" emu avd snapshot save clean 2>&1)
     if [[ $? -ne 0 || $out == *KO* ]]; then
         say "snapshot save clean failed: $out"
         return 1
@@ -140,7 +189,7 @@ created=0 child='' finished=0
 delete_avd() {
     ((created)) || return 0
     checked_name "$name" || return 1
-    avdmanager delete avd -n "$name" >&2 || say "delete of $name failed"
+    timeout -k 5 120 avdmanager delete avd -n "$name" >&2 || say "delete of $name failed"
     created=0
 }
 
@@ -181,7 +230,7 @@ run_avd() {
 
 say "creating $name from $image"
 created=1
-if ! echo no | avdmanager create avd -n "$name" -k "$image" -d pixel_6 --force >&2; then
+if ! echo no | timeout -k 5 120 avdmanager create avd -n "$name" -k "$image" -d pixel_6 --force >&2; then
     say "avdmanager create failed"
     exit 1
 fi

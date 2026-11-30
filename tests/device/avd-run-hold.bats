@@ -185,3 +185,118 @@ start_hold() {
     [[ $output == *device-busy* ]]
     [ "$(emulator_starts)" -eq 1 ]
 }
+
+@test "the driver rule's wait floor is AVD_RUN_IDLE + avd-run's own cleanup bound + 60" {
+    export AVD_RUN_IDLE=2 AVD_RUN_STOP_TIMEOUT=5
+    TRIP_DRIVER=1 run avd_run trip-main --wait 1 -- device-cmd
+    [ "$status" -eq 0 ]
+    w=$(sed -nE 's/.*driver unit: waiting up to ([0-9]+)(\.[0-9]+)?s .*/\1/p' <<<"$output")
+    [ -n "$w" ]
+    # Over idle + 60 by at least cleanup's sync and emulator waits (each the stop timeout).
+    ((w >= 2 + 60 + 2 * 5))
+    [[ $output == *"cleanup bound"* ]]
+}
+
+# ---------------------------------------------------------------- --exec and the hold's lifetime
+
+exec_files() { compgen -G "$REPO/.ai/.avd.exec.*" || true; }
+
+@test "--exec refuses (75) while a hold is still running its cmd: ready=1 only at the poll loop" {
+    avd_run_bg hold trip-main --hold --idle 30 -- device-cmd --wait-go
+    H=$BG
+    wait_up 15 "$H" holding "$H"
+    wait_up 10 "$H" cmd_started
+    [ "$(holder_field mode)" = hold ]
+    [ "$(holder_field ready)" = 0 ]
+    run avd_run --exec -- device-cmd --exit 0
+    [ "$status" -eq 75 ]
+    [[ $output == *device-busy* ]]
+    [[ $output == *"$H"* ]]
+    [ "$(grep -c '^cmd-start ' "$AVD_STUB_LOG")" -eq 1 ]
+    go
+    wait_up 10 "$H" held "$H"
+    run avd_run --exec -- device-cmd --exit 0
+    [ "$status" -eq 0 ]
+}
+
+@test "a stopping hold says mode=stopping, ready=0, and --exec refuses it (75)" {
+    export AVD_STUB_SHUTDOWN_DELAY=3
+    start_hold --idle 30
+    avd_run --release
+    wait_up 10 "$H" grep -qE '^adb .*emu kill' "$AVD_STUB_LOG"
+    [ "$(holder_field mode)" = stopping ]
+    [ "$(holder_field ready)" = 0 ]
+    run avd_run --exec -- device-cmd
+    [ "$status" -eq 75 ]
+    not cmd_started
+    reap "$H" 15
+    [ "$RC" = 0 ]
+    assert_clean_stop
+}
+
+@test "--exec runs its cmd in its own process group, registered as .ai/.avd.exec.<pgid> while it runs" {
+    start_hold --idle 30
+    bg exec "$REPO/scripts/avd-run" --exec -- device-cmd --wait-go
+    E=$BG
+    wait_up 10 "$E" cmd_started
+    exec_file=$(exec_files)
+    [ -n "$exec_file" ]
+    g=${exec_file##*.avd.exec.}
+    [ "$(cat "$exec_file")" = "$g" ]
+    [ "$(ps -o pgid= -p "$(cmd_pid)" | tr -d ' ')" = "$g" ]
+    [ "$(ps -o pgid= -p "$E" | tr -d ' ')" != "$g" ]
+    go
+    reap "$E" 10
+    [ "$RC" = 0 ]
+    [ -z "$(exec_files)" ]
+    held "$H"
+}
+
+@test "SIGTERM to --exec stops its cmd's group and exits 143; the hold stays up" {
+    start_hold --idle 30
+    bg exec "$REPO/scripts/avd-run" --exec -- device-cmd --sleep 60
+    E=$BG
+    wait_up 10 "$E" cmd_started
+    c=$(cmd_pid)
+    kill -TERM "$E"
+    reap "$E" 10
+    [ "$RC" = 143 ]
+    wait_for 3 dead "$c"
+    [ -z "$(exec_files)" ]
+    held "$H"
+}
+
+@test "the hold's cleanup stops a running --exec's group before shell sync" {
+    start_hold --idle 30
+    bg exec "$REPO/scripts/avd-run" --exec -- device-cmd --wait-go
+    E=$BG
+    wait_up 10 "$E" cmd_started
+    c=$(cmd_pid)
+    avd_run --release
+    reap "$H" 20
+    [ "$RC" = 0 ]
+    term=$(line_of "^cmd-term $c\$")
+    sync=$(line_of '^adb .*-s emulator-5554 shell sync')
+    [ -n "$term" ]
+    [ -n "$sync" ]
+    ((term < sync))
+    wait_for 3 dead "$c"
+    reap "$E" 10
+    [ "$RC" != still-running ]
+    [ "$RC" -ne 0 ]
+    [ -z "$(exec_files)" ]
+    assert_clean_stop
+}
+
+@test "--release <pid> releases only that holder's hold" {
+    start_hold --idle 30
+    run avd_run --release 1
+    [ "$status" -eq 2 ]
+    [[ $output == *"$H"* ]]
+    sleep 1
+    held "$H"
+    run avd_run --release "$H"
+    [ "$status" -eq 0 ]
+    reap "$H" 15
+    [ "$RC" = 0 ]
+}

@@ -171,13 +171,16 @@ waiter_case() {
     run avd_run trip-main --wait 5 -- device-cmd
     [ "$status" -eq 0 ]
     dead "$stale"
+    sync1=$(line_of '^adb .*-s emulator-5554 shell sync')
     kill1=$(line_of '^adb .*-s emulator-5554 emu kill')
     gone=$(line_of "^emulator-exit $stale ")
     second=$(line_of '^emulator-start ' 2)
+    [ -n "$sync1" ]
     [ -n "$kill1" ]
     [ -n "$gone" ]
     [ -n "$second" ]
-    ((kill1 < gone && gone < second))
+    # The stale stop syncs first (bounded), then kills.
+    ((sync1 < kill1 && kill1 < gone && gone < second))
     no_overlap
     lock_free
     no_emulator_alive
@@ -435,15 +438,18 @@ waiter_case() {
     done
 }
 
-@test "D6's record boot=saved in .ai/avd.json boots trip-main from saved state (no snapshot flags)" {
+@test "D6's record boot=saved in .ai/avd.json boots trip-main from fresh saved state (no snapshot flags)" {
     printf '{"trip-main": {"boot": "saved", "evidence": "test"}}\n' >"$REPO/.ai/avd.json"
+    printf 'last=saved clean=yes\n' >"$REPO/.ai/.avd.trip-main.boot"
     run avd_run trip-main -- device-cmd
     [ "$status" -eq 0 ]
     line=$(emulator_args)
     has_flag "$line" "-avd trip-main"
     not has_flag "$line" -no-snapshot
+    not has_flag "$line" -no-snapshot-load
     not has_flag "$line" -snapshot
     not has_flag "$line" -wipe-data
+    grep -q '^emulator-snapshot-load [0-9]* default_boot$' "$AVD_STUB_LOG"
 }
 
 @test "D6's record boot=cold in .ai/avd.json boots trip-main with -no-snapshot" {
@@ -468,4 +474,179 @@ waiter_case() {
     run avd_run trip-throwaway-1 --snapshot clean -- device-cmd
     [ "$status" -eq 0 ]
     has_flag "$(emulator_args)" "-snapshot clean"
+}
+
+@test "--snapshot naming trip-main is refused (exit 2): nothing started, no lock wait" {
+    start_holder -- device-cmd --wait-go
+    : >"$AVD_STUB_LOG"
+    t0=$(now_ms)
+    run avd_run trip-main --snapshot clean --wait 10 -- device-cmd
+    [ "$status" -eq 2 ]
+    (($(now_ms) - t0 < 3000))
+    [ ! -s "$AVD_STUB_LOG" ]
+    holding "$H"
+}
+
+# ---------------------------------------------------------------- D6: only fresh saved state loads
+
+saved_record() { printf '{"trip-main": {"boot": "saved", "evidence": "test"}}\n' >"$REPO/.ai/avd.json"; }
+snapshot_load() { grep '^emulator-snapshot-load ' "$AVD_STUB_LOG" | sed -n "${1}p" | awk '{ print $3 }'; }
+
+@test "D6: saved mode with no boot record cold-boots (-no-snapshot-load), then a clean stop makes it fresh" {
+    saved_record
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    has_flag "$(emulator_args 1)" -no-snapshot-load
+    [ "$(snapshot_load 1)" = none ]
+    [[ $output == *"saved state not known fresh (no boot record); cold-booting and saving"* ]]
+    [ "$(boot_record)" = "last=saved clean=yes" ]
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    not has_flag "$(emulator_args 2)" -no-snapshot-load
+    not has_flag "$(emulator_args 2)" -no-snapshot
+    [ "$(snapshot_load 2)" = default_boot ]
+    [[ $output != *"not known fresh"* ]]
+}
+
+@test "D6: the boot record says clean=no while trip-main runs, clean=yes after a clean stop" {
+    saved_record
+    start_holder -- device-cmd --wait-go
+    [ "$(boot_record)" = "last=saved clean=no" ]
+    go
+    reap "$H" 15
+    [ "$RC" = 0 ]
+    [ "$(boot_record)" = "last=saved clean=yes" ]
+}
+
+@test "D6: a saved boot after a cold run doesn't load the older snapshot" {
+    saved_record
+    printf 'last=saved clean=yes\n' >"$REPO/.ai/.avd.trip-main.boot"
+    run avd_run trip-main --boot cold -- device-cmd
+    [ "$status" -eq 0 ]
+    has_flag "$(emulator_args 1)" -no-snapshot
+    [ "$(boot_record)" = "last=cold clean=yes" ]
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    has_flag "$(emulator_args 2)" -no-snapshot-load
+    [ "$(snapshot_load 2)" = none ]
+    [[ $output == *"saved state not known fresh (the last boot was cold)"* ]]
+}
+
+@test "D6: a SIGKILLed saved-mode holder leaves clean=no; the next saved boot doesn't load" {
+    saved_record
+    printf 'last=saved clean=yes\n' >"$REPO/.ai/.avd.trip-main.boot"
+    start_holder -- device-cmd --sleep 60
+    kill -KILL "$H"
+    reap "$H" 5
+    [ "$RC" = 137 ]
+    [ "$(boot_record)" = "last=saved clean=no" ]
+    run avd_run trip-main --wait 5 -- device-cmd
+    [ "$status" -eq 0 ]
+    has_flag "$(emulator_args 2)" -no-snapshot-load
+    [[ $output == *"(the last stop wasn't clean)"* ]]
+}
+
+@test "D6: a stop that needed a KILL (dead console, failed emu kill) isn't recorded clean" {
+    saved_record
+    printf 'last=saved clean=yes\n' >"$REPO/.ai/.avd.trip-main.boot"
+    export AVD_RUN_STOP_TIMEOUT=1
+    start_holder -- device-cmd --wait-go
+    : >"$AVD_STUB_DIR/console-dead"
+    go
+    reap "$H" 20
+    [ "$RC" = 0 ]
+    no_emulator_alive
+    [ "$(boot_record)" = "last=saved clean=no" ]
+}
+
+# ---------------------------------------------------------------- cmd's process group
+
+@test "the holder file records the cmd's process group (cmd_pgid, timeout's pid)" {
+    start_holder -- device-cmd --wait-go
+    g=$(holder_field cmd_pgid)
+    [ -n "$g" ]
+    [ "$(ps -o pgid= -p "$(cmd_pid)" | tr -d ' ')" = "$g" ]
+    go
+    reap "$H" 15
+    [ "$RC" = 0 ]
+}
+
+@test "a background child the cmd leaves behind doesn't outlive the run" {
+    run avd_run trip-main -- bash -c 'sleep 300 & echo $! >"$AVD_STUB_DIR/leftover.pid"; exit 0'
+    [ "$status" -eq 0 ]
+    left=$(cat "$AVD_STUB_DIR/leftover.pid")
+    [ -n "$left" ]
+    wait_for 2 dead "$left"
+    assert_clean_stop
+}
+
+@test "a cmd group left by a SIGKILLed holder is stopped by the next holder before it boots (D3)" {
+    start_holder -- device-cmd --sleep 60
+    old=$(cmd_pid)
+    kill -KILL "$H"
+    reap "$H" 5
+    [ "$RC" = 137 ]
+    alive "$old"
+    run avd_run trip-main --wait 5 -- device-cmd
+    [ "$status" -eq 0 ]
+    wait_for 2 dead "$old"
+    term=$(line_of "^cmd-term $old\$")
+    second=$(line_of '^emulator-start ' 2)
+    [ -n "$term" ]
+    [ -n "$second" ]
+    ((term < second))
+}
+
+# ---------------------------------------------------------------- cleanup reentrancy
+
+@test "signals during cleanup don't cut it short: the lock goes only once the emulator has exited" {
+    export AVD_STUB_SHUTDOWN_DELAY=3
+    start_holder -- device-cmd --wait-go
+    emu=$(emulator_pid)
+    go
+    wait_up 10 "$H" grep -qE '^adb .*-s emulator-5554 emu kill' "$AVD_STUB_LOG"
+    for _ in $(seq 25); do
+        kill -INT -- "-$H" 2>/dev/null
+        kill -TERM "$H" 2>/dev/null
+        kill -HUP "$H" 2>/dev/null
+        sleep 0.1
+    done
+    reap "$H" 20
+    [ "$RC" != still-running ]
+    # When avd-run ended, its emulator had already exited on its own (not KILLed).
+    dead "$emu"
+    grep -q "^emulator-exit $emu kill\$" "$AVD_STUB_LOG"
+    [ "$(grep -c '^adb .*emu kill' "$AVD_STUB_LOG")" -eq 1 ]
+    assert_clean_stop
+}
+
+# ---------------------------------------------------------------- the caller's git environment
+
+@test "the caller's GIT_DIR doesn't move the lock: it stays the script's own main checkout's" {
+    other=$TMP/other
+    mkdir -p "$other"
+    git -C "$other" init -q
+    bg holder env GIT_DIR="$other/.git" GIT_WORK_TREE="$other" GIT_COMMON_DIR="$other/.git" \
+        "$REPO/scripts/avd-run" trip-main -- device-cmd --wait-go
+    H=$BG
+    wait_up 15 "$H" holding "$H"
+    holds_lock_fd "$H"
+    [ ! -e "$other/.ai" ]
+    go
+    reap "$H" 15
+    [ "$RC" = 0 ]
+    [ ! -e "$other/.ai" ]
+}
+
+# ---------------------------------------------------------------- bounded calls under the lock
+
+@test "adb start-server is bounded (it runs under timeout)" {
+    : >"$AVD_STUB_DIR/start-server-hang"
+    avd_run_bg holder trip-main -- device-cmd
+    H=$BG
+    wait_up 10 "$H" test -s "$AVD_STUB_DIR/start-server.pid"
+    [ "$(parent_comm "$(cat "$AVD_STUB_DIR/start-server.pid")")" = timeout ]
+    rm -f "$AVD_STUB_DIR/start-server-hang"
+    reap "$H" 20
+    [ "$RC" = 0 ]
 }

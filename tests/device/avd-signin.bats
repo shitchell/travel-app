@@ -225,8 +225,7 @@ up() {
     [ -n "$V" ]
     kill -TERM "$S"
     reap "$S" 20
-    rc=$RC
-    [ "$rc" != still-running ]
+    [ "$RC" = 143 ]
     wait_for 20 dead "$A"
     dead "$V"
     assert_clean_stop
@@ -240,4 +239,43 @@ up() {
     not holds_lock_fd "$S"
     not holds_lock_fd "$(scrcpy_pid)"
     not holds_lock_fd "$(emulator_pid)"
+}
+
+@test "a bare --release refuses to end the owner's sitting (exit 2, naming it); its pid releases it" {
+    accounts_ok
+    signin_bg
+    up
+    A=$(hold_pid)
+    run avd_run --release
+    [ "$status" -eq 2 ]
+    [[ $output == *"$A"* ]]
+    [[ $output == *"signin: $TASK"* ]]
+    [ ! -e "$REPO/.ai/.avd.release" ]
+    run avd_run --release 1
+    [ "$status" -eq 2 ]
+    sleep 1
+    held "$A"
+    run avd_run --release "$A"
+    [ "$status" -eq 0 ]
+    wait_for 15 dead "$A"
+    kill -TERM "$S"
+    reap "$S" 20
+    [ "$RC" = 143 ]
+    assert_clean_stop
+}
+
+@test "the caller's GIT_DIR doesn't move avd-signin's lock or holder file" {
+    accounts_ok
+    other=$TMP/other
+    mkdir -p "$other"
+    git -C "$other" init -q
+    export GIT_DIR=$other/.git GIT_WORK_TREE=$other
+    signin_bg
+    up
+    [ ! -e "$other/.ai" ]
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+    out_has signin "check passed"
+    [ ! -e "$other/.ai" ]
 }

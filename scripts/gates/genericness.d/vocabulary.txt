@@ -566,3 +566,10 @@ qemu
 gsub
 rlength
 rstart
+apos
+quot
+compgen
+omnibox
+pgid
+reentrancy
+sprintf

@@ -7,6 +7,8 @@
 #
 # $AVD_STUB_DIR/emulator.mode: `die` (exit at once, boot failure) or `hang` (never boots).
 # A second stub emulator started while one is alive is recorded in $AVD_STUB_DIR/overlap.
+# It logs `emulator-snapshot-load <pid> <what>`: `none` (-no-snapshot, -no-snapshot-load),
+# the -snapshot name, or `default_boot` (the Quick Boot snapshot, when nothing says otherwise).
 set -u
 dir=${AVD_STUB_DIR:?stub emulator: AVD_STUB_DIR unset}
 log=${AVD_STUB_LOG:?stub emulator: AVD_STUB_LOG unset}
@@ -25,6 +27,14 @@ for ((i = 0; i < ${#args[@]}; i++)); do
     [[ ${args[i]} == -avd ]] && avd=${args[i + 1]:-}
 done
 echo "$avd" >"$dir/emulator.avd"
+load=default_boot
+for ((i = 0; i < ${#args[@]}; i++)); do
+    case ${args[i]} in
+        -no-snapshot | -no-snapshot-load) load=none ;;
+        -snapshot) load=${args[i + 1]:-} ;;
+    esac
+done
+printf 'emulator-snapshot-load %s %s\n' "$pid" "$load" >>"$log"
 
 gone() {
     printf 'emulator-exit %s %s\n' "$pid" "$1" >>"$log"

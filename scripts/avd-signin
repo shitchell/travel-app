@@ -7,11 +7,14 @@
 # device run holds the device, and the driver does not have to stop; avd-run is its own background
 # process, and this script never opens the lock (D2). Once the hold is up it opens the viewer
 # (scrcpy as a window on the owner's display session; the emulator stays -no-window), prints
-# the task and holds the device until Enter (EOF counts as Enter). Then it checks the device:
+# the task and holds the device until Enter (EOF counts as Enter). The hold counts as up once
+# the holder file names its avd-run with mode=hold and ready=1. Then it checks the device:
 # an account of type com.google is listed in `dumpsys account`, and `uiautomator dump` shows no
 # sign-in screen. On a failed check it offers to go on (Enter runs the check again on the same
-# held device; q, or EOF, stops). Every way out, a signal included, releases the hold, stops
-# the viewer and waits for avd-run to finish its clean stop.
+# held device; q, or EOF, stops). Every way out, a signal included, releases the hold (by
+# `avd-run --release <its pid>`: a bare --release refuses to end a sitting), stops the viewer
+# and waits for avd-run to finish its clean stop. The main checkout's .ai/ is found from this
+# script's directory with the caller's GIT_* variables ignored.
 #
 # Settings (environment): AVD_SIGNIN_IDLE (the hold's idle timeout, default 14400),
 # AVD_SIGNIN_VIEWER (default scrcpy). For the viewer it exports ADB ($ANDROID_HOME's adb) and the
@@ -37,13 +40,14 @@ task=$1
 idle=${AVD_SIGNIN_IDLE:-14400}
 viewer=${AVD_SIGNIN_VIEWER:-scrcpy}
 
-common=$(git -C "$here" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+common=$(env -u GIT_DIR -u GIT_COMMON_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
+    -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_NAMESPACE -u GIT_CEILING_DIRECTORIES \
+    git -C "$here" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
     say "can't find the main checkout from $here"
     exit 2
 }
 state=$(cd "$common/.." && pwd -P)/.ai
 holder=$state/.avd.holder
-active=$state/.avd.active
 
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 command -v adb >/dev/null 2>&1 || PATH=$PATH:$sdk/platform-tools
@@ -67,7 +71,7 @@ finish() {
     trap ':' INT TERM HUP
     if alive "$run_pid"; then
         if [[ $(field pid) == "$run_pid" ]]; then
-            "$here/avd-run" --release
+            "$here/avd-run" --release "$run_pid"
         else
             kill -TERM "$run_pid" 2>/dev/null
         fi
@@ -93,8 +97,8 @@ trap finish EXIT
 "$here/avd-run" trip-main --hold --idle "$idle" --task "signin: $task" </dev/null &
 run_pid=$!
 
-# The hold is up once avd-run holds the lock in held mode and has started the activity stamp.
-until [[ $(field pid) == "$run_pid" && $(field mode) == hold && -e $active ]]; do
+# The hold is up once avd-run holds the lock in held mode and has reached its poll loop.
+until [[ $(field pid) == "$run_pid" && $(field mode) == hold && $(field ready) == 1 ]]; do
     if ! alive "$run_pid"; then
         wait "$run_pid"
         rc=$?
