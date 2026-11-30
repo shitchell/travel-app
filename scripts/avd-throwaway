@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+# avd-throwaway: a clean, throwaway AVD for one run (BUILD 5.4 "Throwaway AVDs"; 5.4.1 D1, D7).
+#
+#   avd-throwaway [--name trip-throwaway-<x>] [avd-run options] -- <cmd> [args...]
+#
+# Steps: create the AVD with avdmanager from the system image trip-main's config.ini names
+# (default system-images;android-37.0;google_apis_playstore;x86_64), device pixel_6; cold-boot
+# it through scripts/avd-run to clear Chrome's first-run screens (Chrome opened on about:blank,
+# then `input tap` on the buttons `uiautomator dump` shows, from a fixed list, in bounded
+# rounds) and save the snapshot `clean`; run <cmd> through avd-run booted from `clean`; and
+# delete the AVD on every exit path, signals included (after avd-run has stopped the device).
+# No Google account is ever added.
+#
+# Properties it serves: D1 (every boot, the snapshot boot included, goes through avd-run, so
+# under its lock) and D7 (it refuses trip-main's name, and any name outside trip-throwaway-*,
+# for create and delete alike).
+#
+# Options: --name (default trip-throwaway-<pid>); --wait and --task go to both avd-run calls;
+# --timeout, --idle and --hold to the run of <cmd>. avd-throwaway sets --boot and --snapshot
+# itself. Settings (environment): AVD_THROWAWAY_FIRST_RUN_TIMEOUT (600, the first-run step's
+# timeout), AVD_THROWAWAY_ROUND (1, seconds between first-run rounds); avd-run's reach it too.
+#
+# Exit: <cmd>'s code (or avd-run's: 75 device-busy, 124 timeout, 3 boot failed) · 1 create or
+# first run failed · 2 usage or refusal · 128+N ended by signal N.
+set -uo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+self=$here/$(basename "${BASH_SOURCE[0]}")
+readonly protected=trip-main prefix=trip-throwaway-
+readonly default_image='system-images;android-37.0;google_apis_playstore;x86_64'
+
+usage() {
+    sed -n '4,4p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+say() { echo "avd-throwaway: $*" >&2; }
+
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
+command -v adb >/dev/null 2>&1 || PATH=$PATH:$sdk/platform-tools
+command -v avdmanager >/dev/null 2>&1 || PATH=$PATH:$sdk/cmdline-tools/latest/bin
+export PATH
+
+# checked_name <name>: D7, for create and delete alike.
+checked_name() {
+    if [[ $1 == "$protected" ]]; then
+        say "refusing $protected: a throwaway is created and deleted, $protected never is"
+        return 1
+    fi
+    if [[ ! $1 =~ ^trip-throwaway-[A-Za-z0-9._-]+$ ]]; then
+        say "refusing '$1': a throwaway's name starts with $prefix"
+        return 1
+    fi
+}
+
+# ---------------------------------------------------------------- --first-run (under avd-run)
+
+# tap_target: reads a uiautomator dump; prints the center "x y" of the first node whose text is
+# one of Chrome's first-run buttons.
+tap_target() {
+    LABELS='Use without an account|Accept & continue|No thanks|Got it|Continue|No, thanks|Skip' awk '
+        BEGIN { n = split(ENVIRON["LABELS"], l, "|"); for (i = 1; i <= n; i++) want[l[i]] = 1 }
+        {
+            rest = $0
+            while (match(rest, /<node [^>]*>/)) {
+                node = substr(rest, RSTART, RLENGTH)
+                rest = substr(rest, RSTART + RLENGTH)
+                if (!match(node, / text="[^"]*"/)) continue
+                t = substr(node, RSTART + 7, RLENGTH - 8)
+                gsub(/&amp;/, "\\&", t)
+                if (!(t in want)) continue
+                if (!match(node, /bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"/)) continue
+                b = substr(node, RSTART + 8, RLENGTH - 9)
+                gsub(/[^0-9]+/, " ", b)
+                split(b, c, " ")
+                printf "%d %d\n", (c[1] + c[3]) / 2, (c[2] + c[4]) / 2
+                exit
+            }
+        }'
+}
+
+first_run() {
+    local s=${ANDROID_SERIAL:?--first-run runs under avd-run} round misses=0 xy out
+    local pause=${AVD_THROWAWAY_ROUND:-1}
+    adb -s "$s" shell am start -a android.intent.action.VIEW -d about:blank com.android.chrome >&2
+    for ((round = 1; round <= 15; round++)); do
+        sleep "$pause"
+        xy=$(timeout 60 adb -s "$s" exec-out uiautomator dump /dev/tty 2>/dev/null | tap_target)
+        if [[ -z $xy ]]; then
+            ((++misses >= 3)) && break
+            continue
+        fi
+        misses=0
+        say "first run: tap $xy"
+        # shellcheck disable=SC2086 # "x y"
+        adb -s "$s" shell input tap $xy >&2
+    done
+    out=$(adb -s "$s" emu avd snapshot save clean 2>&1)
+    if [[ $? -ne 0 || $out == *KO* ]]; then
+        say "snapshot save clean failed: $out"
+        return 1
+    fi
+    say "snapshot clean saved"
+}
+
+if [[ ${1:-} == --first-run ]]; then
+    first_run
+    exit
+fi
+
+# ---------------------------------------------------------------- arguments
+
+name=$prefix$$ both=() main_opts=() cmd=() hold=0
+while (($#)); do
+    case $1 in
+        --) shift; cmd=("$@"); break ;;
+        --name) [[ $# -ge 2 ]] || usage; name=$2; shift 2 ;;
+        --wait | --task) [[ $# -ge 2 ]] || usage; both+=("$1" "$2"); shift 2 ;;
+        --timeout | --idle) [[ $# -ge 2 ]] || usage; main_opts+=("$1" "$2"); shift 2 ;;
+        --hold) main_opts+=(--hold); hold=1; shift ;;
+        --boot | --snapshot | --wipe-data) say "avd-throwaway sets $1 itself"; usage ;;
+        *) say "unknown argument $1"; usage ;;
+    esac
+done
+checked_name "$name" || exit 2
+((hold || ${#cmd[@]})) || usage
+
+avd_home=${ANDROID_AVD_HOME:-${ANDROID_USER_HOME:-$HOME/.android}/avd}
+image=$default_image
+config=$avd_home/$protected.avd/config.ini
+if [[ -f $config ]]; then
+    sysdir=$(sed -n 's/^image\.sysdir\.1[[:space:]]*=[[:space:]]*//p' "$config" | head -n 1 | tr -d '\r')
+    sysdir=${sysdir%/}
+    [[ -n $sysdir ]] && image=${sysdir//\//;}
+fi
+
+# ---------------------------------------------------------------- create, run, delete
+
+created=0 child='' finished=0
+
+delete_avd() {
+    ((created)) || return 0
+    checked_name "$name" || return 1
+    avdmanager delete avd -n "$name" >&2 || say "delete of $name failed"
+    created=0
+}
+
+# stop_child: avd-run stops the device itself on TERM; this waits until it has.
+stop_child() {
+    [[ -n $child ]] || return 0
+    kill -TERM "$child" 2>/dev/null
+    while kill -0 "$child" 2>/dev/null; do wait "$child" 2>/dev/null; done
+    child=''
+}
+
+finish() {
+    ((finished)) && return 0
+    finished=1
+    trap ':' INT TERM HUP
+    stop_child
+    delete_avd
+}
+on_signal() {
+    say "signal $1: stopping, then deleting $name"
+    finish
+    exit $((128 + $1))
+}
+trap 'on_signal 2' INT
+trap 'on_signal 15' TERM
+trap 'on_signal 1' HUP
+trap finish EXIT
+
+# run_avd <avd-run args...>: avd-run in the background, waited on (so a signal is seen at once).
+run_avd() {
+    "$here/avd-run" "$@" <&0 &
+    child=$!
+    wait "$child"
+    rc=$?
+    child=''
+    return "$rc"
+}
+
+say "creating $name from $image"
+created=1
+if ! echo no | avdmanager create avd -n "$name" -k "$image" -d pixel_6 --force >&2; then
+    say "avdmanager create failed"
+    exit 1
+fi
+
+run_avd "$name" --boot cold "${both[@]}" --timeout "${AVD_THROWAWAY_FIRST_RUN_TIMEOUT:-600}" \
+    -- "$self" --first-run
+rc=$?
+if ((rc != 0)); then
+    say "first run on $name failed ($rc)"
+    exit "$rc"
+fi
+
+run_avd "$name" --snapshot clean "${both[@]}" "${main_opts[@]}" -- "${cmd[@]}"
+exit $?

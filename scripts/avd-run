@@ -1,0 +1,429 @@
+#!/usr/bin/env bash
+# avd-run: the one owner of the Android emulator (BUILD 5.4.1). Every emulator boot goes through
+# it (D1): device testers, spike runners, the device test target, L0's emulator suites,
+# scripts/avd-throwaway and scripts/avd-signin.
+#
+#   avd-run <avd> [options] -- <cmd> [args...]      boot <avd>, run <cmd> on it, stop it
+#   avd-run <avd> --hold [options] [-- <cmd> ...]   boot, run the optional <cmd>, then keep the
+#                                                   device up until --release or the idle timeout
+#   avd-run --exec [--timeout <s>] -- <cmd> ...     run <cmd> on a held device (no lock, no boot)
+#   avd-run --release                               end a hold (creates .ai/.avd.release)
+#   avd-run --status                                print the holder, or `free`
+#
+# Options: --task <text> (who holds it, for device-busy; default the cmd line, or `hold`),
+# --wait <s> (lock deadline), --timeout <s> (cmd timeout), --idle <s> (hold's idle timeout),
+# --boot cold|saved (overrides .ai/avd.json for one run), --snapshot <name> (boot from a named
+# snapshot), --wipe-data (refused for trip-main).
+#
+# Properties it serves (BUILD 5.4.1):
+#   D2  One emulator, only while the holder holds .ai/.avd.lock (fd 9, flock), in the main
+#       checkout's .ai/ (resolved from this script's directory, so every worktree shares it).
+#       Traps (INT TERM HUP EXIT) are set only once the lock is held, so a signalled waiter
+#       touches nothing. Cleanup ignores further signals while it stops <cmd>, runs
+#       `adb shell sync`, then `adb emu kill`, waits for the emulator to exit (KILL of its process
+#       group after the stop timeout), and only then lets the lock go. The adb server, the
+#       emulator (under setsid) and <cmd> all run with fd 9 closed. <cmd> runs in the background
+#       and is `wait`ed on, so a signal's cleanup starts at once, not when <cmd> ends.
+#   D3  Once it holds the lock, it first stops any stale emulator (a SIGKILLed holder's): every
+#       `emulator-*` serial in `adb devices` (never another serial, e.g. a phone over Wi-Fi), and
+#       the previous holder file's emulator_pid if it still runs.
+#   D4  The lock wait has a deadline (then exit 75, device-busy, naming the holder) and <cmd> a
+#       timeout (exit 124). With TRIP_DRIVER set, the wait is at least AVD_RUN_IDLE + 60, so a
+#       default hold left by an earlier unit expires first.
+#   D5  --hold, --exec and --release.
+#   D6  trip-main's boot mode is read from .ai/avd.json (`{"<avd>": {"boot": "cold"|"saved"}}`);
+#       an AVD not listed cold-boots (-no-snapshot).
+#   D7  --wipe-data naming trip-main is refused before anything starts.
+#
+# Runtime files (gitignored) in the main checkout's .ai/: .avd.lock, .avd.holder (pid, avd, task,
+# serial, mode, emulator_pid, started), .avd.release, .avd.active (the hold's activity stamp),
+# .avd.emulator.log (the emulator's output).
+#
+# Settings (environment; each overridden by its option): AVD_RUN_WAIT (600), AVD_RUN_TIMEOUT
+# (1800), AVD_RUN_IDLE (1800), AVD_RUN_BOOT_TIMEOUT (300), AVD_RUN_STOP_TIMEOUT (60: how long
+# cleanup waits after `emu kill` before killing the emulator), AVD_RUN_POLL (1: the hold's poll).
+# When adb or emulator isn't on PATH, $ANDROID_HOME's platform-tools and emulator are appended.
+#
+# Exit: <cmd>'s own code · 0 a hold released · 2 usage or refusal · 3 boot failed · 75
+# device-busy · 124 <cmd> timed out · 128+N ended by signal N (after full cleanup).
+set -uo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+readonly protected=trip-main port=5554 serial=emulator-5554
+
+usage() {
+    sed -n '6,16p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+say() { echo "avd-run: $*" >&2; }
+refuse() {
+    say "$*"
+    exit 2
+}
+
+number() { [[ $1 =~ ^[0-9]+([.][0-9]+)?$ ]] || refuse "not a number of seconds: $1"; }
+# to_ms <seconds>: whole milliseconds, for fractional settings.
+to_ms() { awk -v s="$1" 'BEGIN { printf "%d", s * 1000 }'; }
+now_ms() { date +%s%3N; }
+
+# alive <pid>: running, and not a zombie waiting to be reaped.
+alive() {
+    [[ -n ${1:-} ]] && kill -0 "$1" 2>/dev/null || return 1
+    local stat
+    stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+    stat=${stat##*) }
+    [[ ${stat%% *} != Z ]]
+}
+
+# ---------------------------------------------------------------- arguments
+
+action=run avd='' mode=run task='' boot='' snapshot='' wipe=0 cmd=()
+wait_s=${AVD_RUN_WAIT:-600}
+timeout_s=${AVD_RUN_TIMEOUT:-1800}
+idle_s=${AVD_RUN_IDLE:-1800}
+boot_timeout=${AVD_RUN_BOOT_TIMEOUT:-300}
+stop_timeout=${AVD_RUN_STOP_TIMEOUT:-60}
+poll=${AVD_RUN_POLL:-1}
+
+case ${1:-} in
+    --exec) action=exec ;;
+    --release) action=release ;;
+    --status) action=status ;;
+    -h | --help | '') usage ;;
+    -*) say "unknown argument $1"; usage ;;
+    *) avd=$1 ;;
+esac
+shift
+
+need() { [[ $# -ge 2 ]] || refuse "$1 needs a value"; }
+while (($#)); do
+    case $1 in
+        --) shift; cmd=("$@"); break ;;
+        --timeout) need "$@"; timeout_s=$2; shift 2 ;;
+        --task) [[ $action == run ]] || usage; need "$@"; task=$2; shift 2 ;;
+        --wait) [[ $action == run ]] || usage; need "$@"; wait_s=$2; shift 2 ;;
+        --idle) [[ $action == run ]] || usage; need "$@"; idle_s=$2; shift 2 ;;
+        --boot) [[ $action == run ]] || usage; need "$@"; boot=$2; shift 2 ;;
+        --snapshot) [[ $action == run ]] || usage; need "$@"; snapshot=$2; shift 2 ;;
+        --hold) [[ $action == run ]] || usage; mode=hold; shift ;;
+        --wipe-data) [[ $action == run ]] || usage; wipe=1; shift ;;
+        *) say "unknown argument $1"; usage ;;
+    esac
+done
+for v in "$wait_s" "$timeout_s" "$idle_s" "$boot_timeout" "$stop_timeout" "$poll"; do number "$v"; done
+
+if [[ $action == run ]]; then
+    [[ $avd =~ ^[A-Za-z0-9._-]+$ ]] || refuse "bad AVD name: $avd"
+    # D7: hard-coded, not configurable.
+    if ((wipe)) && [[ $avd == "$protected" ]]; then
+        refuse "refusing -wipe-data on $protected (it keeps its state; BUILD 5.4.1 D7)"
+    fi
+    [[ -z $boot || $boot == cold || $boot == saved ]] || refuse "--boot is cold or saved, not $boot"
+    [[ -z $snapshot || $snapshot =~ ^[A-Za-z0-9._-]+$ ]] || refuse "bad snapshot name: $snapshot"
+    [[ $mode == hold || ${#cmd[@]} -gt 0 ]] || refuse "no <cmd> given (or use --hold)"
+fi
+[[ $action != exec || ${#cmd[@]} -gt 0 ]] || refuse "--exec needs -- <cmd>"
+
+# ---------------------------------------------------------------- paths and tools
+
+common=$(git -C "$here" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) ||
+    refuse "can't find the main checkout from $here"
+main=$(cd "$common/.." && pwd -P)
+state=$main/.ai
+lock=$state/.avd.lock
+holder=$state/.avd.holder
+release=$state/.avd.release
+active=$state/.avd.active
+
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
+command -v adb >/dev/null 2>&1 || PATH=$PATH:$sdk/platform-tools
+command -v emulator >/dev/null 2>&1 || PATH=$PATH:$sdk/emulator
+export PATH
+
+field() { sed -n "s/^$1=//p" "${2:-$holder}" 2>/dev/null | head -n 1; }
+
+busy_msg() {
+    local pid avd_h task_h started since
+    if [[ ! -s $holder ]]; then
+        echo "device-busy: held (no holder file yet)"
+        return
+    fi
+    pid=$(field pid) avd_h=$(field avd) task_h=$(field task) started=$(field started)
+    since=$(date -d "@${started:-0}" -Is 2>/dev/null || echo "?")
+    echo "device-busy: held by pid $pid, avd $avd_h, task $task_h (since $since)"
+}
+
+# ---------------------------------------------------------------- --release, --status, --exec
+
+case $action in
+    release)
+        mkdir -p "$state" && : >"$release" || exit 1
+        exit 0
+        ;;
+    status)
+        if [[ -s $holder ]]; then
+            cat "$holder"
+            alive "$(field pid)" || echo "stale: holder pid $(field pid) isn't running"
+        else
+            echo free
+        fi
+        exit 0
+        ;;
+    exec)
+        if ! alive "$(field pid)"; then
+            echo "device-busy: no held device" >&2
+            exit 75
+        fi
+        if [[ $(field mode) != hold ]]; then
+            busy_msg >&2
+            exit 75
+        fi
+        export ANDROID_SERIAL
+        ANDROID_SERIAL=$(field serial)
+        touch -c "$active"
+        # Keep the hold's idle clock fresh while <cmd> runs (it ends with this process).
+        (
+            while alive $$ && [[ -e $active ]]; do
+                touch -c "$active"
+                sleep 5
+            done
+        ) </dev/null >/dev/null 2>&1 &
+        stamp_pid=$!
+        timeout -k 5 "$timeout_s" "${cmd[@]}"
+        rc=$?
+        kill "$stamp_pid" 2>/dev/null
+        touch -c "$active"
+        exit "$rc"
+        ;;
+esac
+
+# ---------------------------------------------------------------- run / hold: the lock
+
+[[ -n $task ]] || if ((${#cmd[@]})); then task=${cmd[*]}; else task=hold; fi
+task=${task//$'\n'/ }
+
+effective_wait=$wait_s
+if [[ -n ${TRIP_DRIVER:-} ]]; then
+    floor=$(awk -v i="${AVD_RUN_IDLE:-1800}" 'BEGIN { print i + 60 }')
+    effective_wait=$(awk -v w="$wait_s" -v f="$floor" 'BEGIN { print (w > f ? w : f) }')
+fi
+
+boot_mode=$boot
+if [[ -z $boot_mode && -z $snapshot && -f $state/avd.json ]]; then
+    command -v jq >/dev/null || refuse "jq is required to read $state/avd.json"
+    boot_mode=$(jq -r --arg a "$avd" '.[$a].boot // empty' "$state/avd.json") ||
+        refuse "can't read $state/avd.json"
+    [[ -z $boot_mode || $boot_mode == cold || $boot_mode == saved ]] ||
+        refuse "$state/avd.json: boot for $avd is '$boot_mode', not cold or saved"
+fi
+[[ -n $boot_mode ]] || boot_mode=cold
+
+mkdir -p "$state" || exit 1
+exec 9>"$lock" || exit 1
+flock -E 75 -w "$effective_wait" 9
+rc=$?
+if ((rc == 75)); then
+    busy_msg >&2
+    exit 75
+elif ((rc != 0)); then
+    say "flock failed ($rc)"
+    exit 1
+fi
+
+# ---------------------------------------------------------------- holding the lock
+
+stale_pid=$(field emulator_pid)
+rm -f "$active"
+[[ $mode == hold ]] && rm -f "$release"
+started=$(date +%s)
+emu_pid='' cmd_pid='' cleaned=0
+
+write_holder() {
+    local tmp=$holder.tmp.$$
+    {
+        echo "pid=$$"
+        echo "avd=$avd"
+        echo "task=$task"
+        echo "serial=$serial"
+        echo "mode=$mode"
+        [[ -z $emu_pid ]] || echo "emulator_pid=$emu_pid"
+        echo "started=$started"
+    } >"$tmp" && mv -f "$tmp" "$holder"
+}
+
+# Every adb call runs with fd 9 closed: a dead adb server is restarted by the next call, which
+# would otherwise inherit the lock. adb_t bounds the call.
+adb_() { adb "$@" 9>&-; }
+adb_t() {
+    local t=$1
+    shift
+    timeout -k 2 "$t" adb "$@" 9>&-
+}
+
+# wait_gone <pid> <ms>: until the pid has exited, up to <ms>.
+wait_gone() {
+    local deadline=$(($(now_ms) + $2))
+    while alive "$1" && (($(now_ms) < deadline)); do sleep 0.1; done
+    ! alive "$1"
+}
+
+stop_cmd() {
+    alive "$cmd_pid" || return 0
+    say "stopping <cmd> (pid $cmd_pid)"
+    kill -TERM "$cmd_pid" 2>/dev/null
+    if ! wait_gone "$cmd_pid" 3000; then
+        kill -KILL -- "-$cmd_pid" 2>/dev/null
+        kill -KILL "$cmd_pid" 2>/dev/null
+    fi
+    wait "$cmd_pid" 2>/dev/null
+}
+
+stop_emulator() {
+    [[ -n $emu_pid ]] || return 0
+    if alive "$emu_pid"; then
+        adb_t "$stop_timeout" -s "$serial" shell sync >/dev/null 2>&1 || say "adb shell sync failed"
+        adb_t 15 -s "$serial" emu kill >/dev/null 2>&1 || say "adb emu kill failed"
+        if ! wait_gone "$emu_pid" "$(to_ms "$stop_timeout")"; then
+            say "emulator (pid $emu_pid) still runs after ${stop_timeout}s; killing it"
+            kill -KILL -- "-$emu_pid" 2>/dev/null
+            kill -KILL "$emu_pid" 2>/dev/null
+            wait_gone "$emu_pid" 5000
+        fi
+    fi
+    wait "$emu_pid" 2>/dev/null
+    # Anything left in the emulator's session (a qemu child) goes too.
+    if kill -0 -- "-$emu_pid" 2>/dev/null; then
+        sleep 1
+        kill -KILL -- "-$emu_pid" 2>/dev/null
+    fi
+}
+
+cleanup() {
+    ((cleaned)) && return 0
+    cleaned=1
+    # Further signals are ignored (by a no-op handler, so children still get default handling).
+    trap ':' INT TERM HUP
+    stop_cmd
+    stop_emulator
+    rm -f "$holder" "$active"
+    # fd 9 closes, and the lock is released, when this process exits.
+}
+
+on_signal() {
+    say "signal $1: stopping"
+    cleanup
+    exit $((128 + $1))
+}
+
+trap 'on_signal 2' INT
+trap 'on_signal 15' TERM
+trap 'on_signal 1' HUP
+trap cleanup EXIT
+write_holder
+
+adb_ start-server >/dev/null 2>&1 || say "adb start-server failed"
+
+# D3: a dead holder's emulator goes before this one boots.
+stop_stale() {
+    local list s deadline
+    list=$(adb_t 15 devices 2>/dev/null | awk 'NR > 1 && $1 ~ /^emulator-[0-9]+$/ { print $1 }')
+    for s in $list; do
+        say "stopping a stale emulator: $s"
+        adb_t 15 -s "$s" emu kill >/dev/null 2>&1
+    done
+    if [[ -n $list ]]; then
+        deadline=$(($(now_ms) + $(to_ms "$stop_timeout")))
+        while adb_t 15 devices 2>/dev/null | awk 'NR > 1 { print $1 }' | grep -qxF -- "$list" &&
+            (($(now_ms) < deadline)); do
+            sleep 0.2
+        done
+    fi
+    if alive "$stale_pid" &&
+        tr '\0' ' ' <"/proc/$stale_pid/cmdline" 2>/dev/null | grep -qE 'emulator|qemu'; then
+        say "stopping the previous holder's emulator (pid $stale_pid)"
+        kill -TERM -- "-$stale_pid" 2>/dev/null
+        kill -TERM "$stale_pid" 2>/dev/null
+        if ! wait_gone "$stale_pid" 5000; then
+            kill -KILL -- "-$stale_pid" 2>/dev/null
+            kill -KILL "$stale_pid" 2>/dev/null
+            wait_gone "$stale_pid" 5000
+        fi
+    fi
+}
+stop_stale
+
+boot_failed() {
+    say "boot failed: $*"
+    cleanup
+    exit 3
+}
+
+if adb_t 15 devices 2>/dev/null | awk 'NR > 1 { print $1 }' | grep -qxF "$serial"; then
+    boot_failed "$serial is still in adb devices after the stale-emulator stop"
+fi
+
+flags=(-avd "$avd" -no-window -no-audio -no-boot-anim -port "$port")
+if [[ -n $snapshot ]]; then
+    flags+=(-snapshot "$snapshot")
+elif [[ $boot_mode == cold ]]; then
+    flags+=(-no-snapshot)
+fi
+((wipe)) && flags+=(-wipe-data)
+say "booting $avd (${flags[*]:2})"
+setsid emulator "${flags[@]}" </dev/null >>"$state/.avd.emulator.log" 2>&1 9>&- &
+emu_pid=$!
+write_holder
+
+deadline=$(($(now_ms) + $(to_ms "$boot_timeout")))
+until alive "$emu_pid" && adb_t 2 -s "$serial" wait-for-device >/dev/null 2>&1; do
+    alive "$emu_pid" || boot_failed "the emulator exited"
+    (($(now_ms) < deadline)) || boot_failed "$serial didn't appear in ${boot_timeout}s"
+done
+until [[ $(adb_t 5 -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; do
+    alive "$emu_pid" || boot_failed "the emulator exited"
+    (($(now_ms) < deadline)) || boot_failed "no sys.boot_completed in ${boot_timeout}s"
+    sleep 0.1
+done
+alive "$emu_pid" || boot_failed "the emulator exited"
+say "booted: $serial"
+
+# ---------------------------------------------------------------- <cmd>, then the hold
+
+export ANDROID_SERIAL=$serial
+rc=0
+if ((${#cmd[@]})); then
+    # Backgrounded and waited on: bash defers a trap until a foreground child exits. `<&0` keeps
+    # stdin (a background job's would be /dev/null).
+    timeout -k 3 "$timeout_s" "${cmd[@]}" <&0 9>&- &
+    cmd_pid=$!
+    wait "$cmd_pid"
+    rc=$?
+    cmd_pid=''
+    ((rc == 124)) && say "<cmd> timed out after ${timeout_s}s"
+fi
+
+if [[ $mode == hold ]]; then
+    ((${#cmd[@]})) && say "<cmd> exited $rc; holding"
+    rc=0
+    idle_ms=$(to_ms "$idle_s")
+    touch "$active"
+    echo "held: serial $serial; release with: scripts/avd-run --release" >&2
+    while :; do
+        if [[ -e $release ]]; then
+            rm -f "$release"
+            say "released: release file"
+            break
+        fi
+        [[ -e $active ]] || touch "$active"
+        last=$(stat -c %.3Y "$active" 2>/dev/null | tr -d .)
+        if (($(now_ms) - ${last:-0} >= idle_ms)); then
+            echo "released: idle timeout" >&2
+            break
+        fi
+        sleep "$poll" 9>&- &
+        wait $!
+    done
+fi
+
+cleanup
+exit "$rc"
