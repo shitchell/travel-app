@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The genericness gate; see genericness.mjs.
+exec node "$(dirname "${BASH_SOURCE[0]}")/genericness.mjs" "$@"

@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# approve [--notes <file>] <branch>...: the owner's approval tool (BUILD 6.1). For each branch:
+# show its protected changes against its merge-base with main (each item old -> new, a diff of
+# element items' canonical JSON, the raw git diff of path items), ask, and on "y"/"yes" record
+# the shown end states as refs/approvals/<branch>, pushed to origin first (never forced).
+# A branch whose head moves while it is shown (A20) or whose record can't be pushed (A30) fails
+# and records nothing. A local ref already at the pushed record when approve moves it (a driver
+# poll fetched it first) is success. Exit 0 if no branch failed, 1 otherwise, 2 on usage.
+# Once a record is made, it nudges a driver listening to this repo (driver-pid, a live next-unit,
+# in the git common dir) by creating driver-nudge there; the nudge never changes the exit code.
+set -uo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=gates/approval-lib.sh
+source "$here/gates/approval-lib.sh"
+
+usage() {
+    echo "usage: approve [--notes <file>] <branch>..." >&2
+    exit 2
+}
+
+notes=''
+while (($#)); do
+    case $1 in
+        --notes)
+            (($# >= 2)) || usage
+            notes=$2
+            shift 2
+            ;;
+        --) shift && break ;;
+        -*) usage ;;
+        *) break ;;
+    esac
+done
+(($#)) || usage
+if [[ -n $notes ]]; then
+    [[ -r $notes ]] || {
+        echo "approve: can't read the notes file $notes" >&2
+        exit 2
+    }
+    cat "$notes"
+fi
+
+al_init || exit 1
+
+# element_json <rev> <item>: the item's canonical JSON at <rev>, pretty (empty when absent).
+element_json() {
+    local gvp pairs
+    gvp=$(git rev-parse -q --verify "$1:.gvp" 2>/dev/null) || return 0
+    pairs="$AL_TMP/gvp-$gvp.pairs"
+    [[ -f $pairs ]] || return 0
+    jq -n -S --arg it "$2" '[inputs] as $a
+        | range(0; $a | length; 2) | select($a[.] == $it) | $a[. + 1]' "$pairs"
+}
+
+# show <branch> <base> <head> <changes-file>: what the owner sees.
+show() {
+    local b=$1 base=$2 head=$3 cf=$4 item old new
+    printf '\n== %s\nhead: %s\nbase: %s\nprotected changes:\n' "$b" "$head" "$base"
+    jq -r '.[] | "  \(.item): \(.old) -> \(.new)"' "$cf"
+    while IFS= read -r -d '' item && IFS= read -r -d '' old && IFS= read -r -d '' new; do
+        printf '\n-- %s\n' "$item"
+        if [[ $item == gvp:* ]]; then
+            element_json "$base" "$item" >"$AL_TMP/show-old"
+            element_json "$head" "$item" >"$AL_TMP/show-new"
+            diff -u --label "$item ($old)" --label "$item ($new)" \
+                "$AL_TMP/show-old" "$AL_TMP/show-new"
+        else
+            git --no-pager diff --no-ext-diff --no-textconv --no-color "$base" "$head" -- \
+                ":(literal)${item#path:}"
+        fi
+    done < <(jq -j '.[] | .item, "\u0000", .old, "\u0000", .new, "\u0000"' "$cf")
+    echo
+}
+
+# approve_one <branch>: rc 0 approved, skipped or nothing to approve; 1 failed.
+approve_one() {
+    local b=$1 head base cf rc answer now previous blob tree commit
+    head=$(git rev-parse -q --verify "refs/heads/$b^{commit}") || {
+        echo "approve: no local branch $b" >&2
+        return 1
+    }
+    base=$(al_base "$head") || return 1
+    cf=$(mktemp -p "$AL_TMP")
+    al_changed "$base" "$head" >"$cf"
+    rc=$?
+    if ((rc != 0)); then
+        echo "approve: $b: can't determine its protected changes ($(al_reason "$rc"))" >&2
+        return 1
+    fi
+    if [[ $(jq length "$cf") == 0 ]]; then
+        echo "$b: nothing to approve"
+        return 0
+    fi
+    show "$b" "$base" "$head" "$cf"
+    printf 'Record approval for %s at %s? [y/N] ' "$b" "$head"
+    IFS= read -r answer || answer=''
+    if [[ $answer != y && $answer != yes ]]; then
+        echo "$b: skipped, nothing recorded"
+        return 0
+    fi
+    now=$(git rev-parse -q --verify "refs/heads/$b^{commit}")
+    if [[ $now != "$head" ]]; then
+        echo "approve: $b moved from $head to ${now:-nothing} after it was shown;" \
+            "nothing recorded" >&2
+        return 1
+    fi
+    previous=''
+    if git show-ref --verify -q "refs/approvals/$b"; then
+        previous=$(git show-ref --verify -s "refs/approvals/$b") || return 1
+    fi
+    blob=$(jq -n -S --arg b "$b" --arg h "$head" --slurpfile c "$cf" \
+        '{branch: $b, shownHead: $h, items: [$c[0][] | {item, state: .new}] | sort_by(.item)}' |
+        git hash-object -w --no-filters --stdin) || return 1
+    tree=$(printf '100644 blob %s\trecord.json\n' "$blob" | git mktree) || return 1
+    commit=$(git commit-tree ${previous:+-p "$previous"} -m "approval: $b at $head" "$tree" |
+        tail -1) || return 1
+    [[ $commit =~ ^[0-9a-f]{40,64}$ ]] || {
+        echo "approve: $b: commit-tree gave no commit id" >&2
+        return 1
+    }
+    if ! git push -q origin "$commit:refs/approvals/$b"; then
+        echo "approve: $b: pushing the record failed; nothing recorded locally" >&2
+        return 1
+    fi
+    # A driver poll may have fetched the pushed record into the local ref already: that's success.
+    if ! git update-ref "refs/approvals/$b" "$commit" "${previous:-$AL_ZERO}" &&
+        [[ $(git rev-parse -q --verify "refs/approvals/$b") != "$commit" ]]; then
+        return 1
+    fi
+    echo "$b: approved at $head (record $commit)"
+    recorded=1
+}
+
+# nudge: when <git common dir>/driver-pid names a live next-unit, create driver-nudge beside it,
+# so the driver's approval poll ends its wait at once. Every error is ignored.
+nudge() {
+    local dir pid
+    dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+    pid=$(tr -d "[:space:]" 2>/dev/null <"$dir/driver-pid") || return 0
+    [[ $pid =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null || return 0
+    # The driver itself: an argv element that is next-unit or <path>/next-unit (not the L0's
+    # "/next-unit" slash command), and no --stop or --check.
+    local -a argv=()
+    local a is_driver=0
+    mapfile -d '' -t argv 2>/dev/null <"/proc/$pid/cmdline" || return 0
+    for a in "${argv[@]}"; do
+        case $a in
+            --stop | --check) return 0 ;;
+            next-unit | ?*/next-unit) is_driver=1 ;;
+        esac
+    done
+    ((is_driver)) || return 0
+    : 2>/dev/null >"$dir/driver-nudge" || return 0
+    echo "nudged the running driver (pid $pid)"
+}
+
+failed=0
+recorded=0
+for b in "$@"; do
+    approve_one "$b" || failed=1
+done
+((recorded)) && { nudge || true; }
+exit "$failed"

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# test-tier <golden|cli|e2e>: runs one test tier, or reports that it ran nothing.
+#
+# A tier with no test files passes and says so ("SKIPPED"), so a skipped tier is reported as
+# skipped, never as a pass with tests (BUILD 6, "tests per tier"). A tier with test files but no
+# runner wired yet fails, so tests can't sit unrun.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+tier=${1:?usage: test-tier <golden|cli|e2e>}
+
+case $tier in
+    golden) pattern='packages/*/src/**/*.golden.test.ts' ;;
+    cli) pattern='packages/*/src/**/*.cli.test.ts' ;;
+    e2e) pattern='tests/e2e/**' ;;
+    *) echo "test-tier: unknown tier $tier" >&2; exit 2 ;;
+esac
+
+mapfile -t files < <(git ls-files --cached --others --exclude-standard -- ":(glob)$pattern" 2>/dev/null)
+if ((${#files[@]} == 0)); then
+    echo "test:$tier: SKIPPED, ran nothing (no $pattern files yet)"
+    exit 0
+fi
+
+case $tier in
+    golden | cli) exec pnpm exec vitest run --project "$tier" ;;
+    e2e)
+        echo "test:$tier: ${#files[@]} file(s) under tests/e2e but no e2e runner is wired yet" >&2
+        exit 1
+        ;;
+esac

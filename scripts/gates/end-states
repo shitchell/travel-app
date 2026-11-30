@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# end-states (BUILD 6.1): the protected items' end states, as the approval gate sees them.
+#
+#   end-states <rev>                  a JSON object {item: state} of every protected item at <rev>,
+#                                     using <rev>'s own protected-path list
+#   end-states --changed <old> <new>  a JSON array [{item, old, new}], sorted, of the items whose
+#                                     state differs, using the union of both lists; <old> may be
+#                                     all zeros (every old state absent)
+#
+# Items: "path:<path>" -> "<mode> <blob oid>"; "gvp:<documentPath>#<id>" and
+# "gvp:<documentPath>#meta" -> "sha256:<hex>" (see approval-lib.sh). Missing items are absent.
+# Exit: 0 ok · 1 refused (mismatch, undetermined, or no protected-path list), with a message · 2 usage.
+set -uo pipefail
+
+# shellcheck source=scripts/gates/approval-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/approval-lib.sh"
+
+usage() {
+    echo "usage: end-states <rev> | end-states --changed <old> <new>" >&2
+    exit 2
+}
+
+al_init || exit 1
+case ${1:-} in
+    --changed)
+        (($# == 3)) || usage
+        out=$(al_changed "$2" "$3")
+        rc=$?
+        ;;
+    '' | -*) usage ;;
+    *)
+        (($# == 1)) || usage
+        pf=$(mktemp -p "$AL_TMP")
+        if al_patterns "$1" >"$pf"; then
+            out=$(AL_PIN_REVS=$1 al_states "$1" "$pf")
+            rc=$?
+        else
+            rc=5
+        fi
+        ;;
+esac
+if ((rc != 0)); then
+    echo "end-states: $(al_reason "$rc")" >&2
+    exit 1
+fi
+jq -S . <<<"$out"

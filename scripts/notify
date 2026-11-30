@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# notify: the one ntfy push helper (the driver's stops, BUILD 3.1; batched pushes, BUILD 3).
+#
+#   notify <title> [message]      (the message may also come on stdin)
+#
+# Where it posts is machine-local, never tracked (the server is personal infrastructure):
+#   TRIP_NTFY_URL   the topic URL, e.g. https://ntfy.example.com/<topic>; or else
+#   git config trip.ntfyUrl  (repo-local config, shared by the main checkout's worktrees)
+#   NTFY_TOKEN      bearer token, if the server needs one (sent as a header, never logged)
+#
+# With no URL configured it prints the push to stderr and exits 0: a missing push channel
+# must never crash the driver. A failed POST is reported on stderr, also with exit 0.
+set -uo pipefail
+
+title=${1:?usage: notify <title> [message]}
+if (($# >= 2)); then
+    msg=$2
+elif [[ ! -t 0 ]]; then
+    msg=$(cat)
+else
+    msg=$title
+fi
+
+url=${TRIP_NTFY_URL:-$(git config --get trip.ntfyUrl 2>/dev/null || true)}
+if [[ -z $url ]]; then
+    printf 'notify (no TRIP_NTFY_URL or trip.ntfyUrl set): %s: %s\n' "$title" "$msg" >&2
+    exit 0
+fi
+
+args=(-fsS --max-time 20 -H "Title: $title" -H "Tags: robot" --data-binary @-)
+[[ -n ${NTFY_TOKEN:-} ]] && args+=(-H "Authorization: Bearer $NTFY_TOKEN")
+if ! printf '%s' "$msg" | curl "${args[@]}" "$url" >/dev/null; then
+    echo "notify: the push to the configured URL failed: $title" >&2
+fi
+exit 0

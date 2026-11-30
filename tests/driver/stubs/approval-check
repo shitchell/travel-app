@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# A stub scripts/gates/approval-check --matches <branch>: exit 0 when $STUB_DIR/approved.<branch,
+# with / as _> exists, else 1. Every call (with its cwd) goes to $STUB_DIR/approval-check.calls.
+dir=${STUB_DIR:?}
+echo "$PWD $*" >>"$dir/approval-check.calls"
+[[ ${1:-} == --matches && -n ${2:-} ]] || exit 2
+[[ -e $dir/approved.${2//\//_} ]]

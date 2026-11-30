@@ -1,0 +1,184 @@
+{
+  "permissions": {
+    "additionalDirectories": ["../travel-data", "../travel-data-e2e"],
+    "allow": [
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git diff *)",
+      "Bash(git rev-parse *)",
+      "Bash(git rev-list *)",
+      "Bash(git ls-files *)",
+      "Bash(git ls-tree *)",
+      "Bash(git ls-remote *)",
+      "Bash(git cat-file *)",
+      "Bash(git blame *)",
+      "Bash(git describe *)",
+      "Bash(git shortlog *)",
+      "Bash(git grep *)",
+      "Bash(git merge-base *)",
+      "Bash(git for-each-ref *)",
+      "Bash(git show-ref *)",
+      "Bash(git name-rev *)",
+      "Bash(git check-ignore *)",
+      "Bash(git branch *)",
+      "Bash(git tag *)",
+      "Bash(git remote *)",
+      "Bash(git config --get *)",
+      "Bash(git stash list *)",
+      "Bash(git reflog *)",
+      "Bash(git add -- *)",
+      "Bash(git commit *)",
+      "Bash(git worktree *)",
+      "Bash(git fetch origin *)",
+      "Bash(git switch *)",
+      "Bash(git checkout -b *)",
+      "Bash(git rebase *)",
+      "Bash(git merge *)",
+      "Bash(git push origin *)",
+      "Bash(git revert *)",
+      "Bash(git reset --keep origin/main *)",
+      "Bash(git -C *)",
+      "Bash(gh issue *)",
+      "Bash(gh run *)",
+      "Bash(gh workflow list *)",
+      "Bash(gh workflow view *)",
+      "Bash(gh workflow run *)",
+      "Bash(gh api *)",
+      "Bash(gh gist *)",
+      "Bash(gh repo view *)",
+      "Bash(gh label list *)",
+      "Bash(gh release list *)",
+      "Bash(gh release view *)",
+      "Bash(gh search *)",
+      "Bash(gh auth status)",
+      "Bash(pnpm install)",
+      "Bash(pnpm install *)",
+      "Bash(pnpm run *)",
+      "Bash(pnpm test)",
+      "Bash(pnpm test *)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm stylelint)",
+      "Bash(pnpm build)",
+      "Bash(pnpm format)",
+      "Bash(pnpm exec prettier *)",
+      "Bash(pnpm exec eslint *)",
+      "Bash(pnpm exec stylelint *)",
+      "Bash(pnpm exec vitest *)",
+      "Bash(pnpm exec tsc *)",
+      "Bash(pnpm exec trip *)",
+      "Bash(pnpm exec commitlint *)",
+      "Bash(scripts/*)",
+      "Bash(./scripts/*)",
+      "Bash(bats *)",
+      "Bash(node scripts/*)",
+      "Bash(cd *)",
+      "Bash(ls *)",
+      "Bash(cat *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc *)",
+      "Bash(grep *)",
+      "Bash(rg *)",
+      "Bash(find *)",
+      "Bash(jq *)",
+      "Bash(sort *)",
+      "Bash(diff *)",
+      "Bash(mkdir -p *)",
+      "Bash(test *)",
+      "Bash(pwd)",
+      "Bash(date *)",
+      "Bash(pnpm -s test)",
+      "Bash(pnpm -s test *)",
+      "Bash(pnpm exec bats *)",
+      "Bash(bash -n *)",
+      "Bash(pnpm view *)",
+      "Bash(npm view *)",
+      "Bash(cairn --version)",
+      "Bash(cairn validate *)",
+      "Bash(git --version)",
+      "Bash(gh --version)",
+      "Bash(claude --version)",
+      "Bash(apt-cache policy *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-start.sh; [ ! -x \"$f\" ] || exec \"$f\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-git.sh",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-protected.sh",
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-state.sh",
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-readonly.sh",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-generic.sh",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/fast-feedback.sh"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "chunk-supervisor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/report-check.sh"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# A stub `gh` for the wait-ci tests. It serves a scenario file instead of GitHub.
+#
+#   GH_STUB_DIR       a writable directory: scenario.json, call log, per-run counters
+#
+# scenario.json:
+#   { "runs": [ { "databaseId": 1, "workflow": "ci.yml", "event": "push",
+#                 "headBranch": "main", "headSha": "<sha>", "displayTitle": "<sha>",
+#                 "createdAt": "2026-01-01T00:00:00Z",
+#                 "listedFrom": 2,          # first `run list` call (1-based) that lists it
+#                 "views": [ {"status": "queued", "conclusion": "", "attempt": 1}, ... ] } ] }
+#
+# Each `gh run view <id>` advances that run's view (the last one sticks); `gh run list`
+# shows each listed run's current view. `gh run rerun <id>` replaces the run's views with its
+# "rerunViews". Every call is appended to $GH_STUB_DIR/calls.
+set -euo pipefail
+
+dir=${GH_STUB_DIR:?GH_STUB_DIR not set}
+scenario="$dir/scenario.json"
+printf '%s\n' "$*" >>"$dir/calls"
+
+counter() { # counter <name>: increments and prints a counter file
+    local f="$dir/count.$1" n=0
+    [[ -f $f ]] && n=$(<"$f")
+    n=$((n + 1))
+    printf '%s\n' "$n" >"$f"
+    printf '%s\n' "$n"
+}
+
+peek() { # peek <name>: prints a counter without changing it
+    local f="$dir/count.$1"
+    if [[ -f $f ]]; then cat "$f"; else printf '0\n'; fi
+}
+
+view_of() { # view_of <id> <index>: the run's view at index (clamped to the last)
+    jq -c --argjson id "$1" --argjson i "$2" '
+        .runs[] | select(.databaseId == $id) | .views[([$i, (.views | length) - 1] | min)]
+    ' "$scenario"
+}
+
+[[ ${1:-} == run ]] || { echo "gh stub: unsupported command: $*" >&2; exit 2; }
+shift
+sub=${1:-}
+shift || true
+
+case $sub in
+    list)
+        workflow='' event='' branch='' commit='' limit=20
+        while (($#)); do
+            case $1 in
+                -R | --repo) shift ;;
+                -w | --workflow) workflow=$2; shift ;;
+                -e | --event) event=$2; shift ;;
+                -b | --branch) branch=$2; shift ;;
+                -c | --commit) commit=$2; shift ;;
+                -L | --limit) limit=$2; shift ;;
+                --json) shift ;;
+                *) echo "gh stub: unknown list flag $1" >&2; exit 2 ;;
+            esac
+            shift
+        done
+        call=$(counter list)
+        out='[]'
+        while read -r id; do
+            [[ -n $id ]] || continue
+            v=$(view_of "$id" "$(peek "view.$id")")
+            out=$(jq -c --argjson id "$id" --argjson v "$v" --slurpfile s "$scenario" '
+                . + [ $s[0].runs[] | select(.databaseId == $id)
+                      | {databaseId, headSha, headBranch, event, displayTitle, createdAt,
+                         workflowName: .workflow}
+                      + $v ]' <<<"$out")
+        done < <(jq -r --argjson call "$call" --arg w "$workflow" --arg e "$event" \
+            --arg b "$branch" --arg c "$commit" '
+            .runs[]
+            | select((.listedFrom // 1) <= $call)
+            | select($w == "" or .workflow == $w)
+            | select($e == "" or .event == $e)
+            | select($b == "" or .headBranch == $b)
+            | select($c == "" or .headSha == $c)
+            | .databaseId' "$scenario")
+        jq -c --argjson limit "$limit" 'sort_by(.createdAt) | reverse | .[:$limit]' <<<"$out"
+        ;;
+    view)
+        id=$1
+        shift
+        if [[ " $* " == *" --log"* ]]; then
+            echo "stub log for run $id"
+            exit 0
+        fi
+        # GH_STUB_FAIL_VIEWS=<k>: the first k views fail, like a network error.
+        if (($(counter viewcalls) <= ${GH_STUB_FAIL_VIEWS:-0})); then
+            echo "gh stub: simulated API error" >&2
+            exit 1
+        fi
+        n=$(peek "view.$id")
+        view_of "$id" "$n"
+        counter "view.$id" >/dev/null
+        ;;
+    rerun)
+        # Like GitHub: the run switches to its next attempt at once (the scenario's rerunViews).
+        id=$1
+        jq --argjson id "$id" '(.runs[] | select(.databaseId == $id)) |= (.views = .rerunViews)' \
+            "$scenario" >"$scenario.new" && mv "$scenario.new" "$scenario"
+        rm -f "$dir/count.view.$id"
+        ;;
+    *)
+        echo "gh stub: unsupported run subcommand: $sub" >&2
+        exit 2
+        ;;
+esac

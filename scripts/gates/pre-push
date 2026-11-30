@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# pre-push (lefthook, BUILD 7.1): runs only for pushes that update refs/heads/main. A push of only
+# refs/approvals/* or a tag runs nothing (A31). For main: approval-check (BUILD 6.1), then
+# ci-checks, skipped when the pushed tree already passed (the tree-id cache).
+# stdin: git's pre-push lines, "<local ref> <local sha> <remote ref> <remote sha>". Empty stdin
+# is refused (A23): git sends none for an up-to-date push or a dropped non-fast-forward, so
+# nothing can be checked.
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+zero=0000000000000000000000000000000000000000
+input=$(cat)
+if [[ -z ${input//[[:space:]]/} ]]; then
+    echo "pre-push: no ref lines on stdin; nothing to check" >&2
+    echo "approval-check: error"
+    exit 1
+fi
+main_lines=()
+while read -r local_ref local_sha remote_ref remote_sha; do
+    [[ -n ${remote_ref:-} ]] || continue
+    [[ $remote_ref == refs/heads/main ]] && main_lines+=("$local_ref $local_sha $remote_ref $remote_sha")
+done <<<"$input"
+
+((${#main_lines[@]})) || exit 0
+
+for line in "${main_lines[@]}"; do
+    read -r _ local_sha _ _ <<<"$line"
+    if [[ ${local_sha//0/} == '' || $local_sha == "$zero" ]]; then
+        echo "pre-push: refusing to delete refs/heads/main" >&2
+        exit 1
+    fi
+done
+
+if [[ ! -x $here/approval-check ]]; then
+    echo "pre-push: $here/approval-check is missing or not executable; refusing" >&2
+    echo "approval-check: error"
+    exit 1
+fi
+printf '%s\n' "${main_lines[@]}" | "$here/approval-check" --pre-push
+
+for line in "${main_lines[@]}"; do
+    read -r _ local_sha _ _ <<<"$line"
+    "$here/ci-checks" --if-uncached "$local_sha"
+done

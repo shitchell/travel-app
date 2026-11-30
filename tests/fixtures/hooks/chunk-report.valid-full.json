@@ -1,0 +1,46 @@
+{
+  "chunk": "s0-example",
+  "branch": "chunk/s0-example",
+  "tier": 2,
+  "tierRationale": "A tool chunk, so tier 2 at minimum.",
+  "worktree": ".claude/worktrees/s0-example",
+  "commits": [
+    "0123456789abcdef0123456789abcdef01234567",
+    "89abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567"
+  ],
+  "acceptance": {
+    "criterion": "A broken fixture fails validation.",
+    "command": "bats tests/hooks",
+    "pastedOutput": "ok 1 a broken fixture fails\n1 test, 0 failures"
+  },
+  "gates": [
+    { "name": "ci-checks", "assertions": 10, "result": "pass" },
+    { "name": "emulator", "assertions": 0, "result": "skipped" }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "lens": "correctness",
+      "severity": "major",
+      "file": "scripts/example",
+      "line": 12,
+      "summary": "An empty input is read as success.",
+      "evidence": "printf '' | scripts/example; echo $? printed 0",
+      "disposition": "fixed",
+      "rationale": "It now fails closed on empty input, with a test."
+    },
+    {
+      "id": "F2",
+      "lens": "consistency",
+      "severity": "nit",
+      "summary": "Two messages use different prefixes.",
+      "evidence": "Compare the two error strings in the usage text.",
+      "disposition": "deferred",
+      "rationale": "Queued for the message cleanup chunk."
+    }
+  ],
+  "deviationsFromPlan": ["Split the helper into its own file."],
+  "residueCited": ["The old helper is still present until the next stage."],
+  "hypotheses": ["The cache is shared by every worktree."],
+  "lessonsQueued": ["Name the report path in the reply."]
+}

@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "review-finding.schema.json",
+  "title": "Review finding",
+  "description": "One finding from a review lens, with what the chunk did about it (BUILD 4.3).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "lens", "severity", "summary", "evidence", "disposition", "rationale"],
+  "properties": {
+    "id": {
+      "description": "Unique within the report, e.g. F1.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "lens": {
+      "description": "The lens that raised it, e.g. correctness, consistency, viability.",
+      "type": "string",
+      "minLength": 1
+    },
+    "severity": {
+      "description": "blocker: must not merge; major: wrong behavior; minor: small defect; nit: style.",
+      "enum": ["blocker", "major", "minor", "nit"]
+    },
+    "file": {
+      "description": "Repo-relative path, when the finding is about one file.",
+      "type": "string",
+      "minLength": 1
+    },
+    "line": { "description": "1-based line in file.", "type": "integer", "minimum": 1 },
+    "summary": { "type": "string", "minLength": 1 },
+    "evidence": {
+      "description": "What shows it: a quote, a command and its output, a failing case.",
+      "type": "string",
+      "minLength": 1
+    },
+    "disposition": {
+      "description": "fixed: changed in this chunk; accepted: valid but left as is; rejected: not a defect; deferred: queued for later work.",
+      "enum": ["fixed", "accepted", "rejected", "deferred"]
+    },
+    "rationale": {
+      "description": "Why this disposition; for fixed, what changed.",
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "dependentRequired": { "line": ["file"] }
+}

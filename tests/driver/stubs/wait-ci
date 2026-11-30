@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# A stub scripts/wait-ci: exits with the code in $STUB_DIR/wait-ci.<sha> (default 0), or never
+# returns when that file says `hang`. Every call is appended to $STUB_DIR/wait-ci.calls.
+dir=${STUB_DIR:?}
+echo "$*" >>"$dir/wait-ci.calls"
+echo "$$" >>"$dir/wait-ci.pids"
+sha=${*: -1}
+v=$(cat "$dir/wait-ci.$sha" 2>/dev/null || echo 0)
+if [[ $v == hang ]]; then
+    while :; do sleep 0.05; done
+fi
+exit "$v"

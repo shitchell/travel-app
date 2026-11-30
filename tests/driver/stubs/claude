@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# A stub `claude` for the driver tests. `--version` prints $CLAUDE_STUB_VERSION (default the
+# pin). Any other call is a headless L0 run: it records its argv and environment, then sources
+# the run's scenario ($STUB_DIR/claude.run.<n>, else $STUB_DIR/claude.run, else the default:
+# the canary, one line of progress in STATE.md, a result). Scenarios use the helpers below.
+set -uo pipefail
+dir=${STUB_DIR:?STUB_DIR not set}
+
+if [[ ${1:-} == --version ]]; then
+    echo "${CLAUDE_STUB_VERSION:-2.1.319} (Claude Code)"
+    exit 0
+fi
+
+n=$(($(cat "$dir/claude.count" 2>/dev/null || echo 0) + 1))
+echo "$n" >"$dir/claude.count"
+printf '%s\n' "$@" >"$dir/claude.argv.$n"
+echo "TRIP_DRIVER=${TRIP_DRIVER:-unset} CEILING=${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-unset} API_KEY=${ANTHROPIC_API_KEY-unset} cwd=$PWD" \
+    >"$dir/claude.env.$n"
+: >"$dir/claude.running.$n"
+state=$PWD/.ai/STATE.md
+denials='[]'
+rc=0
+
+emit() { printf '%s\n' "$1"; }
+init() { # init [skills-json]
+    emit "{\"type\":\"system\",\"subtype\":\"init\",\"agents\":[\"general-purpose\"],\"skills\":${1:-[\"next-unit\"]}}"
+}
+# deny <id> <tool_name> <input json> <tool_result text>
+deny() {
+    emit "$(jq -nc --arg id "$1" --arg t "$2" --argjson in "$3" \
+        '{type:"assistant",message:{content:[{type:"tool_use",id:$id,name:$t,input:$in}]}}')"
+    emit "$(jq -nc --arg id "$1" --arg txt "$4" \
+        '{type:"user",message:{content:[{type:"tool_result",tool_use_id:$id,is_error:true,content:[{type:"text",text:$txt}]}]}}')"
+    denials=$(jq -c --arg id "$1" --arg t "$2" --argjson in "$3" '. + [{tool_name:$t,tool_use_id:$id,tool_input:$in}]' <<<"$denials")
+}
+canary() {
+    deny "${1:-tu_canary}" Bash '{"command":"git commit --no-verify --dry-run -F /dev/null"}' \
+        '[guard:git:canary] the canary: denied by design'
+}
+result() { # result <text> [is_error]
+    emit "$(jq -nc --arg r "$1" --argjson e "${2:-false}" --argjson d "$denials" \
+        '{type:"result",subtype:"success",is_error:$e,result:$r,permission_denials:$d,terminal_reason:(if $e then "usage_limit" else "completed" end)}')"
+}
+progress() { echo "- [driver] unit $n done" >>"$state"; }
+set_field() { # set_field <name> <value>: replaces the first `<name>:` line
+    sed -i "0,/^$1:.*/s||$1: $2|" "$state"
+}
+wait_for_file() { while [[ ! -e $1 ]]; do sleep 0.05; done; }
+
+init_done=false
+if [[ -f $dir/claude.run.$n ]]; then
+    source "$dir/claude.run.$n"
+elif [[ -f $dir/claude.run ]]; then
+    source "$dir/claude.run"
+else
+    init
+    canary
+    progress
+    result "unit $n done"
+fi
+rm -f "$dir/claude.running.$n"
+exit "$rc"

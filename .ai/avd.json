@@ -1,0 +1,6 @@
+{
+  "trip-main": {
+    "boot": "cold",
+    "evidence": "D6 live (tests/device/live, 2026-11-30, at the round-1 fix): both modes kept a /data marker through a SIGTERM stop and the next boot; cold chosen because it never loads a Quick Boot snapshot (a stale one rolled /data back before the boot-record fix)"
+  }
+}

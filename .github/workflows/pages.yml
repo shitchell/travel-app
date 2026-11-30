@@ -1,0 +1,49 @@
+# GitHub Pages deploy (DESIGN 10): one build per config. The deployment's config comes from this
+# repo's variables, so a fork builds its own; an unset config builds the empty-config app.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build for this deployment's config
+        env:
+          TRIP_DEPLOY_CONFIG: ${{ vars.TRIP_DEPLOY_CONFIG }}
+        run: pnpm --filter @trip/app run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: packages/app/dist
+
+  deploy:
+    needs: build
+    # Only where Pages is enabled; a fork without Pages never deploys.
+    if: github.event.repository.has_pages
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,62 @@
+# CI on main (BUILD 4, 7.1): the same check set as pre-push, plus the guidance job.
+# No pull_request trigger: chunks are checked locally before merge; CI on main is confirmation.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # ci-checks compares gates-active.json with the first parent
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          echo "$RUNNER_TEMP" >>"$GITHUB_PATH"
+      - name: Install GNU parallel (bats --jobs for the approval-gate suites)
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends parallel
+      - run: pnpm install --frozen-lockfile
+      - run: scripts/gates/ci-checks
+
+  # Advisory counterpart of pre-push's approval-check (BUILD 6): violations-only, so a red run
+  # means a protected item changed without a matching approval record.
+  guidance:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Fetch approval records
+        # Never forced (BUILD 6.1): a rewritten record fails loudly instead of replacing one.
+        run: git fetch --no-tags origin 'refs/approvals/*:refs/approvals/*'
+      - name: Protected guidance check
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: scripts/gates/approval-check --ci "$BEFORE" "$AFTER"

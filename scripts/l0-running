@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# l0-running: the accident catchers' one helper (BUILD 3.1 item 1). /proc-based.
+#
+#   l0-running [--claude | --drivers] [-q]
+#
+# Lists, one per line as `<pid> <kind> <cwd>` (kind: claude or driver):
+#   - this user's Claude Code processes whose cwd is inside travel-app's main checkout, matched
+#     on comm or argv0 (`claude` or `claude.exe`), never on the exe path, which reads
+#     `... (deleted)` after an update;
+#   - every running driver: a `next-unit` process without `--stop` or `--check`, whose cwd is
+#     inside the same checkout (the driver always runs there; this keeps scratch checkouts, such
+#     as the bite tests', apart from the real one).
+# It leaves out its caller, the caller's ancestors, and, when one of those ancestors is a
+# driver, that driver's descendants only (so the driver never finds itself or its own L0;
+# other descendants of the ancestors, such as a `claude` in another tmux window, still count).
+#
+# The main checkout is found from the cwd with `git rev-parse --git-common-dir`, so the result
+# is the same from the main checkout and from any of its worktrees.
+#
+# --claude / --drivers: list only that kind. -q: print nothing.
+# Exit: 0 something found · 1 nothing found · 2 usage or not in a git checkout.
+set -uo pipefail
+
+only='' quiet=false
+for a in "$@"; do
+    case $a in
+        --claude) only=claude ;;
+        --drivers) only=driver ;;
+        -q) quiet=true ;;
+        -h | --help) sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+        *) echo "l0-running: unknown argument $a" >&2; exit 2 ;;
+    esac
+done
+
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+    echo "l0-running: not inside a git checkout" >&2
+    exit 2
+}
+main=$(cd "$common/.." && pwd -P)
+uid=$(id -u)
+
+inside() { [[ $1 == "$main" || $1 == "$main"/* ]]; }
+
+# All builtins below (no forks per process): /proc is read with read and mapfile.
+argv=()
+load_argv() { argv=(); mapfile -d "" -t argv 2>/dev/null <"/proc/$1/cmdline"; }
+
+is_claude() { # is_claude <pid>
+    local comm=''
+    read -r comm 2>/dev/null <"/proc/$1/comm" || return 1
+    [[ $comm == claude || $comm == claude.exe ]] && return 0
+    load_argv "$1"
+    local a0=${argv[0]:-}
+    a0=${a0##*/}
+    [[ $a0 == claude || $a0 == claude.exe ]]
+}
+
+is_driver() { # is_driver <pid>: next-unit run as a program (argv0), or by a shell (argv1), without
+    # --stop/--check. An editor or pager with the file open (`less scripts/next-unit`) isn't one.
+    local a a0
+    load_argv "$1"
+    for a in "${argv[@]}"; do [[ $a == --stop || $a == --check ]] && return 1; done
+    a0=${argv[0]:-}
+    [[ ${a0##*/} == next-unit ]] && return 0
+    [[ ${a0##*/} == bash || ${a0##*/} == sh ]] || return 1
+    [[ ${argv[1]:-} == */next-unit || ${argv[1]:-} == next-unit ]]
+}
+
+# The process table: ppid of every pid.
+declare -A ppid=()
+for d in /proc/[0-9]*; do
+    p=${d#/proc/}
+    read -r stat 2>/dev/null <"$d/stat" || continue
+    # Field 4 of /proc/<pid>/stat, after the parenthesised comm (which may hold spaces).
+    rest=${stat##*) }
+    read -r _ pp _ <<<"$rest"
+    ppid[$p]=$pp
+done
+
+# The caller and its ancestors (including this process and any subshell in between).
+declare -A skip=()
+driver=''
+p=$$
+while [[ -n $p && $p != 0 ]]; do
+    skip[$p]=1
+    # The outermost driver: a driver's own subshells carry its argv too.
+    [[ $p != "$$" ]] && is_driver "$p" && driver=$p
+    p=${ppid[$p]:-}
+done
+
+# The calling driver's descendants.
+if [[ -n $driver ]]; then
+    declare -A kids=()
+    for p in "${!ppid[@]}"; do kids[${ppid[$p]}]+="$p "; done
+    queue=("$driver")
+    while ((${#queue[@]})); do
+        p=${queue[0]}
+        queue=("${queue[@]:1}")
+        for c in ${kids[$p]:-}; do
+            skip[$c]=1
+            queue+=("$c")
+        done
+    done
+fi
+
+found=1
+# One find lists the cwd of every process this user owns.
+while IFS=$'\t' read -r d cwd; do
+    p=${d#/proc/}
+    [[ -n ${ppid[$p]:-} && -z ${skip[$p]:-} ]] || continue
+    inside "$cwd" || continue
+    kind=''
+    if is_claude "$p"; then
+        kind=claude
+    elif is_driver "$p"; then
+        # A driver's own subshells carry its argv: list the driver once.
+        is_driver "${ppid[$p]}" && continue
+        kind=driver
+    fi
+    [[ -n $kind ]] || continue
+    [[ -z $only || $only == "$kind" ]] || continue
+    found=0
+    $quiet || printf '%s %s %s\n' "$p" "$kind" "$cwd"
+done < <(find /proc -mindepth 2 -maxdepth 2 -name cwd -user "$uid" -printf '%h\t%l\n' 2>/dev/null)
+exit "$found"

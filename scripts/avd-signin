@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# avd-signin: the owner's device sitting on trip-main (BUILD 5.4, stage 0 step 5b).
+#
+#   avd-signin "<task>"     e.g. avd-signin "sign in; install Google Calendar"
+#
+# It holds trip-main through scripts/avd-run in held mode (D1, D5), so a sitting waits while a
+# device run holds the device, and the driver does not have to stop; avd-run is its own background
+# process, and this script never opens the lock (D2). Once the hold is up it opens the viewer
+# (scrcpy as a window on the owner's display session; the emulator stays -no-window), prints
+# the task and holds the device until Enter (EOF counts as Enter). The hold counts as up once
+# the holder file names its avd-run with mode=hold and ready=1. Then it checks the device:
+# an account of type com.google is listed in `dumpsys account`, and `uiautomator dump` shows no
+# sign-in screen. On a failed check it offers to go on (Enter runs the check again on the same
+# held device; q, or EOF, stops). Before each check it makes sure its avd-run still runs: if the
+# hold has ended (the emulator exited, say), it says so and how avd-run exited, and exits
+# non-zero rather than claim the device stays held. About 2s after launching the viewer, if the
+# viewer has already exited, it prints that, where its log is (.ai/.avd.viewer.log) and the
+# command to retry it, and keeps holding. Every way out, a signal included, releases the hold (by
+# `avd-run --release <its pid>`: a bare --release refuses to end a sitting), stops the viewer
+# and waits for avd-run to finish its clean stop. The main checkout's .ai/ is found from this
+# script's directory with the caller's GIT_* variables ignored. SIGPIPE is ignored from the first
+# line (a dead output reader can't end it while it holds the device); the viewer and adb get it
+# back at its default.
+#
+# Settings (environment): AVD_SIGNIN_IDLE (the hold's idle timeout, default 14400),
+# AVD_SIGNIN_VIEWER (default scrcpy). For the viewer it exports ADB ($ANDROID_HOME's adb) and the
+# display session (WAYLAND_DISPLAY=wayland-0, DISPLAY=:0, XDG_RUNTIME_DIR=/run/user/<uid>) when
+# they are unset, so it can be run from a console VT. avd-run's settings (AVD_RUN_WAIT, ...)
+# reach the hold.
+#
+# Exit: 0 check passed · 1 check failed and the owner stopped · 2 usage · avd-run's code when it
+# ended before the hold was up (75 device-busy, 3 boot failed), or when the hold ended on its own
+# (avd-run's non-zero code, else 1) · 128+N ended by signal N.
+trap '' PIPE
+set -uo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+readonly serial=emulator-5554
+
+usage() {
+    sed -n '4,4p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+say() { echo "avd-signin: $*" >&2; }
+
+[[ $# -eq 1 && -n $1 && $1 != -* ]] || usage
+task=$1
+idle=${AVD_SIGNIN_IDLE:-14400}
+viewer=${AVD_SIGNIN_VIEWER:-scrcpy}
+
+common=$(env -u GIT_DIR -u GIT_COMMON_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
+    -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_NAMESPACE -u GIT_CEILING_DIRECTORIES \
+    git -C "$here" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+    say "can't find the main checkout from $here"
+    exit 2
+}
+state=$(cd "$common/.." && pwd -P)/.ai
+holder=$state/.avd.holder
+
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
+command -v adb >/dev/null 2>&1 || PATH=$PATH:$sdk/platform-tools
+export PATH
+
+alive() {
+    [[ -n ${1:-} ]] && kill -0 "$1" 2>/dev/null || return 1
+    local stat
+    stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+    stat=${stat##*) }
+    [[ ${stat%% *} != Z ]]
+}
+field() { sed -n "s/^$1=//p" "$holder" 2>/dev/null | head -n 1; }
+
+run_pid='' viewer_pid='' finished=0
+
+# finish: release the hold (or stop a waiting avd-run), stop the viewer, wait for avd-run.
+finish() {
+    ((finished)) && return 0
+    finished=1
+    trap ':' INT TERM HUP
+    if alive "$run_pid"; then
+        if [[ $(field pid) == "$run_pid" ]]; then
+            "$here/avd-run" --release "$run_pid"
+        else
+            kill -TERM "$run_pid" 2>/dev/null
+        fi
+    fi
+    if alive "$viewer_pid"; then
+        kill -TERM "$viewer_pid" 2>/dev/null
+        wait "$viewer_pid" 2>/dev/null
+    fi
+    if [[ -n $run_pid ]]; then
+        while alive "$run_pid"; do wait "$run_pid" 2>/dev/null; done
+    fi
+}
+on_signal() {
+    say "signal $1: releasing the device"
+    finish
+    exit $((128 + $1))
+}
+trap 'on_signal 2' INT
+trap 'on_signal 15' TERM
+trap 'on_signal 1' HUP
+trap finish EXIT
+
+"$here/avd-run" trip-main --hold --idle "$idle" --task "signin: $task" </dev/null &
+run_pid=$!
+
+# The hold is up once avd-run holds the lock in held mode and has reached its poll loop.
+until [[ $(field pid) == "$run_pid" && $(field mode) == hold && $(field ready) == 1 ]]; do
+    if ! alive "$run_pid"; then
+        wait "$run_pid"
+        rc=$?
+        run_pid=''
+        say "the device isn't held: avd-run exited $rc before the hold was up (see above)"
+        exit "$rc"
+    fi
+    sleep 0.2
+done
+
+viewer_log=$state/.avd.viewer.log
+(
+    export ADB=${ADB:-$sdk/platform-tools/adb}
+    export WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0} DISPLAY=${DISPLAY:-:0}
+    export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+    exec env --default-signal=PIPE "$viewer" -s "$serial" --window-title trip-main
+) </dev/null >>"$viewer_log" 2>&1 9>&- &
+viewer_pid=$!
+
+# A viewer that exits at once (no display session, say) is reported; the hold stays up.
+for _ in {1..20}; do
+    alive "$viewer_pid" || break
+    sleep 0.1
+done
+if ! alive "$viewer_pid"; then
+    wait "$viewer_pid" 2>/dev/null
+    printf '\nThe viewer didn'"'"'t start (it exited at once); its log: %s\n' "$viewer_log"
+    printf 'The device stays held. Retry the viewer from another terminal with:\n'
+    printf '  ADB=%q WAYLAND_DISPLAY=%q DISPLAY=%q XDG_RUNTIME_DIR=%q %q -s %s --window-title trip-main\n' \
+        "${ADB:-$sdk/platform-tools/adb}" "${WAYLAND_DISPLAY:-wayland-0}" "${DISPLAY:-:0}" \
+        "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" "$viewer" "$serial"
+    viewer_pid=''
+fi
+
+printf '\ntrip-main is up (%s) and shown in the viewer.\n' "$serial"
+printf 'Task: %s\n' "$task"
+echo "Press Enter when done."
+read -r _ || true
+
+# check: sets `what` to the failures (empty on a pass) and prints the result line.
+signin_re='(text|content-desc)="[^"]*(Sign in|Sign-in|Couldn(&[a-z]+;|&#39;|'"'"')t sign in|accounts\.google\.com)'
+check() {
+    local accounts ui listed=no screen=unknown i
+    accounts=$(timeout 60 env --default-signal=PIPE adb -s "$serial" shell dumpsys account 2>/dev/null)
+    grep -q 'type=com\.google[},]' <<<"$accounts" && listed=yes
+    for i in 1 2 3; do
+        ui=$(timeout 60 env --default-signal=PIPE adb -s "$serial" exec-out uiautomator dump /dev/tty 2>/dev/null)
+        if [[ $ui == *"<hierarchy"* ]]; then
+            if grep -qE "$signin_re" <<<"$ui"; then screen=shown; else screen=none; fi
+            break
+        fi
+        sleep 1
+    done
+    echo "check: account listed: $listed; sign-in screen: $screen"
+    what=''
+    [[ $listed == yes ]] || what="no com.google account in dumpsys account"
+    [[ $screen == none ]] || what="${what:+$what; }sign-in screen $screen in uiautomator dump"
+}
+
+while :; do
+    # The hold may have ended on its own (its emulator exited, its idle timeout passed).
+    if ! alive "$run_pid"; then
+        wait "$run_pid"
+        rc=$?
+        run_pid=''
+        say "the hold has ended: avd-run exited $rc; the device is no longer held"
+        ((rc != 0)) || rc=1
+        exit "$rc"
+    fi
+    check
+    if [[ -z $what ]]; then
+        echo "check passed"
+        finish
+        exit 0
+    fi
+    echo "check failed: $what"
+    echo "Press Enter to go on (the device stays held and the check runs again), or type q to stop."
+    read -r answer || answer=q
+    if [[ $answer == q ]]; then
+        finish
+        exit 1
+    fi
+done
