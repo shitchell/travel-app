@@ -542,3 +542,21 @@ signin
 uiautomator
 wayland
 xwayland
+
+# Approval-gate bite tests (stage 0 approval-gate chunk): git config keys and plumbing
+autocrlf
+cacheinfo
+crlf
+eol
+fromjson
+gitconfig
+gitlink
+mkfifo
+mktree
+noprefix
+nosystem
+oid
+precompose
+refactor
+safecrlf
+unicode
