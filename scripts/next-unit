@@ -436,7 +436,7 @@ while :; do
 
     between_cycles
     if [[ $mode == dry ]]; then
-        say "dry run: would start an L0 (TRIP_DRIVER=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0): ${L0_CMD[*]}"
+        say "dry run: would start an L0 (TRIP_DRIVER=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0, no ANTHROPIC_API_KEY): ${L0_CMD[*]}"
         exit 0
     fi
 
@@ -447,8 +447,12 @@ while :; do
     before_waiting=$(fields waiting)
     log="$logdir/$(date -u +%Y%m%dT%H%M%SZ)-$$-$run_n.jsonl"
     say "starting L0 run $run_n (log: $log)"
+    # ANTHROPIC_API_KEY is dropped: an interactive claude asks before using an API key from
+    # the environment (the owner's shell profile exports one, declined there), but `claude -p`
+    # uses it without asking, so every L0 run would end "Invalid API key" instead of using the
+    # account login. Found by stage 0's live canary run (tests/driver/live/canary.sh).
     TRIP_DRIVER=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 DISABLE_AUTOUPDATER=1 \
-        "${L0_CMD[@]}" </dev/null >"$log" 2>"$log.err"
+        env -u ANTHROPIC_API_KEY "${L0_CMD[@]}" </dev/null >"$log" 2>"$log.err"
     rc=$?
     say "L0 run $run_n exited $rc"
 

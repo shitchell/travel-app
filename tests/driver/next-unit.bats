@@ -61,16 +61,17 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
 
 # ---------------------------------------------------------------- the headless command
 
-@test "the L0 command line is exactly 3.1 item 4's, with TRIP_DRIVER=1 and the ceiling at 0" {
+@test "the L0 command line is exactly 3.1 item 4's, with TRIP_DRIVER=1, the ceiling at 0, no API key" {
     state
     scenario "$ends_interactive"
-    run "$ROOT/scripts/next-unit"
+    # An API key in the environment would override the account login in `claude -p`.
+    ANTHROPIC_API_KEY=from-the-profile run "$ROOT/scripts/next-unit"
     echo "$output"
     [ "$status" -eq 0 ]
     [ "$(claude_runs)" -eq 1 ]
     diff <(printf '%s\n' -p /next-unit --permission-mode acceptEdits --permission-prompts none \
         --max-turns 300 --output-format stream-json --verbose) "$STUB_DIR/claude.argv.1"
-    [ "$(cat "$STUB_DIR/claude.env.1")" = "TRIP_DRIVER=1 CEILING=0 cwd=$REPO" ]
+    [ "$(cat "$STUB_DIR/claude.env.1")" = "TRIP_DRIVER=1 CEILING=0 API_KEY=unset cwd=$REPO" ]
     # Both lastPushed shas were waited for, with wait-ci's push form.
     grep -qx -- "-R owner/travel-app $APP" "$STUB_DIR/wait-ci.calls"
     grep -qx -- "-R owner/travel-data $DATA" "$STUB_DIR/wait-ci.calls"
@@ -107,7 +108,7 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     wait_for 10 driver_done
     wait "$DRIVER"
     grep -q "approval record matches travel-app chunk/9-rules" "$BATS_TEST_TMPDIR/driver.out"
-    grep -q "dry run: would start an L0 (TRIP_DRIVER=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0): claude -p /next-unit --permission-mode acceptEdits --permission-prompts none --max-turns 300 --output-format stream-json --verbose" "$BATS_TEST_TMPDIR/driver.out"
+    grep -q "dry run: would start an L0 (TRIP_DRIVER=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0, no ANTHROPIC_API_KEY): claude -p /next-unit --permission-mode acceptEdits --permission-prompts none --max-turns 300 --output-format stream-json --verbose" "$BATS_TEST_TMPDIR/driver.out"
     [ "$(claude_runs)" -eq 0 ]
     [ "$(push_count)" -eq 0 ]
 }
