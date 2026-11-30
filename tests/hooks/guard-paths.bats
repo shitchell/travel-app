@@ -35,7 +35,8 @@ write_input() { # write_input <file> <content> <cwd> [agent_type]
 @test "protected: each protected path is denied on main in travel-app" {
     local p
     for p in lefthook.yml .claude/settings.json .claude/hooks/guard-git.sh .claude/agents/implementer.md \
-        .github/workflows/ci.yml scripts/gates/ci-checks scripts/gates/genericness.d/vocabulary.txt; do
+        .github/workflows/ci.yml scripts/gates/ci-checks scripts/gates/genericness.d/vocabulary.txt \
+        scripts/approve; do
         run_hook guard-protected.sh "$(edit_input "$APP/$p" "$APP")"
         denied protected "$p" || {
             echo "for: $p"

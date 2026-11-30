@@ -37,6 +37,8 @@ jobs:
           echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
           echo "$RUNNER_TEMP" >>"$GITHUB_PATH"
+      - name: Install GNU parallel (bats --jobs for the approval-gate suites)
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends parallel
       - run: pnpm install --frozen-lockfile
       - run: scripts/gates/ci-checks
 
@@ -51,15 +53,10 @@ jobs:
         with:
           fetch-depth: 0
       - name: Fetch approval records
-        run: git fetch --no-tags origin '+refs/approvals/*:refs/approvals/*'
+        # Never forced (BUILD 6.1): a rewritten record fails loudly instead of replacing one.
+        run: git fetch --no-tags origin 'refs/approvals/*:refs/approvals/*'
       - name: Protected guidance check
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
-        run: |
-          if [ -x scripts/gates/approval-check ]; then
-            scripts/gates/approval-check --ci "$BEFORE" "$AFTER"
-          else
-            # NOT ACTIVE until the stage-0 approval-gate chunk lands scripts/gates/approval-check.
-            echo "approval-check not present yet (stage-0 approval-gate chunk): no-op"
-          fi
+        run: scripts/gates/approval-check --ci "$BEFORE" "$AFTER"

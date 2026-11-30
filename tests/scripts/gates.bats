@@ -123,13 +123,34 @@ refs/heads/topic $sha refs/heads/topic 0000000000000000000000000000000000000000"
     [ ! -f "$STUB_RUNS" ]
 }
 
-@test "pre-push: a push to main runs ci-checks (and says approval-check isn't present yet)" {
+@test "pre-push: a push to main runs approval-check, then ci-checks" {
+    printf '#!/usr/bin/env bash\ncat >/dev/null\necho approval-check >>"$STUB_RUNS"\n' >scripts/gates/approval-check
+    chmod +x scripts/gates/approval-check
+    git add scripts/gates/approval-check
+    git commit -q -m 'stub approval-check' --no-verify
     sha=$(git rev-parse HEAD)
     run scripts/gates/pre-push <<<"refs/heads/main $sha refs/heads/main 0000000000000000000000000000000000000000"
     echo "$output"
     [ "$status" -eq 0 ]
-    [[ $output == *"approval-check not present yet"* ]]
-    [ "$(wc -l <"$STUB_RUNS")" -eq 10 ]
+    [ "$(head -1 "$STUB_RUNS")" = approval-check ]
+    [ "$(wc -l <"$STUB_RUNS")" -eq 11 ]
+}
+
+@test "pre-push: a push to main with no approval-check present is refused (no skip)" {
+    rm -f scripts/gates/approval-check
+    sha=$(git rev-parse HEAD)
+    run scripts/gates/pre-push <<<"refs/heads/main $sha refs/heads/main 0000000000000000000000000000000000000000"
+    [ "$status" -ne 0 ]
+    [ ! -f "$STUB_RUNS" ]
+}
+
+@test "pre-push: empty stdin is refused (A23: an up-to-date or dropped non-fast-forward push)" {
+    printf '#!/usr/bin/env bash\ncat >/dev/null\necho approval-check >>"$STUB_RUNS"\n' >scripts/gates/approval-check
+    chmod +x scripts/gates/approval-check
+    run scripts/gates/pre-push </dev/null
+    [ "$status" -eq 1 ]
+    [[ $output == *error* ]]
+    [ ! -f "$STUB_RUNS" ]
 }
 
 @test "pre-push: a failing check blocks a push to main" {

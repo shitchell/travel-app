@@ -338,11 +338,13 @@ tmp
 tmpdir
 todo
 todos
+toolchain
 toplevel
 trystero
 tsc
 tsconfig
 tseslint
+tsv
 tsx
 ttf
 twa
@@ -543,3 +545,30 @@ signin
 uiautomator
 wayland
 xwayland
+
+# Approval-gate bite tests (stage 0 approval-gate chunk): git config keys and plumbing
+autocrlf
+cacheinfo
+crlf
+eol
+fromjson
+gitconfig
+gitlink
+mkfifo
+mktree
+noprefix
+nosystem
+oid
+precompose
+refactor
+safecrlf
+unicode
+
+# Approval-gate scripts (stage 0 approval-gate chunk): jq builtins
+startswith
+
+# travel-data parity cases (stage 0 approval-gate chunk)
+cmp
+unapproved
+unforced
+yq

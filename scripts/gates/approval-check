@@ -1,0 +1,498 @@
+#!/usr/bin/env bash
+# approval-check (BUILD 6.1): a push to main may give a protected item only an end state its
+# chunk branch's approval record lists. Shared logic lives in approval-lib.sh.
+#
+#   approval-check --pre-push              stdin: git's pre-push lines for refs/heads/main
+#                                          ("<local ref> <local sha> <remote ref> <remote sha>");
+#                                          each runs the core check (old = remote, new = local).
+#                                          Empty stdin is error (A23).
+#   approval-check --range <a>..<b>        the core check for old = a, new = b (L0's range check)
+#   approval-check --ci <before> <after>   CI's guidance job: violations only (::error:: and exit
+#                                          1 only on a proven violation; ::warning:: otherwise)
+#   approval-check --matches <branch>      (alias --branch) the driver's poll: does the branch's
+#                                          reland-chain record cover every item it changes
+#                                          against its merge-base with main? Fetches
+#                                          refs/approvals/* from origin first (never forced): a
+#                                          record origin rewrote (not a fast-forward of the local
+#                                          one) is exit 2 with git's message; any other fetch
+#                                          failure (offline, a local ref that couldn't be
+#                                          updated) warns and uses the local records.
+#                                          Needs git >= 2.41 (fetch --porcelain): an older git
+#                                          (a usage error, exit 129) is exit 2.
+#                                          Exit 0 matched · 1 no record or not covered (also when
+#                                          nothing protected changed) · 2 anything else
+#   approval-check --write-branches <branch>...
+#                                          rewrite the approval-branches file
+#                                          ($(git rev-parse --git-path approval-branches))
+#
+# Core check (old, new), in order: new all zeros -> error; old not local -> behind; old not an
+# ancestor of new -> error; more than one first-parent commit -> error (A35), none -> pass; the
+# revert rule -> revert; no protected item changed -> pass; a missing, empty or stale branches
+# file -> error; each changed item, attributed to an in-range named branch, must be covered by
+# that branch's record -> else no-record. Several problems: the first of behind, error, mismatch,
+# undetermined, no-record.
+#
+# Output: per-item detail lines, then one line "approval-check: <reason>", reason one of pass
+# revert no-record behind mismatch undetermined error. Exit 0 pass/revert, 1 refusal, 2 usage.
+set -uo pipefail
+
+# shellcheck source=scripts/gates/approval-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/approval-lib.sh"
+
+say() { printf '  %s\n' "$*"; }
+
+finish() {
+    echo "approval-check: $1"
+    case $1 in
+        pass | revert) exit 0 ;;
+        *) exit 1 ;;
+    esac
+}
+
+usage() {
+    echo "usage: approval-check --pre-push | --range <a>..<b> | --ci <before> <after>" \
+        "| --matches <branch> | --write-branches <branch>..." >&2
+    echo "approval-check: error"
+    exit 2
+}
+
+# parents <commit>: the number of parents.
+parents() {
+    local p
+    read -r -a p <<<"$(git rev-list --parents -n 1 "$1")"
+    echo $((${#p[@]} - 1))
+}
+
+# is_revert <c> <p>: c's first parent is p, p is a merge, and c's tree is p^1's (A32a).
+is_revert() {
+    [[ $(git rev-parse -q --verify "$1^1") == "$2" ]] || return 1
+    (($(parents "$2") >= 2)) || return 1
+    [[ $(git rev-parse "$1^{tree}") == "$(git rev-parse "$2^1^{tree}")" ]]
+}
+
+# show_changes <changes-file>: one detail line per changed item.
+show_changes() {
+    jq -r '.[] | "  \(.item): \(.old) -> \(.new)"' "$1"
+}
+
+# core <old> <new>: sets REASON.
+core() {
+    local old=$1 new=$2 n pf cf rc bf name tip i j k cand best rf uf
+    local -a names=() tips=() matched=() owner=() reasons=()
+    REASON=error
+    if al_is_zero "$new"; then
+        say "deleting main is refused"
+        return
+    fi
+    new=$(git rev-parse -q --verify "$new^{commit}") || {
+        say "the new sha $2 isn't a local commit"
+        return
+    }
+    if ! al_is_zero "$old"; then
+        old=$(git rev-parse -q --verify "$old^{commit}") || {
+            say "the remote's old sha $1 isn't local: another writer moved main"
+            REASON=behind
+            return
+        }
+        git merge-base --is-ancestor "$old" "$new" || {
+            say "the old sha $old isn't an ancestor of $new"
+            return
+        }
+        n=$(git rev-list --first-parent --count "$old..$new")
+        if ((n > 1)); then
+            say "$n first-parent commits in $old..$new: a push to main carries at most one (A35)"
+            return
+        fi
+        if ((n == 0)); then
+            REASON=pass
+            return
+        fi
+        if [[ $(git rev-list --count "$old..$new") == 1 ]] && is_revert "$new" "$old"; then
+            say "$new reverts the head merge $old to its first parent's tree"
+            REASON=revert
+            return
+        fi
+    fi
+    pf=$(mktemp -p "$AL_TMP")
+    cf=$(mktemp -p "$AL_TMP")
+    al_patterns "$old" "$new" >"$pf"
+    rc=$?
+    if ((rc != 0)); then
+        REASON=$(al_reason "$rc")
+        return
+    fi
+    AL_PIN_REVS="$new $old" al_changed "$old" "$new" "$pf" >"$cf"
+    rc=$?
+    if ((rc != 0)); then
+        REASON=$(al_reason "$rc")
+        return
+    fi
+    n=$(jq length "$cf")
+    if ((n == 0)); then
+        say "no protected item changes"
+        REASON=pass
+        return
+    fi
+    show_changes "$cf"
+    bf=$(git rev-parse --git-path approval-branches)
+    if [[ -f $bf ]]; then
+        while IFS= read -r name || [[ -n $name ]]; do
+            name=${name%$'\r'}
+            [[ -n $name ]] || continue
+            tip=$(git rev-parse -q --verify "refs/heads/$name^{commit}") || continue
+            git merge-base --is-ancestor "$tip" "$new" || continue
+            if ! al_is_zero "$old" && git merge-base --is-ancestor "$tip" "$old"; then
+                continue
+            fi
+            names+=("$name")
+            tips+=("$tip")
+        done <"$bf"
+    fi
+    if ((${#names[@]} == 0)); then
+        say "protected items change, and the approval-branches file ($bf) is missing, empty" \
+            "or names no branch whose tip is in the range"
+        return
+    fi
+    # matched[j]: per item, 1 when branch j's tip holds the item's new state
+    for j in "${!names[@]}"; do
+        rf=$(mktemp -p "$AL_TMP")
+        AL_PIN_REVS="$new $old" al_states "${tips[j]}" "$pf" >"$rf"
+        rc=$?
+        if ((rc != 0)); then
+            REASON=$(al_reason "$rc")
+            return
+        fi
+        matched[j]=$(jq -r --slurpfile t "$rf" \
+            '[.[] | if ($t[0][.item] // "absent") == .new then 1 else 0 end] | join(" ")' "$cf")
+    done
+    for ((k = 0; k < n; k++)); do
+        cand=()
+        for j in "${!names[@]}"; do
+            read -r -a i <<<"${matched[j]}"
+            ((i[k] == 1)) && cand+=("$j")
+        done
+        if ((${#cand[@]} == 0)); then
+            owner[k]=0
+            continue
+        fi
+        owner[k]=${cand[0]}
+        for best in "${cand[@]}"; do
+            for j in "${cand[@]}"; do
+                [[ $j == "$best" ]] && continue
+                git merge-base --is-ancestor "${tips[best]}" "${tips[j]}" || continue 2
+            done
+            owner[k]=$best
+            break
+        done
+    done
+    for j in "${!names[@]}"; do
+        local -a picks=()
+        for ((k = 0; k < n; k++)); do ((owner[k] == j)) && picks+=("$k"); done
+        ((${#picks[@]})) || continue
+        local sub
+        sub=$(mktemp -p "$AL_TMP")
+        jq -c --argjson i "[$(
+            IFS=,
+            echo "${picks[*]}"
+        )]" '[.[$i[]]]' "$cf" >"$sub"
+        rf=$(mktemp -p "$AL_TMP")
+        al_record_lookup "${names[j]}" >"$rf"
+        rc=$?
+        if ((rc == 1)); then
+            jq -r --arg b "${names[j]}" '.[] | "  \(.item): no record for \($b)"' "$sub"
+            reasons+=(no-record)
+            continue
+        elif ((rc != 0)); then
+            reasons+=("$(al_reason "$rc")")
+            continue
+        fi
+        uf=$(mktemp -p "$AL_TMP")
+        al_uncovered "$rf" "$sub" >"$uf"
+        jq -r --arg b "${names[j]}" --slurpfile u "$uf" \
+            '.[] | "  \(.item): " + (if (.item | IN($u[0][])) then "not covered by"
+                else "covered by" end) + " the record for \($b)"' "$sub"
+        if [[ $(jq length "$uf") != 0 ]]; then reasons+=(no-record); fi
+    done
+    if ((${#reasons[@]})); then
+        REASON=$(al_worst "${reasons[@]}")
+    else
+        REASON=pass
+    fi
+}
+
+mode_pre_push() {
+    local line local_ref local_sha remote_ref remote_sha seen=0
+    local -a all=()
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ -n $line ]] || continue
+        read -r local_ref local_sha remote_ref remote_sha <<<"$line"
+        seen=1
+        say "push $local_ref -> $remote_ref"
+        core "${remote_sha:-}" "${local_sha:-}"
+        all+=("$REASON")
+    done
+    if ((!seen)); then
+        say "empty pre-push input (an up-to-date push, or a dropped non-fast-forward)"
+        finish error
+    fi
+    finish "$(al_worst "${all[@]}")"
+}
+
+mode_range() {
+    local a b old new
+    [[ $1 == *..* && $1 != *...* ]] || usage
+    a=${1%%..*} b=${1#*..}
+    old=$(git rev-parse -q --verify "$a^{commit}") || {
+        say "can't resolve $a"
+        finish error
+    }
+    new=$(git rev-parse -q --verify "$b^{commit}") || {
+        say "can't resolve $b"
+        finish error
+    }
+    core "$old" "$new"
+    finish "$REASON"
+}
+
+# trailer_branch <commit>: the Chunk: trailer's branch: the last "Chunk:" line of the message's
+# last paragraph (trailing blank lines ignored: a paragraph starts at a non-empty line after an
+# empty one), its value trimmed and any refs/heads/ dropped. A value holding whitespace is no
+# trailer (prints nothing). scripts/red-main-case reads it the same way.
+trailer_branch() {
+    local v
+    v=$(git cat-file commit "$1" | awk '
+        body && $0 == "" { gap = 1 ; next }
+        body { if (gap) { block = "" ; gap = 0 } ; block = block $0 "\n" ; next }
+        $0 == "" { body = 1 }
+        END { printf "%s", block }' | sed -n 's/^Chunk:\(.*\)$/\1/p' | tail -n 1)
+    v=${v#"${v%%[![:space:]]*}"}
+    v=${v%"${v##*[![:space:]]}"}
+    v=${v#refs/heads/}
+    if [[ $v != *[[:space:]]* ]]; then printf '%s' "$v"; fi
+}
+
+mode_ci() {
+    local before=$1 after=$2 pf cf rc n c p cs ps pending b rf uf violation='' warned=0
+    local -a commits=()
+    after=$(git rev-parse -q --verify "$after^{commit}") || {
+        echo "::warning::approval-check: $2 isn't a local commit; nothing checked"
+        finish pass
+    }
+    if ! al_is_zero "$before"; then
+        before=$(git rev-parse -q --verify "$before^{commit}") || {
+            echo "::warning::approval-check: the before sha $1 isn't local; nothing checked"
+            finish pass
+        }
+    fi
+    pf=$(mktemp -p "$AL_TMP")
+    cf=$(mktemp -p "$AL_TMP")
+    al_patterns "$before" "$after" >"$pf"
+    rc=$?
+    if ((rc == 0)); then
+        export AL_PIN_REVS="$after $before"
+        al_changed "$before" "$after" "$pf" >"$cf"
+        rc=$?
+    elif ((rc != 3)); then
+        echo "::warning::approval-check: no protected-path list in $before or $after"
+        finish pass
+    fi
+    if ((rc == 4)); then
+        echo "::warning::approval-check: element states undetermined; checking path items only"
+        export AL_SKIP_ELEMENTS=1
+        al_changed "$before" "$after" "$pf" >"$cf"
+        rc=$?
+    fi
+    if ((rc == 3)); then
+        echo "::error::approval-check: a protected item refused outright at $after (a symlink or" \
+            "submodule under a protected path or .gvp, a .gvp or scripts/gates/protected-paths" \
+            "of the wrong kind, or a name that isn't valid UTF-8)"
+        finish mismatch
+    elif ((rc != 0)); then
+        echo "::warning::approval-check: states can't be determined ($(al_reason "$rc"))"
+        finish pass
+    fi
+    n=$(jq length "$cf")
+    if ((n == 0)); then
+        say "no protected item changes"
+        finish pass
+    fi
+    show_changes "$cf"
+    if al_is_zero "$before"; then
+        mapfile -t commits < <(git rev-list --first-parent "$after")
+    else
+        mapfile -t commits < <(git rev-list --first-parent "$after" "^$before")
+    fi
+    pending=$(jq -c '[.[] | {item, new}]' "$cf")
+    for c in "${commits[@]}"; do
+        [[ $pending == '[]' ]] && break
+        cs=$(al_states "$c" "$pf") || cs=''
+        p=$(git rev-parse -q --verify "$c^1") || p=''
+        if [[ -z $p ]]; then
+            ps='{}'
+        else
+            ps=$(al_states "$p" "$pf") || ps=''
+        fi
+        local intro
+        if [[ -z $cs || -z $ps ]]; then
+            intro=$pending
+        else
+            intro=$(jq -c --argjson c "$cs" --argjson p "$ps" \
+                '[.[] | select(($c[.item] // "absent") != ($p[.item] // "absent"))]' <<<"$pending")
+        fi
+        [[ $intro == '[]' ]] && continue
+        pending=$(jq -c --argjson i "$intro" '[.[] | select(IN($i[]) | not)]' <<<"$pending")
+        if [[ -n $p ]] && is_revert "$c" "$p"; then
+            jq -r --arg c "$c" '.[] | "  \(.item): introduced by \($c), a revert of the head merge"' <<<"$intro"
+            continue
+        fi
+        b=''
+        (($(parents "$c") >= 2)) && b=$(trailer_branch "$c")
+        if [[ -z $b ]]; then
+            jq -r --arg c "$c" '.[] | "::warning::approval-check: \(.item) changed by \($c), which names no Chunk: branch; not attributed"' <<<"$intro"
+            warned=1
+            continue
+        fi
+        rf=$(mktemp -p "$AL_TMP")
+        al_record_lookup "$b" >"$rf"
+        rc=$?
+        if ((rc == 4)); then
+            jq -r --arg c "$c" --arg b "$b" '.[] | "::warning::approval-check: \(.item) at \($c): the record for \($b) can'"'"'t be read"' <<<"$intro"
+            continue
+        elif ((rc == 1)); then
+            echo '{"items": []}' >"$rf"
+        fi
+        uf=$(mktemp -p "$AL_TMP")
+        jq -c '[.[] | {item, old: "", new}]' <<<"$intro" >"$uf.c"
+        al_uncovered "$rf" "$uf.c" >"$uf"
+        jq -r --arg c "$c" --arg b "$b" --slurpfile u "$uf" '.[] | if (.item | IN($u[0][]))
+            then "::error::approval-check: \(.item) changed by merge \($c) (Chunk: \($b)) to a state the record for \($b) does not list"
+            else "  \(.item): introduced by \($c), covered by the record for \($b)" end' <<<"$intro"
+        [[ $(jq length "$uf") != 0 ]] && violation=no-record
+    done
+    : "$warned"
+    finish "${violation:-pass}"
+}
+
+# fetch_records: refs/approvals/* from origin, never forced. A rewritten record (a "!" line whose
+# local old oid exists and whose new oid isn't its descendant) exits 2, as does a git too old
+# for --porcelain (exit 129); any other failure, a "!" that would have been a fast-forward (a
+# local ref update that failed, a lock held, say) included, warns on stderr and carries on with
+# the local refs.
+fetch_records() {
+    local out err rc flag old new ref rewritten=''
+    git remote get-url origin >/dev/null 2>&1 || return 0
+    out=$(mktemp -p "$AL_TMP") err=$(mktemp -p "$AL_TMP")
+    git fetch --porcelain --no-tags origin 'refs/approvals/*:refs/approvals/*' >"$out" 2>"$err"
+    rc=$?
+    ((rc == 0)) && return 0
+    if ((rc == 129)); then
+        cat "$err" >&2
+        echo "approval-check: git fetch --porcelain is a usage error (exit 129): --matches needs" \
+            "git >= 2.41; this is $(git --version)" >&2
+        echo "approval-check: error"
+        exit 2
+    fi
+    while read -r flag old new ref; do
+        [[ $flag == '!' ]] || continue
+        al_is_zero "$old" && continue
+        git cat-file -e "$old^{commit}" 2>/dev/null || continue
+        git merge-base --is-ancestor "$old" "$new" 2>/dev/null && continue
+        rewritten+="! $old $new $ref"$'\n'
+    done <"$out"
+    if [[ -n $rewritten ]]; then
+        echo "approval-check: origin holds a record that isn't a fast-forward of the local one" \
+            "(fetches into refs/approvals/* are never forced):" >&2
+        printf '%s' "$rewritten" >&2
+        cat "$err" >&2
+        echo "approval-check: error"
+        exit 2
+    fi
+    echo "approval-check: warning: fetching refs/approvals/* from origin failed;" \
+        "using the local records" >&2
+    cat "$err" >&2
+}
+
+mode_matches() {
+    local b=$1 head base pf cf rc rf uf
+    fetch_records
+    head=$(git rev-parse -q --verify "refs/heads/$b^{commit}") || {
+        say "no branch $b"
+        echo "approval-check: error"
+        exit 2
+    }
+    base=$(al_base "$head") || {
+        echo "approval-check: error"
+        exit 2
+    }
+    say "$b at $head, base $base"
+    cf=$(mktemp -p "$AL_TMP")
+    al_changed "$base" "$head" >"$cf"
+    rc=$?
+    if ((rc != 0)); then
+        echo "approval-check: $(al_reason "$rc")"
+        exit 2
+    fi
+    if [[ $(jq length "$cf") == 0 ]]; then
+        say "$b changes no protected item: there is nothing to approve"
+        finish no-record
+    fi
+    show_changes "$cf"
+    rf=$(mktemp -p "$AL_TMP")
+    al_record_lookup "$b" >"$rf"
+    rc=$?
+    if ((rc == 1)); then
+        say "no record for $b"
+        finish no-record
+    elif ((rc != 0)); then
+        echo "approval-check: $(al_reason "$rc")"
+        exit 2
+    fi
+    uf=$(mktemp -p "$AL_TMP")
+    al_uncovered "$rf" "$cf" >"$uf"
+    if [[ $(jq length "$uf") != 0 ]]; then
+        jq -r '.[] | "  \(.): not covered by the record"' "$uf"
+        finish no-record
+    fi
+    finish pass
+}
+
+mode_write_branches() {
+    local name f tmp
+    (($#)) || usage
+    for name in "$@"; do
+        if [[ -z $name || $name == *$'\n'* ]] ||
+            ! git rev-parse -q --verify "refs/heads/$name^{commit}" >/dev/null; then
+            echo "approval-check: $name isn't a local branch; the file is untouched" >&2
+            exit 2
+        fi
+    done
+    f=$(git rev-parse --git-path approval-branches) || exit 2
+    tmp="$f.tmp.$$"
+    printf '%s\n' "$@" >"$tmp" && mv -f "$tmp" "$f" || exit 2
+    exit 0
+}
+
+al_init || exit 2
+case ${1:-} in
+    --pre-push)
+        (($# == 1)) || usage
+        mode_pre_push
+        ;;
+    --range)
+        (($# == 2)) || usage
+        mode_range "$2"
+        ;;
+    --ci)
+        (($# == 3)) || usage
+        mode_ci "$2" "$3"
+        ;;
+    --matches | --branch)
+        (($# == 2)) || usage
+        mode_matches "$2"
+        ;;
+    --write-branches)
+        shift
+        mode_write_branches "$@"
+        ;;
+    *) usage ;;
+esac

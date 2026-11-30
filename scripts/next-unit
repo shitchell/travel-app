@@ -23,11 +23,23 @@
 # every wait and poll; a session found then makes it exit with one push and no `stop:`. The stop
 # request is checked at the same points, so a wait or poll ends within one interval.
 #
+# The nudge (BUILD 6): the driver advertises itself in each repo it listens to, in that repo's
+# git common dir (never tracked): `driver-pid`, its pid, written at start in its own repo and, when
+# an approval poll starts, in every repo named in `waiting:`, and removed by the driver (the other
+# repos' once the poll matches; all of them on exit, each only while it still holds this pid).
+# scripts/approve, on recording an approval, creates an empty `driver-nudge` beside a live
+# driver's `driver-pid`; the driver removes it. The poll's sleep is a nap of NEXT_UNIT_STOP_POLL
+# ticks up to NEXT_UNIT_INTERVAL, ended early by a nudge in a listened-to repo ("nudged: polling
+# now") or a stop request; then the usual between-cycles checks and the poll run. A nudge only
+# shortens the wait: an L0 starts only on a matching record. A nudge left from before a poll (or
+# from before the driver started) is stale and removed when the poll (or the driver) starts.
+#
 # Every stop sends exactly one push (scripts/notify) with the reason and the last L0's summary.
 #
 # Settings (environment; the tests shorten them):
 #   NEXT_UNIT_INTERVAL         seconds between wait/poll cycles (default 30)
-#   NEXT_UNIT_STOP_POLL        seconds between --stop's checks for the driver (default 2)
+#   NEXT_UNIT_STOP_POLL        seconds between --stop's checks for the driver, and the tick of
+#                              the approval poll's nap (default 2; may be fractional)
 #   NEXT_UNIT_NO_PROGRESS_MAX  no-progress runs in a row that stop the loop (default 2)
 #   NEXT_UNIT_LOG_DIR          L0 stream-json logs (default $XDG_STATE_HOME/next-unit,
 #                              or ~/.local/state/next-unit)
@@ -134,6 +146,8 @@ fi
 
 cd "$main" || exit 2
 bg_pid=''
+pid_dirs=()    # the git common dirs this driver wrote driver-pid in (the nudge)
+listen_dirs=() # the git common dirs the current approval poll listens to
 last_summary='(no L0 run yet)'
 
 kill_tree() {
@@ -144,6 +158,8 @@ kill_tree() {
 cleanup() {
     [[ -n $bg_pid ]] && kill_tree "$bg_pid"
     bg_pid=''
+    local d
+    for d in "${pid_dirs[@]}"; do retract "$d"; done
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
@@ -280,6 +296,73 @@ repo_dir() {
     fi
 }
 
+# ---- the nudge: driver-pid and driver-nudge in a repo's git common dir (see the header)
+
+# common_of <checkout>: its git common dir, absolute.
+common_of() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null; }
+
+# advertise <common dir>: drop a stale driver-nudge, then write this driver's pid as driver-pid.
+advertise() {
+    local d
+    rm -f "$1/driver-nudge"
+    echo "$$" >"$1/driver-pid" || return 0
+    for d in "${pid_dirs[@]}"; do [[ $d == "$1" ]] && return 0; done
+    pid_dirs+=("$1")
+}
+
+# retract <common dir>: remove driver-pid, unless it holds another (younger) driver's pid.
+retract() {
+    [[ $(cat "$1/driver-pid" 2>/dev/null) == "$$" ]] && rm -f "$1/driver-pid"
+    return 0
+}
+
+# listen_start: advertise in this repo and every repo named in waiting: (the poll's listeners).
+listen_start() {
+    local line repo dir c
+    listen_dirs=("$common")
+    advertise "$common"
+    while IFS= read -r line; do
+        read -r repo _ <<<"$line"
+        dir=$(repo_dir "$repo") || continue # approval_matched reports it
+        c=$(common_of "$dir") || continue
+        [[ " ${listen_dirs[*]} " == *" $c "* ]] && continue
+        listen_dirs+=("$c")
+        advertise "$c"
+    done < <(fields waiting)
+}
+
+# listen_end: the poll matched; the other repos' driver-pid go (this repo's lives with the driver).
+listen_end() {
+    local d
+    for d in "${listen_dirs[@]}"; do [[ $d == "$common" ]] || retract "$d"; done
+    listen_dirs=()
+}
+
+# nudged: 0 (after removing every one) when a listened-to repo holds a driver-nudge.
+nudged() {
+    local d hit=1
+    for d in "${listen_dirs[@]}"; do
+        [[ -e $d/driver-nudge ]] && { rm -f "$d/driver-nudge"; hit=0; }
+    done
+    ((hit == 0)) && say "nudged: polling now"
+    return "$hit"
+}
+
+# nap: the approval poll's sleep, one interval in ticks of stop_poll, ended early by a nudge or
+# a stop request (between_cycles handles the request).
+nap() {
+    local n tick i
+    read -r n tick < <(awk -v a="$interval" -v b="$stop_poll" 'BEGIN {
+        if (b <= 0 || b > a) b = a; n = (b > 0) ? a / b : 1
+        if (n > int(n)) n = int(n) + 1; if (n < 1) n = 1; print n, b }')
+    for ((i = 0; i < n; i++)); do
+        nudged && return 0
+        [[ -e $stopfile ]] && return 0
+        sleep "$tick"
+    done
+    nudged || true # a nudge in the last tick: the poll that follows answers it
+}
+
 # approval_matched: 0 once any waiting: branch has a record matching its current end states.
 approval_matched() {
     local line repo branches dir cmd b rc
@@ -388,6 +471,8 @@ fi
 # A request left by a crashed driver is removed at start: only now, once no other driver runs
 # (a live request, for a driver that is running, must survive a second one refusing to start).
 [[ -e $stopfile ]] && { say "removing a stale $stopfile"; rm -f "$stopfile"; }
+# The nudge: this repo's driver-pid lives as long as the driver; a nudge from before it is stale.
+advertise "$common"
 
 mkdir -p "$logdir"
 L0_CMD=(claude -p "/next-unit" --permission-mode acceptEdits --permission-prompts none
@@ -428,10 +513,12 @@ while :; do
     if [[ $next_tag == await-approval ]] && ((${#red[@]} == 0)); then
         [[ -n $(fields waiting) ]] || finish 1 "await-approval with no waiting: branches" "Nothing to poll; STATE.md needs an interactive look."
         say "await-approval: polling the waiting: branches"
+        listen_start
         until approval_matched; do
-            sleep "$interval"
+            nap
             between_cycles
         done
+        listen_end
     fi
 
     between_cycles

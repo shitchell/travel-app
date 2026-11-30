@@ -275,21 +275,24 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
 
 @test "--stop during an approval poll ends it within one interval" {
     state await-approval "travel-app chunk/7-guide"
-    export NEXT_UNIT_INTERVAL=1
+    export NEXT_UNIT_INTERVAL=5
     driver_bg
     wait_for 10 bash -c "[ -s '$STUB_DIR/approval-check.calls' ]"
-    # From the request being written to the driver's exit: within one interval (plus one
-    # l0-running scan, which may run when the interval ends).
+    # The poll's nap checks the request every NEXT_UNIT_STOP_POLL tick, so the request file can
+    # be consumed before a test could see it: time from launching --stop instead. The budget is
+    # under one interval (5 s), with room for --stop's own start and l0-running scans, so a
+    # driver that only looked at the request once an interval ended would fail it.
+    start=$(date +%s%N)
     ("$ROOT/scripts/next-unit" --stop >"$BATS_TEST_TMPDIR/stop.out" 2>&1; echo "$?" >"$BATS_TEST_TMPDIR/stop.rc") 3>&- &
     PIDS+=($!)
-    wait_for 10 test -e "$REPO/.ai/driver-stop"
-    start=$(date +%s%N)
     wait_for 10 driver_done
     took=$((($(date +%s%N) - start) / 1000000))
-    echo "driver exited ${took}ms after the request (interval 1000ms)"
-    ((took < 1000 + 1000))
+    echo "driver exited ${took}ms after --stop was launched (interval 5000ms)"
+    ((took < 3500))
     wait_for 10 test -e "$BATS_TEST_TMPDIR/stop.rc"
     [ "$(cat "$BATS_TEST_TMPDIR/stop.rc")" -eq 0 ]
+    [[ $(cat "$BATS_TEST_TMPDIR/stop.out") == *"the driver has exited"* ]]
+    [ ! -e "$REPO/.ai/driver-stop" ]
     [ "$(pushes)" = "driver stopped" ]
     [ "$(claude_runs)" -eq 0 ]
 }
@@ -478,4 +481,128 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [ "$status" -eq 1 ]
     [ "$(pushes)" = "STATE.md has no lastPushed line for travel-data" ]
     [ "$(claude_runs)" -eq 0 ]
+}
+
+# ---------------------------------------------------------------- the nudge (scripts/approve -> driver)
+
+# common_of <dir>: a checkout's git common dir, where driver-pid and driver-nudge live.
+common_of() { git -C "$1" rev-parse --path-format=absolute --git-common-dir; }
+# sibling <repo>: a sibling checkout of $REPO named like the repo (as repo_dir resolves it).
+sibling() {
+    OTHER="$BATS_TEST_TMPDIR/$1"
+    git init -q -b main "$OTHER"
+}
+# stop_driver: scripts/next-unit --stop in the background, then waits for the driver to exit.
+stop_driver() {
+    ("$ROOT/scripts/next-unit" --stop >"$BATS_TEST_TMPDIR/stop.out" 2>&1; echo "$?" >"$BATS_TEST_TMPDIR/stop.rc") 3>&- &
+    PIDS+=($!)
+    wait_for 10 driver_done
+    wait_for 10 test -e "$BATS_TEST_TMPDIR/stop.rc"
+}
+# pid_file_is <file> <pid>: <file> exists and holds exactly <pid>.
+pid_file_is() { [[ -f $1 && $(cat "$1") == "$2" ]]; }
+
+@test "N1: a nudge during an approval poll ends the nap within one stop-poll tick, not one interval" {
+    state await-approval "travel-app chunk/7-guide"
+    export NEXT_UNIT_INTERVAL=30 NEXT_UNIT_STOP_POLL=0.2
+    common=$(common_of "$REPO")
+    driver_bg --dry-run
+    wait_for 10 bash -c "[ -s '$STUB_DIR/approval-check.calls' ]"
+    sleep 0.5 # the first poll has ended; the driver is in its 30 s nap
+    ! driver_done
+    [ "$(calls approval-check)" -eq 1 ]
+    : >"$STUB_DIR/approved.chunk_7-guide"
+    : >"$common/driver-nudge"
+    start=$(date +%s%N)
+    wait_for 10 driver_done
+    took=$((($(date +%s%N) - start) / 1000000))
+    echo "driver exited ${took}ms after the nudge (interval 30000ms, tick 200ms)"
+    ((took < 5000))
+    wait "$DRIVER"
+    grep -q "nudged: polling now" "$BATS_TEST_TMPDIR/driver.out"
+    grep -q "approval record matches travel-app chunk/7-guide" "$BATS_TEST_TMPDIR/driver.out"
+    grep -q "dry run: would start an L0" "$BATS_TEST_TMPDIR/driver.out"
+    [ ! -e "$common/driver-nudge" ]
+}
+
+@test "N2: a nudge without a match re-polls once and keeps polling, starting no L0" {
+    state await-approval "travel-app chunk/7-guide"
+    export NEXT_UNIT_INTERVAL=30 NEXT_UNIT_STOP_POLL=0.2
+    scenario "$ends_interactive"
+    common=$(common_of "$REPO")
+    driver_bg
+    wait_for 10 bash -c "[ -s '$STUB_DIR/approval-check.calls' ]"
+    sleep 0.5
+    [ "$(calls approval-check)" -eq 1 ]
+    : >"$common/driver-nudge"
+    wait_for 5 bash -c "[ \$(grep -c . '$STUB_DIR/approval-check.calls') -ge 2 ]"
+    wait_for 5 bash -c "[ ! -e '$common/driver-nudge' ]"
+    grep -q "nudged: polling now" "$BATS_TEST_TMPDIR/driver.out"
+    sleep 1 # back in a 30 s nap: no busy re-polling on a consumed nudge
+    ! driver_done
+    [ "$(calls approval-check)" -eq 2 ]
+    [ "$(claude_runs)" -eq 0 ]
+}
+
+@test "N3: a stale driver-nudge is removed at start; driver-pid holds the driver's pid until it exits" {
+    state
+    echo hang >"$STUB_DIR/wait-ci.$APP" # a wait, not a poll: only the start can remove the nudge
+    common=$(common_of "$REPO")
+    : >"$common/driver-nudge"
+    driver_bg
+    wait_for 10 bash -c "[ -s '$STUB_DIR/wait-ci.calls' ]"
+    wait_for 5 pid_file_is "$common/driver-pid" "$DRIVER"
+    [ ! -e "$common/driver-nudge" ]
+    stop_driver
+    [ "$(cat "$BATS_TEST_TMPDIR/stop.rc")" -eq 0 ]
+    [ ! -e "$common/driver-pid" ]
+    [ ! -e "$common/driver-nudge" ]
+}
+
+@test "N4: during a poll, a waiting sibling repo's common dir holds driver-pid; it's removed on exit" {
+    sibling travel-data
+    state await-approval "travel-app chunk/7-guide"
+    echo "waiting: travel-data chunk/3-data" >>"$REPO/.ai/STATE.md"
+    other_common=$(common_of "$OTHER")
+    : >"$other_common/driver-nudge" # stale: removed when the poll starts
+    driver_bg
+    wait_for 10 grep -q "$(cd "$OTHER" && pwd -P) --matches chunk/3-data" "$STUB_DIR/approval-check.calls"
+    pid_file_is "$other_common/driver-pid" "$DRIVER"
+    pid_file_is "$(common_of "$REPO")/driver-pid" "$DRIVER"
+    [ ! -e "$other_common/driver-nudge" ]
+    stop_driver
+    [ ! -e "$other_common/driver-pid" ]
+    [ ! -e "$(common_of "$REPO")/driver-pid" ]
+}
+
+@test "N5: a nudge in a waiting sibling repo ends the nap too; after the match its driver-pid goes, the own one stays" {
+    sibling travel-data
+    state await-approval "travel-app chunk/7-guide"
+    echo "waiting: travel-data chunk/3-data" >>"$REPO/.ai/STATE.md"
+    export NEXT_UNIT_INTERVAL=30 NEXT_UNIT_STOP_POLL=0.2
+    scenario 'init; canary; wait_for_file "'"$STUB_DIR"'/release"; progress; set_field next "interactive phone-check"; result "handed over"'
+    other_common=$(common_of "$OTHER")
+    driver_bg
+    wait_for 10 bash -c "[ \$(grep -c . '$STUB_DIR/approval-check.calls' 2>/dev/null || echo 0) -ge 2 ]"
+    sleep 0.5
+    : >"$STUB_DIR/approved.chunk_3-data"
+    : >"$other_common/driver-nudge"
+    wait_for 5 test -e "$STUB_DIR/claude.running.1" # the L0 starts at once, not after 30 s
+    [ ! -e "$other_common/driver-nudge" ]
+    [ ! -e "$other_common/driver-pid" ]
+    pid_file_is "$(common_of "$REPO")/driver-pid" "$DRIVER"
+    : >"$STUB_DIR/release"
+    wait_for 10 driver_done
+    [ "$(claude_runs)" -eq 1 ]
+}
+
+@test "N6: on exit the driver leaves a driver-pid that holds another (younger) driver's pid" {
+    state
+    echo hang >"$STUB_DIR/wait-ci.$APP"
+    common=$(common_of "$REPO")
+    driver_bg
+    wait_for 10 pid_file_is "$common/driver-pid" "$DRIVER"
+    echo 4194301 >"$common/driver-pid"
+    stop_driver
+    pid_file_is "$common/driver-pid" 4194301
 }

@@ -1,0 +1,9 @@
+# Protected paths (BUILD 6.1): one glob per line over repo-relative paths. `**` matches across
+# directories, `*` within one segment, `?` one character; blank lines and comments are ignored.
+.github/workflows/**
+lefthook.yml
+.claude/settings.json
+.claude/hooks/**
+.claude/agents/**
+scripts/gates/**
+scripts/approve
