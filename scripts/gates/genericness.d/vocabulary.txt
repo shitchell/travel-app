@@ -30,13 +30,17 @@ argv
 asia
 async
 atomically
+attr
 auth
 autocomplete
 avd
 avif
+awk
 backend
 backoff
+backticks
 barcode
+basename
 baz
 bcl
 bivvy
@@ -54,11 +58,14 @@ byhour
 cel
 cfworker
 charset
+chdir
 checkboxes
 checkin
+chgrp
 chinese
 chmod
 chooser
+chown
 ciphertext
 cjk
 cjs
@@ -67,6 +74,7 @@ cldr
 cli
 clo
 cmd
+colorbool
 com
 commitlint
 comparators
@@ -77,6 +85,7 @@ config
 configs
 const
 cors
+couldn
 couldsies
 crd
 creds
@@ -87,6 +96,7 @@ csv
 currentcolor
 customizable
 cuttable
+cwd
 dataset
 datetime
 dav
@@ -98,6 +108,7 @@ deferral
 del
 deliverable
 denylist
+desc
 dev
 dict
 dir
@@ -114,6 +125,8 @@ elif
 endpoint
 endpoints
 english
+enoent
+enum
 env
 esac
 esbuild
@@ -132,12 +145,14 @@ fallbacks
 fallthrough
 fbfc
 fff
+filename
 filtrex
 firebase
 fmt
 freq
 fromdateiso
 fsa
+fsck
 gcm
 genericness
 geo
@@ -155,13 +170,17 @@ gitkeep
 gitleaks
 gpgsign
 gps
+graphql
 gvp
 handcloth
 handoff
 hant
 hardcoded
 hasn
+heredoc
 hlc
+homedir
+hookspath
 hostname
 hostnames
 html
@@ -175,6 +194,7 @@ incl
 infra
 ing
 init
+instanceof
 ipv
 ish
 isn
@@ -190,9 +210,11 @@ json
 jsonforms
 jsonl
 komoot
+ksh
 lang
 latin
 lefthook
+linters
 listerine
 loadout
 loc
@@ -210,6 +232,7 @@ meteo
 minisearch
 mjs
 mkdir
+mkdtemp
 mktemp
 mosquitto
 mqtt
@@ -219,15 +242,19 @@ namespace
 namespaced
 namespaces
 nginx
+nohup
 nominatim
 november
+npm
 npmrc
+npx
 nrt
 ntfy
 nul
 nvmrc
 oidc
 onebag
+oneline
 openstreetmaps
 optionality
 org
@@ -240,7 +267,9 @@ param
 params
 parens
 parentless
+pathspec
 pdf
+perl
 photostructure
 php
 phrasebook
@@ -250,6 +279,7 @@ plaintext
 pluggable
 png
 pnpm
+pnpx
 powerbank
 pre
 preact
@@ -271,6 +301,7 @@ qty
 readlink
 readme
 readonly
+realpath
 realtime
 rebase
 rebases
@@ -278,6 +309,9 @@ rebrands
 rebuildable
 recomputed
 redact
+reflog
+refspec
+reland
 rem
 renderers
 repo
@@ -286,6 +320,7 @@ retro
 reversibility
 rfc
 rjsf
+rmdir
 robinson
 rom
 romanization
@@ -302,9 +337,12 @@ scratchpad
 sed
 seedable
 seeders
+sep
 sha
 shas
+shellcheck
 shortcodes
+shortlog
 slurpfile
 sortable
 src
@@ -312,15 +350,21 @@ sri
 ssh
 stackable
 standalone
+stdbuf
 stderr
 stdin
 stdout
 stepper
 steppers
+stringify
 stylelint
+subagent
 subarray
 subcommand
 subdomain
+submodule
+substring
+sudo
 svg
 swappable
 swimshoes
@@ -345,10 +389,13 @@ tsconfig
 tseslint
 tsx
 ttf
+tty
 twa
 tweakable
 txt
 typecheck
+typedef
+typeof
 tzdb
 tzid
 ubuntu
@@ -358,9 +405,13 @@ uint
 uli
 ulid
 uncached
+unclosed
 unix
+unlink
+unmerged
 unmet
 unordered
+unparseable
 unprocessed
 unrun
 unsanitized
@@ -372,6 +423,7 @@ upcaster
 upcasters
 upsert
 url
+urlmatch
 usb
 usr
 utc
@@ -398,6 +450,7 @@ webcal
 webmanifest
 webp
 weefancy
+whatchanged
 whitespace
 woff
 workbox
@@ -406,6 +459,7 @@ worktree
 worktrees
 wouldn
 wss
+xargs
 xdg
 xyz
 xzf
@@ -414,6 +468,7 @@ ymgni
 yml
 yyyy
 zod
+zsh
 
 # Place names in the design's worked examples (the reference trip). Generic words, but they
 # describe one real trip: kept pending a decision on scrubbing them from docs/.
