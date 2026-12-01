@@ -1,0 +1,3715 @@
+meta:
+  name: design
+  scope: implementation
+  inherits: travel-app
+decisions:
+  - id: D1
+    name: Register every collection in the data manifest
+    summary: The manifest (travel.json) registers each collection with its name, paths, schema ID, ID pattern, reference fields, identity, behaviors (inherit, flatten, merge, tickable, annotatable) and allowed mount roots. Core has no per-type branches.
+    rationale: "Claude's call: a new kind of data is then a registration, not a code change, and built-in and future types share one path."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:V3
+      - travel-app:P1
+      - travel-app:P2
+    origin:
+      - id: 55906359-8254-4146-8588-540322404906
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D2
+    name: Collections are objects keyed by ID
+    summary: A collection is a JSON object keyed by ID, stored as one file or a directory of files.
+    rationale: "Claude's call: keying by ID makes duplicates impossible by construction."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:V9
+      - travel-app:P12
+    origin:
+      - id: 31695425-6809-4807-8910-295878649193
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D3
+    name: Preserve unknown fields; warn, and let an x- prefix silence the warning
+    summary: Schemas allow additional properties; the validator warns on unknown keys unless prefixed x-; no tool strips anything.
+    rationale: "Claude's call: data written by a newer tool, a plugin or a hand edit is never lost, and a deliberate extension can say so."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - travel-app:P8
+    origin:
+      - id: 44854838-4803-4023-8515-543041418345
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D4
+    name: Vocabularies are data in vocab.json
+    summary: Tags, statuses, relation types, capabilities, comparators, categories and lookup tables live in vocab.json; schemas reference it and the validator enforces it.
+    rationale: "Claude's call: new vocabulary is a data edit, checked like any other data."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:V3
+      - travel-app:P1
+    origin:
+      - id: 19370631-1520-4793-8496-601474652248
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D5
+    name: Dot paths, tags, kits, placements and category are equal lenses
+    summary: No classification is privileged; the UI can group by any of them.
+    rationale: Claude's call, following the value of no privileged classification.
+    tags:
+      - claude-call
+      - data
+      - ui
+    maps_to:
+      - travel-app:G11
+      - travel-app:V6
+    origin:
+      - id: 02610898-5225-4257-8784-646772131755
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D6
+    name: Privacy classes with x-visibility on collections and fields
+    summary: 'x-visibility: private | shareable | public; only shareable fields can reach a stats export.'
+    rationale: "Claude's call: a cheap flex point toward sharing and aggregation that keeps private data out of any shared slice."
+    tags:
+      - claude-call
+      - data
+      - multi-user
+    maps_to:
+      - travel-app:G12
+      - travel-app:V11
+      - travel-app:P4
+    origin:
+      - id: 51160068-6567-4616-8201-925773378986
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D7
+    name: ID conventions per kind
+    summary: 'Catalog and authored entities: lowercase dot paths, kebab inside a segment. Models: brand.model or generic.<thing>. Owned units: model + #n. Trips: YYYY-MM-slug. Users: ~name. Device-created records and device IDs: ULIDs. Relations: <type-ish>.<slug>. IDs are unique within a type; reference fields declare their target type (x-ref); a field accepting several types uses {<type>: id}.'
+    rationale: "Claude's call: readable, stable, typed references that a person can write by hand."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:V9
+    origin:
+      - id: 14251466-8525-4498-8181-219659989465
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D8
+    name: Reserve ~, > and @ in IDs
+    summary: '~ is the user namespace; #n means an owned unit number only; tick and relation targets are typed objects, never string prefixes.'
+    rationale: "Claude's call (review round 1): one syntax for IDs, with room for namespaces and operators."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:V9
+      - travel-app:P12
+    origin:
+      - id: 44612815-6701-4870-8843-355098837067
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D9
+    name: Renames go through trip mv-id
+    summary: trip mv-id rewrites authored references. In v0 it may rebase the op log (fold everything into the tables, start fresh op files, history stays in git); the renames.json alias map is v1 scope.
+    rationale: 'Owner, for v0 scope and the op-log rebase: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope". Claude''s call: references stay valid without editing ops in place within a version.'
+    tags:
+      - owner-rationale
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - travel-app:R3
+      - travel-app:R6
+      - travel-app:X4
+    origin:
+      - id: 32578166-3121-4727-8319-464769304272
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D10
+    name: ULIDs for device-created records
+    summary: Ops, visits and device IDs use ULIDs.
+    rationale: "Claude's call: offline devices can't share a counter, and ULIDs sort by time."
+    tags:
+      - claude-call
+      - data
+      - sync
+    maps_to:
+      - travel-app:C13
+      - travel-app:G6
+      - travel-app:V5
+    origin:
+      - id: 02634295-1313-4635-8229-536509572089
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D11
+    name: Derive trip fields at resolve time
+    summary: Trip locations (legs + ancestors + memberships), countries, languages, nights, the Loadout, active Tasks, Events in range and the phrasebook are derived, never stored.
+    rationale: "Claude's call: one fact, one place."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:V3
+      - travel-app:P3
+    origin:
+      - id: 42534578-9847-4268-8990-653452267233
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D12
+    name: Bagging style is a trip field, not a kit
+    summary: 'The onebag preset only sets bagging: {style, bags}, so the concept is written once and combines with work, leisure or camping presets.'
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §2.4.'
+    tags:
+      - owner-rationale
+      - gear
+    maps_to:
+      - travel-app:G4
+      - travel-app:V3
+    origin:
+      - id: 34948077-7497-4199-8990-782857579325
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D13
+    name: Private details may live in the private data repo, marked private
+    summary: Booking references and similar data are allowed in the data repo with x-visibility private.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §2.4.'
+    tags:
+      - owner-rationale
+      - data
+    maps_to:
+      - travel-app:G7
+      - travel-app:V11
+    origin:
+      - id: 64319919-3196-4621-8805-404037877592
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D14
+    name: Two repositories, a public generic app and a private data repo per deployment
+    rationale: 'Claude''s call, accepted: the data is private while the app has no secrets, a private repo can''t be served free by the static host, and the split keeps the histories apart. (DESIGN-v20.md §2.5 records it as Claude''s call; DECISIONS-v15.md, "Decision summary (through v8)", attributes it to the owner.) Owner, for cloning and repo location: see travel-data docs/design/DECISIONS-v15.md, "Decision summary (through v8)".'
+    tags:
+      - claude-call
+      - owner-rationale
+      - architecture
+      - deployment
+    maps_to:
+      - travel-app:C2
+      - travel-app:G7
+      - travel-app:V8
+      - travel-app:V11
+    origin:
+      - id: 93851080-4853-4587-8721-420434983252
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D15
+    name: Every data path lives under a mount root
+    summary: catalog/ is the shared layer; ~<user>/ is a personal overlay holding annotations, owned units, kits, presets, relations, task templates, views, scorers, activities, trips, calendar, visits, ratings, settings, layouts, profiles, templates, state (ticks, clock, watermark, quarantine) and ops; every JSON file declares $schema.
+    rationale: "Claude's call (review round 1): every path is reachable through mounts, and per-user state never sits outside a user's root."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G1
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:P15
+    origin:
+      - id: 48063740-9613-4894-8884-438932220826
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D16
+    name: Ownership is derived from the mount root
+    summary: Everything under ~<user>/ is that user's, everything under catalog/ is intrinsic; an owner field is allowed only where it agrees with the root, and the validator checks it.
+    rationale: "Claude's call (review round 1): ownership was stored twice; deriving it keeps one source."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:P15
+    origin:
+      - id: 15481251-2258-4287-8574-403188075639
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D17
+    name: Annotatable catalog collections take per-user annotations
+    summary: An annotatable catalog collection is deep-merged with a user's partial records from the overlay.
+    rationale: "Claude's call: personal facts about shared records stay personal without copying the shared record."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:P15
+    origin:
+      - id: 13307713-1365-4054-8178-455408231472
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D18
+    name: Role, Model and Unit are separate entities
+    summary: A Role is what a thing is for; a Model is a product filling one or more Roles and declaring the Capabilities it provides; a Unit is one owned physical item with a status (active, lost, confiscated, consumed, given, retired). Effective tags are the union of role and model tags.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §3.1 and GLOSSARY.md, Role.'
+    tags:
+      - owner-rationale
+      - gear
+    maps_to:
+      - travel-app:G1
+      - travel-app:V9
+      - travel-app:V3
+    origin:
+      - id: 49729101-8781-4347-8586-176989274903
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D19
+    name: Personal role status lives in the overlay, not the catalog
+    summary: status (keep, review, upgrade, replace, wanted, retired, trip-dependent) is an annotation in ~user/roles.json; the catalog never depends on the overlay.
+    rationale: "Claude's call (review round 1): personal state in a shared catalog breaks multi-user use."
+    tags:
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:P15
+    origin:
+      - id: 77485064-2318-4892-8732-738236032455
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D20
+    name: Kit items and kit flattening
+    summary: A kit item is a role ID; {role, qty?, model?, instance?, when?, both?}; {kit, when?}; or one_of (a list, or a relation with prefer). qty is an int or CEL. Kits flatten recursively and cycles are rejected.
+    rationale: "Claude's call: bundles compose and nest without special cases."
+    tags:
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G1
+      - travel-app:G3
+      - travel-app:V3
+    origin:
+      - id: 68452481-1014-4616-8234-369068660051
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D21
+    name: one_of picks the first option that leaves no unmet hard Requirement
+    summary: The no-laptop rule needs no condition, since packing the laptop brings its Requirement, which selects the large power bank.
+    rationale: "Owner, for the idea: see travel-data docs/design/DESIGN-v20.md §3.4. Claude's call (the algorithm): choices fall out of requirements instead of duplicated conditions."
+    tags:
+      - owner-rationale
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G3
+      - travel-app:V3
+      - travel-app:P3
+    origin:
+      - id: 98844293-2011-4243-8711-529769190455
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D22
+    name: The relation form of one_of reuses a declared Alternatives row
+    rationale: "Claude's call (review round 1): equivalences like one large equals two small are written once."
+    tags:
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G2
+      - travel-app:V3
+    origin:
+      - id: 45868563-2469-4607-8545-434629986320
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D23
+    name: Relations live in their own table, never on the items
+    summary: relations.json in the catalog and in a user's overlay; directional types use from/to and symmetric types use a/b, so a one-way alternative can't be written.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §3.3.'
+    tags:
+      - owner-rationale
+      - gear
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:V3
+      - travel-app:P12
+    origin:
+      - id: 67548334-4803-4313-8190-259127734521
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D24
+    name: Relation types are data; their effects are named handlers
+    summary: 'vocab.json#relations declares symmetric, allowed endpoint kinds (targets) and effects; handlers register with registerRelationEffect, built-ins included; the validator warns on an unknown handler. Types: requires, alternatives, substitutes_for, pairs_with, consumes, triggers, depends_on, available_at.'
+    rationale: "Claude's call (review round 1): new relationship semantics need no schema change, and a type with no behavior is visible rather than silently inert."
+    tags:
+      - claude-call
+      - gear
+      - extensions
+    maps_to:
+      - travel-app:G2
+      - travel-app:V7
+      - travel-app:P1
+      - travel-app:P2
+      - travel-app:P7
+    origin:
+      - id: 43317634-7601-4987-8430-449852329433
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D25
+    name: Relation endpoints may be any entity, a set, or a capability spec
+    summary: '{role|model|kit|task|activity|location|trip: id}, a list meaning together, or {cap, min|max|eq}; triggers targets a Task template, depends_on a trip Task id resolved within the trip.'
+    rationale: "Claude's call: one relation shape covers every pairing; endpoint kinds are checked per type (review round 7)."
+    tags:
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G2
+      - travel-app:V7
+      - travel-app:P12
+    origin:
+      - id: 29865211-2515-4942-8778-443675798019
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D26
+    name: A relation under catalog is intrinsic; one under a user is theirs
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §3.3.'
+    tags:
+      - owner-rationale
+      - gear
+    maps_to:
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:P15
+    origin:
+      - id: 48244392-1025-4958-8993-767369189796
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D27
+    name: A when on a relation is an escape hatch
+    summary: The validator flags a relation condition that duplicates what requirements already decide.
+    rationale: "Claude's call: requirements decide applicability once; conditions on relations are for what they can't express."
+    tags:
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G3
+      - travel-app:V3
+      - travel-app:P3
+    origin:
+      - id: 48205843-6150-4999-8137-058207234923
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D28
+    name: Requirements live on the thing with the need
+    summary: 'A requires relation is active only when its source is in the Loadout (or always, for trip *). Targets: a role or model (strict) or a capability spec with a comparison operator, thresholds optionally CEL over the trip. Environment conditions are first-class. strength: hard (default) or soft; provides may carry requires_with.'
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §3.4.'
+    tags:
+      - owner-rationale
+      - gear
+    maps_to:
+      - travel-app:G1
+      - travel-app:G3
+      - travel-app:V3
+    origin:
+      - id: 32345186-0796-4711-8364-790730963164
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D29
+    name: Capabilities with units and combine rules; supply computed over the Loadout
+    summary: Capabilities in vocab.json#capabilities carry a unit and combine (sum or max).
+    rationale: "Claude's call: a need can be met by any combination of gear, computed rather than declared."
+    tags:
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G1
+      - travel-app:V3
+      - travel-app:H4
+    origin:
+      - id: 04738958-2416-4278-8029-584886261526
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D30
+    name: Shortfalls are computed by walking the Loadout's requirement graph
+    summary: 'shortfalls(loadout, swap X->Y): find dependents of X transitively, re-evaluate with Y, report clean or falls short with numbers, and report unmet-now shortfalls with no swap.'
+    rationale: "Owner, for the idea: see travel-data docs/design/DESIGN-v20.md §3.4. Claude's call (the algorithm)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G1
+      - travel-app:V2
+      - travel-app:P3
+    origin:
+      - id: 26156123-8288-4799-8405-424328092612
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D31
+    name: Candidates are derived by capability, in tiers
+    summary: "Tiers: packed, owned, obtainable at the location (available_at), improvised from packed items that aren't protected, buy before the trip. Declared alternatives are hints that boost the score; candidates leaving a hard requirement unmet are dropped unless none is clean."
+    rationale: "Claude's design, from stress tests. Owner accepted it without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §3.5."
+    tags:
+      - option-pick
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G1
+      - travel-app:V7
+      - travel-app:H4
+    origin:
+      - id: 68025914-8352-4714-8376-280887035734
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D32
+    name: Candidates are ranked by a named, editable CEL scorer that shows its terms
+    rationale: "Claude's design; the same mechanism as Stuff To Do sorts, and each candidate shows the terms that moved it. Owner accepted it without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §3.5."
+    tags:
+      - option-pick
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G11
+      - travel-app:V2
+      - travel-app:P19
+    origin:
+      - id: 39749398-6220-4518-8630-254638610608
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D33
+    name: Rating key is (trip, role, model, instance)
+    summary: instance is _ unless duplicate copies are rated differently by their job.
+    rationale: "Owner, for the key and the approval of the instance label: see travel-data docs/design/DESIGN-v20.md §4.1. Claude's call (the instance)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G10
+      - travel-app:V9
+    origin:
+      - id: 16099332-6849-4023-8608-622941066331
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D34
+    name: One rating leaf shape, {v, note?}
+    rationale: "Claude's call (review round 1): no bare numbers, so a value is never confused with an instance map."
+    tags:
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G10
+      - travel-app:V9
+      - travel-app:P12
+    origin:
+      - id: 71502182-3717-4279-8830-231776842289
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D35
+    name: The model, not the owned unit, is in the rating key
+    rationale: "Claude's call: identical units are interchangeable."
+    tags:
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G10
+      - travel-app:V1
+    origin:
+      - id: 75012174-4109-4272-8134-194888837107
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D36
+    name: Rating dimensions are data
+    summary: 'ratings/dimensions.json: usage (u), importance (i), enjoyment (e, for Activities, stored on Visits).'
+    rationale: "Claude's call: a new dimension is one entry."
+    tags:
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G10
+      - travel-app:V7
+      - travel-app:H1
+    origin:
+      - id: 25771421-0326-4653-8574-031680349867
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D37
+    name: History distinguishes rated 0 from not packed because a rule excluded it
+    summary: Recomputed from past trips' resolved Loadouts.
+    rationale: "Claude's call: that difference is the evidence for whether a rule earns its keep."
+    tags:
+      - claude-call
+      - gear
+    maps_to:
+      - travel-app:G10
+      - travel-app:V2
+      - travel-app:P3
+    origin:
+      - id: 54255614-0425-4622-8234-706924311441
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D38
+    name: Views are saved CEL queries over rows, run by app and CLI alike
+    summary: 'views.json: {source, where, group_by, order_by, params, sections}; built-ins include one role across trips, model vs previous model, cut candidates, insurance items used, alternatives grouped.'
+    rationale: "Claude's call: one query mechanism for history, lists and aggregates."
+    tags:
+      - claude-call
+      - gear
+      - expressions
+    maps_to:
+      - travel-app:G3
+      - travel-app:G10
+      - travel-app:V3
+      - travel-app:P24
+    origin:
+      - id: 70644720-4488-4215-8946-800428101405
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D39
+    name: Things-to-do terms
+    summary: Activity (catalog), Optional Activity (on a trip's optional list), Scheduled Activity (calendar entry), Task template (catalog, no dates), Task (always on a trip), Event (umbrella for anything with an at; not a collection).
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §5.1 and GLOSSARY.md, "Naming alternatives considered".'
+    tags:
+      - owner-rationale
+      - tasks
+    maps_to:
+      - travel-app:G1
+      - travel-app:V9
+      - travel-app:P20
+    origin:
+      - id: 65039724-7788-4263-8223-703869534917
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D40
+    name: trip.optional_activities, not trip.bucket
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §5.1.'
+    tags:
+      - owner-rationale
+      - tasks
+    maps_to:
+      - travel-app:G1
+      - travel-app:V9
+    considered:
+      trip.bucket:
+        rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §5.1.'
+      trip.ideas:
+        rationale: "Claude's call: doesn't match the chosen term exactly."
+    origin:
+      - id: 49265311-1244-4344-8813-061334180200
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D41
+    name: One shared relevance fragment for things to do
+    summary: where (location IDs), geo {lat, lon, radius_m}, window, priority, when, tags.
+    rationale: "Claude's call: every kind filters and ranks the same way."
+    tags:
+      - claude-call
+      - tasks
+    maps_to:
+      - travel-app:G11
+      - travel-app:V3
+    origin:
+      - id: 57820646-1566-4776-8348-856750725150
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D42
+    name: Tasks are always trip-scoped; templates carry no absolute dates
+    summary: tasks.json holds Task templates with relative (CEL) dues only; a Task is an entry in a trip's tasks list or brought in by triggers.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §5.2 and DECISIONS-v15.md, section "calendar direction (v12)".'
+    tags:
+      - owner-rationale
+      - tasks
+    maps_to:
+      - travel-app:G1
+      - travel-app:V5
+      - travel-app:R4
+    origin:
+      - id: 30153553-2556-4983-8717-211591246592
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D43
+    name: Task identity is (trip, id)
+    summary: id defaults to the template ID; set an explicit id to use a template twice; one-offs have no template, and an explicit id may not equal a different template's ID; the manifest declares identity [id] for trip.tasks.
+    rationale: "Claude's call (review round 6): one stable key for calendar UIDs, ticks and reminders."
+    tags:
+      - claude-call
+      - tasks
+    maps_to:
+      - travel-app:G1
+      - travel-app:V9
+      - travel-app:P12
+    origin:
+      - id: 39277187-8684-4859-8289-967741722728
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D44
+    name: Triggered vs listed Tasks
+    summary: 'A triggers relation inserts {id: template, template} when its source is active (a role or model in the Loadout, a kit resolved into it, a trip location, an activity on the trip). A listed entry with amends: true patches it without changing whether it appears; off: true switches it off for the trip; without amends the listing is unconditional. Task or trip trigger sources are errors.'
+    rationale: "Claude's call (review rounds 7-9): every combination of triggered and listed Tasks has one defined meaning."
+    tags:
+      - claude-call
+      - tasks
+    maps_to:
+      - travel-app:G1
+      - travel-app:G4
+      - travel-app:V9
+      - travel-app:P12
+    origin:
+      - id: 70800306-7359-4395-8268-267454470688
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D45
+    name: Restock Tasks come from consumes relations
+    summary: Active when the from role (or a model filling it) is in the Loadout; id is restock.<to role> always; template restock.<to role> if one exists, else the built-in generic restock template in defaults/tasks.json, whose CEL text uses the role variable.
+    rationale: "Claude's call (review rounds 8-11): consumed roles never collide, and a fork or user can override per role."
+    tags:
+      - claude-call
+      - tasks
+    maps_to:
+      - travel-app:G1
+      - travel-app:V3
+      - travel-app:P2
+    origin:
+      - id: 67232215-7097-4312-8469-400875441147
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D46
+    name: Overrides are keyed by occurrence key and bounded by the trip
+    summary: 'overrides: {<occurrence key>: {skip | at | text | zone}}; the validator rejects an override of a recurring Task whose at falls outside the trip and window, and warns on orphan keys.'
+    rationale: "Claude's call (review rounds 6-8): the data source for calendar overrides, and the trip bound can't be escaped through them."
+    tags:
+      - claude-call
+      - tasks
+    maps_to:
+      - travel-app:G1
+      - travel-app:V5
+      - travel-app:R4
+    origin:
+      - id: 44652419-1295-4120-8530-381373684664
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D47
+    name: One-off ticks omit the occurrence
+    summary: A one-off's reminder dedupe key is its due's local date-time; a date-only due uses calendar.allday_alarm_time.
+    rationale: "Claude's call (review round 8): moving a one-off's due never orphans its tick."
+    tags:
+      - claude-call
+      - tasks
+    maps_to:
+      - travel-app:G9
+      - travel-app:V5
+    origin:
+      - id: 54195506-0757-4502-8606-202669642382
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D48
+    name: Recurrence is bounded by the trip, enforced four ways
+    summary: DTSTART is the first rule occurrence on or after max(trip start, window.from); UNTIL is bounded by min(trip end, window.to) (date-only ends at 23:59:59; under the TZID fallback, the last original occurrence whose overridden local time falls within the bound). Enforced by schema, generator, validator and a test.
+    rationale: "Owner, for the trip bound itself: see travel-data docs/design/DESIGN-v20.md §5.2. Claude's call (the bound's exact form, review rounds 5-11)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - tasks
+      - reminders
+    maps_to:
+      - travel-app:G1
+      - travel-app:V5
+      - travel-app:R4
+      - travel-app:P5
+      - travel-app:C10
+    origin:
+      - id: 93649842-9240-4791-8486-700570187104
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D49
+    name: Task-relevant trips
+    summary: A trip is task-relevant from its earliest Task due (or prep_horizon_days before its start, default 30) until the later of its end and its latest open Task due; Stuff To Do, due occurrences and trip context include every task-relevant trip.
+    rationale: "Claude's call (review rounds 6-7): prep and post-trip Tasks don't silently drop out."
+    tags:
+      - claude-call
+      - tasks
+    maps_to:
+      - travel-app:G11
+      - travel-app:V5
+      - travel-app:P7
+    origin:
+      - id: 83218966-8716-4238-8996-753342222455
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D50
+    name: Prerequisites are dues before departure; ordering uses depends_on
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §5.2.'
+    tags:
+      - owner-rationale
+      - tasks
+    maps_to:
+      - travel-app:G1
+      - travel-app:V1
+    origin:
+      - id: 46131147-6560-4006-8576-407627844652
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D51
+    name: Core implements the needed RRULE subset itself
+    summary: DAILY/WEEKLY, BYHOUR/BYDAY, INTERVAL, UNTIL.
+    rationale: "Claude's call: the subset is small and its spec is stable."
+    tags:
+      - claude-call
+      - tasks
+    maps_to:
+      - travel-app:C20
+      - travel-app:P23
+    origin:
+      - id: 18329287-7181-4670-8919-944398407206
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D52
+    name: The calendar collection is the single home for dated things
+    summary: calendar/<year>.json; a trip includes entries by query (dates and location), adjusted with scheduled+ and scheduled-.
+    rationale: "Claude's call: one fact, one place."
+    tags:
+      - claude-call
+      - tasks
+    maps_to:
+      - travel-app:G2
+      - travel-app:V3
+      - travel-app:P3
+    origin:
+      - id: 30554324-8287-4895-8641-057696754091
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D53
+    name: Visits record check-ins, keyed by ULID
+    summary: '{activity, user, at, trip?, source (manual | geo-prompt | push | import), fix, enjoyment, note}; visit_count and last_visit power revisit filters; visits sync as ops.'
+    rationale: "Owner, for the visits table and revisit filters: see travel-data docs/design/DESIGN-v20.md §5.4. Claude's call (ULIDs, since devices create visits offline; source as a detection-quality signal)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - tasks
+      - location
+    maps_to:
+      - travel-app:G11
+      - travel-app:C13
+      - travel-app:P19
+    origin:
+      - id: 93638067-4462-4759-8494-090062593307
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D54
+    name: Three time types, declared per field
+    summary: date, local-datetime (wall-clock at a place) and instant (absolute); flights and buses are instants, most hand-entered times local-datetimes.
+    rationale: "Claude's call (review round 1): relative dues failed on date-only data, and zones were unspecified."
+    tags:
+      - claude-call
+      - time
+    maps_to:
+      - travel-app:C12
+      - travel-app:P16
+    origin:
+      - id: 13688921-3166-4518-8790-900255778005
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D55
+    name: One zone chain for local values
+    summary: own location or where, then the Leg covering the date, then the trip's first Leg, then calendar.home_tz, then the device; on a shared boundary day, the arriving Leg after the transfer and the departing Leg before it.
+    rationale: Claude's call (review rounds 1-10).
+    tags:
+      - claude-call
+      - time
+    maps_to:
+      - travel-app:G1
+      - travel-app:V9
+      - travel-app:P16
+    origin:
+      - id: 64141801-9631-4762-8661-897779219167
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D56
+    name: today and now follow the current location's zone; recurring Tasks fire there
+    rationale: "Claude's call: a daily 21:00 reminder means 21:00 wherever the user is."
+    tags:
+      - claude-call
+      - time
+    maps_to:
+      - travel-app:G1
+      - travel-app:V4
+      - travel-app:P16
+    origin:
+      - id: 03448914-4416-4239-8412-306474077752
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D57
+    name: Calendar-day arithmetic through days_before and days_after
+    summary: The validator warns on fixed-hour duration arithmetic over date fields.
+    rationale: "Claude's call, from a spike: a fixed duration lands at the wrong wall-clock time across DST."
+    tags:
+      - claude-call
+      - time
+    maps_to:
+      - travel-app:C12
+      - travel-app:P16
+      - travel-app:P6
+    origin:
+      - id: 48208956-8511-4920-8866-559296873375
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D58
+    name: CEL time types and functions
+    summary: Typed fields arrive as LocalDate or LocalDateTime, already zoned; date() is for literals only and is flagged zone-ambiguous; instant() converts for cross-zone comparison; today is a LocalDate, now a timestamp; comparison operators are registered for same-type pairs (wall-clock) and against timestamps.
+    rationale: Claude's call (review rounds 2-4, verified in the expression library).
+    tags:
+      - claude-call
+      - time
+      - expressions
+    maps_to:
+      - travel-app:C12
+      - travel-app:P16
+      - travel-app:P13
+    origin:
+      - id: 07038825-5988-4307-8112-038779635899
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D59
+    name: Literal-or-expression fields take CEL in object form
+    summary: '{"cel": "..."}; always-expression fields (when, string qty, scorers) stay plain strings.'
+    rationale: "Claude's call (review round 2): a date string is never mistaken for an expression."
+    tags:
+      - claude-call
+      - expressions
+    maps_to:
+      - travel-app:G3
+      - travel-app:V9
+      - travel-app:P13
+    origin:
+      - id: 24492667-8592-4276-8497-018697620106
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D60
+    name: One calendar series per recurring item, UID from the app identity
+    summary: UID is <trip>.<task> for Tasks and the entity ID for Scheduled Activities; the RRULE is written in floating time; per-occurrence differences are RECURRENCE-ID overrides with the same UID.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §5.5 and DECISIONS-v15.md, section "calendar direction (v12)".'
+    tags:
+      - owner-rationale
+      - reminders
+      - time
+    maps_to:
+      - travel-app:C10
+      - travel-app:H7
+      - travel-app:P17
+    considered:
+      Segmented series:
+        rationale: Outside-trip segments with their own UIDs renumbered on edits and double-fired; dropped once one series with overrides was shown to work.
+    origin:
+      - id: 46211910-6292-4443-8882-102885163029
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D61
+    name: The occurrence key is the local date-time
+    summary: YYYY-MM-DDTHH:MM; used for ticks, reminder dedupe and RECURRENCE-ID; in-app only, never a separate calendar UID.
+    rationale: "Claude's call (review round 5): defined once, so every layer agrees on which occurrence is meant."
+    tags:
+      - claude-call
+      - time
+      - tasks
+    maps_to:
+      - travel-app:G9
+      - travel-app:V3
+      - travel-app:P3
+    origin:
+      - id: 69751785-8399-4536-8534-101405203671
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D62
+    name: Overrides restate every property; skips are EXDATEs
+    summary: A skip suppresses any override for that occurrence; UNTIL and RECURRENCE-ID follow the series' DTSTART form; the validator checks each.
+    rationale: Claude's call, following RFC 5545 (review rounds 6-11).
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:C10
+      - travel-app:P5
+    origin:
+      - id: 23481854-3815-4352-8982-212695646987
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D63
+    name: TZID fallback if floating time is pinned
+    summary: "If spike 2 shows floating time doesn't follow a zone change: Task series use TZID in the first Leg's zone with overrides for other Legs' days; other series use calendar.home_tz; one VTIMEZONE per TZID from a vendored tzdb table."
+    rationale: "Claude's call: still one UID per series; pending spike 2's result."
+    tags:
+      - claude-call
+      - reminders
+      - time
+    maps_to:
+      - travel-app:C11
+      - travel-app:C10
+      - travel-app:P6
+    origin:
+      - id: 14532712-8602-4431-8920-911491365068
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D64
+    name: Locations form a hierarchy with inheritance and memberships
+    summary: A child inherits attributes from its parent (its own value wins); member_of adds non-geographic groupings that in_location can match; attributes are open, the well-known ones typed.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §6.1.'
+    tags:
+      - owner-rationale
+      - places
+    maps_to:
+      - travel-app:G1
+      - travel-app:V3
+      - travel-app:V6
+    origin:
+      - id: 82624315-8009-4226-8265-684868848646
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D65
+    name: Phrases form one pool; category membership is stored once on the phrase
+    summary: The reverse index is derived; the loader treats categories as a many-to-many link field, so a separate link table later is a storage-only change.
+    rationale: "Owner, for the pool and linked categories: see travel-data docs/design/DESIGN-v20.md §6.2. Claude's call (the link field)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - places
+    maps_to:
+      - travel-app:G2
+      - travel-app:V3
+      - travel-app:P3
+    origin:
+      - id: 89332091-5277-4360-8398-446701934439
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D66
+    name: The active language and a trip's phrasebook are derived from locations
+    rationale: "Claude's call: one fact, one place."
+    tags:
+      - claude-call
+      - places
+    maps_to:
+      - travel-app:G11
+      - travel-app:V3
+      - travel-app:P3
+    origin:
+      - id: 00697796-6271-4624-8952-234256732794
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D67
+    name: CEL through cel-js behind an Evaluator seam
+    summary: 'expr: "cel@1" in the manifest; the same library in browser, CLI and validator.'
+    rationale: "Claude's call: C-like syntax, list macros, typed functions, a pre-evaluation type checker, guaranteed termination, no eval (so a strict CSP works), and a multi-implementation spec with a second implementation as fallback. Owner's input on syntax: see travel-data docs/design/DESIGN-v20.md §7."
+    tags:
+      - claude-call
+      - expressions
+    maps_to:
+      - travel-app:G3
+      - travel-app:C8
+      - travel-app:P13
+      - travel-app:P4
+    considered:
+      '@bufbuild/cel':
+        rationale: Larger, and hits eval-style code under the CSP; kept as the fallback implementation of the same spec.
+      JEXL:
+        rationale: No macros or typed functions, stale, and hits eval.
+      filtrex:
+        rationale: Compiles to JS, so fails the strict CSP; no list macros.
+      expr-eval:
+        rationale: Critical security advisories, and hits eval.
+      JSONLogic:
+        rationale: Safe, but unreadable inline.
+    origin:
+      - id: 93718984-0315-4585-8473-890439397392
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D68
+    name: One table of CEL variables and functions shared by app and CLI
+    summary: Variables trip, today, now, location, settings, params, row, role; functions in_location, owned, visit_count, last_visit, tagged, during, date, instant, days_before, days_after, least, greatest, sum, avg.
+    rationale: "Claude's call: identical semantics everywhere."
+    tags:
+      - claude-call
+      - expressions
+    maps_to:
+      - travel-app:G3
+      - travel-app:V3
+      - travel-app:P24
+    origin:
+      - id: 71197307-6493-4586-8102-247534831516
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D69
+    name: Lookup tables are data
+    summary: vocab.json#tables, read with table(name, key).
+    rationale: "Claude's call: new tables need no code."
+    tags:
+      - claude-call
+      - expressions
+    maps_to:
+      - travel-app:G2
+      - travel-app:V7
+      - travel-app:P1
+    origin:
+      - id: 14331537-7016-4419-8089-650597757435
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D70
+    name: Presets merge left to right, the trip last
+    summary: resolved = merge(...merge(merge({}, P1), P2)..., trip), with extends expanded in place; merging happens before conditions are evaluated.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §8.'
+    tags:
+      - owner-rationale
+      - data
+    maps_to:
+      - travel-app:G4
+      - travel-app:V3
+    origin:
+      - id: 01550811-0521-4766-8322-759348055309
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D71
+    name: Merge operators
+    summary: Objects merge recursively, scalars replace, null deletes; lists replace by default (key or key=), key+ appends, key- removes, +key prepends, key* upserts (with after/before), key@ reorders; order within a layer is replace, -, +, *, @.
+    rationale: "Owner, for the merge semantics: see travel-data docs/design/DESIGN-v20.md §8. Claude's call (the syntax)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G4
+      - travel-app:V4
+      - travel-app:V3
+    origin:
+      - id: 26735557-9068-4453-8138-458983103849
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D72
+    name: List identity is declared per list in the manifest; merge ops are a registry
+    summary: A string's value, else the identity the manifest declares (kit items role+instance, legs location+from, optional activities activity); registerMergeOp.
+    rationale: "Claude's call (review round 1): no hardcoded merge identity in core."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G4
+      - travel-app:V3
+      - travel-app:P1
+    origin:
+      - id: 47876927-7537-4796-8797-312933250823
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D73
+    name: trip resolve --explain shows which layer set each field
+    rationale: "Claude's call: stacked presets stay understandable."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G4
+      - travel-app:V2
+      - travel-app:P19
+    origin:
+      - id: 72313131-2863-4924-8795-982659212291
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D74
+    name: JSON Schema 2020-12 with Ajv, compiled standalone at build time and bundled
+    summary: Bundled with esbuild; gates are the build error, any external:true import in the metafile, any "Dynamic require of" in the output, and a CSP-strict browser test calling every compiled validator once; x-* keywords registered.
+    rationale: "Claude's call: language-neutral, editor autocomplete through $schema, runs in app and CI; build-time compilation keeps the strict CSP."
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:C8
+      - travel-app:C9
+      - travel-app:R10
+    considered:
+      Zod:
+        rationale: TypeScript-only; not language-neutral.
+      Pydantic:
+        rationale: Python-only.
+      CUE:
+        rationale: Doesn't run in the browser app and CI alike as simply.
+    origin:
+      - id: 22738776-2594-4179-8133-274705675985
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D75
+    name: The validator's passes
+    summary: schema; references (x-ref, md and file targets, rating keys, op targets, relation endpoints); graph (cycles, duplicate identities after merge); expressions (parse, type-check, resolve every trip); requirements (shortfalls); semantic warnings; settings (every key read is declared); secrets; privacy.
+    rationale: Claude's call.
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - travel-app:P5
+    origin:
+      - id: 64202334-7938-4995-8468-590418235339
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D76
+    name: The validator runs as a pre-commit hook and in the data repo's CI
+    summary: trip fmt sorts keys and normalizes whitespace, reports non-conforming IDs and never persists derived data; schemas are the source of TypeScript types.
+    rationale: Claude's call (review round 1 for fmt).
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - travel-app:P5
+      - travel-app:P3
+    origin:
+      - id: 88058449-7019-4048-8989-401457764442
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D77
+    name: In v0, breaking changes ship a one-shot transform; migration machinery is v1
+    summary: Kept in v0, the schema-version stamps, the app refusing newer schemas, and stale-change reporting. Deferred to v1, op upcasters, renames.json alias folding, the settings and layout read-time migration runner, and trip migrate as an engine.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope". The op-log rebase was confirmed without a stated reason (option pick), same place.'
+    tags:
+      - owner-rationale
+      - option-pick
+      - phasing
+      - data
+    maps_to:
+      - travel-app:X4
+      - travel-app:R13
+      - travel-app:V1
+    origin:
+      - id: 69829834-6122-4054-8366-828643624983
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D78
+    name: Vite, TypeScript and Preact with a small signal store; everything below the UI is plain TS in core
+    rationale: "Claude's call: a small, fast stack, with all logic in a shared core the CLI also runs."
+    tags:
+      - claude-call
+      - architecture
+    maps_to:
+      - travel-app:G5
+      - travel-app:V1
+      - travel-app:P24
+    origin:
+      - id: 21495473-1383-4659-8638-136930765273
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D79
+    name: One resolver everywhere; the app resolves normalized collections itself
+    rationale: "Claude's call: toggles re-evaluate live, and the app and CLI can't disagree."
+    tags:
+      - claude-call
+      - architecture
+    maps_to:
+      - travel-app:G6
+      - travel-app:V3
+      - travel-app:P24
+    origin:
+      - id: 09264313-3897-4592-8915-464273804341
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D80
+    name: trip build produces bundle.json
+    summary: Collections, markdown pre-rendered (markdown-it + DOMPurify) plus plain text for search, a content-hash version, schema and build time; PDFs and images are content-addressed side files.
+    rationale: "Claude's call: one validated snapshot to fetch, cache and swap."
+    tags:
+      - claude-call
+      - architecture
+      - sync
+    maps_to:
+      - travel-app:G6
+      - travel-app:G2
+      - travel-app:V3
+    origin:
+      - id: 54320572-3925-4883-8247-583144793160
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D81
+    name: Service worker with an offline-first shell and atomic bundle swaps
+    summary: Workbox through vite-plugin-pwa precaches the shell; the bundle is network-first with a short timeout and falls back to the last good copy in IndexedDB; the app renders from IndexedDB at once, validates any fetched bundle and swaps it in atomically; it requests persistent storage.
+    rationale: "Claude's call: a bad bundle never replaces a good one, and nothing in the render path needs the network."
+    tags:
+      - claude-call
+      - architecture
+    maps_to:
+      - travel-app:G6
+      - travel-app:V5
+      - travel-app:P25
+    origin:
+      - id: 27408173-2732-4606-8648-750411450316
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D82
+    name: MiniSearch in a worker for search
+    rationale: "Claude's call: small, and indexes collections, phrases in every language and markdown sections."
+    tags:
+      - claude-call
+      - architecture
+    maps_to:
+      - travel-app:G11
+      - travel-app:V1
+      - travel-app:C20
+    considered:
+      FlexSearch:
+        rationale: Bigger.
+      Fuse.js:
+        rationale: Its latest release was too new to pin.
+    origin:
+      - id: 18841231-7591-4963-8785-397290995045
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D83
+    name: Hash routing
+    rationale: "Claude's call: works on any static host with relative paths."
+    tags:
+      - claude-call
+      - architecture
+    maps_to:
+      - travel-app:C1
+      - travel-app:G5
+      - travel-app:V10
+    origin:
+      - id: 26377549-0945-4358-8708-546989627218
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D84
+    name: The app shows the fold of bundle tables, clock, tail and local outbox
+    summary: The bundle carries tables, state/clock.json, folded_through per device, quarantined op IDs and the unfolded tail; the app folds them with the local outbox using the same core fold as CI.
+    rationale: "Claude's call (review round 1): a reinstalled or lagging device never loses or regresses a tick."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:G6
+      - travel-app:G9
+      - travel-app:V5
+      - travel-app:P24
+    origin:
+      - id: 84532418-6313-4813-8710-897568398532
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D85
+    name: Fetch the bundle with the raw media type; budget it in CI
+    summary: CI warns at 2 MB and fails at 8 MB; the MQTT retained bundle uses the same budget; side files stay lazy.
+    rationale: "Claude's call (review round 1): the contents API returns full JSON only up to 1 MB."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C6
+      - travel-app:H5
+    origin:
+      - id: 71768349-1843-4543-8539-017589518658
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D86
+    name: Outbox durability
+    summary: Diagnostics shows whether storage is persisted and the count of unsynced ops; a one-off Background Sync registration flushes the outbox; "Export outbox" saves unsynced ops to a file.
+    rationale: Claude's call (review round 1).
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C15
+      - travel-app:P7
+      - travel-app:V5
+    origin:
+      - id: 96431403-4619-4805-8219-378386893528
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D87
+    name: The CSP is built from the host allowlist
+    summary: Allowlist = the config schema's public defaults + hosts named in config.json + config.extraHosts; overrides naming another host are rejected with a clear message; policy default-src 'self', script-src 'self' plus the boot-script hash, style-src 'self', worker-src 'self' blob:, img-src with allowlisted tile hosts, connect-src with allowlisted hosts.
+    rationale: "Claude's call (review round 2): a fixed CSP and runtime overrides would otherwise contradict each other."
+    tags:
+      - claude-call
+      - deployment
+      - architecture
+    maps_to:
+      - travel-app:C8
+      - travel-app:R9
+      - travel-app:V11
+    origin:
+      - id: 21960234-2291-4171-8460-341129821873
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D88
+    name: Meta-CSP mitigations
+    summary: Pairing and PAT screens refuse to render when framed; self-hosted deploys send the full policy as headers from the same build step.
+    rationale: Claude's call (review round 2).
+    tags:
+      - claude-call
+      - deployment
+    maps_to:
+      - travel-app:C1
+      - travel-app:V11
+    origin:
+      - id: 68875403-0021-4428-8031-958753705468
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D89
+    name: One build per deployment config
+    summary: The CSP meta tag, manifest.webmanifest and config.json are generated per deployment; travel-app ships generic pages.yml and self-host.yml workflows, enabled by repository variables; vite-plugin-pwa injects no inline script.
+    rationale: "Claude's call (review round 3): a static host can't vary these per request."
+    tags:
+      - claude-call
+      - deployment
+    maps_to:
+      - travel-app:C1
+      - travel-app:V8
+      - travel-app:G5
+    origin:
+      - id: 25211358-0688-4011-8713-980387089646
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D90
+    name: Deployment specifics come only through a build-time config.json
+    summary: Validated against schema/deploy-config.json; every block optional (an empty config gives a clean working setup); only public values (URLs, the VAPID public key); public third-party services have schema defaults.
+    rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Generic app (§10.1).'
+    tags:
+      - owner-rationale
+      - deployment
+    maps_to:
+      - travel-app:V8
+      - travel-app:G12
+      - travel-app:R2
+      - travel-app:R8
+    origin:
+      - id: 03445346-3820-4890-8133-456354275353
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D91
+    name: config.json is assembled from repository variables
+    summary: One JSON variable or per-block variables; validated before deploy; a fork sets its own or none.
+    rationale: 'Owner, for pipeline variables: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Generic app and config pattern precedent.'
+    tags:
+      - owner-rationale
+      - deployment
+    maps_to:
+      - travel-app:V8
+      - travel-app:G5
+    origin:
+      - id: 51510982-1330-4579-8284-310106946923
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D92
+    name: Runtime overrides win over infra defaults, within the allowlist
+    summary: Join codes, pairing and advanced device settings override config values; settings never require config.
+    rationale: "Claude's call: one deployment can serve several users with different infrastructure."
+    tags:
+      - claude-call
+      - deployment
+    maps_to:
+      - travel-app:G12
+      - travel-app:V4
+      - travel-app:R9
+    origin:
+      - id: 35122887-9082-4989-8657-450711079410
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D93
+    name: CI builds once with an empty config and scans for hosts
+    summary: Fails if the output contains any host outside the schema's public defaults; a test asserts the app boots and runs the offline loop with no config.
+    rationale: "Claude's call: a personal value can't slip into the generic build unnoticed."
+    tags:
+      - claude-call
+      - deployment
+      - validation
+    maps_to:
+      - travel-app:V8
+      - travel-app:R2
+      - travel-app:P5
+      - travel-app:G12
+    origin:
+      - id: 08770184-0693-4110-8254-593255754920
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D94
+    name: Branding and the web manifest come from config
+    rationale: "Claude's call (review round 2): a fork rebrands with variables, not code."
+    tags:
+      - claude-call
+      - deployment
+    maps_to:
+      - travel-app:V8
+      - travel-app:G12
+    origin:
+      - id: 64087161-6544-4897-8816-470336445899
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D95
+    name: The current user comes from the data manifest at pairing
+    rationale: "Claude's call (review round 2): never from defaults; it sets the overlay root and the ops actor."
+    tags:
+      - claude-call
+      - deployment
+      - multi-user
+    maps_to:
+      - travel-app:G12
+      - travel-app:V8
+      - travel-app:P15
+    origin:
+      - id: 84690207-6843-4035-8701-847119728743
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D96
+    name: Generic docs in the app repo; deployment notes and the verbatim decision log in the data repo
+    rationale: "Claude's call (review round 2): rationale quotes name a deployment's infrastructure."
+    tags:
+      - claude-call
+      - deployment
+    maps_to:
+      - travel-app:V8
+      - travel-app:R2
+      - travel-app:G12
+    origin:
+      - id: 94778524-8221-4915-8857-632526230108
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D97
+    name: Plugins are build-time packages with a static descriptor and one register entry point
+    summary: config.plugins lists [{package, hosts?}]; each package exports meta {hosts?, manifest?} read by the build, and register(api) for runtime code and registerDefaults; built-ins use the same path from core-plugins; later plugins win on duplicate built-in IDs, with a warning; profile kinds are an extendable vocabulary.
+    rationale: "Claude's call (review rounds 3-5): plugins must be bundled under the CSP, and built-ins and plugins share one path."
+    tags:
+      - claude-call
+      - extensions
+      - architecture
+    maps_to:
+      - travel-app:C8
+      - travel-app:P2
+      - travel-app:G12
+      - travel-app:V7
+    origin:
+      - id: 65285410-0347-4851-8572-610604033696
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D98
+    name: Data-declared collections bring schemas; the browser uses an interpreting validator
+    summary: Schemas in the data repo's schema/ folder; an interpreting validator with no code generation (candidate @cfworker/json-schema) in a restricted dialect; CI runs both validators over the data.
+    rationale: "Claude's call (review rounds 3-4): data-declared collections need validation under the strict CSP."
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:C8
+      - travel-app:G2
+      - travel-app:P1
+    origin:
+      - id: 48340876-1805-4445-8785-345157485415
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D99
+    name: A built-in collection manifest in defaults, extended by the data manifest
+    rationale: "Claude's call (review round 3): an empty-config or safe-route boot can still merge built-in defaults."
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:G6
+      - travel-app:V3
+      - travel-app:P25
+    origin:
+      - id: 13948461-7688-4292-8926-457971747605
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D100
+    name: Source and Parser interfaces, mounted at roots
+    summary: Source {id, kind, caps, head, list?, read, write?, watch?}; Parser {ext, parse}; registerSource and registerParser for built-ins too; mounts in order, catalog at /catalog and the overlay at /~user; collisions are errors unless override; the manifest maps collections to paths; CSVs are typed by the target schema.
+    rationale: "Claude's call: pluggable sources and parsers with one path."
+    tags:
+      - claude-call
+      - sync
+      - extensions
+    maps_to:
+      - travel-app:G7
+      - travel-app:V7
+      - travel-app:P2
+    origin:
+      - id: 52673370-2810-4263-8138-072829132315
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D101
+    name: Built-in adapters github, url and file
+    rationale: Claude's call.
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:G7
+      - travel-app:V10
+    origin:
+      - id: 32786696-5857-4031-8204-669968392494
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D102
+    name: A fine-grained PAT scoped to the data repo, stored on the device
+    summary: Contents read and write plus metadata read, expiring within a year, stored in IndexedDB; risks mitigated by no third-party scripts, a strict CSP, DOMPurify, a single-purpose origin, revocation and expiry.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §11.3 and DECISIONS-v15.md, "Decision summary (through v8)".'
+    tags:
+      - owner-rationale
+      - sync
+    maps_to:
+      - travel-app:G9
+      - travel-app:V11
+      - travel-app:C7
+    considered:
+      OAuth device flow:
+        rationale: The git host's token endpoints send no CORS headers, so it would need a proxy.
+    origin:
+      - id: 98828137-5070-4851-8276-411522584244
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D103
+    name: The outbox flushes as one PUT per flush, serially, with retry
+    summary: On 409 or 422, re-GET content and sha, re-append, retry with jittered backoff; every line ends in a newline; roll over to a new part file before 512 KB; duplicates from a lost response are absorbed by ULID dedupe.
+    rationale: "Claude's call (review rounds 1-5): the contents API needs serial writes and returns no content above 1 MB."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C6
+      - travel-app:H5
+      - travel-app:R11
+    origin:
+      - id: 26860145-9369-4371-8615-764264078645
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D104
+    name: A ULID device ID per install
+    summary: A fresh install creates its own op file on first flush and never adopts an old device's file.
+    rationale: Claude's call (review round 1).
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C13
+      - travel-app:R11
+      - travel-app:V5
+    origin:
+      - id: 76229541-0275-4861-8756-216087304320
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D105
+    name: One data-repo CI workflow with an atomic two-branch push
+    summary: 'On push to main: validate, apply-ops, build, the .ics feed; commit folded tables to main and the bundle as one orphan commit on bundle, pushed atomically with a lease read from ls-remote (empty on first run); permissions contents write; retry up to 5 only on non-fast-forward; no PR or required-check rules; publish the feed gist; no scheduled reminder workflow.'
+    rationale: "Claude's call (review rounds 1-7): main never advances without its bundle, and bundle history never accumulates."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C14
+      - travel-app:R12
+      - travel-app:G9
+    origin:
+      - id: 93693860-7258-4199-8647-135154082220
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D106
+    name: Authored-file errors fail CI hard; invalid ops are quarantined
+    summary: Quarantined ops are skipped, listed in the bundle's diagnostics and kept in the log.
+    rationale: "Claude's call (review round 2): authored mistakes must be seen, and one bad op never blocks everyone's bundle."
+    tags:
+      - claude-call
+      - sync
+      - validation
+    maps_to:
+      - travel-app:G9
+      - travel-app:V5
+      - travel-app:P7
+    origin:
+      - id: 65104466-8663-4101-8176-740729029673
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D107
+    name: A rejected CI push resets, folds again and pushes again
+    rationale: "Claude's call (review round 3): the fold is idempotent, so this converges; a rebase was not conflict-free once authoring ops fold into files."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C14
+      - travel-app:R12
+    origin:
+      - id: 65121423-0059-4444-8074-075725190640
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D108
+    name: The CLI writes relayed ops to its own relayed file
+    rationale: "Claude's call (review round 1): it never writes into a phone's file; fold dedupes by ULID."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:R11
+      - travel-app:C13
+      - travel-app:V5
+    origin:
+      - id: 04586714-3653-4444-8051-371403650012
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D109
+    name: PAT handoff by QR, with a 401 path and an expiry warning
+    summary: trip pair --github prints a QR with the PAT; on 401 the outbox is kept and a re-pair banner shows; the CLI reads the expiry header at pairing and puts it in the QR; diagnostics warns 14 days ahead.
+    rationale: "Claude's call (review rounds 1-2): no typing long tokens, and the browser can't read the expiry header."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C7
+      - travel-app:V2
+      - travel-app:P7
+    origin:
+      - id: 78754853-9266-4135-8100-656462822580
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D110
+    name: A secrets table, and the validator refuses secret patterns in data
+    rationale: Claude's call (review round 1).
+    tags:
+      - claude-call
+      - sync
+      - validation
+    maps_to:
+      - travel-app:R8
+      - travel-app:V11
+      - travel-app:G7
+    origin:
+      - id: 35340486-9723-4052-8850-638737282824
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D111
+    name: GitHub API responses are fetched with no-store and the app's own ETag
+    rationale: "Claude's call (review round 2): responses carry a 60-second public cache."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C6
+      - travel-app:G9
+      - travel-app:V5
+    origin:
+      - id: 13361546-5928-4399-8166-394874173275
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D112
+    name: Layered sync - git as source of truth, an MQTT relay for live, Web Push as doorbell
+    summary: Git works alone if everything else is down; an operator-run MQTT broker carries an encrypted retained bundle and QoS 1 ops; Web Push rings the doorbell; browser peer-to-peer is optional (phase 4).
+    rationale: 'Claude''s call: literal peer-to-peer to an offline phone across NATs is impossible, while no server holding plaintext is achievable with end-to-end encryption over a relay. Owner''s input on a relay: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Fallback relay.'
+    tags:
+      - claude-call
+      - owner-rationale
+      - sync
+    maps_to:
+      - travel-app:G8
+      - travel-app:C4
+      - travel-app:V11
+    considered:
+      WebRTC peer-to-peer:
+        rationale: Needs TURN for many networks and fails when the phone is offline at push time; phase 4 only.
+    origin:
+      - id: 52103173-4358-4073-8383-627125603776
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D113
+    name: Relay requirements for any deployment
+    summary: An MQTT broker over wss with per-user ACLs (one topic root per user), persistence, deliberate queue limits and session expiry, and retained messages; the CLI subscriber and phone use a fixed client ID, clean false and QoS 1; verified in the seam spike.
+    rationale: Claude's call (review round 1).
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C21
+      - travel-app:P6
+    origin:
+      - id: 47240019-8701-4565-8432-102283575758
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D114
+    name: One browsing context holds the MQTT connection
+    summary: Web Locks; the visible context takes the lock with steal.
+    rationale: "Claude's call (review rounds 2-3): two contexts on one fixed client ID kick each other off."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C21
+      - travel-app:V5
+    origin:
+      - id: 17881343-4387-4306-8591-377368924396
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D115
+    name: Web Push as the doorbell, behind a Doorbell interface, with ntfy as an alternative
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §12.3 and DECISIONS-v15.md, "Decision summary (through v8)".'
+    tags:
+      - owner-rationale
+      - sync
+      - reminders
+    maps_to:
+      - travel-app:G8
+      - travel-app:V10
+      - travel-app:P4
+    origin:
+      - id: 36887936-3319-4371-8882-594345662012
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D116
+    name: Versioned join codes in QR byte mode
+    summary: 'trip1: + raw JSON {v, relay?, room, key, source?, push?}; byte mode with ECC L; the CLI checks terminal width and falls back to PNG/SVG or a local HTML page; the phone scans with BarcodeDetector, jsQR as fallback, then paste; the PAT QR is always separate; trip pair registers the push sender token.'
+    rationale: "Claude's call (review rounds 3-5, measured): a realistic payload fits a terminal QR, and a shared join code never carries a PAT."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:R8
+      - travel-app:V11
+      - travel-app:G12
+    origin:
+      - id: 64792031-5581-4368-8575-801675383613
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D117
+    name: End-to-end encrypted payloads with topic-bound associated data
+    summary: Topics derive from the room; payloads are AES-GCM; broker credentials protect the broker, not the data; re-pairing rotates room and key.
+    rationale: "Claude's call: no server of ours holds plaintext."
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:V11
+      - travel-app:C4
+      - travel-app:P21
+    origin:
+      - id: 72167477-5838-4995-8216-981062193081
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D118
+    name: A Transport interface; the MQTT client is lazy-loaded
+    summary: connect, publish, on, onPresence?, disconnect; modeled on a relay seam proven in a prior project.
+    rationale: "Claude's call: a later peer-to-peer or backend transport is a new adapter."
+    tags:
+      - claude-call
+      - sync
+      - extensions
+    maps_to:
+      - travel-app:C20
+      - travel-app:H9
+      - travel-app:P4
+    origin:
+      - id: 62055261-4154-4999-8719-937532668841
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D119
+    name: No native shell; background geolocation stays behind a provider seam
+    rationale: "Claude's call: background geolocation is the one capability that would justify a native shell."
+    tags:
+      - claude-call
+      - architecture
+    maps_to:
+      - travel-app:X2
+      - travel-app:C3
+      - travel-app:V1
+    origin:
+      - id: 50258633-9235-4702-8533-066738177310
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D120
+    name: The op shape
+    summary: "{v, id, dev, actor, hlc, target {collection, key}, field, op (set, unset, add, remove), value, base}; targets use registered collection names; the user is the op file's mount root."
+    rationale: Claude's call (review rounds 1-2).
+    tags:
+      - claude-call
+      - edits
+    maps_to:
+      - travel-app:G9
+      - travel-app:R5
+      - travel-app:V7
+    origin:
+      - id: 09311849-9266-4285-8903-090558343522
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D121
+    name: The fold watermark is a line count per op file
+    summary: state/watermark.json; folding never moves ops; the unfolded tail is every line past the watermark.
+    rationale: "Claude's call (review round 3): clock-independent, and exact for append-only files holding many devices' ops."
+    tags:
+      - claude-call
+      - edits
+    maps_to:
+      - travel-app:C13
+      - travel-app:R6
+    origin:
+      - id: 58841820-3508-4468-8398-892558380569
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D122
+    name: Monotonic ULIDs for identity; HLCs for ordering
+    rationale: "Claude's call (review round 3): a wrong device clock can't hide or reorder ops."
+    tags:
+      - claude-call
+      - edits
+    maps_to:
+      - travel-app:C13
+      - travel-app:V5
+    origin:
+      - id: 43950482-2118-4109-8802-135942271012
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D123
+    name: Quarantined ops are listed and retried on every fold
+    rationale: "Claude's call (review round 3): they never fall behind the watermark unprocessed."
+    tags:
+      - claude-call
+      - edits
+    maps_to:
+      - travel-app:V5
+      - travel-app:G9
+      - travel-app:P7
+    origin:
+      - id: 32629852-6611-4958-8612-690634310581
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D124
+    name: Outbox ops are delivered, then retired
+    summary: Delivered when this device's own PUT containing it succeeded; retired when delivered, at or below folded_through for this device, and not quarantined; folded_through comes only from the device's own files; a delivered op CI quarantined is excluded locally and shown as quarantined.
+    rationale: "Claude's call (review rounds 4-6): a relay drop can never retire an op that git never received."
+    tags:
+      - claude-call
+      - edits
+      - sync
+    maps_to:
+      - travel-app:V5
+      - travel-app:G9
+      - travel-app:P7
+    origin:
+      - id: 66291432-0246-4678-8760-175057049648
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D125
+    name: Typed tick targets
+    summary: '{trip, item: {type, id, instance?, occurrence?}}; a collection becomes tickable by declaring the tickable behavior.'
+    rationale: "Claude's call (review round 1): no string prefixes, and plugin collections are tickable the same way."
+    tags:
+      - claude-call
+      - edits
+    maps_to:
+      - travel-app:G9
+      - travel-app:V9
+      - travel-app:P1
+    origin:
+      - id: 36616051-3128-4450-8897-963403171180
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D126
+    name: An editable-fields registry
+    summary: '{collection, field, type, policy: lww}; growing toward full editing means adding registrations.'
+    rationale: Claude's call.
+    tags:
+      - claude-call
+      - edits
+    maps_to:
+      - travel-app:G9
+      - travel-app:V7
+      - travel-app:P1
+    origin:
+      - id: 30715859-1984-4190-8415-016974047036
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D127
+    name: Op log for editable fields, files for authored data
+    summary: Editable fields (ticks, ratings, visits, user settings, layout) are authoritative in the op log, with tables as a rebuildable cache; authored data (trips, kits, roles, relations) is authoritative in files, with authoring ops folded into them by apply-ops.
+    rationale: "Claude's call (review rounds 1-3): one rule, one source of truth per datum."
+    tags:
+      - claude-call
+      - edits
+    maps_to:
+      - travel-app:G9
+      - travel-app:V3
+      - travel-app:P3
+    origin:
+      - id: 79642774-8412-4159-8118-527720781083
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D128
+    name: Last write wins per field, by HLC
+    summary: base is kept so a smarter policy can be added later.
+    rationale: "Claude's call: one user means a same-field conflict is a change of mind, per-field granularity keeps fields independent, and the HLC survives wrong clocks. Owner's input on LWW: see travel-data docs/design/DESIGN-v20.md §13.3."
+    tags:
+      - claude-call
+      - owner-rationale
+      - edits
+    maps_to:
+      - travel-app:C17
+      - travel-app:X3
+      - travel-app:V1
+    considered:
+      Conflict-free replicated data types:
+        rationale: Heavy, and their documents are opaque in git.
+    origin:
+      - id: 43853828-7021-4262-8608-547545549266
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D129
+    name: Reminder layers, deduped by UID and occurrence key
+    summary: In-app (exact), calendar alarms (exact where VALARM is honored), server push (optional, the sender's interval) and periodic background sync (best-effort).
+    rationale: "Claude's call: exact timing comes from calendar alarms where honored, and server push is the closed-app nudge."
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:C5
+      - travel-app:C11
+      - travel-app:P17
+    origin:
+      - id: 76490188-2186-4200-8268-486204490821
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D130
+    name: No push from hosted CI; a server-based push sender plus .ics
+    rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Push. Rationale beyond the directive: none recorded.'
+    tags:
+      - owner-rationale
+      - reminders
+    maps_to:
+      - travel-app:G8
+      - travel-app:C5
+      - travel-app:V10
+    considered:
+      Scheduled CI push:
+        rationale: Dropped by the owner; scheduled-run cost and precision were also poor (review round 1).
+    origin:
+      - id: 00163278-9314-4048-8254-199687256690
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D131
+    name: The push sender is part of the generic CLI
+    summary: trip reminders serve reads the user's data, computes dueOccurrences(user, now) with core, sends Web Push with the VAPID private key from its own environment, and keeps its sent log locally.
+    rationale: "Claude's call: generic code whose location is a deployment choice, sharing the in-app scheduler."
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:P24
+      - travel-app:V8
+      - travel-app:G12
+    origin:
+      - id: 13457383-3235-4832-8300-096115333637
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D132
+    name: Push subscriptions go to the sender's one subscribe endpoint
+    summary: Rate-limited, authenticated by the push sender token, CORS for the allowlisted origin; re-POST on pushsubscriptionchange; the subscribe call reports the device's zone.
+    rationale: Claude's call.
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:C5
+      - travel-app:V11
+      - travel-app:P22
+    considered:
+      Subscriptions as ops in the data repo:
+        rationale: "Claude's call: the sender would need repo read access just to learn subscriptions, coupling push to git."
+    origin:
+      - id: 06966945-3955-4906-8208-848439874332
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D133
+    name: Every push shows a notification; data-updated pushes are coalesced
+    rationale: "Claude's call (review round 2): browsers forbid silent pushes."
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:C5
+      - travel-app:V2
+    origin:
+      - id: 96602242-0228-4589-8151-547200189601
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D134
+    name: Emit standard iCalendar and nothing provider-specific
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §14.2.'
+    tags:
+      - owner-rationale
+      - reminders
+    maps_to:
+      - travel-app:X5
+      - travel-app:P17
+      - travel-app:C11
+    origin:
+      - id: 06162085-2592-4645-8258-602857644199
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D135
+    name: In-app Add to calendar generates .ics offline
+    summary: Covers any Scheduled Activity, Event or Task, or a whole trip, via the share sheet or a download.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §14.2.'
+    tags:
+      - owner-rationale
+      - reminders
+    maps_to:
+      - travel-app:G6
+      - travel-app:G11
+      - travel-app:V4
+    origin:
+      - id: 10583810-2775-4039-8243-203264825246
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D136
+    name: A subscribed feed written by data-repo CI to a secret gist
+    summary: One .ics per user (optionally per trip) behind a FeedPublisher interface; the app shows the URL and a webcal link; the URL is the secret and can be rotated.
+    rationale: "Claude's proposal; owner accepted it without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §14.2. Claude's call: the phone's PAT stays single-repo."
+    tags:
+      - option-pick
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:C11
+      - travel-app:V11
+      - travel-app:P4
+    origin:
+      - id: 47038536-8078-4734-8043-540139594344
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D137
+    name: Calendar mapping for events and Tasks
+    summary: Scheduled and dated Activities become VEVENTs with VALARM; Tasks become VEVENTs (timed, all-day with an alarm at calendar.allday_alarm_time, or one bounded series); a Task is skipped only with neither due nor repeat; relative dues re-evaluate on every rebuild; one-off timed items are UTC, all-day items VALUE=DATE; stable UID and incrementing SEQUENCE.
+    rationale: Claude's call (review rounds 5-11).
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:C10
+      - travel-app:C11
+      - travel-app:P17
+    origin:
+      - id: 10043840-8506-4921-8360-686430867147
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D138
+    name: calendar.task_component setting, default vevent
+    summary: vevent | vtodo | both; VTODO DTSTART is the rule occurrence and DUE = DTSTART + todo_window_minutes; timed one-off VTODOs use DUE alone with a RELATED=END trigger; under both, only the VEVENT carries the alarm and the VTODO gets a .todo UID.
+    rationale: 'Claude''s call, answering an owner question (DECISIONS-v15.md, section "calendar direction (v12)"): many calendar apps ignore to-dos on import.'
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:C10
+      - travel-app:C11
+      - travel-app:R1
+    origin:
+      - id: 31044883-0895-4513-8848-606992406127
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D139
+    name: Calendar settings
+    summary: calendar.mode (export, feed, both; default both), alarm offsets, and whether Add to calendar appears on every item; the app notes the first time an item would land in two calendars.
+    rationale: Claude's call.
+    tags:
+      - claude-call
+      - reminders
+      - settings
+    maps_to:
+      - travel-app:R1
+      - travel-app:V4
+      - travel-app:V2
+      - travel-app:G11
+    origin:
+      - id: 10655921-4579-4457-8559-529446707851
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D140
+    name: A real design system with themeable CSS-variable tokens and one component library
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §15.1.'
+    tags:
+      - owner-rationale
+      - ui
+      - theming
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:P14
+    origin:
+      - id: 65803563-6713-4164-8572-589351582323
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D141
+    name: The widget contract
+    summary: WidgetSpec {name, version, propsSchema, consumes, publishes?, settings?, tokens?, migrateProps?}; registerWidget for built-ins too; page context named like the CEL context; widgets read only what they declare and never call each other; coordination via declared page params; props select data by View or Scorer ID.
+    rationale: "Owner, for the component structure: see travel-data docs/design/DESIGN-v20.md §15.2. Claude's call (the contract, review rounds 1-3)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - ui
+    maps_to:
+      - travel-app:G11
+      - travel-app:V3
+      - travel-app:P2
+    origin:
+      - id: 13124161-9255-4646-8631-852382618394
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D142
+    name: The host renders states; containers are widgets; widgets fail safely
+    summary: The host renders loading, empty and error states; Stack, Columns, Collapsible and Tabs are ordinary widgets; each instance sits in an error boundary naming the failing prop; unknown widgets render as placeholders keeping their props; an invalid layout falls back to the default with a banner; a
+    rationale: "Claude's call (review round 1): config can never break the app."
+    tags:
+      - claude-call
+      - ui
+    maps_to:
+      - travel-app:G11
+      - travel-app:V5
+      - travel-app:P25
+    origin:
+      - id: 27283083-6409-4757-8937-838012027561
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D143
+    name: All pages are layout data; a generic list and detail page serves any collection
+    rationale: "Claude's call (review round 1): built-ins get no special treatment, and new collections are browsable with no code."
+    tags:
+      - claude-call
+      - ui
+    maps_to:
+      - travel-app:G11
+      - travel-app:V7
+      - travel-app:P2
+    origin:
+      - id: 45018177-9383-4242-8905-128923730595
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D144
+    name: Stable instance IDs and the key@ reorder operator
+    summary: Stored layout changes are per-instance patches; each widget's position is its own editable field; a missing anchor places the widget last and marks it stale; cycles are rejected.
+    rationale: "Claude's call (review round 2): concurrent reorders both survive under LWW."
+    tags:
+      - claude-call
+      - ui
+    maps_to:
+      - travel-app:R14
+      - travel-app:G11
+      - travel-app:V5
+    origin:
+      - id: 87334059-9144-4596-8987-064868332113
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D145
+    name: Row sources, row actions and field renderers are registries; display templates are data
+    summary: registerRowSource (with a timeField), registerRowAction, registerFieldRenderer; templates say which fields show tersely or in detail, with which renderer and which actions.
+    rationale: "Claude's call (review round 2): QueryList hides no hardcoded behavior."
+    tags:
+      - claude-call
+      - ui
+    maps_to:
+      - travel-app:G11
+      - travel-app:V7
+      - travel-app:P1
+    origin:
+      - id: 11868728-2275-4028-8871-198951959357
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D146
+    name: Views own query, ordering, params and sections; QueryList is one generic list
+    summary: A View owns source, where, group_by, order_by (a list of {scorer | field, dir?, nulls?}), params and default sections; a scorer only ranks; a section narrows its View; QueryList takes view, template and overrides; changing the sort writes the instance's order_by patch.
+    rationale: "Claude's call (review rounds 3-6): one owner for each concern."
+    tags:
+      - claude-call
+      - ui
+    maps_to:
+      - travel-app:G11
+      - travel-app:V3
+      - travel-app:P3
+    origin:
+      - id: 85165896-5670-4803-8565-334325167985
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D147
+    name: Undated items sort last through one implicit first sort key
+    summary: The View's params.undated_last (default true) puts dated rows before undated ones ahead of every order_by; dated is defined by each row source's declared time field.
+    rationale: "Owner: see travel-data docs/design/DESIGN-v20.md §15.4. Claude's call (the mechanism, review rounds 6-8)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - ui
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+    origin:
+      - id: 75368692-6078-4744-8661-570243386898
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D148
+    name: Page params are declared; props are per instance and widget settings per type
+    summary: Columns takes breakpoints so one layout serves phone and desktop.
+    rationale: Claude's call (review round 2).
+    tags:
+      - claude-call
+      - ui
+    maps_to:
+      - travel-app:G11
+      - travel-app:V9
+    origin:
+      - id: 74264111-5548-4284-8114-151132174882
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D149
+    name: Bottom tabs on by default, at most 4, with the owner's four defaults
+    summary: Active trips, Home, Active todos (Stuff To Do), Active language; the cap is a setting.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §15.3.'
+    tags:
+      - owner-rationale
+      - ui
+    maps_to:
+      - travel-app:C19
+      - travel-app:R1
+    origin:
+      - id: 01819959-3309-4246-8117-146302348009
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D150
+    name: The burger menu always lists every page
+    rationale: "Claude's call (the owner left it open): turning tabs off never strands anything."
+    tags:
+      - claude-call
+      - ui
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:P25
+    origin:
+      - id: 06942782-8508-4574-8480-108226628042
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D151
+    name: Tabs are defined only in layout data
+    rationale: "Claude's call (review round 1): no separate ui.tabs setting; the cap stays a setting."
+    tags:
+      - claude-call
+      - ui
+    maps_to:
+      - travel-app:G11
+      - travel-app:V3
+    origin:
+      - id: 45692640-2771-4731-8980-480280624650
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D152
+    name: Desktop is the same app, responsive
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §15.3.'
+    tags:
+      - owner-rationale
+      - ui
+    maps_to:
+      - travel-app:G5
+      - travel-app:V1
+    origin:
+      - id: 20624440-7256-4627-8782-046510405205
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D153
+    name: Stuff To Do merges things to do around the "now" View
+    summary: Scheduled and Optional Activities for active trips and Tasks for task-relevant trips; the built-in now View shows Scheduled Activities today and tomorrow, Tasks due within the horizon or undated with matching where, Optional Activities within the radius or in window; the rest behind Show all; the time filter applies only to dated items; one tap adds an Activity to the optional list.
+    rationale: "Owner, for the problem Stuff To Do solves: see travel-data docs/design/DESIGN-v20.md §1 Origin and §15.1. Claude's call (the View)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - ui
+      - tasks
+    maps_to:
+      - travel-app:G11
+      - travel-app:P14
+      - travel-app:V1
+    origin:
+      - id: 35362701-9728-4620-8444-748693555896
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D154
+    name: Sorts are named CEL scorers
+    summary: relevance (default, spiked), time, distance, priority, in defaults/scorers; sections Now/next, Due, Nearby, Optional.
+    rationale: Claude's call.
+    tags:
+      - claude-call
+      - ui
+      - expressions
+    maps_to:
+      - travel-app:G3
+      - travel-app:G11
+      - travel-app:V4
+    origin:
+      - id: 58342806-0727-4499-8716-896711895568
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D155
+    name: Settings are contributed fragments, and the settings pages are generated
+    summary: registerSettings(namespace, fragment) by core, every widget and plugins; each tweakable declares key, type, default, tier (basic | advanced), description, levels, qualifiers and section; an advanced raw-JSON view exists.
+    rationale: "Owner, for the basic and advanced split: see travel-data docs/design/DESIGN-v20.md §15.5. Claude's call (contributed fragments)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - settings
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:P2
+    origin:
+      - id: 46253653-8960-4532-8014-688870874999
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D156
+    name: One layer stack for settings and layout
+    summary: built-in, catalog, user's profiles, user, trip's profiles, trip, device's profiles, device; settings take the highest layer that sets the key; layout merges through the same layers; trip settings live in the trip file and presets.
+    rationale: 'Trip-scoped settings were the owner''s call on an offered option, without a stated reason (option pick): see travel-data docs/design/DECISIONS-v15.md, "Decision summary (through v8)". Claude''s call (catalog level and one stack, review rounds 2-3).'
+    tags:
+      - option-pick
+      - claude-call
+      - settings
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:V3
+      - travel-app:P9
+    origin:
+      - id: 02311585-5069-4768-8712-426707233649
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D157
+    name: One rule for the trip layer's trip context
+    summary: A per-item consumer uses its item's trip, else the page's single trip, else the only active trip, else the trip layer is skipped; applies everywhere.
+    rationale: Claude's call (review rounds 4-5).
+    tags:
+      - claude-call
+      - settings
+    maps_to:
+      - travel-app:G11
+      - travel-app:V9
+      - travel-app:P12
+    origin:
+      - id: 73419182-5479-4711-8429-095172712729
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D158
+    name: Profiles are named, stackable bundles of settings and layout changes
+    summary: Selected via ui.profiles at user, trip or device level (concatenated), inserted just below the selecting level; profiles never select profiles but may extends another with a cycle check; a higher level's same-ID copy replaces the lower; a profile may only set keys allowed at its selecting level.
+    rationale: "Claude's call (review rounds 2-5): one bundle concept with one home."
+    tags:
+      - claude-call
+      - settings
+    maps_to:
+      - travel-app:G11
+      - travel-app:V3
+      - travel-app:V4
+    origin:
+      - id: 70741689-3818-4032-8465-215069273181
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D159
+    name: Scorer and View params become generated settings
+    rationale: "Claude's call (review round 2): weights are sliders, not expression edits."
+    tags:
+      - claude-call
+      - settings
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:R1
+    origin:
+      - id: 87479729-5110-4031-8641-244844199526
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D160
+    name: Reserve the CEL names settings, location and now in phase 1
+    summary: now is populated in phase 1; settings and location in phase 2.
+    rationale: Claude's call (review round 3).
+    tags:
+      - claude-call
+      - expressions
+      - phasing
+    maps_to:
+      - travel-app:G3
+      - travel-app:V7
+      - travel-app:P4
+    origin:
+      - id: 72841228-1537-4278-8050-403870435773
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D161
+    name: Settings and layout migrations are pure read-time transforms that never emit ops
+    summary: An old key maps to a new key only when the new key is unset; every stored change carries its schema version; stale changes show under "what I changed"; the runner is v1 scope.
+    rationale: 'Claude''s call (review round 3): no migration loops, no CI churn, no stale device overwriting a newer edit. Deferral of the runner: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope".'
+    tags:
+      - claude-call
+      - owner-rationale
+      - settings
+    maps_to:
+      - travel-app:V5
+      - travel-app:R13
+      - travel-app:X4
+      - travel-app:G11
+    origin:
+      - id: 55572033-4129-4301-8187-787246852441
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D162
+    name: Tools for staying in control of a lot of config
+    summary: Settings search, a modified-only filter, reset per setting, section and all, export and import of settings and layouts, trip settings list|get|set|reset|diff in the CLI, validator warnings for unknown keys, and a generated settings reference.
+    rationale: Claude's call (review round 1).
+    tags:
+      - claude-call
+      - settings
+    maps_to:
+      - travel-app:G11
+      - travel-app:V2
+      - travel-app:V4
+    origin:
+      - id: 14738346-9773-4029-8160-385544952206
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D163
+    name: Rating steppers are hidden by default; a retro view is always available
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §15.6 and §15.5 (ui.rating_steppers).'
+    tags:
+      - owner-rationale
+      - ui
+    maps_to:
+      - travel-app:G10
+      - travel-app:P14
+      - travel-app:R1
+      - travel-app:V4
+    origin:
+      - id: 94046720-2307-4079-8091-727722206904
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D164
+    name: A short first-run page, everything on it repeated in Settings
+    summary: Pairing or sources, location, notifications, rating steppers, and the home time zone (prefilled from the device; its only writer, and only while unset).
+    rationale: "Claude's call (review rounds 9-11): a first pairing abroad can't save the travel zone by accident."
+    tags:
+      - claude-call
+      - ui
+      - settings
+    maps_to:
+      - travel-app:G12
+      - travel-app:V4
+      - travel-app:V5
+    origin:
+      - id: 09625257-1467-4638-8919-386182350962
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D165
+    name: Three token layers, and tokens are settings
+    summary: Primitive (raw palette, scales), semantic (meaning) and component (per-widget hooks via WidgetSpec.tokens) layers; each token is a css-token setting with token_kind, var, label, section, tier and levels; the Theme Advanced editor is generated and shows labels, never variable names.
+    rationale: "Owner, for what the theme system must support: see travel-data docs/design/DESIGN-v20.md §15.8. Claude's call (the three layers, review round 1)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - theming
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:V3
+    origin:
+      - id: 89078529-3203-4940-8298-533096403973
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D166
+    name: Token use is enforced by stylelint and the validator
+    summary: declaration-strict-value for color, size and font properties; every var used is registered and every registered token used.
+    rationale: "Claude's call: keeps customize-anything true as the app grows."
+    tags:
+      - claude-call
+      - theming
+      - validation
+    maps_to:
+      - travel-app:R7
+      - travel-app:P5
+      - travel-app:G11
+      - travel-app:V4
+    origin:
+      - id: 60852340-8485-4174-8942-869290842205
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D167
+    name: Color schemes are profiles of kind scheme; built-ins Light, Dark and Aqua
+    summary: A scheme carries light and dark variants; mode (light, dark, auto) is separate; a one-variant scheme is used as is; a high-contrast variant serves prefers-contrast more; adding a scheme is a JSON file.
+    rationale: "Built-in set accepted by the owner without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §15.8. Claude's call (schemes as profiles, review rounds 3-4)."
+    tags:
+      - option-pick
+      - claude-call
+      - theming
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:V3
+    origin:
+      - id: 54021381-1209-4014-8044-833957723169
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D168
+    name: Densities compact, comfortable and big as profiles of kind density
+    summary: Each sets spacing, base font size, line height, tap-target minimum and radius, in rem.
+    rationale: "Owner, for the sizes: see travel-data docs/design/DESIGN-v20.md §15.8. Claude's call (rem, so OS font size still scales)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - theming
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+    origin:
+      - id: 72788451-1156-4370-8448-061189428002
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D169
+    name: Per-device theme resolution, overrides per scheme and mode
+    summary: built-in token defaults, catalog token defaults, density chain, scheme chain and variant, then device overrides for the scheme and mode; reset per token and reset all.
+    rationale: Claude's call (review rounds 5-6).
+    tags:
+      - claude-call
+      - theming
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:P9
+    origin:
+      - id: 98801056-7061-4393-8721-578913429079
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D170
+    name: Theme settings are per device; the picker writes the device level
+    summary: Token overrides and fonts are device-only; selectors may come from synced levels but a device selector is an explicit override; a "make this my default" toggle writes the user level and says other devices keep their own choice; the picker shows which level wins.
+    rationale: "The owner's per-device choice was a pick without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §15.8. A reviewer-driven reversal was undone: DECISIONS-v15.md, review rounds 7-9."
+    tags:
+      - option-pick
+      - owner-rationale
+      - theming
+      - settings
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:V2
+      - travel-app:P20
+    origin:
+      - id: 94415400-1125-4773-8105-925883167054
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D171
+    name: System and bundled fonts only; a choices list is the flex point
+    summary: A system stack by default, a few bundled precached fonts, per-script fallbacks; uploaded fonts dropped; a future web-font choice would add hosts to the CSP; CJK defaults to the system font.
+    rationale: "Owner: see travel-data docs/design/DESIGN-v20.md §15.8. Claude's call (no plugin interface; CJK web fonts are too heavy to precache)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - theming
+    maps_to:
+      - travel-app:C20
+      - travel-app:G6
+      - travel-app:H1
+    origin:
+      - id: 16060677-6862-4957-8396-608733402562
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D172
+    name: Live contrast warnings, a live preview, and theme export and import
+    rationale: "Claude's call: a warning, never a block."
+    tags:
+      - claude-call
+      - theming
+    maps_to:
+      - travel-app:P19
+      - travel-app:V4
+      - travel-app:G11
+    origin:
+      - id: 07199328-4107-4054-8535-873325119103
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D173
+    name: No flash of the wrong theme
+    summary: A tiny inline boot script allowed by CSP hash applies the last resolved tokens from a localStorage mirror before first paint.
+    rationale: Claude's call (review round 2).
+    tags:
+      - claude-call
+      - theming
+    maps_to:
+      - travel-app:G11
+      - travel-app:C8
+      - travel-app:R10
+    origin:
+      - id: 49785357-7266-4448-8089-908056924041
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D174
+    name: Settings sections
+    summary: UI › Theme, UI › Layout, Stuff To Do, Location & check-ins, Notifications & calendar, Data & sync, each with basic and advanced parts.
+    rationale: "Owner, for the UI section: see travel-data docs/design/DESIGN-v20.md §15.9. Claude's call (the rest)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - settings
+    maps_to:
+      - travel-app:G11
+      - travel-app:V9
+    origin:
+      - id: 18221394-2871-4406-8767-525167548507
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D175
+    name: One LocationService wrapper; the app-level setting is authoritative
+    summary: Nothing else touches geolocation; prompts only from a user tap; a denied permission shows browser-specific steps; notifications use the same wrapper pattern.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §16.1.'
+    tags:
+      - owner-rationale
+      - location
+    maps_to:
+      - travel-app:R15
+      - travel-app:C3
+      - travel-app:V4
+    origin:
+      - id: 42592194-3190-4066-8166-331807573146
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D176
+    name: Foreground check-in detection
+    summary: Runs while enabled, granted and visible; place match by radius, accuracy and dwell; time match for dated Activities; suppression (already visited, snooze, don't ask); prompt in an in-app sheet, never alert(), with an optional quick rating.
+    rationale: "Owner, for foreground detection and the in-app prompt: see travel-data docs/design/DESIGN-v20.md §16.2 and §16.4. Claude's call (the matching rules)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - location
+    maps_to:
+      - travel-app:C3
+      - travel-app:G11
+      - travel-app:V4
+    origin:
+      - id: 90737637-3818-4324-8543-650499457671
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D177
+    name: Check-in candidates default to the active trips' activities
+    summary: checkin.candidates = trip; catalog widens to every catalog Activity with geo.
+    rationale: "Owner's pick among offered options, without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §15.5 (the Check-in row)."
+    tags:
+      - option-pick
+      - location
+      - settings
+    maps_to:
+      - travel-app:R1
+      - travel-app:V4
+      - travel-app:G11
+    origin:
+      - id: 12235901-5907-4566-8336-962142409226
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D178
+    name: Manual check-in and Add visit everywhere
+    rationale: "Claude's call: detection is foreground-only, so manual entry must always exist."
+    tags:
+      - claude-call
+      - location
+    maps_to:
+      - travel-app:C3
+      - travel-app:V4
+    origin:
+      - id: 31985980-9916-4053-8919-220555316823
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D179
+    name: Background detection isn't built; a LocationProvider seam is
+    summary: watch, stop, permissionState; a native shell could implement geofences and fire the existing Doorbell.
+    rationale: "Owner, for foreground-only detection: see travel-data docs/design/DESIGN-v20.md §16.4. Claude's call (the seam)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - location
+    maps_to:
+      - travel-app:C3
+      - travel-app:X2
+      - travel-app:P4
+    origin:
+      - id: 94475295-6433-4337-8448-603879915141
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D180
+    name: One authoring core that emits ops, used by browser and CLI
+    summary: createTrip, addLeg, upsertEntity, seedLocation, suggestId; a Create-a-trip wizard and a generic entity editor with schema-generated forms in the browser; trip new, add leg, place and edit in the CLI.
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §17.'
+    tags:
+      - owner-rationale
+      - authoring
+    maps_to:
+      - travel-app:G12
+      - travel-app:R5
+      - travel-app:P24
+      - travel-app:V3
+    origin:
+      - id: 12585539-0321-4473-8074-287189082558
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D181
+    name: The forms library is decided by a phase 3 spike
+    summary: JSON Forms 3.7.x or rjsf 6 through preact/compat, tested against x-ref pickers, CEL fields and list-operator keys under the CSP.
+    disposition: deferred
+    rationale: "Claude's call: decided on evidence when the editor is built."
+    tags:
+      - claude-call
+      - authoring
+    maps_to:
+      - travel-app:C8
+      - travel-app:P6
+      - travel-app:P10
+    origin:
+      - id: 62585107-4850-4496-8046-219062030067
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D182
+    name: The browser writes only the user's overlay; additions stay there until promoted
+    rationale: 'The shared catalog is read-only in the browser (Claude''s call). That additions stay until promoted was the owner''s pick, without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §19 and DECISIONS-v15.md, "Decision summary (through v8)".'
+    tags:
+      - option-pick
+      - claude-call
+      - authoring
+      - multi-user
+    maps_to:
+      - travel-app:G12
+      - travel-app:V11
+      - travel-app:P15
+    origin:
+      - id: 40314191-4420-4932-8089-998817906870
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D183
+    name: The place picker
+    summary: Photon search for type-ahead, Nominatim for one-shot geocoding and reverse lookups, a map pin on OSM tiles, current location, or a pasted Plus Code or maps link; everything resolves to {lat, lon, plus_code, osm?}.
+    rationale: "Owner, for OpenStreetMap: see travel-data docs/design/DESIGN-v20.md §17.2. Claude's call (the services, by their terms and CORS)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - places
+      - authoring
+    maps_to:
+      - travel-app:C16
+      - travel-app:H10
+      - travel-app:G12
+    origin:
+      - id: 67048266-9353-4837-8532-888532940723
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D184
+    name: Plus Codes for places without addresses, vendored
+    rationale: "Owner: see travel-data docs/design/DESIGN-v20.md §17.2. Claude's call (vendoring; the reference code is small)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - places
+    maps_to:
+      - travel-app:C16
+      - travel-app:H10
+      - travel-app:P23
+    considered:
+      what3words:
+        rationale: Proprietary and keyed.
+    origin:
+      - id: 42896978-3955-4928-8128-879103133776
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D185
+    name: Seeders are plugins; seeded values record their source and never overwrite user edits
+    summary: Photon or Nominatim for names, hierarchy and geo; computed plus code; offline tz lookup; bundled CLDR data; Open-Meteo for climate; a static plugs table; not-seedable attributes are optional wizard questions.
+    rationale: Claude's call.
+    tags:
+      - claude-call
+      - places
+      - extensions
+    maps_to:
+      - travel-app:G12
+      - travel-app:V5
+      - travel-app:P2
+    origin:
+      - id: 17782469-0744-4568-8129-229543720986
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D186
+    name: Open-Meteo's climate API for now
+    rationale: 'Owner accepted its non-commercial terms without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §17.3; a paid service would swap it.'
+    tags:
+      - option-pick
+      - places
+    maps_to:
+      - travel-app:C16
+      - travel-app:H10
+    origin:
+      - id: 96402206-0018-4946-8066-548491050305
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D187
+    name: One relative-path build per deployment, on any static host
+    summary: base ./, relative manifest and service-worker scope, hash routes; public static hosting through an Actions deploy, or self-hosted with headers; no data baked in; switching hosts is a redeploy plus re-pairing; no placeholder host is created early.
+    rationale: "Owner, for host choice: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG5. Claude's call (the build shape)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - deployment
+    maps_to:
+      - travel-app:G5
+      - travel-app:C1
+      - travel-app:V8
+    origin:
+      - id: 48045883-7026-4570-8677-528234125070
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D188
+    name: Multi-user flex points built now
+    summary: Backend (source + transport + auth), catalog and overlay mounting, ~user namespaces, actor on ops, x-visibility and an opt-in shareable stats export; end-to-end encryption vs aggregation resolved per field.
+    rationale: "Owner: see travel-data docs/design/DESIGN-v20.md §19. Claude's call (which seams)."
+    tags:
+      - owner-rationale
+      - claude-call
+      - multi-user
+    maps_to:
+      - travel-app:G12
+      - travel-app:X1
+      - travel-app:V7
+      - travel-app:P4
+    origin:
+      - id: 42115239-8851-4535-8105-281374724939
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D189
+    name: The shared catalog starts as a folder
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §2.5.'
+    tags:
+      - owner-rationale
+      - multi-user
+    maps_to:
+      - travel-app:G12
+      - travel-app:V1
+    origin:
+      - id: 75366296-3702-4865-8415-080030537949
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D190
+    name: One rule for where registries live
+    summary: Code registries (register*) hold behavior; data registries (vocab, views, scorers, templates, profiles, layouts, Task templates, rating dimensions, lookup tables) hold configuration, one collection each under defaults, catalog or a user; interfaces with no caller (Doorbell, FeedPublisher, Backend) are declared as types in phase 1.
+    rationale: "Claude's call (review round 1): kept every code registry, since each is about a Map and cheap seams are worth keeping."
+    tags:
+      - claude-call
+      - extensions
+    maps_to:
+      - travel-app:P4
+      - travel-app:H1
+      - travel-app:V3
+      - travel-app:G12
+    origin:
+      - id: 18429018-4001-4867-8961-715301723595
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D191
+    name: Not built and given no flex point - conflict-free replicated types and a permissions UI
+    rationale: "Claude's call: no plausible near need."
+    tags:
+      - claude-call
+      - extensions
+    maps_to:
+      - travel-app:X3
+      - travel-app:X1
+      - travel-app:V1
+    origin:
+      - id: 61983563-5528-4058-8237-209311904015
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D192
+    name: Phase 0 is four throwaway de-risking spikes
+    summary: '1: GitHub round trip from the browser (CORS, ETag with raw media, concurrent PUTs, the CI loop, Actions minutes). 2: time model, CEL and ICS on the target calendar app (import and feed, VALARM, floating time after a zone change). 3: installed PWA on the phone (airplane-mode render, persist, the strict CSP with bundled validators, Background Sync flush). 4: MQTT seam (encrypted retained bundle, queued QoS 1 ops, broker restart, over 1,000 queued messages, mobile data).'
+    rationale: Claude's call (review round 1, user call flagged).
+    tags:
+      - claude-call
+      - phasing
+    maps_to:
+      - travel-app:P6
+      - travel-app:P10
+      - travel-app:G5
+      - travel-app:V2
+    origin:
+      - id: 30998763-8609-4593-8562-850320625917
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D193
+    name: Phase 1 is one trip, offline, with ticks and ratings round-tripping through git
+    summary: The core, the CLI subset, the data CI, the app with github source, PAT by QR, service worker, outbox, UI foundations (the minimum seam set), View evaluation and the loadout View, one trip page, diagnostics, tests, and an empty-config build. Done when airplane-mode use works, ops reach the data repo, CI folds them, a reinstalled device shows the same state, and rewording a Task keeps its tick.
+    rationale: 'Moving the settings UI, token editor, Aqua and search to phase 2 was accepted by the owner without a stated reason (option pick): see travel-data docs/design/DECISIONS-v15.md, "Decision summary (through v8)". Claude''s call (the seam set, review rounds 1-4).'
+    tags:
+      - option-pick
+      - claude-call
+      - phasing
+    maps_to:
+      - travel-app:G6
+      - travel-app:G9
+      - travel-app:P10
+      - travel-app:P11
+      - travel-app:V1
+    origin:
+      - id: 66995326-0221-4876-8333-708902581010
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D194
+    name: An importer seam; a deployment's own importer is its own deliverable
+    summary: trip import <adapter> writes records and ops under a minted importer device ULID; the demo dataset includes an upcoming trip.
+    rationale: "Claude's call (review round 3): the app stays generic."
+    tags:
+      - claude-call
+      - phasing
+      - deployment
+    maps_to:
+      - travel-app:V8
+      - travel-app:R2
+      - travel-app:G12
+    origin:
+      - id: 16438529-8929-4371-8930-376142796990
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D195
+    name: Phases 2 to 4 are outlined, and each is planned after the previous one lands
+    summary: '2: live push, pairing and encryption, the push sender, profiles and params, generated settings pages, theme editor, Stuff To Do, location and visits, recurring Tasks and calendar output. 3: language, capabilities and candidates, authoring and place picker, history UI. 4 (optional): peer-to-peer transport, multi-user backend, promote flow, sharing.'
+    rationale: Claude's call.
+    tags:
+      - claude-call
+      - phasing
+    maps_to:
+      - travel-app:P10
+      - travel-app:V1
+      - travel-app:G1
+    origin:
+      - id: 92584788-8800-4907-8987-145223649518
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D196
+    name: The app's test strategy
+    summary: A synthetic demo dataset as fixtures; golden tests for resolve --explain and fold; a fake Source and Transport; offline end-to-end tests in a real browser.
+    rationale: Claude's call (review round 1).
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:R16
+      - travel-app:P5
+      - travel-app:G6
+      - travel-app:V5
+    origin:
+      - id: 06124012-8745-4418-8730-301263778539
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D197
+    name: Library pins as of the design
+    summary: cel-js 8.0.0 (bufbuild 0.6.1 fallback), ajv 8.20.0, vite-plugin-pwa 2.0.0 and workbox 7.4.1, minisearch 7.2.0, mqtt 5.16.x, trystero 0.26.0, tz-lookup 11.x, open-location-code 1.0.3 vendored, forms candidates JSON Forms 3.7.x and rjsf 6.x.
+    rationale: "Claude's call: exact pins, skipping releases from the last two weeks."
+    tags:
+      - claude-call
+      - architecture
+    maps_to:
+      - travel-app:H6
+      - travel-app:P6
+      - travel-app:G5
+      - travel-app:V1
+    origin:
+      - id: 15953004-3405-4099-8093-019999424628
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D198
+    name: The glossary is canonical and wins on wording
+    summary: Terms are used exactly in code, data, UI copy and docs; a term changes in the glossary first, then everywhere in the same change.
+    rationale: Claude's call.
+    tags:
+      - claude-call
+      - data
+    maps_to:
+      - travel-app:V9
+      - travel-app:P20
+      - travel-app:G2
+    origin:
+      - id: 57911526-3102-4061-8266-368355469130
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D199
+    name: Task, Visit and Tick as terms
+    summary: Task (To-do stays as the tab label); Visit as the noun, check in as the verb; Tick for done state, freeing check from collisions.
+    rationale: "Claude's call: standard, unambiguous terms that read well and avoid collisions."
+    tags:
+      - claude-call
+      - data
+      - tasks
+    maps_to:
+      - travel-app:V9
+      - travel-app:G11
+    origin:
+      - id: 80259918-3941-4543-8153-322348881895
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D200
+    name: The CLI is generic too
+    summary: It reads its own config file in the user's config directory (the same schema as config.json) plus its own credentials; nothing deployment-specific is compiled in.
+    rationale: "Claude's call: the same genericness as the app."
+    tags:
+      - claude-call
+      - deployment
+    maps_to:
+      - travel-app:V8
+      - travel-app:G12
+      - travel-app:R2
+    origin:
+      - id: 96849759-3309-4743-8446-989670807719
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D201
+    name: Schedule this promotes an Optional Activity to a Scheduled Activity
+    summary: The Scheduled Activity references the same Activity.
+    rationale: Claude's call.
+    tags:
+      - claude-call
+      - tasks
+    maps_to:
+      - travel-app:G11
+      - travel-app:V3
+    origin:
+      - id: 59176608-6701-4634-8545-491803202705
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D202
+    name: Placement is markdown until phase 3, then a placements field
+    summary: Where a Role lives in the bag for a trip; later a placements field on the trip keyed by role and instance; also a grouping lens.
+    rationale: 'Rationale: none recorded (GLOSSARY.md, Placement).'
+    tags:
+      - no-rationale
+      - gear
+      - phasing
+    maps_to:
+      - travel-app:G1
+      - travel-app:V6
+      - travel-app:P10
+    origin:
+      - id: 75221448-7859-4298-8934-159179637465
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com

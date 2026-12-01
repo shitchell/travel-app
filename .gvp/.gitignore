@@ -1,0 +1,2 @@
+# Local-only documents (for example, one that inherits personal libraries); see config.yaml.
+library/00-local*.yaml

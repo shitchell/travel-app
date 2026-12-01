@@ -1,0 +1,33 @@
+project_id: 31150017-7427-4594-8844-601103436950
+
+# Provenance identity for every cairn write in this repo (add, edit, import, review).
+# This file is in a public repo, and the genericness gate covers .gvp/, so it names a generic
+# maintainer instead of a person. Being the project layer, it overrides a personal identity in
+# the global cairn config, which would otherwise be stamped into the library (origin, updated_by,
+# reviewed_by) and fail the gate. To stamp your own name in a private fork, set `user` in an
+# uncommitted local config (.gvp.yaml at the repo root).
+user:
+  name: maintainer
+  email: maintainer@example.com
+
+# Inheriting personal or organization libraries is LOCAL configuration, never committed
+# (BUILD stage 1, "Genericness of .gvp/"): a fork without them must still validate.
+# cairn 5.1.0 declares inheritance only in a document's meta, so the local form is an
+# uncommitted document that sorts first (so `cairn add` keeps targeting the committed leaf):
+#
+#   # .gvp/library/00-local.yaml  (ignored by .gvp/.gitignore)
+#   meta:
+#     name: local-inherit
+#     scope: project
+#     inherits:
+#       - source: <path to a local library checkout, or an @github:owner/repo@<tag or sha> spec>
+#         as: me
+#
+# Committed elements never map to inherited ones (a fork would get broken references); the
+# project library restates, in project form, the inherited guidance it relies on. With the
+# local document present, inherited elements join the catalog for analysis and review, and
+# their own diagnostics are counted, not listed (cairn's default for inherited sources).
+
+coverage:
+  exclude:
+    - '.gvp/**'

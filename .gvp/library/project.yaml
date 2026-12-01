@@ -1,0 +1,1647 @@
+meta:
+  name: travel-app
+  scope: project
+  definitions:
+    tags:
+      owner-rationale:
+        description: 'PROVENANCE: the rationale field points at verbatim owner words in the private design log (a fixed revision). The words are not copied here, and are never paraphrased.'
+      claude-call:
+        description: "PROVENANCE: the design agent's own judgment; its rationale is written inline."
+      option-pick:
+        description: 'PROVENANCE (F-09b): the owner picked among offered options, or accepted a proposal, without stating a reason. The element rests on that pick, not on owner rationale.'
+      no-rationale:
+        description: 'PROVENANCE: no rationale was recorded for this choice.'
+      data:
+        description: 'DOMAIN: data model, IDs, collections, repo layout, merge.'
+      gear:
+        description: 'DOMAIN: roles, models, units, kits, relations, requirements, candidates, ratings.'
+      tasks:
+        description: 'DOMAIN: activities, Tasks, the calendar collection, visits.'
+      time:
+        description: 'DOMAIN: time types, zones, recurrence.'
+      places:
+        description: 'DOMAIN: locations, language, place picking, seeding.'
+      expressions:
+        description: 'DOMAIN: the expression language, views and scorers.'
+      validation:
+        description: 'DOMAIN: schemas, the validator, checks and tests.'
+      architecture:
+        description: 'DOMAIN: stack, bundle, service worker, CSP, plugins.'
+      deployment:
+        description: 'DOMAIN: genericness, deployment config, builds and hosting.'
+      sync:
+        description: 'DOMAIN: sources, auth, writes, CI, relay, encryption.'
+      edits:
+        description: 'DOMAIN: ops, folding, conflicts.'
+      reminders:
+        description: 'DOMAIN: reminder layers, push, calendar output.'
+      ui:
+        description: 'DOMAIN: widgets, pages, layout, navigation, Stuff To Do.'
+      theming:
+        description: 'DOMAIN: tokens, schemes, densities, fonts.'
+      settings:
+        description: 'DOMAIN: settings, the layer stack, profiles.'
+      location:
+        description: 'DOMAIN: the location service and check-ins.'
+      authoring:
+        description: 'DOMAIN: creating and editing data without an AI assistant.'
+      multi-user:
+        description: 'DOMAIN: multi-user direction, sharing, privacy classes.'
+      extensions:
+        description: 'DOMAIN: registries, plugins, flex points.'
+      phasing:
+        description: 'DOMAIN: phases, spikes, version scope.'
+      process:
+        description: 'DOMAIN: how the app is built (agents, review, merges, devices).'
+goals:
+  - id: G1
+    name: One tool for every trip
+    statement: A single, consistently used tool serves every trip. Trips link to shared, generic repositories of gear, places, activities and obligations, and almost nothing is hardcoded or custom per trip.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG1
+    tags:
+      - owner-rationale
+      - data
+    origin:
+      - id: 91086322-4452-4491-8531-832609501199
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G2
+    name: DRY, extensible, validated data
+    statement: Trip data is DRY JSON with markdown for long-form text, extensible without code changes, and checked by a validator for schema conformance and referential integrity.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG2
+    tags:
+      - owner-rationale
+      - data
+      - validation
+    origin:
+      - id: 20043635-4794-4259-8096-274908777216
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G3
+    name: Fully expressive conditions, or none
+    statement: Wherever data is conditional, the condition language is fully expressive (boolean logic, grouping, list operations, typed functions). A small hardcoded vocabulary of condition strings is worse than having no conditions at all.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG3
+    tags:
+      - owner-rationale
+      - expressions
+    origin:
+      - id: 87285624-0854-4369-8422-912235334616
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G4
+    name: Presets can define anything a trip can
+    statement: Presets are partial trips that can set any field a trip can set. They deep-merge under a trip and stack in order, with explicit control over replacing, appending and removing list entries.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG4; §8
+    tags:
+      - owner-rationale
+      - data
+    origin:
+      - id: 53354431-8164-4518-8798-294730282584
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G5
+    name: A static web app on any static host
+    statement: The app is a static web app (a PWA that installs on the device) for phone and desktop. It runs on a public static host or on a self-run server, and moving between them is a redeploy, not a rework.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG5
+    tags:
+      - owner-rationale
+      - architecture
+      - deployment
+    origin:
+      - id: 75400802-0108-4456-8648-524546622479
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G6
+    name: Offline, always
+    statement: The app works offline, always. Nothing in the render path needs the network; edits made offline are kept and sync later.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG6
+    tags:
+      - owner-rationale
+      - architecture
+      - sync
+    origin:
+      - id: 81914994-1190-4716-8110-241160554282
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G7
+    name: Pluggable sources, private data
+    statement: Where data is read from and written to is pluggable, and a deployment's trip data stays private to it.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG7
+    tags:
+      - owner-rationale
+      - architecture
+      - sync
+    origin:
+      - id: 39147975-3922-4146-8499-673436151873
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G8
+    name: Updates reach the phone without re-sending files
+    statement: An AI assistant or the CLI can push data updates that reach the user's phone across NATs, including when the phone was offline at push time. No more re-sending, saving and replacing a file per update.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Origin and §1 Goals, TG8
+    tags:
+      - owner-rationale
+      - sync
+    origin:
+      - id: 30532853-0819-4670-8498-481814311652
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G9
+    name: Two-way sync that grows into full editing
+    statement: Changes flow both ways between devices and the data repository. The edit model starts with ticks and one more data type, and grows into full editing by adding registrations, not by redesign.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG9
+    tags:
+      - owner-rationale
+      - sync
+      - edits
+    origin:
+      - id: 16839430-5594-4366-8952-248836379650
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G10
+    name: Usage and importance ratings per role, model and trip
+    statement: Gear usage and importance are recorded as two rating tables, each entry unique on the role, the model and the trip, so packing choices can be judged across trips.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10; §4.1
+    tags:
+      - owner-rationale
+      - gear
+    origin:
+      - id: 52380407-9129-4442-8061-243333225984
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G11
+    name: Relevance-first, polished, highly customizable UI
+    statement: The UI shows what matters here and now first, with the rest one tap away. It is polished enough for a paid service with many users, built from components whose arrangement can change without rebuilding them, and exposes nearly everything as a tweakable.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Origin and §1 Goals, TG11; §15.1; §15.2
+    tags:
+      - owner-rationale
+      - ui
+    origin:
+      - id: 36534077-2358-4526-8824-447767715875
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: G12
+    name: Usable without an AI assistant, and by other people
+    statement: Everything works smoothly for a user who has no AI assistant (creating trips, editing kits and so on, in the browser or a companion CLI). Other people can use the app for their own trips, and a central multi-user service stays possible later.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG12; §17; §19
+    tags:
+      - owner-rationale
+      - authoring
+      - multi-user
+    origin:
+      - id: 96902905-9345-4597-8735-033944636919
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+exclusions:
+  - id: X1
+    name: No multi-user accounts or sharing in v0
+    statement: Accounts, sharing and a central service are not built in v0. Only cheap flex points toward them are.
+    tags:
+      - multi-user
+      - phasing
+    origin:
+      - id: 04497665-6840-4055-8839-053867283615
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: X2
+    name: No native app
+    statement: There is no native app or native shell. Capabilities only a native shell could add stay behind seams.
+    tags:
+      - architecture
+    origin:
+      - id: 94439679-3357-4036-8265-640650591153
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: X3
+    name: No conflict-free replicated data types
+    statement: Sync does not use conflict-free replicated data types (or any other heavy merge machinery) in the first builds.
+    tags:
+      - edits
+      - sync
+    origin:
+      - id: 43630020-4264-4480-8655-806935159064
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: X4
+    name: No backwards compatibility within v0
+    statement: In v0 backwards compatibility is actively avoided. No v0 version is expected to read another v0 version's data, ops, settings or layout; compatibility machinery is v1 scope.
+    rationale: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope"
+    tags:
+      - owner-rationale
+      - phasing
+    origin:
+      - id: 74784522-0645-4413-8327-786551830618
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: X5
+    name: No calendar-provider specifics
+    statement: The app offers standard calendar output. What any particular calendar app or provider does with it (refresh cadence, alarm handling, import behavior) is out of scope.
+    rationale: see travel-data docs/design/DESIGN-v20.md §14.2
+    tags:
+      - owner-rationale
+      - reminders
+    origin:
+      - id: 68088805-0156-4856-8488-911293420141
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+values:
+  - id: V1
+    name: Simplicity
+    statement: Complexity must earn its place. Prefer the smaller mechanism that meets the need, and remove machinery that drew more defects than the risk it guarded.
+    tags:
+      - process
+    origin:
+      - id: 61312284-7528-4398-8997-879356578104
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V2
+    name: Transparency
+    statement: Be honest about trade-offs and limits, in the design and in the UI. Show why the app did something (which terms moved a ranking, which level a setting came from), and label limits plainly instead of claiming more than is true.
+    tags:
+      - ui
+    origin:
+      - id: 14534825-9079-4720-8729-636392760795
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V3
+    name: Composability and DRY
+    statement: One fact lives in one place, and features are compositions of small shared mechanisms rather than parallel copies.
+    tags:
+      - data
+    origin:
+      - id: 01863407-2199-4391-8074-434687055177
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V4
+    name: User autonomy
+    statement: The user decides. Offer options with sensible defaults rather than fixed behavior, and never take away a choice the user made.
+    tags:
+      - settings
+    origin:
+      - id: 72883336-6371-4252-8274-774306600774
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V5
+    name: Data preservation
+    statement: Never silently discard or strand data. Unknown fields survive, invalid input is set aside and shown, and stale changes are listed rather than dropped.
+    tags:
+      - data
+    origin:
+      - id: 00831063-3293-4407-8666-860650809390
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V6
+    name: No privileged classification
+    statement: No single way of organizing things is privileged. Hierarchies, tags, kits, placements and categories are equal lenses, and the user can group by any of them.
+    tags:
+      - data
+    origin:
+      - id: 63094764-4652-4335-8279-820250456429
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V7
+    name: Flexibility and optionality
+    statement: Keep plausible futures cheap to reach. When options are otherwise close, prefer the one that keeps more doors open.
+    tags:
+      - extensions
+    origin:
+      - id: 00503311-0798-4289-8093-429833169400
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V8
+    name: Genericness
+    statement: The app is fully generic and knows nothing about any one deployment. Anything deployment-specific arrives through build-time configuration, and anyone can fork the app and get a clean setup with no link to another deployment's people or infrastructure.
+    rationale: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Generic app (§10.1)
+    tags:
+      - owner-rationale
+      - deployment
+    origin:
+      - id: 77235191-1452-4256-8233-188203601273
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V9
+    name: Clarity and resilience to extension
+    statement: Names, shapes and structures are specific and unambiguous, and stay correct as things are added. Prefer a precise name over a generic one, and a shape that leaves room for growth.
+    rationale: see travel-data docs/design/DESIGN-v20.md §5.1
+    tags:
+      - owner-rationale
+      - data
+    origin:
+      - id: 02853216-6212-4626-8582-787930274155
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V10
+    name: Easy for anyone to use
+    statement: Prefer the option that is easiest for anyone to set up and use, over one that suits only a technical operator or one provider.
+    rationale: see travel-data docs/design/DESIGN-v20.md §12.3
+    tags:
+      - owner-rationale
+      - deployment
+    origin:
+      - id: 86491764-8052-4226-8315-334069939186
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V11
+    name: Privacy
+    statement: Private data stays private. Credentials and personal data never leave the places meant to hold them, and nothing reaches a shared or central service unless it is explicitly marked shareable.
+    tags:
+      - multi-user
+      - sync
+    origin:
+      - id: 01040641-6649-4463-8473-664639714775
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: V12
+    name: Owner attention is scarce
+    statement: The owner's time and attention are the scarcest resource in building and running the app. Spend it on guidance and on what only the owner can do, never on waiting or on reviewing what follows from guidance already given.
+    tags:
+      - process
+    origin:
+      - id: 86806357-4360-4654-8191-015093666786
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+constraints:
+  - id: C1
+    name: Static hosting serves files only
+    impact: A static host serves fixed files and runs no code per request. The CSP, web manifest and configuration are baked in at build time, and a public static host can't send custom HTTP headers, so a meta-tag CSP can't carry frame-ancestors, sandbox or reporting directives and doesn't cover the service-worker script.
+    tags:
+      - deployment
+      - architecture
+    origin:
+      - id: 76618738-7423-4817-8853-154418552825
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C2
+    name: Private repositories need a paid plan for free static hosting
+    impact: The chosen public static host serves a site from a private repository only on a paid plan, so a free deployment needs the app's source to be public.
+    tags:
+      - deployment
+    origin:
+      - id: 80809346-5927-4622-8985-708508092563
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C3
+    name: The web has no background geolocation
+    impact: No browser exposes geolocation to service workers, and no geofencing API shipped. A closed web app can't detect arrival anywhere, and a page can't revoke a browser permission it was granted.
+    tags:
+      - location
+    origin:
+      - id: 34726846-4635-4687-8434-233932859549
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C4
+    name: Browser peer-to-peer needs servers and both peers online
+    impact: Browser peer-to-peer connections always need signaling and usually a TURN relay across NATs, and nothing reaches a peer that is offline.
+    tags:
+      - sync
+    origin:
+      - id: 20440831-6903-4439-8271-683433348240
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C5
+    name: Web push must be user-visible
+    impact: Browsers require every web push to show a notification; silent pushes are impossible. No browser API schedules exact local notifications, and periodic background sync is best-effort (installed app, engagement, known networks, coarse intervals).
+    tags:
+      - reminders
+    origin:
+      - id: 46566598-2104-4223-8837-605007837502
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C6
+    name: The hosted git contents API has write and size limits
+    impact: The git host's contents API needs serial writes to one file (parallel writes conflict), returns full JSON content only up to 1 MB (raw media up to 100 MB), and caches responses for about a minute.
+    tags:
+      - sync
+    origin:
+      - id: 42410384-6911-4809-8029-984109784318
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C7
+    name: Browser CORS limits on the git host
+    impact: The git host's OAuth token endpoints send no CORS headers, so a browser-only device flow needs a proxy, and the token-expiry response header isn't readable from a browser.
+    tags:
+      - sync
+    origin:
+      - id: 13712795-6980-4431-8670-531848963689
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C8
+    name: A strict CSP forbids runtime code generation
+    impact: Under a strict CSP (no unsafe-eval, no inline scripts except by hash), nothing may generate or evaluate code at runtime, which rules out libraries that compile to JS or call eval or new Function in the browser.
+    tags:
+      - architecture
+      - validation
+    origin:
+      - id: 11354135-7669-4137-8914-579592975134
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C9
+    name: Validator standalone output isn't self-contained
+    impact: The schema validator's "standalone" output still requires runtime modules, and an unresolved import stops a bundler build outright, so build-time compilation needs bundling and its own checks.
+    tags:
+      - validation
+    origin:
+      - id: 23613723-3916-4177-8357-107574702258
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C10
+    name: iCalendar semantics
+    impact: RFC 5545 counts DTSTART as an occurrence, treats a RECURRENCE-ID component as a full replacement, requires a VTIMEZONE per TZID used, requires DUE after DTSTART on a to-do, and needs DTSTART for start-relative alarm triggers. UNTIL and RECURRENCE-ID must take the form of the series' DTSTART.
+    tags:
+      - reminders
+      - time
+    origin:
+      - id: 99290404-8517-4646-8930-178892853737
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C11
+    name: Calendar apps differ and aren't ours to control
+    impact: Calendar apps vary in what they honor. Some ignore alarms on subscribed feeds or poll them rarely, many ignore to-do components on import, re-importing a one-shot file may update or duplicate, and floating time may or may not follow a zone change.
+    tags:
+      - reminders
+    origin:
+      - id: 30286979-3378-4652-8330-533887191084
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C12
+    name: Fixed durations and timestamps don't model calendar days
+    impact: A fixed-length duration shifts wall-clock time across a DST change, date-only values are rejected as timestamps by the expression library, and the library has no built-in equality on custom types.
+    tags:
+      - time
+      - expressions
+    origin:
+      - id: 82871777-3128-4449-8562-050980707338
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C13
+    name: Offline devices share no counter, and clocks lie
+    impact: Devices create records while offline, so they can't share a counter for IDs, and phone clocks can be wrong.
+    tags:
+      - sync
+      - edits
+    origin:
+      - id: 32095050-8138-4516-8116-709392264690
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C14
+    name: CI and branch rules on the git host
+    impact: Pushes made with the CI's own token trigger no new workflows; protected-branch or required-check rules block both CI token pushes and phone contents-API writes; CI checkout fetches only the default branch, and fetching a branch that doesn't exist aborts the job.
+    tags:
+      - sync
+    origin:
+      - id: 59875888-6644-4278-8528-904017141842
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C15
+    name: Browser storage can be evicted
+    impact: Browser storage may be evicted unless persistence is granted, and the persistence request can be refused silently.
+    tags:
+      - sync
+    origin:
+      - id: 83716479-5209-4380-8833-046018365204
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C16
+    name: Third-party service terms
+    impact: Public services have terms that shape their use. The geocoding service's policy forbids client-side autocomplete; the climate API's free tier is for non-commercial use; proprietary location codes need keys.
+    tags:
+      - places
+    origin:
+      - id: 24011273-1028-4881-8431-955276965411
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C17
+    name: One user and one contributor today
+    impact: Today there is one human user of the data and one human contributor to the code. A same-field conflict between devices means the user changed their mind on another device.
+    tags:
+      - process
+      - edits
+    origin:
+      - id: 25257486-6623-4049-8322-617084825431
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C18
+    name: Agents are cooperative; their failures are accidents
+    impact: The agents building the app share its goals. What goes wrong is mistakes, not attacks, so limits are designed against likely accidents and containing a hostile agent is out of scope.
+    tags:
+      - process
+    origin:
+      - id: 99295403-7395-4831-8127-421034626146
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C19
+    name: Small bottom tab bars
+    impact: A phone's bottom tab bar has room for only a few items.
+    rationale: see travel-data docs/design/DESIGN-v20.md §15.3
+    tags:
+      - owner-rationale
+      - ui
+    origin:
+      - id: 34281779-5731-4927-8693-792224997139
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C20
+    name: Large fonts and libraries cost offline storage and load time
+    impact: CJK web fonts are multi-megabyte, and some libraries are large (the MQTT client is about 110 KB compressed), so caching or loading them up front costs storage and first render.
+    tags:
+      - ui
+      - architecture
+    origin:
+      - id: 91817456-5782-4135-8810-659774987182
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C21
+    name: MQTT session and queue behavior is broker configuration
+    impact: Whether a broker queues messages for an offline subscriber depends on client settings (fixed client ID, persistent session, QoS 1) and on broker settings (persistence, queue limit, session expiry). A fixed client ID can be held by one connection at a time.
+    tags:
+      - sync
+    origin:
+      - id: 04778300-9532-4235-8906-907590726164
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C22
+    name: An emulator can't prove everything a phone can
+    impact: An Android emulator covers most device testing, but not real mobile data and a few other phone-only behaviors.
+    tags:
+      - process
+    origin:
+      - id: 03801900-9058-4998-8530-069943327915
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: C23
+    name: A device signed into a real account reaches that account
+    impact: An agent-driven device signed into a person's real account can reach their mail, files, contacts and real calendar, and calendar tests would write to it.
+    tags:
+      - process
+    origin:
+      - id: 06063487-2960-4521-8601-108800768735
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+principles:
+  - id: P1
+    name: Kinds of things are registered data, not code branches
+    statement: Entity types, vocabularies, relation types, behaviors and lookup tables are declared as data or registrations. Core code has no per-type branches, so a new kind of thing is a registration or a data entry, never a code change in the core.
+    maps_to:
+      - travel-app:G2
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:V7
+    tags:
+      - extensions
+      - data
+    origin:
+      - id: 61796698-0358-4591-8864-936965673885
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P2
+    name: Built-ins use the same path as extensions
+    statement: Built-in sources, widgets, settings, relation effects, defaults and collections register through exactly the same entry points a plugin or fork would use. Nothing built in has affordances an extension lacks.
+    maps_to:
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:V7
+    tags:
+      - extensions
+    origin:
+      - id: 76588003-3540-4482-8316-090587740045
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P3
+    name: One fact, one place; derive the rest
+    statement: Every datum has a single authoritative home. Anything derivable (resolved trips, the Loadout, ownership, reverse indexes, shortfalls) is computed when needed and never stored beside its source.
+    maps_to:
+      - travel-app:G2
+      - travel-app:V3
+    tags:
+      - data
+    origin:
+      - id: 58469292-0154-4732-8659-644744678709
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P4
+    name: Buy cheap seams now, implement on first use
+    statement: Put cheap flex points (interfaces, registries, optional fields, version stamps) where a plausible future need would otherwise force a rewrite. Implement behind them only when something first calls them; an interface with no caller is declared as a type only.
+    maps_to:
+      - travel-app:G9
+      - travel-app:G12
+      - travel-app:V7
+      - travel-app:V1
+    tags:
+      - extensions
+      - phasing
+    origin:
+      - id: 58422213-4215-4190-8825-657689195642
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P5
+    name: Every rule has an enforcement mechanism
+    statement: A rule that matters is enforced by something that runs (schema, generator, validator, test, lint, hook or CI), not by convention. Important invariants are enforced at more than one layer.
+    maps_to:
+      - travel-app:G2
+      - travel-app:V5
+    tags:
+      - validation
+    origin:
+      - id: 00541088-6218-4934-8109-511005502384
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P6
+    name: Validate risky assumptions empirically before committing
+    statement: Claims about libraries, platforms and services are verified by a spike or a test before the design depends on them, and the design says which claims were verified. Unverified ones are scheduled for a spike.
+    maps_to:
+      - travel-app:G5
+      - travel-app:G6
+      - travel-app:V2
+    tags:
+      - phasing
+    origin:
+      - id: 95558747-6892-4550-8200-817747016188
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P7
+    name: No silent failures or data loss
+    statement: Anything that fails or is rejected is surfaced where the user or operator will see it (diagnostics, banners, warnings, quarantine lists), and the data involved is kept. Nothing is dropped quietly.
+    maps_to:
+      - travel-app:G6
+      - travel-app:V5
+      - travel-app:V2
+    tags:
+      - validation
+      - sync
+    origin:
+      - id: 13752939-1199-4552-8905-525273641759
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P8
+    name: Unknown data survives every hop
+    statement: Fields a component doesn't understand are preserved through loading, editing, sync and formatting. Unknown things warn rather than fail, with an explicit way to silence the warning.
+    maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - travel-app:V7
+    tags:
+      - data
+    origin:
+      - id: 67208184-9441-4134-8518-213600572135
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P9
+    name: Store changes over defaults, not copies
+    statement: User and catalog customizations are stored as changes over the defaults below them, so new defaults still arrive, reset is a delete, and "what I changed" is a listing.
+    maps_to:
+      - travel-app:G11
+      - travel-app:V3
+      - travel-app:V4
+    tags:
+      - settings
+      - ui
+    origin:
+      - id: 17483263-4617-4834-8139-085876557850
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P10
+    name: Plan each phase after the previous one lands
+    statement: Only the next phases are detailed; later phases are planned once earlier ones teach what is needed. De-risking spikes come first and are thrown away, keeping only their findings.
+    maps_to:
+      - travel-app:G1
+      - travel-app:V1
+      - travel-app:V7
+    tags:
+      - phasing
+    origin:
+      - id: 38764816-4754-4456-8288-183474393205
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P11
+    name: Rigor scales with what depends on it
+    statement: Foundations that everything else builds on (the data model, expression language, merge semantics, source, sync and edit interfaces, repo layout, UI structure) are made firm enough that they are unlikely to need a restart. Things that depend on little (visual design) stay open.
+    rationale: see travel-data docs/design/DESIGN-v20.md, the status block "Build target"
+    maps_to:
+      - travel-app:G1
+      - travel-app:G9
+      - travel-app:V7
+    tags:
+      - owner-rationale
+      - phasing
+    origin:
+      - id: 58944969-2345-4295-8190-254328902391
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P12
+    name: Make invalid states impossible to write
+    statement: Where possible the data's shape rules out mistakes, so they can't be written at all (one leaf shape per table, direction carried by field names, schemas that can't express an unbounded case). The validator catches what shape can't.
+    maps_to:
+      - travel-app:G2
+      - travel-app:V9
+    tags:
+      - data
+      - validation
+    origin:
+      - id: 50995832-1315-4927-8161-239972728477
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P13
+    name: Expressions are typed data, checked before evaluation
+    statement: Conditions, quantities, dues, rankings and queries are expressions in one sandboxed, typed language with guaranteed termination, type-checked against a declared context before anything evaluates them. A literal is never mistaken for an expression.
+    maps_to:
+      - travel-app:G3
+      - travel-app:V9
+      - travel-app:V5
+    tags:
+      - expressions
+    origin:
+      - id: 27445397-3007-4440-8817-532916583957
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P14
+    name: Relevance first, terse by default
+    statement: Every view defaults to what matters at the current time and place, with the rest one tap away, and shows the terse form first with detail behind a tap.
+    maps_to:
+      - travel-app:G11
+      - travel-app:V1
+    tags:
+      - ui
+    origin:
+      - id: 87383185-1127-4072-8013-019510978202
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P15
+    name: Ownership comes from where data lives
+    statement: Who owns a record is determined by the mount root it lives under (shared catalog or a user's namespace), never by a field that could disagree.
+    maps_to:
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:V11
+    tags:
+      - data
+      - multi-user
+    origin:
+      - id: 61117002-4639-4601-8969-519735169247
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P16
+    name: Times carry their place
+    statement: Dates and wall-clock times belong to a place and resolve in its zone through one fixed chain. Day arithmetic is calendar-aware, comparisons of local values are wall-clock, and absolute moments are compared only as instants.
+    maps_to:
+      - travel-app:G1
+      - travel-app:V9
+      - travel-app:V5
+    tags:
+      - time
+    origin:
+      - id: 20158505-5975-4798-8333-558691659426
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P17
+    name: Standards over provider specifics
+    statement: Connect through open standards (iCalendar, Web Push, JSON Schema, the CEL spec, open location codes, OpenStreetMap data) and nothing provider-specific, so any compliant client, host or service can take part.
+    maps_to:
+      - travel-app:G5
+      - travel-app:G12
+      - travel-app:V8
+      - travel-app:V10
+    tags:
+      - architecture
+    origin:
+      - id: 01328595-3117-4372-8046-203588128581
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P18
+    name: Gates must earn their friction
+    statement: A check or lock is worth adding only if it catches more than it costs. Prefer a cheap check that catches the likely accident over machinery that keeps drawing defects.
+    maps_to:
+      - travel-app:V1
+      - travel-app:C18
+    tags:
+      - process
+      - validation
+    origin:
+      - id: 47967566-0166-4093-8644-278602112738
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P19
+    name: Favor cheap, high-information signals
+    statement: Show signals that cost little and tell a lot (diagnostics pages, detection-quality markers, the terms behind a ranking, which level a setting came from, contrast warnings) instead of blocking or hiding.
+    maps_to:
+      - travel-app:G11
+      - travel-app:V2
+    tags:
+      - ui
+    origin:
+      - id: 02891563-1387-4067-8768-967472688344
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P20
+    name: Change rules explicitly, not by drift
+    statement: A rule, term or owner decision changes only through an explicit change at its source (the glossary first for terms, the owner for owner decisions), never because a reviewer or an implementation drifted from it.
+    maps_to:
+      - travel-app:V9
+      - travel-app:V4
+      - travel-app:V12
+      - travel-app:C18
+    tags:
+      - process
+    origin:
+      - id: 36665118-0979-4832-8044-965199766559
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P21
+    name: Secrets live only where they are used
+    statement: Credentials live only on the devices, servers or secret stores that use them, and never in version control, build configuration or shareable codes.
+    maps_to:
+      - travel-app:G7
+      - travel-app:V11
+    tags:
+      - sync
+      - deployment
+    origin:
+      - id: 27734183-0108-4171-8847-927418178418
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P22
+    name: Validate at trust boundaries
+    statement: Everything arriving from outside (bundles, network messages, codes, config, imported files) is checked against its schema at the boundary before use; a failure is dropped and shown.
+    maps_to:
+      - travel-app:G6
+      - travel-app:V5
+      - travel-app:V11
+    tags:
+      - validation
+      - sync
+    origin:
+      - id: 72424249-4158-4298-8749-580973085927
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P23
+    name: Write small things yourself
+    statement: When a needed capability is small (roughly a couple of hundred lines) and its spec is stable, implement or vendor it instead of adopting a dependency.
+    maps_to:
+      - travel-app:V1
+      - travel-app:C20
+    tags:
+      - architecture
+    origin:
+      - id: 05476791-8704-4284-8728-327804580786
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P24
+    name: One shared core everywhere
+    statement: The app, the CLI, CI and any server piece run the same core code for loading, resolving, folding, scheduling and calendar output, so they can never disagree.
+    maps_to:
+      - travel-app:G12
+      - travel-app:V3
+    tags:
+      - architecture
+    origin:
+      - id: 58041605-9723-4627-8065-812346177164
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P25
+    name: Graceful degradation
+    statement: A bad configuration, unknown widget, missing host or failed network never leaves the app unusable. It falls back to defaults or the last good state, says so, and keeps working.
+    maps_to:
+      - travel-app:G6
+      - travel-app:G11
+      - travel-app:V5
+    tags:
+      - ui
+      - architecture
+    origin:
+      - id: 51931018-4891-4177-8282-412576777731
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P26
+    name: Humans review guiding elements, not decisions
+    statement: The owner reviews guidance (goals, values, constraints, principles, heuristics, rules) and the checking machinery. A decision that follows from guidance needs no owner review; agents record decisions and their refs freely.
+    maps_to:
+      - travel-app:V12
+      - travel-app:G1
+    tags:
+      - process
+    origin:
+      - id: 99504875-9516-4173-8458-130416205220
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P27
+    name: Size limits to accidents
+    statement: Process limits, locks and permissions are sized to the accidents a cooperative agent or a human is likely to make, not to an adversary.
+    maps_to:
+      - travel-app:C18
+      - travel-app:V1
+    tags:
+      - process
+    origin:
+      - id: 76797191-4343-4557-8247-605062480730
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P28
+    name: Local checks equal CI checks
+    statement: The checks run before a merge are the same check set CI runs, so problems surface locally first and CI confirms.
+    maps_to:
+      - travel-app:C17
+      - travel-app:V1
+      - travel-app:V12
+    tags:
+      - process
+    origin:
+      - id: 65175362-6322-4076-8600-027189416760
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P29
+    name: Specify by properties and tests, not prose algorithms
+    statement: A mechanism with subtle edge cases is specified by the properties that must hold and mandatory test cases, and built in a tested unit, rather than described as an algorithm in prose.
+    maps_to:
+      - travel-app:V1
+      - travel-app:V2
+      - travel-app:C18
+    tags:
+      - process
+    origin:
+      - id: 76642138-4187-4566-8850-222698954090
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+rules:
+  - id: R1
+    name: Every question to the owner becomes a setting
+    statement: Any default the design had to ask the owner about is a setting, with the owner's answer as its default.
+    rationale: see travel-data docs/design/DESIGN-v20.md §15.5
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+    tags:
+      - owner-rationale
+      - settings
+    origin:
+      - id: 01370457-1010-4705-8942-273052465488
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R2
+    name: No deployment-specific values in the app repository
+    statement: The public app repository holds no hostnames, broker URLs, repo names, keys, IDs, people's names or personal data of any deployment, in code, defaults, docs, examples or tests. Fixtures use reserved example domains and a demo user.
+    rationale: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Generic app (§10.1)
+    maps_to:
+      - travel-app:G12
+      - travel-app:V8
+      - travel-app:V11
+    tags:
+      - owner-rationale
+      - deployment
+    origin:
+      - id: 18178526-4419-4570-8882-969244262616
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R3
+    name: IDs never change once referenced
+    statement: An ID that anything references is never edited in place. Renames go through a tool that rewrites every reference together.
+    maps_to:
+      - travel-app:G2
+      - travel-app:V5
+    tags:
+      - data
+    origin:
+      - id: 34155856-5846-4167-8245-204661147871
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R4
+    name: Tasks are trip-scoped, and recurrence never outlives the trip
+    statement: Every Task belongs to a trip, and no recurring Task can produce an occurrence outside its trip's dates, by any path.
+    rationale: see travel-data docs/design/DESIGN-v20.md §5.2; DECISIONS-v15.md, section "calendar direction (v12)"
+    maps_to:
+      - travel-app:G1
+      - travel-app:V5
+    tags:
+      - owner-rationale
+      - tasks
+    origin:
+      - id: 52168889-4252-4584-8575-713224160014
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R5
+    name: Every edit is an op
+    statement: Every change to editable data (ticks, ratings, visits, settings, layout, authoring, and edits made by an AI assistant) is recorded as an op in the append-only log.
+    maps_to:
+      - travel-app:G9
+      - travel-app:V5
+      - travel-app:V3
+    tags:
+      - edits
+    origin:
+      - id: 92590611-8767-4472-8454-453726209599
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R6
+    name: Ops are append-only within a version
+    statement: An op, once written, is never rewritten or moved within a v0 version. Between v0 versions a breaking change may rebase the log, keeping prior history in git.
+    maps_to:
+      - travel-app:G9
+      - travel-app:V5
+      - travel-app:X4
+    tags:
+      - edits
+    origin:
+      - id: 49700730-2006-4074-8238-169662372809
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R7
+    name: Components use only semantic or component tokens
+    statement: Component CSS uses only semantic or component design tokens, never raw colors, sizes or font names.
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+    tags:
+      - theming
+    origin:
+      - id: 95599529-2831-4716-8634-918540986100
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R8
+    name: Secrets never enter VCS, config or shareable codes
+    statement: No credential is committed, placed in the deployment config served to browsers, or carried in a join code meant for sharing; data containing secret patterns is refused.
+    maps_to:
+      - travel-app:G7
+      - travel-app:V11
+    tags:
+      - sync
+      - deployment
+    origin:
+      - id: 92180311-0918-4384-8207-438207528336
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R9
+    name: The app contacts only allowlisted hosts
+    statement: The app may contact only the hosts in its build's allowlist. Runtime overrides (join codes, pairing, device settings) may only name allowlisted hosts.
+    maps_to:
+      - travel-app:C1
+      - travel-app:C8
+      - travel-app:V11
+    tags:
+      - deployment
+      - architecture
+    origin:
+      - id: 30123864-3739-4230-8818-610665560500
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R10
+    name: No runtime code generation
+    statement: Nothing in the shipped app generates or evaluates code at runtime; validators are compiled at build time and the only inline script is allowed by hash.
+    maps_to:
+      - travel-app:C8
+      - travel-app:V11
+    tags:
+      - architecture
+    origin:
+      - id: 96718260-7342-4561-8543-536995386183
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R11
+    name: Each device writes only its own files
+    statement: A device writes only its own op files, keyed by an install-unique device ID, and never adopts another device's file.
+    maps_to:
+      - travel-app:C6
+      - travel-app:C13
+      - travel-app:V5
+    tags:
+      - sync
+    origin:
+      - id: 36399457-9986-4480-8615-361616850698
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R12
+    name: Only CI commits folded data
+    statement: Only the data repository's CI commits folded tables and folded authored files; local folds are previews.
+    maps_to:
+      - travel-app:G9
+      - travel-app:V3
+      - travel-app:C14
+    tags:
+      - sync
+    origin:
+      - id: 16057512-1520-4420-8211-941626508694
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R13
+    name: Stored data carries its schema version
+    statement: Persisted data, ops and stored changes carry a schema version, and the app refuses data newer than it understands, saying why.
+    maps_to:
+      - travel-app:G2
+      - travel-app:V5
+    tags:
+      - data
+    origin:
+      - id: 52553231-2600-4777-8755-458732122337
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R14
+    name: Placed things have stable IDs
+    statement: Every page and every placed widget has a required, stable ID, and changes target it by ID.
+    maps_to:
+      - travel-app:G11
+      - travel-app:V9
+    tags:
+      - ui
+    origin:
+      - id: 21373386-1476-4119-8503-529300078283
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R15
+    name: The app-level location setting is authoritative
+    statement: When the app's own location setting is off, the app never reads location, whatever the browser permission says.
+    rationale: see travel-data docs/design/DESIGN-v20.md §16.1
+    maps_to:
+      - travel-app:C3
+      - travel-app:V4
+      - travel-app:V11
+    tags:
+      - owner-rationale
+      - location
+    origin:
+      - id: 38788512-4226-4880-8910-185477817087
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R16
+    name: App tests use synthetic data only
+    statement: The app's tests and fixtures use a synthetic demo dataset modeled on the shape of real data, never personal data.
+    maps_to:
+      - travel-app:G12
+      - travel-app:V8
+      - travel-app:V11
+    tags:
+      - validation
+    origin:
+      - id: 46958729-7172-4507-8785-745339508715
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R17
+    name: Agent-driven devices never carry a person's real accounts
+    statement: Devices agents drive are signed into dedicated test accounts only. Checks that genuinely need a person's own account stay with that person.
+    maps_to:
+      - travel-app:C23
+      - travel-app:V11
+    tags:
+      - process
+    origin:
+      - id: 05366869-2187-4694-8642-673008061329
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R18
+    name: Nothing changes the owner's servers without their OK
+    statement: Agents make no change on a server the owner runs without the owner's explicit OK, and an unattended unit never needs one partway through.
+    rationale: see travel-data docs/design/DECISIONS-v15.md, section "Headless units get no new external authority; spikes get named, pre-allowed routes" (reported there, not quoted)
+    maps_to:
+      - travel-app:V12
+      - travel-app:C18
+    tags:
+      - owner-rationale
+      - process
+    origin:
+      - id: 65351190-7177-4735-8160-725042717716
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+heuristics:
+  - id: H1
+    name: You might get to need it
+    statement: Buy cheap flexibility for plausible needs. Measure the cost in effort, not in what kind of artifact it is; a registry that is about one Map is cheap.
+    maps_to:
+      - travel-app:P4
+    tags:
+      - extensions
+    origin:
+      - id: 62565975-8998-4439-8511-816520712541
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: H2
+    name: Rising findings on one mechanism mean go up a level
+    statement: When review findings on one mechanism keep rising or staying flat across rounds, stop patching instances. Restate it as properties and tests, or remove the mechanism in favor of a structural guarantee.
+    maps_to:
+      - travel-app:P29
+      - travel-app:P18
+    tags:
+      - process
+    origin:
+      - id: 37545561-3775-4051-8497-284191203321
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: H3
+    name: Make technical calls from stated values
+    statement: A technical question that the owner's stated goals and values decide is decided by the agent from them, with its rationale recorded. Only genuinely ambiguous choices go to the owner, disambiguated first.
+    maps_to:
+      - travel-app:P26
+      - travel-app:P20
+    tags:
+      - process
+    origin:
+      - id: 15239474-8073-4664-8412-930451089787
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: H4
+    name: Hints, not gates, for declared relationships
+    statement: Treat declared relationships (alternatives, pairings) as light hints, and compute what actually holds from capabilities and requirements.
+    maps_to:
+      - travel-app:P3
+      - travel-app:P1
+    tags:
+      - gear
+    origin:
+      - id: 63763463-3840-4972-8650-846020465929
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: H5
+    name: Stay well under hard limits
+    statement: When a platform has a hard limit, set the app's own threshold well below it, so normal growth never meets the limit.
+    maps_to:
+      - travel-app:P7
+      - travel-app:C6
+    tags:
+      - sync
+    origin:
+      - id: 72489652-9328-4762-8687-249577539188
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: H6
+    name: Pin dependencies at least two weeks old
+    statement: Pin every library to an exact version released at least two weeks earlier, skipping releases too new to have been tested in the wild.
+    maps_to:
+      - travel-app:P6
+      - travel-app:P11
+    tags:
+      - architecture
+    origin:
+      - id: 16071251-9411-4426-8874-602947932998
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: H7
+    name: Use the format's own mechanism
+    statement: When a standard format already has a mechanism for something (series overrides, exceptions, IDs), use it instead of inventing a parallel scheme.
+    maps_to:
+      - travel-app:P17
+      - travel-app:P3
+    tags:
+      - reminders
+    origin:
+      - id: 36957600-4591-4647-8324-250265172423
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: H8
+    name: Prefer what can be reversed cheaply
+    statement: When proof is expensive and reversal is cheap, choose the reversible option and keep the evidence that would change the choice.
+    maps_to:
+      - travel-app:P4
+      - travel-app:P10
+    tags:
+      - process
+    origin:
+      - id: 89928819-0513-4215-8237-403795501277
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: H9
+    name: Lazy-load what first render doesn't need
+    statement: Load large optional code only after first render or on first use.
+    maps_to:
+      - travel-app:P14
+      - travel-app:C20
+    tags:
+      - architecture
+    origin:
+      - id: 53267175-8212-4322-8367-904183224062
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: H10
+    name: Offline-friendly third parties only
+    statement: Prefer third-party sources that need no key or token and whose results can be stored for offline use.
+    maps_to:
+      - travel-app:P17
+      - travel-app:G6
+      - travel-app:V10
+    tags:
+      - places
+    origin:
+      - id: 63854958-5106-4801-8761-759444977163
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com

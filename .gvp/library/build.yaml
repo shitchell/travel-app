@@ -1,0 +1,138 @@
+meta:
+  name: build
+  scope: implementation
+  inherits: travel-app
+decisions:
+  - id: D1
+    name: No pull requests; chunks merge locally through one merger; GitHub issues stay
+    summary: Every chunk lands through a local --no-ff merge by the main session into main, with a Closes trailer, then a push; each chunk has an issue, a branch and a worktree; check parity runs the CI check set before each merge, and a red main is reverted first.
+    rationale: 'Claude''s call, made at the owner''s direction to decide it. Owner''s input: see travel-data docs/design/DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay". Claude''s reasoning: the owner''s review surface, tracing, isolation of parallel chunks and checks before merge are each met more cheaply without PRs (approval records, issue and branch per chunk with merge trailers, worktrees, local check parity); the one thing PRs add, fidelity at the source of truth, is recovered by running CI''s check set before each merge, with host-only differences found after the push as accepted residue.'
+    tags:
+      - claude-call
+      - owner-rationale
+      - process
+    maps_to:
+      - travel-app:C17
+      - travel-app:V1
+      - travel-app:V12
+      - travel-app:P28
+      - travel-app:P26
+    considered:
+      One PR per chunk:
+        rationale: Its GitHub-dependent approval gate drew most build-review findings, and every value it served is met more cheaply without it.
+    origin:
+      - id: 73482975-8825-4502-8192-476405109481
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D2
+    name: An Android emulator is the primary device tier; the real phone is occasional
+    summary: Agent-run device tests use an emulator installed in stage 0; the real phone is for an occasional interactive check and for what an emulator can't prove.
+    rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Android emulator is the primary device tier; the real phone is occasional".'
+    tags:
+      - owner-rationale
+      - process
+    maps_to:
+      - travel-app:V12
+      - travel-app:C22
+      - travel-app:G5
+    origin:
+      - id: 11500284-0193-4476-8940-562067262144
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D3
+    name: A dedicated test account on one persistent emulator profile
+    summary: Agent-driven devices never carry the owner's real account; the owner signs the persistent profile in once, by hand; it is never wiped; a re-login request becomes a needs-owner issue; throwaway profiles serve wipe and reset tests.
+    rationale: 'Accepted by the owner without a stated reason of their own (option pick): see travel-data docs/design/DECISIONS-v15.md, section "Emulator Google account: a dedicated test account on one persistent AVD". No rationale of the owner''s own is recorded beyond that acceptance; the proposing session''s reasoning is recorded there.'
+    tags:
+      - option-pick
+      - no-rationale
+      - process
+    maps_to:
+      - travel-app:C23
+      - travel-app:R17
+      - travel-app:V11
+    origin:
+      - id: 16031028-3028-4962-8854-267507900371
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D4
+    name: One main session at a time by structure, not by lock
+    summary: Only the driver starts headless main sessions, one at a time, in the foreground; an interactive one starts only after the driver exits; a process-scan helper catches accidents.
+    rationale: "Claude's call: the only concurrency to prevent is two mergers and two state writers, and the driver already sequences its children, so the remaining risk is a human starting a session at the wrong moment; under cooperative agents that needs an accident catcher, not mutual exclusion, and the lock drew four rounds of defects."
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:P27
+      - travel-app:P18
+      - travel-app:H2
+    considered:
+      Patching the session lock again:
+        rationale: Rising findings on one mechanism mean it's unbounded.
+      A lock around state writes only:
+        rationale: It ordered writes, not sessions.
+    origin:
+      - id: 04457810-2827-4385-8291-756065038872
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D5
+    name: The emulator's owner is specified as properties and mandatory test cases
+    summary: The device owner (run wrapper, device lock, sign-in helper) states properties and makes every reviewer scenario a test, built in its own tested chunk.
+    rationale: "Claude's call: device-ownership findings rose across review rounds, the same class as the session lock; properties fix what must hold and the chunk's tests prove it, sized to accidents."
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:P29
+      - travel-app:H2
+    considered:
+      Patching the prose again:
+        rationale: Rising findings.
+      Structurally serial device use:
+        rationale: Spikes and device testers need the device during chunk work.
+    origin:
+      - id: 95636359-8838-4368-8592-853598302772
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D6
+    name: Unattended units get no new external authority; spikes get named, pre-allowed routes
+    summary: Writes outside the two repos go only through routes allowed and bite-tested from stage 0 (a sandbox repo with spike branches, adb reverse, a secret gist, the existing broker user with local broker tests, allowlisted sibling directories); no spike starts in the stage-0/1 sitting; device spikes run one at a time.
+    rationale: 'Claude''s call: review rounds kept finding unattended units asked to do what only the owner or an interactive session could; one rule, one route per need, one bite test per form. Owner''s standing direction as reported there: see travel-data docs/design/DECISIONS-v15.md, section "Headless units get no new external authority; spikes get named, pre-allowed routes".'
+    tags:
+      - claude-call
+      - owner-rationale
+      - process
+    maps_to:
+      - travel-app:V12
+      - travel-app:C18
+      - travel-app:R18
+      - travel-app:P18
+    considered:
+      Adding allowances case by case:
+        rationale: Repeats the pattern of patching instances.
+      A broker account or hosting on the owner's server:
+        rationale: A server change needs the owner's OK and would stop an unattended stage.
+    origin:
+      - id: 83070334-6024-4937-8845-350187465160
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
