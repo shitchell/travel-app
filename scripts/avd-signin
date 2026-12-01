@@ -29,11 +29,13 @@
 # next boot. A failed set or reset is reported and the sitting goes on. Each adb call is bounded.
 #
 # Settings (environment): AVD_SIGNIN_IDLE (the hold's idle timeout, default 14400),
-# AVD_SIGNIN_VIEWER (default scrcpy), AVD_SIGNIN_DISPLAY (<W>x<H>@<dpi>, default 540x1200@210,
-# or off). A scrcpy viewer (basename scrcpy) gets --max-size AVD_SIGNIN_MAX_SIZE (default 1024),
-# --max-fps AVD_SIGNIN_MAX_FPS (default 30) and --video-bit-rate AVD_SIGNIN_BIT_RATE (default 4M;
-# a number with an optional K or M), so the sitting stays usable under software rendering; another
-# viewer gets none of them. A malformed setting is a usage error. For the viewer it exports ADB
+# AVD_SIGNIN_VIEWER (default scrcpy), AVD_SIGNIN_DISPLAY (<W>x<H>@<dpi>, e.g. 540x1200@210, or
+# off, the default: measured, a smaller guest display cut no load under software rendering and
+# about a tenth on a host GPU). A scrcpy viewer (basename scrcpy) gets --max-size
+# AVD_SIGNIN_MAX_SIZE (default 800), --max-fps AVD_SIGNIN_MAX_FPS (default 30) and
+# --video-bit-rate AVD_SIGNIN_BIT_RATE (default 2M; a number with an optional K or M): measured,
+# about half the guest's encoding load of scrcpy's defaults, and still legible; another viewer
+# gets none of them. A malformed setting is a usage error. For the viewer it exports ADB
 # ($ANDROID_HOME's adb) and the display session (WAYLAND_DISPLAY=wayland-0, DISPLAY=:0,
 # XDG_RUNTIME_DIR=/run/user/<uid>) when they are unset, so it can be run from a console VT.
 # avd-run's settings (AVD_RUN_WAIT, ...) reach the hold.
@@ -57,10 +59,10 @@ say() { echo "avd-signin: $*" >&2; }
 task=$1
 idle=${AVD_SIGNIN_IDLE:-14400}
 viewer=${AVD_SIGNIN_VIEWER:-scrcpy}
-max_size=${AVD_SIGNIN_MAX_SIZE:-1024}
+max_size=${AVD_SIGNIN_MAX_SIZE:-800}
 max_fps=${AVD_SIGNIN_MAX_FPS:-30}
-bit_rate=${AVD_SIGNIN_BIT_RATE:-4M}
-display=${AVD_SIGNIN_DISPLAY:-540x1200@210}
+bit_rate=${AVD_SIGNIN_BIT_RATE:-2M}
+display=${AVD_SIGNIN_DISPLAY:-off}
 
 bad_setting() {
     say "$1='$2' isn't $3"

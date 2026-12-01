@@ -9,6 +9,8 @@ load helpers
 setup() {
     common_setup
     export AVD_STUB_RELEASE_FILE="$REPO/.ai/.avd.release"
+    # The S2 cases exercise a set display (the default is off; its own test unsets this).
+    export AVD_SIGNIN_DISPLAY=540x1200@210
     TASK="sign in; install Google Calendar"
 }
 teardown() { common_teardown; }
@@ -340,7 +342,7 @@ refused_before_start() {
     [ ! -e "$HOLDER" ]
 }
 
-@test "S1: scrcpy is launched with --max-size 1024 --max-fps 30 --video-bit-rate 4M by default" {
+@test "S1: scrcpy is launched with --max-size 800 --max-fps 30 --video-bit-rate 2M by default" {
     accounts_ok
     signin_bg
     up
@@ -348,9 +350,9 @@ refused_before_start() {
     line=$(scrcpy_line)
     has_flag "$line" "-s emulator-5554"
     has_flag "$line" "--window-title trip-main"
-    has_flag "$line" "--max-size 1024"
+    has_flag "$line" "--max-size 800"
     has_flag "$line" "--max-fps 30"
-    has_flag "$line" "--video-bit-rate 4M"
+    has_flag "$line" "--video-bit-rate 2M"
     enter
     reap "$S" 20
     [ "$RC" = 0 ]
@@ -358,15 +360,15 @@ refused_before_start() {
 
 @test "S1: AVD_SIGNIN_MAX_SIZE, AVD_SIGNIN_MAX_FPS and AVD_SIGNIN_BIT_RATE override the viewer flags" {
     accounts_ok
-    export AVD_SIGNIN_MAX_SIZE=800 AVD_SIGNIN_MAX_FPS=24 AVD_SIGNIN_BIT_RATE=2500K
+    export AVD_SIGNIN_MAX_SIZE=640 AVD_SIGNIN_MAX_FPS=24 AVD_SIGNIN_BIT_RATE=2500K
     signin_bg
     up
     wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
     line=$(scrcpy_line)
-    has_flag "$line" "--max-size 800"
+    has_flag "$line" "--max-size 640"
     has_flag "$line" "--max-fps 24"
     has_flag "$line" "--video-bit-rate 2500K"
-    not has_flag "$line" "--max-size 1024"
+    not has_flag "$line" "--max-size 800"
     enter
     reap "$S" 20
     [ "$RC" = 0 ]
@@ -421,9 +423,9 @@ refused_before_start() {
     up
     wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
     line=$(scrcpy_line)
-    has_flag "$line" "--max-size 1024"
+    has_flag "$line" "--max-size 800"
     has_flag "$line" "--max-fps 30"
-    has_flag "$line" "--video-bit-rate 4M"
+    has_flag "$line" "--video-bit-rate 2M"
     enter
     reap "$S" 20
     [ "$RC" = 0 ]
@@ -440,7 +442,7 @@ refused_before_start() {
     [ -n "$retry" ]
     has_flag "$retry" "--max-size 900"
     has_flag "$retry" "--max-fps 30"
-    has_flag "$retry" "--video-bit-rate 4M"
+    has_flag "$retry" "--video-bit-rate 2M"
     enter
     reap "$S" 20
     [ "$RC" = 0 ]
@@ -515,7 +517,7 @@ assert_display_reset_before_release() {
     }
 }
 
-@test "S2: once the hold is up, the display is set to 540x1200@210 (size, then density) before the viewer opens" {
+@test "S2: AVD_SIGNIN_DISPLAY=540x1200@210: once the hold is up, the display is set (size, then density) before the viewer opens" {
     accounts_ok
     signin_bg
     up
@@ -537,6 +539,21 @@ assert_display_reset_before_release() {
     enter
     reap "$S" 20
     [ "$RC" = 0 ]
+}
+
+@test "S2: by default (AVD_SIGNIN_DISPLAY unset) the display is left alone: nothing set, nothing reset" {
+    accounts_ok
+    unset AVD_SIGNIN_DISPLAY
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+    not grep -qE '^adb .*shell wm (size|density) [0-9]' "$AVD_STUB_LOG"
+    view=$(line_of '^scrcpy ')
+    [ -z "$(line_after '^adb .*shell wm (size|density) reset$' "$view")" ]
+    assert_clean_stop
 }
 
 @test "S2: AVD_SIGNIN_DISPLAY=off sets nothing and resets nothing" {
