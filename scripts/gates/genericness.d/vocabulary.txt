@@ -378,6 +378,7 @@ usb
 usr
 utc
 utf
+uuid
 valarm
 validator
 validators

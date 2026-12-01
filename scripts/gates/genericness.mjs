@@ -2,7 +2,8 @@
 //
 // It's a total check, not a denylist. Every token in every checked file (and every file path)
 // must be allowed:
-//   - words (letter runs, whole or else split at camelCase; hex runs of 16+ are hashes and skipped):
+//   - words (letter runs, whole or else split at camelCase; hex runs of 16+ are hashes and
+//     skipped, as are UUIDs, which cairn stamps on every library element's provenance):
 //     in base-words.txt or vocabulary.txt, directly or after dropping a common suffix
 //     (s, es, ed, d, ing, er, ly);
 //   - hosts (in URLs, or bare names under a common TLD), IPv4 addresses, emails and `~name`
@@ -51,6 +52,7 @@ const DOMAIN = new RegExp(
 );
 const TILDE = /(?<![\w~])~([A-Za-z][\w-]*)(?=\/)/g;
 const HEX = /\b[0-9a-f]{16,}\b/gi; // hashes and shas, not words
+const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi; // ids, not words
 const ESCAPE = /\\[nrt](?=[a-z])/g; // "\necho" in a printf string is "echo"
 const LETTERS = /[A-Za-z]+/g;
 const WORD_PART = /[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g;
@@ -128,7 +130,7 @@ function checkLine(text, { wordsToo }) {
     identifiers.has(m.toLowerCase()) ? null : { kind: '~name not in identifiers.txt', token: m },
   );
   if (wordsToo) {
-    line = line.replace(HEX, ' ').replace(ESCAPE, ' ');
+    line = line.replace(UUID, ' ').replace(HEX, ' ').replace(ESCAPE, ' ');
     for (const run of line.match(LETTERS) ?? []) {
       if (run.length >= 3 && wordAllowed(run.toLowerCase())) continue; // e.g. "MapLibre" whole
       for (const part of run.match(WORD_PART) ?? []) {

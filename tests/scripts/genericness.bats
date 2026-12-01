@@ -79,6 +79,20 @@ scratch_repo() {
     [ "$status" -eq 0 ]
 }
 
+@test "UUIDs (cairn provenance ids) are skipped, but a word beside one is still checked" {
+    scratch_repo
+    printf 'id: 0%s-9f2e-4c1a-bd7e-a1c3e5f7b9d2\n' "$(printf '%s' ec f adb3)" >ids.yaml
+    run "$GATE" ids.yaml
+    echo "$output"
+    [ "$status" -eq 0 ]
+    # A UUID-shaped run that isn't one (a letter outside hex) is read as words. Built at run
+    # time, so this file's own text stays generic.
+    printf 'id: 0%s-9f2e-4c1a-bd7e-a1c3e5f7b9dz\n' "$(printf '%s' ec f adb3)" >ids.yaml
+    run "$GATE" ids.yaml
+    echo "$output"
+    [ "$status" -eq 1 ]
+}
+
 @test "file paths are checked too" {
     scratch_repo
     name=$(<"$FIX/dir-name/name")
