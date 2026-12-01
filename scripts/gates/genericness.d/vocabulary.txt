@@ -610,3 +610,10 @@ vulkan
 gles
 gpu
 swiftshader
+
+# Stage 1 GVP library (the convergence workflow's patch)
+comparator
+geodata
+javascript
+recency
+tunable
