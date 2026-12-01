@@ -19,6 +19,8 @@
 #   $AVD_STUB_DIR/shell-fail        one substring per line: a `shell` call whose command
 #                                   contains one fails (exit 1, an error on stderr), after
 #                                   being logged as usual
+#   $AVD_STUB_RELEASE_FILE          (environment) a path: a `shell wm` call made while it
+#                                   exists is also logged as `adb-wm-after-release <cmd>`
 # A call aimed at a non-emulator serial is recorded in $AVD_STUB_DIR/phone-touched.
 set -u
 dir=${AVD_STUB_DIR:?stub adb: AVD_STUB_DIR unset}
@@ -156,6 +158,9 @@ case $sub in
         ;;
     shell | exec-out)
         cmd="$*"
+        if [[ $sub == shell && $cmd == "wm "* && -n ${AVD_STUB_RELEASE_FILE:-} && -e $AVD_STUB_RELEASE_FILE ]]; then
+            printf 'adb-wm-after-release %s\n' "$cmd" >>"$log"
+        fi
         if [[ $sub == shell && -s $dir/shell-fail ]]; then
             while IFS= read -r bad; do
                 if [[ -n $bad && $cmd == *"$bad"* ]]; then

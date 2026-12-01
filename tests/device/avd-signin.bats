@@ -8,6 +8,7 @@ load helpers
 
 setup() {
     common_setup
+    export AVD_STUB_RELEASE_FILE="$REPO/.ai/.avd.release"
     TASK="sign in; install Google Calendar"
 }
 teardown() { common_teardown; }
@@ -502,6 +503,13 @@ assert_display_reset_before_release() {
     }
     ((rs < sync && rd < sync && sync < kill && kill < gone)) || {
         echo "order wrong: size reset $rs, density reset $rd, sync $sync, emu kill $kill, exit $gone" >&2
+        calls >&2
+        return 1
+    }
+    # Before the release itself, not just before the cleanup it triggers (the stub logs a wm
+    # call made while the release file exists).
+    ! grep -q '^adb-wm-after-release ' "$AVD_STUB_LOG" || {
+        echo "a display reset ran after the release:" >&2
         calls >&2
         return 1
     }

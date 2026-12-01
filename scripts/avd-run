@@ -46,8 +46,8 @@
 #   D4  The lock wait has a deadline (then exit 75, device-busy, naming the holder) and <cmd> a
 #       timeout (exit 124). Every adb and emulator-console call is bounded. With TRIP_DRIVER set,
 #       the wait is at least AVD_RUN_IDLE + AVD_RUN_BOOT_TIMEOUT + the worst-case cleanup (the
-#       sum of cleanup's own timeouts) + 60, so a default hold left by an earlier unit has
-#       expired and stopped first. (A hold started with a <cmd> can outlast that by the cmd's run.)
+#       sum of cleanup's own timeouts) + the post-boot step's worst case (below) + 60, so a
+#       default hold left by an earlier unit has expired and stopped first. (A hold started with a <cmd> can outlast that by the cmd's run.)
 #   D5  --hold, --exec and --release. The holder file says ready=1 only once the hold has
 #       reached its poll loop; --exec runs only then (mode=hold, ready=1, a live holder), in its
 #       own process group, registered as .ai/.avd.exec.<pgid> (lines: the pgid, its leader's
@@ -70,11 +70,11 @@
 #   D7  --wipe-data (and --snapshot, --gpu, --feature) naming trip-main is refused before anything starts.
 #
 # After every boot (any AVD, right after `booted: <serial>`, before <cmd> runs or the hold is
-# up) it sets the device to a known state, each call through adb_t (5s each, so the five fit in
-# D4's 60s margin): `shell settings put global` with window_animation_scale,
+# up) it sets the device to a known state, each call through adb_t (5s each; D4's driver wait
+# adds their worst case): `shell settings put global` with window_animation_scale,
 # transition_animation_scale and animator_duration_scale set to 0 (animations off), then
-# `shell wm size reset` and `shell wm density reset` (a display size left by a SIGKILLed avd-signin never reaches the
-# next run).
+# `shell wm size reset` and `shell wm density reset` (a display size left by a SIGKILLed
+# avd-signin never reaches the next run).
 # A failing call only warns; the step adds no emulator flags and doesn't touch the boot record,
 # locking or cleanup. avd-throwaway's `clean` snapshot is saved after it, so with animations off.
 #
@@ -386,15 +386,19 @@ task=${task//$'\n'/ }
 readonly cmd_grace=8 exec_grace=5 kill_t=15 kill_wait=10
 cleanup_bound=$(awk -v s="$stop_timeout" -v c="$cmd_grace" -v e="$exec_grace" -v k="$kill_t" \
     -v w="$kill_wait" 'BEGIN { print c + e + (s + 2) + (k + 2) + s + w }')
+# The post-boot step's worst case (its five calls, each adb_t with its -k grace), which runs
+# before a hold's idle clock starts; the driver rule adds it too.
+readonly settle_t=5 settle_calls=5
+settle_bound=$((settle_calls * (settle_t + 2)))
 
 effective_wait=$wait_s
 if [[ -n ${TRIP_DRIVER:-} ]]; then
     floor=$(awk -v i="${AVD_RUN_IDLE:-1800}" -v t="$boot_timeout" -v b="$cleanup_bound" \
-        'BEGIN { print i + t + b + 60 }')
+        -v p="$settle_bound" 'BEGIN { print i + t + b + p + 60 }')
     effective_wait=$(awk -v w="$wait_s" -v f="$floor" 'BEGIN { print (w > f ? w : f) }')
     say "driver unit: waiting up to ${effective_wait}s for the device (idle" \
         "${AVD_RUN_IDLE:-1800}s + boot timeout ${boot_timeout}s + cleanup bound" \
-        "${cleanup_bound}s + 60s, or --wait if longer)"
+        "${cleanup_bound}s + post-boot bound ${settle_bound}s + 60s, or --wait if longer)"
 fi
 
 boot_mode=$boot
@@ -705,11 +709,12 @@ say "booted: $serial"
 
 # Post-boot step: animations off, the display reset. A failing call only warns.
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
-    adb_t 5 -s "$serial" shell settings put global "$scale" 0 >/dev/null 2>&1 ||
+    adb_t "$settle_t" -s "$serial" shell settings put global "$scale" 0 >/dev/null 2>&1 ||
         say "adb -s $serial shell settings put global $scale 0 failed"
 done
 for what in size density; do
-    adb_t 5 -s "$serial" shell wm "$what" reset >/dev/null 2>&1 || say "adb -s $serial shell wm $what reset failed"
+    adb_t "$settle_t" -s "$serial" shell wm "$what" reset >/dev/null 2>&1 ||
+        say "adb -s $serial shell wm $what reset failed"
 done
 
 # ---------------------------------------------------------------- <cmd>, then the hold

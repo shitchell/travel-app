@@ -99,9 +99,11 @@ field() { sed -n "s/^$1=//p" "$holder" 2>/dev/null | head -n 1; }
 run_pid='' viewer_pid='' finished=0 display_set=0
 
 # guest_wm <args...>: one bounded `adb shell wm` call on the held device; a failure is reported.
+# Backgrounded and waited on, so a signal's trap runs at once (bash defers it until a foreground
+# child exits).
 guest_wm() {
-    timeout 15 env --default-signal=PIPE adb -s "$serial" shell wm "$@" >/dev/null 2>&1 ||
-        say "the display: adb -s $serial shell wm $* failed"
+    timeout -k 2 15 env --default-signal=PIPE adb -s "$serial" shell wm "$@" </dev/null >/dev/null 2>&1 &
+    wait $! || say "the display: adb -s $serial shell wm $* failed"
 }
 
 # finish: reset the display and release the hold (or stop a waiting avd-run), stop the viewer,
@@ -112,7 +114,7 @@ finish() {
     trap ':' INT TERM HUP
     if alive "$run_pid"; then
         if [[ $(field pid) == "$run_pid" ]]; then
-            if ((display_set)); then
+            if ((display_set)) && [[ $(field mode) == hold ]]; then
                 guest_wm size reset
                 guest_wm density reset
             fi

@@ -877,7 +877,7 @@ fork_signal_at() {
 
 # ---------------------------------------------------------------- S3: every boot is normalized
 
-# The five post-boot calls, in the order S3 names them.
+# The five post-boot calls S3 names (each checked to fall between boot_completed and a later line).
 post_boot_calls=(
     '^adb .*shell settings put global window_animation_scale 0$'
     '^adb .*shell settings put global transition_animation_scale 0$'
