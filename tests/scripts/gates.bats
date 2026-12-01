@@ -8,7 +8,10 @@ setup() {
     STUBS="$BATS_TEST_TMPDIR/stubs"
     mkdir -p "$REPO/scripts/gates" "$REPO/.ai" "$STUBS"
     cp "$ROOT"/scripts/gates/{ci-checks,pre-push,refs-trailer} "$REPO/scripts/gates/"
-    cp "$ROOT/.ai/gates-active.json" "$REPO/.ai/"
+    # A fixture with every gate off, not the repo's live flags: those turn on as stages land
+    # (cairn-coverage from stage 1), and these cases test ci-checks, not today's flag values.
+    jq '.gates |= with_entries(.value = {active: false, until: "a later stage (fixture)"})' \
+        "$ROOT/.ai/gates-active.json" >"$REPO/.ai/gates-active.json"
     # Stub checks: each records its run, and fails when named in $STUB_FAIL.
     for g in genericness secrets; do
         printf '#!/usr/bin/env bash\necho %s >>"$STUB_RUNS"\n[[ " $STUB_FAIL " != *" %s "* ]]\n' "$g" "$g" \
@@ -37,7 +40,7 @@ setup() {
         [[ $output == *"RUN   $c:"* ]]
     done
     [[ $output == *"SKIP  trip-validate: not active until"* ]]
-    [[ $output == *"SKIP  cairn-coverage: not active until stage 1"* ]]
+    [[ $output == *"SKIP  cairn-coverage: not active until a later stage (fixture)"* ]]
 }
 
 @test "ci-checks: a gate flagged on in gates-active.json joins the run" {
