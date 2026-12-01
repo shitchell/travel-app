@@ -2438,3 +2438,39 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: H19
+    name: One collision rule for every registry
+    status: active
+    tags:
+      - claude-call
+      - extensions
+      - validation
+    maps_to:
+      - travel-app:H13
+      - travel-app:P2
+      - travel-app:V2
+      - travel-app:P5
+    statement: 'If two registrations claim the same ID in one registry, resolve it by one rule. Default records contributed at the built-in level, by built-ins or plugins, follow the plugin list: the later one wins and the validator warns, naming both. Any other duplicate (a source path, a parser, an entry in a code registry) is an error that names both claimants, unless the later registration declares that it overrides the earlier one, and a declared override is reported too. No registry keeps a policy of its own, and order alone never decides silently which entry runs.'
+    rationale: 'Claude''s call: two decisions set different policies (default records at the built-in level follow plugin-list order with a warning; duplicate source paths are errors unless declared), and the code registries had none. Default records are data meant to be layered, and the plugin list is an order a person configured, so later-wins stays, made visible. A duplicate code entry or source has no layering meaning and is most likely a mistake in a configuration being built, which should fail where its author sees it (H13). One rule across registries keeps behavior predictable.'
+    origin:
+      - id: cc472a64-71de-40b8-b0ee-bd530d123582
+        date: '2026-12-01T03:32:54.426Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: fd9abbb1-a22e-492f-90bb-ee5931beee88
+        date: '2026-12-01T03:33:17.829Z'
+        rationale: Scoped the later-wins case to default records at the built-in level, matching the plugin decision (D97) exactly, so the rule reconciles both decisions instead of overruling either.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 4be167f5-cecf-424d-8824-d662cedd94e3
+        date: '2026-12-01T03:33:22.743Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - fd9abbb1-a22e-492f-90bb-ee5931beee88
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.

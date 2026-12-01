@@ -1996,6 +1996,7 @@ decisions:
       - travel-app:G12
       - travel-app:V7
       - travel-app:R19
+      - travel-app:H19
     origin:
       - id: 65285410-0347-4851-8572-610604033696
         date: '2026-12-01T02:53:14.794Z'
@@ -2006,6 +2007,13 @@ decisions:
     updated_by:
       - id: 8fabb386-d80e-47a8-a835-b465855ec9d5
         date: '2026-12-01T03:27:22.740Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 8e1dcb75-9fa2-4cc1-84b8-9de0ad36891b
+        date: '2026-12-01T03:33:19.160Z'
         rationale: skip-review update
         by:
           name: maintainer
@@ -2068,6 +2076,7 @@ decisions:
       - travel-app:V7
       - travel-app:P2
       - travel-app:P30
+      - travel-app:H19
     origin:
       - id: 52673370-2810-4263-8138-072829132315
         date: '2026-12-01T02:53:14.794Z'
@@ -2078,6 +2087,13 @@ decisions:
     updated_by:
       - id: b214fc73-16e2-4194-8bcd-e4b28c7c7cb8
         date: '2026-12-01T03:26:50.721Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 6eb5ec52-68e9-4289-a697-3b3a636c96f5
+        date: '2026-12-01T03:33:19.647Z'
         rationale: skip-review update
         by:
           name: maintainer
@@ -4097,6 +4113,7 @@ decisions:
       - travel-app:H1
       - travel-app:V3
       - travel-app:G12
+      - travel-app:H19
     origin:
       - id: 18429018-4001-4867-8961-715301723595
         date: '2026-12-01T02:53:14.794Z'
@@ -4104,6 +4121,14 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 62cf6c6d-391e-4e29-b0cb-dc9e9f404b1a
+        date: '2026-12-01T03:33:20.111Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
   - id: D191
     name: Not built and given no flex point - conflict-free replicated types and a permissions UI
     rationale: 'Claude''s call: no plausible near need.'
