@@ -5,8 +5,8 @@
       "until": "the trip CLI ships `trip validate` (its CLI chunk), run on the demo data"
     },
     "cairn-coverage": {
-      "active": false,
-      "until": "stage 1 lands the .gvp/ library"
+      "active": true,
+      "until": "active from stage 1 (the .gvp/ library landed on stage/1-guiding)"
     }
   }
 }
