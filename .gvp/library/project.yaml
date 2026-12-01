@@ -754,7 +754,7 @@ principles:
           email: maintainer@example.com
   - id: P2
     name: Built-ins use the same path as extensions
-    statement: Built-in sources, widgets, settings, relation effects, defaults and collections register through exactly the same entry points a plugin or fork would use. Nothing built in has affordances an extension lacks.
+    statement: 'Built-in sources, widgets, settings, relation effects, defaults and collections register through exactly the same entry points a plugin or fork would use. Nothing built in has affordances an extension lacks. The check: each built-in is registered by the same call a plugin makes, and core code has no branch that names a built-in.'
     maps_to:
       - travel-app:G12
       - travel-app:V3
@@ -768,6 +768,22 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 00ca5580-bac8-465c-a125-6485a3ff9d7f
+        date: '2026-12-01T03:32:21.342Z'
+        rationale: 'Consistency review M18: adds a criterion a review can test for "no affordances an extension lacks".'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: e06d4356-1d95-4f00-ab0d-0b9dfee9b8ef
+        date: '2026-12-01T03:32:24.561Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 00ca5580-bac8-465c-a125-6485a3ff9d7f
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: P3
     name: One fact, one place; derive the rest
     statement: Every datum has a single authoritative home. Anything derivable (resolved trips, the Loadout, ownership, reverse indexes, shortfalls) is computed from that home. A derived copy is stored only as a rebuildable cache or a build artifact, and is never edited by hand or treated as authoritative.
@@ -819,7 +835,7 @@ principles:
           email: maintainer@example.com
   - id: P5
     name: Every rule has an enforcement mechanism
-    statement: A rule that matters is enforced by something that runs (schema, generator, validator, test, lint, hook or CI), not by convention. Important invariants are enforced at more than one layer.
+    statement: A rule that matters is enforced by something that runs (schema, generator, validator, test, lint, hook or CI), not by convention. An invariant whose breach would lose or strand data (V5), expose private data (V11) or break the offline render path (G6) is enforced at more than one layer, for example the schema and a test, or the app and CI.
     maps_to:
       - travel-app:G2
       - travel-app:V5
@@ -832,6 +848,22 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 7050dfb4-c011-4830-bc56-563e49bf4974
+        date: '2026-12-01T03:32:20.821Z'
+        rationale: 'Consistency review M18: "Important invariants" had no criterion. Important now means a breach would lose or strand data, expose private data or break offline rendering, the outcomes the library''s values rank highest.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 3f72fbea-705c-4e2a-911b-a04e0e682246
+        date: '2026-12-01T03:32:25.504Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7050dfb4-c011-4830-bc56-563e49bf4974
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: P6
     name: Validate risky assumptions empirically before committing
     statement: Claims about libraries, platforms and services are verified by a spike or a test before the design depends on them, and the design says which claims were verified. Unverified ones are scheduled for a spike.
@@ -1509,8 +1541,8 @@ principles:
           email: maintainer@example.com
   - id: P39
     name: Every shortcut has a manual path that is always there
-    statement: Any automatic, shortcut, optional or one-time path (detection, a tab bar, a first-run page, a subscribed feed, a relay) has an equivalent manual path the user can always reach. Turning off, losing or skipping the shortcut never strands a feature, a page or a setting.
-    rationale: Comparator (loop 2). D150 ('turning tabs off never strands anything'), D178 ('detection is foreground-only, so manual entry must always exist'), D164 (first-run page, 'everything on it repeated in Settings'), D135 alongside D136 (offline .ics alongside a subscribed feed). V5 covers stranded data and P25 covers failures; neither covers stranding the user's access to a feature.
+    statement: 'Any automatic, shortcut, optional or one-time path (detection, a tab bar, a first-run page, a subscribed feed, a relay) has an equivalent manual path the user can always reach. Turning off, losing or skipping the shortcut never strands a feature, a page or a setting. The check: with each shortcut turned off, lost or skipped, the same feature, page or setting is reachable through Settings or the app''s ordinary navigation.'
+    rationale: Comparator (loop 2). D150 ('turning tabs off never strands anything'), D178 ('detection is foreground-only, so manual entry must always exist'), D164 (first-run page, 'everything on it repeated in Settings'), D135 alongside D136 (offline .ics alongside a subscribed feed). V5 covers stranded data and P25 covers failures; neither covers stranding the user's access to a feature. The closing check (consistency review M18) turns "can always reach" into something a review can test.
     maps_to:
       - travel-app:V4
       - travel-app:V5
@@ -1527,6 +1559,22 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: fd68e4b4-1255-442e-b7d8-7a2005724666
+        date: '2026-12-01T03:32:20.385Z'
+        rationale: 'Consistency review M18: "can always reach" had no criterion, so any gap could be cited against it. Adds the check that each shortcut, turned off, lost or skipped, leaves its feature, page or setting reachable through Settings or ordinary navigation.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 2a9f77b5-cf75-4aa0-87ef-2a9c536d6a61
+        date: '2026-12-01T03:32:26.396Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - fd68e4b4-1255-442e-b7d8-7a2005724666
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: P40
     name: Declare once, generate the interface
     statement: A user-tunable thing (a setting, a parameter, a collection, a widget prop) declares its type, default and description once, and the UI for it is generated from that declaration. Prefer generated, typed controls over hand-built screens per item and over asking the user to edit expressions or raw text; keep a raw view as an escape hatch.
@@ -2018,8 +2066,8 @@ rules:
           email: maintainer@example.com
   - id: R21
     name: Nothing older or machine-made overwrites a person's newer edit
-    statement: A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall) or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill only what is unset, and the person's own pending edits are always shown on top of synced state.
-    rationale: Comparator (loop 2). Derived from V4 and V5. D84 ('a reinstalled or lagging device never loses or regresses a tick'; the app folds the bundle with its local outbox), D161 (migrations map an old key only 'when the new key is unset'; 'no stale device overwriting a newer edit'), D164 (home zone 'prefilled from the device; its only writer, and only while unset'), D185 (seeded values 'never overwrite user edits').
+    statement: 'A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall) or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill only what is unset, and the person''s own pending edits are always shown on top of synced state. Exempt: a one-shot transform the owner runs between v0 versions (X4, D77) changes the data''s shape and is reviewed as a change to the data, so it is not a machine-produced value in this sense.'
+    rationale: Comparator (loop 2). Derived from V4 and V5. D84 ('a reinstalled or lagging device never loses or regresses a tick'; the app folds the bundle with its local outbox), D161 (migrations map an old key only 'when the new key is unset'; 'no stale device overwriting a newer edit'), D164 (home zone 'prefilled from the device; its only writer, and only while unset'), D185 (seeded values 'never overwrite user edits'). The v0 transform exemption (consistency review M18) keeps the rule from catching the owner-run one-shot transforms that X4 and D77 call for.
     maps_to:
       - travel-app:V4
       - travel-app:V5
@@ -2037,6 +2085,22 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 1900ae37-c452-42df-97b9-1fcdcf103149
+        date: '2026-12-01T03:32:21.864Z'
+        rationale: 'Consistency review M18: "never replaced by ... a migration" also caught the owner-run v0 transforms X4 and D77 require. They are exempted by name.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 0ab92ee1-4e44-4093-9ba1-6b6fd4a018a9
+        date: '2026-12-01T03:32:27.219Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1900ae37-c452-42df-97b9-1fcdcf103149
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
 heuristics:
   - id: H1
     name: You might get to need it
