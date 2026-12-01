@@ -17,6 +17,7 @@ decisions:
       - travel-app:V12
       - travel-app:P28
       - travel-app:P26
+      - travel-app:H3
     considered:
       One PR per chunk:
         rationale: Its GitHub-dependent approval gate drew most build-review findings, and every value it served is met more cheaply without it.
@@ -27,6 +28,14 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 61c19771-c7d5-4069-8d97-7153f0c26f86
+        date: '2026-12-01T03:26:49.421Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
   - id: D2
     name: An Android emulator is the primary device tier; the real phone is occasional
     summary: Agent-run device tests use an emulator installed in stage 0; the real phone is for an occasional interactive check and for what an emulator can't prove.
@@ -38,6 +47,7 @@ decisions:
       - travel-app:V12
       - travel-app:C22
       - travel-app:G5
+      - travel-app:H18
     origin:
       - id: 11500284-0193-4476-8940-562067262144
         date: '2026-12-01T02:53:14.794Z'
@@ -45,6 +55,14 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 09d1b930-7dce-4e7f-af09-852e4aea5a9c
+        date: '2026-12-01T03:26:49.853Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
   - id: D3
     name: A dedicated test account on one persistent emulator profile
     summary: Agent-driven devices never carry the owner's real account; the owner signs the persistent profile in once, by hand; it is never wiped; a re-login request becomes a needs-owner issue; throwaway profiles serve wipe and reset tests.
@@ -67,7 +85,7 @@ decisions:
   - id: D4
     name: One main session at a time by structure, not by lock
     summary: Only the driver starts headless main sessions, one at a time, in the foreground; an interactive one starts only after the driver exits; a process-scan helper catches accidents.
-    rationale: "Claude's call: the only concurrency to prevent is two mergers and two state writers, and the driver already sequences its children, so the remaining risk is a human starting a session at the wrong moment; under cooperative agents that needs an accident catcher, not mutual exclusion, and the lock drew four rounds of defects."
+    rationale: 'Claude''s call: the only concurrency to prevent is two mergers and two state writers, and the driver already sequences its children, so the remaining risk is a human starting a session at the wrong moment; under cooperative agents that needs an accident catcher, not mutual exclusion, and the lock drew four rounds of defects.'
     tags:
       - claude-call
       - process
@@ -91,7 +109,7 @@ decisions:
   - id: D5
     name: The emulator's owner is specified as properties and mandatory test cases
     summary: The device owner (run wrapper, device lock, sign-in helper) states properties and makes every reviewer scenario a test, built in its own tested chunk.
-    rationale: "Claude's call: device-ownership findings rose across review rounds, the same class as the session lock; properties fix what must hold and the chunk's tests prove it, sized to accidents."
+    rationale: 'Claude''s call: device-ownership findings rose across review rounds, the same class as the session lock; properties fix what must hold and the chunk''s tests prove it, sized to accidents.'
     tags:
       - claude-call
       - process
