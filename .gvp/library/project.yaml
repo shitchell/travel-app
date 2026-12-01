@@ -770,7 +770,7 @@ principles:
           email: maintainer@example.com
   - id: P3
     name: One fact, one place; derive the rest
-    statement: Every datum has a single authoritative home. Anything derivable (resolved trips, the Loadout, ownership, reverse indexes, shortfalls) is computed when needed and never stored beside its source.
+    statement: Every datum has a single authoritative home. Anything derivable (resolved trips, the Loadout, ownership, reverse indexes, shortfalls) is computed from that home. A derived copy is stored only as a rebuildable cache or a build artifact, and is never edited by hand or treated as authoritative.
     maps_to:
       - travel-app:G2
       - travel-app:V3
@@ -783,6 +783,22 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: dcad478c-b0f9-492d-909f-4f3e15bbce66
+        date: '2026-12-01T03:30:58.495Z'
+        rationale: 'Consistency review M12: "never stored beside its source" contradicted the folded-table cache (D127, D105) and the built bundle (D80). The rule now allows derived copies that are rebuildable and never authoritative.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: de70f506-ad78-43f2-968c-81c6835d506c
+        date: '2026-12-01T03:31:23.777Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - dcad478c-b0f9-492d-909f-4f3e15bbce66
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: P4
     name: Buy cheap seams now, implement on first use
     statement: Put cheap flex points (interfaces, registries, optional fields, version stamps) where a plausible future need would otherwise force a rewrite. Implement behind them only when something first calls them; an interface with no caller is declared as a type only.
@@ -998,7 +1014,7 @@ principles:
           email: maintainer@example.com
   - id: P17
     name: Standards over provider specifics
-    statement: Connect through open standards (iCalendar, Web Push, JSON Schema, the CEL spec, open location codes, OpenStreetMap data) and nothing provider-specific, so any compliant client, host or service can take part.
+    statement: Connect through open standards (iCalendar, Web Push, JSON Schema, the CEL spec, open location codes, OpenStreetMap data), so any compliant client, host or service can take part. Core code and data formats are standards-based; anything specific to one provider is confined to an adapter behind a generic interface (P30).
     maps_to:
       - travel-app:G5
       - travel-app:G12
@@ -1013,6 +1029,22 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: e33aec96-dd8d-4dff-a051-f3bbc360473c
+        date: '2026-12-01T03:30:47.814Z'
+        rationale: 'Consistency review M13: "nothing provider-specific" contradicted the real use of one git host, a gist feed and a geodata service (D101, D105, D136, D183), which P30 had already reconciled. P17 now says what P30 says: standards in the core and formats, provider specifics only in adapters.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 21c80a5e-c779-41d2-8624-4f2a149484ef
+        date: '2026-12-01T03:31:24.667Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e33aec96-dd8d-4dff-a051-f3bbc360473c
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: P18
     name: Gates must earn their friction
     statement: A check or lock is worth adding only if it catches more than it costs. Prefer a cheap check that catches the likely accident over machinery that keeps drawing defects.
@@ -1079,7 +1111,7 @@ principles:
           email: maintainer@example.com
   - id: P22
     name: Validate at trust boundaries
-    statement: Everything arriving from outside (bundles, network messages, codes, config, imported files) is checked against its schema at the boundary before use; a failure is dropped and shown.
+    statement: Everything arriving from outside (bundles, network messages, codes, config, imported files) is checked against its schema at the boundary before use; a failure is rejected, kept and shown (see H13).
     maps_to:
       - travel-app:G6
       - travel-app:V5
@@ -1094,6 +1126,22 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 90ac7367-ea00-4383-bad1-2471c274e0db
+        date: '2026-12-01T03:30:48.259Z'
+        rationale: 'Consistency review item 3: "dropped" contradicted V5 and P7 (set aside and kept), a tension H13 already resolves. P22 now matches H13.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: ca6ffe1e-0f16-49e2-aaa5-f130525b8e1a
+        date: '2026-12-01T03:31:25.597Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 90ac7367-ea00-4383-bad1-2471c274e0db
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: P23
     name: Write small things yourself
     statement: When a needed capability is small (roughly a couple of hundred lines) and its spec is stable, implement or vendor it instead of adopting a dependency.
@@ -1225,8 +1273,8 @@ principles:
           email: maintainer@example.com
   - id: P31
     name: Baseline on the least capable environment; richer infrastructure is an optional layer
-    statement: The core loop works with only the least capable supported environment (a static host serving files and the private data store), with no server of the deployment's own. A feature that needs more (custom headers, path rewrites, a proxy, a relay, a push sender) is an optional layer above that baseline, and the app works, honestly degraded, without it. Prefer a mechanism that needs no extra server over one that does.
-    rationale: 'Comparator (loop 1). Rejected alternatives show it: D102 picks a scoped token over OAuth device flow because device flow ''would need a proxy''; D83 hash routing ''works on any static host with relative paths''; D187 one relative-path build on any static host; D112 ''Git works alone if everything else is down''; D130/D131 push sender is an optional server-based piece; D135 offline .ics alongside D136''s feed written by CI, not a server.'
+    statement: The core loop works with only the least capable supported environment (a static host serving files and the private data store), with no server of the deployment's own. A feature that needs more (custom headers, path rewrites, a proxy, a relay, a push sender) is an optional layer above that baseline, and the app works, honestly degraded, without it. A choice made only because the baseline lacks a server is provisional, and is revisited when an optional layer can carry the richer mechanism. The baseline assumes the private store has CI that folds and builds the data (R12); a source without CI is a stated limit of pluggable sources.
+    rationale: 'Comparator (loop 1). Rejected alternatives show it: D102 picks a scoped token over OAuth device flow because device flow ''would need a proxy''; D83 hash routing ''works on any static host with relative paths''; D187 one relative-path build on any static host; D112 ''Git works alone if everything else is down''; D130/D131 push sender is an optional server-based piece; D135 offline .ics alongside D136''s feed written by CI, not a server. Revised (consistency review M16): the closing "prefer no extra server" sentence hardened a choice its source records as provisional, so a baseline-forced choice is now marked provisional instead; the CI assumption is stated because the core loop depends on it (R12, D105).'
     maps_to:
       - travel-app:G5
       - travel-app:G6
@@ -1246,6 +1294,22 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 0fd0e5ff-95f7-4553-8842-94239a6d2201
+        date: '2026-12-01T03:30:48.670Z'
+        rationale: 'Consistency review M16: the closing sentence hardened a provisional choice (D102 rejected device flow for now) and the baseline silently assumed CI. Allows an optional proxy as a layer and states the CI assumption.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 8cf44b0f-ddcc-4a61-a1e8-007212fafff4
+        date: '2026-12-01T03:31:26.467Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0fd0e5ff-95f7-4553-8842-94239a6d2201
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: P32
     name: One durable source of truth; faster channels only accelerate
     statement: Exactly one durable store is the source of truth. Every faster channel (live relay, push, peer link, cache) is an accelerator that carries a signal or a copy, never authority. Losing an accelerator costs only latency, and nothing is considered done, delivered or retired until the source of truth has it.
@@ -1268,7 +1332,7 @@ principles:
           email: maintainer@example.com
   - id: P33
     name: Grant the narrowest credential
-    statement: Every credential is scoped to the least it needs (one repository, one topic root, the minimum permissions) and expires. When a feature would widen a device's credential, move that work to a place that already holds the wider one instead.
+    statement: Every credential is scoped to the least it needs (one repository, one topic root, the minimum permissions) and expires or can be rotated. When a feature would widen a device's credential, move that work to a place that already holds the wider one instead.
     rationale: Comparator (loop 1). D102 (PAT scoped to the data repo, contents and metadata only, expiring within a year), D136 ('the phone's PAT stays single-repo', so the feed is written by data-repo CI), D113 (per-user broker ACLs, one topic root per user), D131 (VAPID key only in the sender's own environment).
     maps_to:
       - travel-app:V11
@@ -1293,6 +1357,21 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: ccd50219-56c0-4904-8fde-6900693ddf75
+        date: '2026-12-01T03:30:49.061Z'
+        rationale: 'Consistency review M10, decision-independent part only: some credentials are rotated on compromise rather than expiring (the push key, D131). The second sentence is left unchanged for the owner, since its fate depends on the open call on the feed and its credential (D136).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: e2991a0f-3d63-422f-a9fc-aaa28586a1f3
+        date: '2026-12-01T03:31:27.327Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ccd50219-56c0-4904-8fde-6900693ddf75
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: P34
     name: Merge at the finest independent granularity
     statement: Record and reconcile changes at the smallest unit a user edits independently (a field, a list item with a declared identity, a setting key), so unrelated edits never collide and a conflict only ever concerns the same unit. Keep what a smarter policy would later need.
@@ -1316,8 +1395,8 @@ principles:
           email: maintainer@example.com
   - id: P35
     name: Data stays legible to a person and to git
-    statement: Stored data, ops and IDs stay readable in a text editor and meaningful in a line-based git diff. Prefer plain text formats a person can write and review by hand over opaque, binary or machine-only encodings, even when the opaque one is more powerful.
-    rationale: 'Comparator (loop 1). D128 rejects CRDTs: ''Heavy, and their documents are opaque in git''; D7 IDs are ''readable, stable, typed references that a person can write by hand''; DESIGN-v20 §11 ops are newline-terminated JSON lines; G2 markdown for long-form text.'
+    statement: Data a person authors or reviews (stored records, ops, IDs) stays readable in a text editor and meaningful in a line-based git diff. Prefer plain text formats a person can write and review by hand over opaque, binary or machine-only encodings, even when the opaque one is more powerful. Privacy (V11) ranks above legibility, so encrypting data does not break this principle.
+    rationale: 'Comparator (loop 1). D128 rejects CRDTs: ''Heavy, and their documents are opaque in git''; D7 IDs are ''readable, stable, typed references that a person can write by hand''; DESIGN-v20 §11 ops are newline-terminated JSON lines; G2 markdown for long-form text. Scoped (consistency review item 3) to what a person authors or reviews, with privacy ranked above legibility, so it no longer argues against encryption.'
     maps_to:
       - travel-app:G2
       - travel-app:V9
@@ -1334,6 +1413,22 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: a2aeb4ab-dfe5-4736-8aa6-e8a64432c288
+        date: '2026-12-01T03:30:49.486Z'
+        rationale: 'Consistency review item 3 (P35 retrofit): without a scope, the principle argued against encryption. Scoped to authored and reviewed formats, with V11 ranked above legibility.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 3851f7bf-489a-4609-aa72-02ac18c77967
+        date: '2026-12-01T03:31:28.232Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a2aeb4ab-dfe5-4736-8aa6-e8a64432c288
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: P36
     name: Transitions are atomic and happen only after validation
     statement: A new state (a bundle, a fold, a cache, an imported file, a delivered op) replaces the old one only after it validates, and in one step; until then the last good state stays in use. A partial or failed transition leaves the previous state intact.
@@ -1506,7 +1601,7 @@ principles:
           email: maintainer@example.com
   - id: P43
     name: Readers get whole, validated snapshots
-    statement: When many readers need a consistent view of shared state, publish it as one versioned, validated snapshot that a reader fetches, caches and swaps as a unit, plus what is needed to lay newer local changes on top. Prefer that over readers assembling state from many separately fetched pieces. Large or optional parts stay as lazily fetched side pieces addressed by content.
+    statement: When many readers need a consistent view of shared state, publish it as one versioned, validated snapshot that a reader fetches, caches and swaps as a unit, plus what is needed to lay newer local changes on top. Prefer that over readers assembling state from many separately fetched pieces.
     rationale: 'Comparator (loop 3). The fresh-eyes reading listed ''What the bundle is ... undefined''. D80 (trip build produces bundle.json: ''one validated snapshot to fetch, cache and swap''; PDFs and images are content-addressed side files), D84 (the bundle carries tables, clock, folded_through, quarantined op IDs and the unfolded tail, folded with the local outbox), D81 (last good copy in IndexedDB, swapped atomically), D85 (''the MQTT retained bundle uses the same budget''), D173 (a localStorage mirror of the last resolved tokens).'
     maps_to:
       - travel-app:P36
@@ -1533,6 +1628,21 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 7348ef21-69e9-4153-a7da-a7059e3f581b
+        date: '2026-12-01T03:30:49.943Z'
+        rationale: 'Consistency review item 3 (P43 retrofit): the closing sentence on content-addressed side pieces defended one decision (D80), which already records it. Dropped from the principle.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 3779b927-5722-4899-b075-40df768dc290
+        date: '2026-12-01T03:31:29.112Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7348ef21-69e9-4153-a7da-a7059e3f581b
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: P44
     name: Prove the whole loop thinly before widening any part
     statement: The first build after the spikes is a thin slice through every layer (data, core, tooling, CI, sync and UI) that completes the core loop end to end for one narrow case, with only the minimum seams. Later phases widen features on top of a working loop. Prefer that over finishing one layer fully before the next exists.
@@ -1711,7 +1821,7 @@ rules:
           email: maintainer@example.com
   - id: R10
     name: No runtime code generation
-    statement: Nothing in the shipped app generates or evaluates code at runtime; validators are compiled at build time and the only inline script is allowed by hash.
+    statement: Nothing in the shipped app generates or evaluates code at runtime.
     maps_to:
       - travel-app:C8
       - travel-app:V11
@@ -1724,6 +1834,22 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 8afb4466-4fc9-43b5-8bad-38b708c9e7cd
+        date: '2026-12-01T03:30:50.398Z'
+        rationale: 'Consistency review item 3 (R10 retrofit): the second clause restated one decision (D74, build-time validators) and the CSP constraint (C8, inline script by hash). Reduced to the general rule; R19 states the wider one.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 397b3905-c6a2-4f43-b879-9c5b55ab65da
+        date: '2026-12-01T03:31:29.989Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8afb4466-4fc9-43b5-8bad-38b708c9e7cd
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: R11
     name: Each device writes only its own files
     statement: A device writes only its own op files, keyed by an install-unique device ID, and never adopts another device's file.
@@ -2120,8 +2246,8 @@ heuristics:
           email: maintainer@example.com
   - id: H14
     name: Dependency fitness checks
-    statement: Before adopting a dependency, check that it runs under the strict CSP with no runtime code generation, is small for what it does, is maintained with no open critical advisories, and keeps its inputs readable. Prefer one that implements a spec with another implementation available as a fallback behind the same seam. A candidate failing a check is rejected, however capable.
-    rationale: 'Comparator (loop 1). D67 rejections: @bufbuild/cel ''larger, and hits eval-style code'', JEXL ''stale, and hits eval'', filtrex ''compiles to JS'', expr-eval ''critical security advisories'', JSONLogic ''unreadable inline''; chosen for a fallback implementation of the same spec. D82: FlexSearch ''bigger'', Fuse.js ''too new to pin''.'
+    statement: Before adopting a dependency, check that it runs under the strict CSP with no runtime code generation, is small for what it does, is maintained with no open critical advisories, and keeps its inputs readable. Small for what it does means its compressed size is close to the smallest candidate that meets the same needs; a larger one is chosen only for a capability the smaller lacks, and the decision names that capability. Prefer one that implements a spec with a second implementation available as a fallback behind the same seam, and count a fallback only if it passes these same checks. A candidate failing a check is rejected, however capable.
+    rationale: 'Comparator (loop 1). D67 rejections: @bufbuild/cel ''larger, and hits eval-style code'', JEXL ''stale, and hits eval'', filtrex ''compiles to JS'', expr-eval ''critical security advisories'', JSONLogic ''unreadable inline''. D82: FlexSearch ''bigger'', Fuse.js ''too new to pin''. Revised (consistency review M15, M18): a fallback that fails the CSP or size checks cannot stand in for the chosen implementation, so it no longer counts; ''small for what it does'' gets a comparison against the alternatives so a review can apply it.'
     maps_to:
       - travel-app:C8
       - travel-app:H6
@@ -2138,6 +2264,22 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 16d55e01-d4eb-4571-b8a9-be8fae4459f8
+        date: '2026-12-01T03:30:58.953Z'
+        rationale: 'Consistency review M15 and M18: the fallback clause rewarded a second implementation that the CSP rules out (D67''s named fallback), and ''small for what it does'' had no criterion. A fallback now counts only if it passes the same checks, and smallness is judged against the candidates that meet the same needs.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 434be673-5c34-431e-8544-b1910418a875
+        date: '2026-12-01T03:31:30.889Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 16d55e01-d4eb-4571-b8a9-be8fae4459f8
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: H15
     name: Place times follow the place; personal routines follow the person
     statement: If a time is tied to a place or a scheduled event (a flight, an opening hour, a booking), resolve it in that place's zone. If it is tied to the person's own routine (a daily reminder, today, now), resolve it in the zone where the person currently is.
@@ -2158,8 +2300,8 @@ heuristics:
           email: maintainer@example.com
   - id: H16
     name: Default to the most widely supported form
-    statement: If a standard offers several valid forms and consumers differ in which they handle, default to the form the most consumers handle, and offer the richer forms as a setting. Do not work around one consumer's quirks.
-    rationale: Comparator (loop 2). D138 (calendar.task_component defaults to vevent because 'many calendar apps ignore to-dos on import'; vtodo and both are options), D83 (hash routing 'works on any static host'), D171 (system and bundled fonts only), D63 (TZID fallback if floating time is not honored). Reconciles X5/C11 with the real VEVENT default.
+    statement: If a standard offers several valid forms and consumers differ in which they handle, default to the form the most consumers handle, and offer the richer forms as a setting. Treat a behavior common across consumers as the compatibility default, and do not shape the default around one consumer's quirks.
+    rationale: 'Comparator (loop 2). D138 (calendar.task_component defaults to vevent because ''many calendar apps ignore to-dos on import''; vtodo and both are options), D83 (hash routing ''works on any static host''), D171 (system and bundled fonts only). Reconciles X5/C11 with the real VEVENT default. Revised (consistency review M14): the closing sentence is limited to the default form, and D63 is no longer cited, since it is a fallback for one consumer and so is not support for this element.'
     maps_to:
       - travel-app:P17
       - travel-app:X5
@@ -2177,6 +2319,22 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: f6136726-a2ea-40bb-b593-c100158f6cf8
+        date: '2026-12-01T03:30:50.859Z'
+        rationale: 'Consistency review M14: the closing sentence forbade the D63 fallback that the rationale cited as support. The sentence now governs the default form only, and D63 is dropped from the rationale.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 3532807a-a4bd-4051-8c04-e65f28d4e286
+        date: '2026-12-01T03:31:31.776Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f6136726-a2ea-40bb-b593-c100158f6cf8
+        note: Agent check against the consistency review remedy; owner review of guidance still applies.
   - id: H17
     name: Move long machine strings by scan or file, not by typing
     statement: If a value is long and machine-generated (a token, a key, a join code, an exported theme or config), move it between devices by QR scan, file or share sheet, with paste as the fallback. Never require the user to type it.
