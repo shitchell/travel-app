@@ -635,8 +635,9 @@ signal_case() {
     [ "$RC" != still-running ]
     [ "$RC" -ne 0 ]
     out_has signin "the hold has ended"
-    gone=$(line_of '^emulator-exit ')
-    [ -z "$(line_after '^adb .*shell wm (size|density) reset$' "${gone:-0}")" ]
+    # A SIGKILLed stub emulator logs no exit line, and avd-run's own post-boot reset (S3) comes
+    # before the sitting's set: so no reset may follow the sitting's set of the display.
+    [ -z "$(line_after '^adb .*shell wm (size|density) reset$' "$(line_of "$density_set_re")")" ]
     lock_free
 }
 
