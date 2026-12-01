@@ -69,6 +69,15 @@
 #       the clean stop), so a stale snapshot never rolls /data back.
 #   D7  --wipe-data (and --snapshot, --gpu, --feature) naming trip-main is refused before anything starts.
 #
+# After every boot (any AVD, right after `booted: <serial>`, before <cmd> runs or the hold is
+# up) it sets the device to a known state, each call through adb_t (5s each, so the five fit in
+# D4's 60s margin): `shell settings put global` with window_animation_scale,
+# transition_animation_scale and animator_duration_scale set to 0 (animations off), then
+# `shell wm size reset` and `shell wm density reset` (a display size left by a SIGKILLed avd-signin never reaches the
+# next run).
+# A failing call only warns; the step adds no emulator flags and doesn't touch the boot record,
+# locking or cleanup. avd-throwaway's `clean` snapshot is saved after it, so with animations off.
+#
 # Runtime files (gitignored) in the main checkout's .ai/: .avd.lock, .avd.holder (pid, avd, task,
 # serial, mode run|hold|stopping, ready, emulator_pid, cmd_pgid, cmd_pgid_start, started), .avd.release,
 # .avd.active (the hold's activity stamp), .avd.exec.<pgid> (a running --exec), .avd.<avd>.boot
@@ -693,6 +702,15 @@ done
 alive "$emu_pid" || boot_failed "the emulator exited"
 booted=1
 say "booted: $serial"
+
+# Post-boot step: animations off, the display reset. A failing call only warns.
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+    adb_t 5 -s "$serial" shell settings put global "$scale" 0 >/dev/null 2>&1 ||
+        say "adb -s $serial shell settings put global $scale 0 failed"
+done
+for what in size density; do
+    adb_t 5 -s "$serial" shell wm "$what" reset >/dev/null 2>&1 || say "adb -s $serial shell wm $what reset failed"
+done
 
 # ---------------------------------------------------------------- <cmd>, then the hold
 
