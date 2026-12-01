@@ -874,3 +874,106 @@ fork_signal_at() {
     not has_flag "$args" -gpu
     not has_flag "$args" -feature
 }
+
+# ---------------------------------------------------------------- S3: every boot is normalized
+
+# The five post-boot calls, in the order S3 names them.
+post_boot_calls=(
+    '^adb .*shell settings put global window_animation_scale 0$'
+    '^adb .*shell settings put global transition_animation_scale 0$'
+    '^adb .*shell settings put global animator_duration_scale 0$'
+    '^adb .*shell wm size reset$'
+    '^adb .*shell wm density reset$'
+)
+
+# assert_normalized_before <line>: each of the five calls is logged after the last successful
+# boot_completed poll before <line> and before <line> itself.
+assert_normalized_before() {
+    local before=$1 boot re l
+    [[ -n $before ]] || { echo "no line to come before:" >&2; calls >&2; return 1; }
+    boot=$(grep -nE 'getprop sys.boot_completed' "$AVD_STUB_LOG" | awk -F: -v n="$before" '$1 < n' |
+        tail -n 1 | cut -d: -f1)
+    [[ -n $boot ]] || { echo "no boot_completed poll before line $before" >&2; calls >&2; return 1; }
+    for re in "${post_boot_calls[@]}"; do
+        l=$(grep -nE -- "$re" "$AVD_STUB_LOG" | awk -F: -v a="$boot" -v b="$before" '$1 > a && $1 < b' |
+            head -n 1 | cut -d: -f1)
+        [[ -n $l ]] || {
+            echo "no '$re' between boot_completed (line $boot) and line $before:" >&2
+            calls >&2
+            return 1
+        }
+    done
+}
+
+@test "S3: trip-main: animations off and the display reset after boot_completed, before <cmd>" {
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    assert_normalized_before "$(line_of '^cmd-start ')"
+    assert_clean_stop
+}
+
+@test "S3: a throwaway AVD gets the same post-boot calls before <cmd>" {
+    run avd_run trip-throwaway-1 -- device-cmd
+    [ "$status" -eq 0 ]
+    assert_normalized_before "$(line_of '^cmd-start ')"
+}
+
+@test "S3: a hold (trip-main): the calls are made before the hold is up (ready=1, held: printed)" {
+    avd_run_bg hold trip-main --hold --idle 30
+    H=$BG
+    wait_up 15 "$H" held "$H"
+    # Snapshot the log once the hold is up: every call must already be in it.
+    n=$(wc -l <"$AVD_STUB_LOG")
+    assert_normalized_before "$((n + 1))"
+    run avd_run --release "$H"
+    reap "$H" 15
+    [ "$RC" = 0 ]
+}
+
+@test "S3: a hold with a <cmd> (throwaway name): the calls precede the <cmd>" {
+    avd_run_bg hold trip-throwaway-1 --hold --idle 30 -- device-cmd
+    H=$BG
+    wait_up 15 "$H" held "$H"
+    assert_normalized_before "$(line_of '^cmd-start ')"
+    run avd_run --release "$H"
+    reap "$H" 15
+    [ "$RC" = 0 ]
+}
+
+@test "S3: a failing post-boot call prints avd-run: ... and the run's exit code is <cmd>'s (5)" {
+    echo window_animation_scale >"$AVD_STUB_DIR/shell-fail"
+    run avd_run trip-main -- device-cmd --exit 5
+    [ "$status" -eq 5 ]
+    cmd_started
+    grep -qE '^avd-run: .*window_animation_scale' <<<"$output"
+    assert_clean_stop
+}
+
+@test "S3: every post-boot call failing doesn't fail the boot: <cmd> runs and its 0 is the exit code" {
+    printf '%s\n' "settings put global" "wm size reset" "wm density reset" >"$AVD_STUB_DIR/shell-fail"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    cmd_started
+    [ "$(grep -c '^avd-run: ' <<<"$output")" -ge 1 ]
+    assert_normalized_before "$(line_of '^cmd-start ')"
+    assert_clean_stop
+}
+
+@test "S3: trip-main's emulator line carries no new flags (cold and saved boots)" {
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    [ "$(emulator_args 1 | cut -d' ' -f3-)" = "-avd trip-main -no-window -no-audio -no-boot-anim -port 5554 -no-snapshot" ]
+    printf '{"trip-main": {"boot": "saved", "evidence": "test"}}\n' >"$REPO/.ai/avd.json"
+    printf 'last=saved clean=yes\n' >"$REPO/.ai/.avd.trip-main.boot"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    [ "$(emulator_args 2 | cut -d' ' -f3-)" = "-avd trip-main -no-window -no-audio -no-boot-anim -port 5554" ]
+}
+
+@test "S3: the header comment documents the post-boot step" {
+    header=$(sed -n '2,/^[^#]/p' "$ROOT/scripts/avd-run")
+    for v in window_animation_scale transition_animation_scale animator_duration_scale "wm size reset" \
+        "wm density reset"; do
+        [[ $header == *"$v"* ]] || { echo "header lacks '$v'" >&2; return 1; }
+    done
+}

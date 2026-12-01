@@ -16,6 +16,9 @@
 #   $AVD_STUB_DIR/console-dead      `emu kill` fails and the emulator keeps running
 #   $AVD_STUB_DIR/start-server-hang `start-server` hangs (pid in start-server.pid) while it exists
 #   $AVD_STUB_DIR/sync-delay        `shell sync` takes that many seconds
+#   $AVD_STUB_DIR/shell-fail        one substring per line: a `shell` call whose command
+#                                   contains one fails (exit 1, an error on stderr), after
+#                                   being logged as usual
 # A call aimed at a non-emulator serial is recorded in $AVD_STUB_DIR/phone-touched.
 set -u
 dir=${AVD_STUB_DIR:?stub adb: AVD_STUB_DIR unset}
@@ -153,6 +156,14 @@ case $sub in
         ;;
     shell | exec-out)
         cmd="$*"
+        if [[ $sub == shell && -s $dir/shell-fail ]]; then
+            while IFS= read -r bad; do
+                if [[ -n $bad && $cmd == *"$bad"* ]]; then
+                    echo "stub adb: shell '$cmd' failed (shell-fail)" >&2
+                    exit 1
+                fi
+            done <"$dir/shell-fail"
+        fi
         case $cmd in
             sync)
                 if [[ -s $dir/sync-delay ]]; then sleep "$(cat "$dir/sync-delay")"; fi

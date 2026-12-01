@@ -320,3 +320,351 @@ up() {
     out_has signin "check passed"
     [ ! -e "$other/.ai" ]
 }
+
+# ---------------------------------------------------------------- S1: a lighter viewer (5.4.1)
+
+scrcpy_line() { grep '^scrcpy ' "$AVD_STUB_LOG" | head -n 1; }
+has_flag() { [[ " $1 " == *" $2 "* ]]; }
+# viewer_flags_absent <line>: none of S1's viewer flags is on the line.
+viewer_flags_absent() {
+    [[ " $1 " != *" --max-size "* && " $1 " != *" --max-fps "* && " $1 " != *" --video-bit-rate "* ]]
+}
+# refused_before_start <VAR> <value>: avd-signin with VAR=value exits 2 and starts nothing (no
+# adb, emulator or viewer call is logged, no holder file).
+refused_before_start() {
+    : >"$AVD_STUB_LOG"
+    run env "$1=$2" "$REPO/scripts/avd-signin" "$TASK" </dev/null
+    [ "$status" -eq 2 ] || { echo "$1='$2': exit $status, not 2: $output" >&2; return 1; }
+    [ ! -s "$AVD_STUB_LOG" ] || { echo "$1='$2' started something:" >&2; calls >&2; return 1; }
+    [ ! -e "$HOLDER" ]
+}
+
+@test "S1: scrcpy is launched with --max-size 1024 --max-fps 30 --video-bit-rate 4M by default" {
+    accounts_ok
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    line=$(scrcpy_line)
+    has_flag "$line" "-s emulator-5554"
+    has_flag "$line" "--window-title trip-main"
+    has_flag "$line" "--max-size 1024"
+    has_flag "$line" "--max-fps 30"
+    has_flag "$line" "--video-bit-rate 4M"
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+}
+
+@test "S1: AVD_SIGNIN_MAX_SIZE, AVD_SIGNIN_MAX_FPS and AVD_SIGNIN_BIT_RATE override the viewer flags" {
+    accounts_ok
+    export AVD_SIGNIN_MAX_SIZE=800 AVD_SIGNIN_MAX_FPS=24 AVD_SIGNIN_BIT_RATE=2500K
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    line=$(scrcpy_line)
+    has_flag "$line" "--max-size 800"
+    has_flag "$line" "--max-fps 24"
+    has_flag "$line" "--video-bit-rate 2500K"
+    not has_flag "$line" "--max-size 1024"
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+}
+
+@test "S1: a bit rate that is a plain number (no suffix) is accepted" {
+    accounts_ok
+    export AVD_SIGNIN_BIT_RATE=3000000
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    has_flag "$(scrcpy_line)" "--video-bit-rate 3000000"
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+}
+
+@test "S1: a viewer setting that isn't a plain number is a usage error (exit 2) before anything starts" {
+    refused_before_start AVD_SIGNIN_MAX_SIZE large
+    refused_before_start AVD_SIGNIN_MAX_SIZE -1
+    refused_before_start AVD_SIGNIN_MAX_SIZE "1024 --no-video"
+    refused_before_start AVD_SIGNIN_MAX_FPS 30fps
+    refused_before_start AVD_SIGNIN_MAX_FPS "30;x"
+    refused_before_start AVD_SIGNIN_BIT_RATE 4G
+    refused_before_start AVD_SIGNIN_BIT_RATE M
+    refused_before_start AVD_SIGNIN_BIT_RATE "4M --no-video"
+    refused_before_start AVD_SIGNIN_BIT_RATE 4MM
+}
+
+@test "S1: a viewer that isn't scrcpy (another basename) gets none of the viewer flags" {
+    accounts_ok
+    mkdir -p "$TMP/bin"
+    ln -s "$STUBS/scrcpy" "$TMP/bin/owner-viewer"
+    export AVD_SIGNIN_VIEWER=$TMP/bin/owner-viewer
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    line=$(scrcpy_line)
+    has_flag "$line" "-s emulator-5554"
+    viewer_flags_absent "$line"
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+}
+
+@test "S1: AVD_SIGNIN_VIEWER naming a path whose basename is scrcpy gets the viewer flags" {
+    accounts_ok
+    mkdir -p "$TMP/alt"
+    ln -s "$STUBS/scrcpy" "$TMP/alt/scrcpy"
+    export AVD_SIGNIN_VIEWER=$TMP/alt/scrcpy
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    line=$(scrcpy_line)
+    has_flag "$line" "--max-size 1024"
+    has_flag "$line" "--max-fps 30"
+    has_flag "$line" "--video-bit-rate 4M"
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+}
+
+@test "S1: the 'viewer didn't start' retry command carries the same viewer flags" {
+    accounts_ok
+    : >"$AVD_STUB_DIR/scrcpy-fail"
+    export AVD_SIGNIN_MAX_SIZE=900
+    signin_bg
+    up
+    out_has signin "The viewer didn't start"
+    retry=$(grep -F -- '--window-title trip-main' "$TMP/signin.out" | grep -F 'XDG_RUNTIME_DIR=' | head -n 1)
+    [ -n "$retry" ]
+    has_flag "$retry" "--max-size 900"
+    has_flag "$retry" "--max-fps 30"
+    has_flag "$retry" "--video-bit-rate 4M"
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+}
+
+@test "S1/S2: the header comment documents the viewer and display settings" {
+    header=$(sed -n '2,/^[^#]/p' "$ROOT/scripts/avd-signin")
+    for v in AVD_SIGNIN_MAX_SIZE AVD_SIGNIN_MAX_FPS AVD_SIGNIN_BIT_RATE AVD_SIGNIN_DISPLAY 540x1200@210; do
+        [[ $header == *"$v"* ]] || { echo "header lacks $v" >&2; return 1; }
+    done
+}
+
+# ---------------------------------------------------------------- S2: a smaller guest display
+
+size_set_re='^adb .*-s emulator-5554 shell wm size 540x1200$'
+density_set_re='^adb .*-s emulator-5554 shell wm density 210$'
+size_reset_re='^adb .*-s emulator-5554 shell wm size reset$'
+density_reset_re='^adb .*-s emulator-5554 shell wm density reset$'
+
+# line_after <pattern> <n>: the number of the first call-log line after line <n> matching.
+line_after() { grep -nE -- "$1" "$AVD_STUB_LOG" | awk -F: -v n="$2" '$1 > n { print $1; exit }'; }
+last_line_of() { grep -nE -- "$1" "$AVD_STUB_LOG" | tail -n 1 | cut -d: -f1; }
+
+# assert_display_set_then_viewer: size, then density, both after boot completed and before the
+# viewer's launch.
+assert_display_set_then_viewer() {
+    local boot sz dn view
+    sz=$(line_of "${1:-$size_set_re}")
+    dn=$(line_of "${2:-$density_set_re}")
+    view=$(line_of '^scrcpy ')
+    [[ -n $sz && -n $dn && -n $view ]] || {
+        echo "missing wm size ($sz), wm density ($dn) or scrcpy ($view):" >&2
+        calls >&2
+        return 1
+    }
+    boot=$(grep -nE 'getprop sys.boot_completed' "$AVD_STUB_LOG" | awk -F: -v n="$sz" '$1 < n' | tail -n 1 | cut -d: -f1)
+    [[ -n $boot ]] && ((boot < sz && sz < dn && dn < view)) || {
+        echo "order wrong: boot_completed $boot, size $sz, density $dn, scrcpy $view" >&2
+        calls >&2
+        return 1
+    }
+}
+
+# assert_display_reset_before_release: after the set, `wm size reset` and `wm density reset`
+# both precede the hold's shutdown (its sync, which follows the release, then emu kill, then the
+# emulator's exit): the device was still up for them.
+assert_display_reset_before_release() {
+    local dn rs rd sync kill gone
+    dn=$(line_of "$density_set_re")
+    [[ -n $dn ]] || { echo "the display was never set:" >&2; calls >&2; return 1; }
+    rs=$(line_after "$size_reset_re" "$dn")
+    rd=$(line_after "$density_reset_re" "$dn")
+    sync=$(line_after '^adb .*-s emulator-5554 shell sync$' "$dn")
+    kill=$(line_after '^adb .*-s emulator-5554 emu kill$' "$dn")
+    gone=$(line_after '^emulator-exit ' "$dn")
+    [[ -n $rs && -n $rd && -n $sync && -n $kill && -n $gone ]] || {
+        echo "missing size reset ($rs), density reset ($rd), sync ($sync), emu kill ($kill) or exit ($gone):" >&2
+        calls >&2
+        return 1
+    }
+    ((rs < sync && rd < sync && sync < kill && kill < gone)) || {
+        echo "order wrong: size reset $rs, density reset $rd, sync $sync, emu kill $kill, exit $gone" >&2
+        calls >&2
+        return 1
+    }
+}
+
+@test "S2: once the hold is up, the display is set to 540x1200@210 (size, then density) before the viewer opens" {
+    accounts_ok
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    assert_display_set_then_viewer
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+}
+
+@test "S2: AVD_SIGNIN_DISPLAY=<W>x<H>@<dpi> sets that display" {
+    accounts_ok
+    export AVD_SIGNIN_DISPLAY=720x1600@280
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    assert_display_set_then_viewer '^adb .*-s emulator-5554 shell wm size 720x1600$' \
+        '^adb .*-s emulator-5554 shell wm density 280$'
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+}
+
+@test "S2: AVD_SIGNIN_DISPLAY=off sets nothing and resets nothing" {
+    accounts_ok
+    export AVD_SIGNIN_DISPLAY=off
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+    not grep -qE '^adb .*shell wm (size|density) [0-9]' "$AVD_STUB_LOG"
+    view=$(line_of '^scrcpy ')
+    [ -z "$(line_after '^adb .*shell wm (size|density) reset$' "$view")" ]
+    assert_clean_stop
+}
+
+@test "S2: a malformed AVD_SIGNIN_DISPLAY is a usage error (exit 2) before anything starts" {
+    refused_before_start AVD_SIGNIN_DISPLAY 540x1200
+    refused_before_start AVD_SIGNIN_DISPLAY 540x1200@
+    refused_before_start AVD_SIGNIN_DISPLAY x1200@210
+    refused_before_start AVD_SIGNIN_DISPLAY 540*1200@210
+    refused_before_start AVD_SIGNIN_DISPLAY "540x1200@210;x"
+    refused_before_start AVD_SIGNIN_DISPLAY small
+}
+
+@test "S2: Enter and a passing check: the display is reset before the release, while the device is up" {
+    accounts_ok
+    signin_bg
+    up
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+    assert_display_reset_before_release
+    assert_clean_stop
+}
+
+@test "S2: a failed check then q: the display is reset before the release (exit 1)" {
+    accounts_none
+    signin_bg
+    up
+    enter
+    wait_for 15 out_has signin "Press Enter to go on"
+    answer q
+    reap "$S" 20
+    [ "$RC" = 1 ]
+    assert_display_reset_before_release
+    assert_clean_stop
+}
+
+@test "S2: EOF on stdin: the display is reset before the release" {
+    accounts_ok
+    signin_bg /dev/null
+    reap "$S" 30
+    [ "$RC" = 0 ]
+    assert_display_reset_before_release
+    assert_clean_stop
+}
+
+@test "S2: EOF at the go-on prompt: the display is reset before the release (exit 1)" {
+    accounts_none
+    signin_bg /dev/null
+    reap "$S" 30
+    [ "$RC" = 1 ]
+    assert_display_reset_before_release
+    assert_clean_stop
+}
+
+# signal_case <signal> <code>: the signal to avd-signin alone, once the sitting is up.
+signal_case() {
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    kill "-$1" "$S"
+    reap "$S" 20
+    [ "$RC" = "$2" ]
+    assert_display_reset_before_release
+    assert_clean_stop
+}
+
+@test "S2: SIGTERM: the display is reset before the release (exit 143)" {
+    signal_case TERM 143
+}
+
+@test "S2: SIGINT: the display is reset before the release (exit 130)" {
+    signal_case INT 130
+}
+
+@test "S2: SIGHUP: the display is reset before the release (exit 129)" {
+    signal_case HUP 129
+}
+
+@test "S2: a hold that ended on its own (emulator gone): no reset is tried, no hang, exit non-zero" {
+    accounts_ok
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    [ -n "$(line_of "$density_set_re")" ]
+    A=$(hold_pid)
+    kill -KILL "$(emulator_pid)"
+    wait_for 15 dead "$A"
+    enter
+    reap "$S" 20
+    [ "$RC" != still-running ]
+    [ "$RC" -ne 0 ]
+    out_has signin "the hold has ended"
+    gone=$(line_of '^emulator-exit ')
+    [ -z "$(line_after '^adb .*shell wm (size|density) reset$' "${gone:-0}")" ]
+    lock_free
+}
+
+@test "S2: a failing reset is reported on stderr and the exit code is unchanged" {
+    accounts_ok
+    echo "wm size reset" >"$AVD_STUB_DIR/shell-fail"
+    signin_bg
+    up
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+    out_has signin "check passed"
+    grep -qE '^avd-signin: .*(reset|display)' "$TMP/signin.out"
+    # The density reset is still tried, and the hold still ends cleanly.
+    assert_display_reset_before_release
+    assert_clean_stop
+}
+
+@test "S2: a failing set is reported on stderr and the sitting goes on (viewer opens, check runs)" {
+    accounts_ok
+    echo "wm size 540x1200" >"$AVD_STUB_DIR/shell-fail"
+    signin_bg
+    up
+    wait_for 10 grep -q '^scrcpy ' "$AVD_STUB_LOG"
+    grep -qE '^avd-signin: .*(540x1200|wm size|display)' "$TMP/signin.out"
+    held_now
+    enter
+    reap "$S" 20
+    [ "$RC" = 0 ]
+    out_has signin "check passed"
+}
