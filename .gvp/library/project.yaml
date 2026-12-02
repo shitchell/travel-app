@@ -293,6 +293,23 @@ goals:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: G14
+    name: A test branch that always takes pushes and deploys to a test environment
+    statement: Besides main, a dev or test branch accepts every push, always, and deploys to a test environment.
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 4
+    tags:
+      - owner-rationale
+      - process
+      - deployment
+    maps_to:
+      - travel-app:C24
+    origin:
+      - id: b19c6daf-dd0b-400b-9838-ef04b41990e9
+        date: '2026-12-02T02:13:47.628Z'
+        note: Imported from 2026-12-01-owner-role.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
 exclusions:
   - id: X1
     name: 'Retired: reclassified as D203'
@@ -866,8 +883,9 @@ constraints:
           email: maintainer@example.com
   - id: C24
     name: Owner attention is scarce
-    impact: The owner's time and attention are the scarcest resource in building and running the app. Spend it on guidance and on what only the owner can do, never on waiting or on reviewing what follows from guidance already given.
+    impact: There is one owner, and his time and attention are the scarcest resource in building and running the app - every request for his input costs more than the agent time it saves.
     tags:
+      - owner-rationale
       - process
     maps_to: []
     origin:
@@ -877,6 +895,23 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals"
+    updated_by:
+      - id: 72db326f-d343-4179-af1d-ab9245b7b07b
+        date: '2026-12-02T02:13:47.628Z'
+        rationale: Stated as a fact, now that it is a constraint; what the owner's input covers moved to the new user requirement on his role (owner review 2026-12-01, "On process and approvals"). The phrase "never on waiting", which the owner found unclear (sheet item 13), is gone.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 81b8e298-088b-4b86-b60f-675e05c0d148
+        date: '2026-12-02T02:13:51.858Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 72db326f-d343-4179-af1d-ab9245b7b07b
+        note: 'Owner review 2026-12-01, sheet items D and 13, chat reply 4 and the process answer applied: the owner''s role.'
 principles:
   - id: P1
     name: 'Retired: reclassified as R22'
@@ -1571,12 +1606,14 @@ principles:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P26
     name: Humans review guiding elements, not decisions
-    statement: The owner reviews guidance (goals, values, constraints, principles, heuristics, rules) and the checking machinery. A decision that follows from guidance needs no owner review; agents record decisions and their refs freely.
+    statement: The owner reviews guidance - changes to goals, values, principles, heuristics, rules, constraints, user requirements and exclusions - and anything that affects a user requirement he stated. A decision that follows from guidance needs no owner review; agents record decisions and their refs freely.
     maps_to:
       - travel-app:C24
-      - travel-app:G1
+      - travel-app:U15
       - travel-app:V1
+      - travel-app:G1
     tags:
+      - owner-rationale
       - process
     origin:
       - id: 99504875-9516-4173-8458-130416205220
@@ -1605,6 +1642,19 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 723694bf-fc8c-4044-8ebf-dd943b2c6fea
+        date: '2026-12-02T02:13:47.628Z'
+        rationale: Matches the owner's stated role - "the checking machinery" dropped from what he reviews, his user requirements added (owner review 2026-12-01, "On process and approvals", sheet item D).
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: a7938856-fdb2-45c2-9a45-5328f8628d73
+        date: '2026-12-02T02:13:49.425Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: f261446c-ccdc-4481-ae9a-fa4bf9eded2a
         date: '2026-12-02T02:02:42.054Z'
@@ -1622,6 +1672,15 @@ principles:
         updates_reviewed:
           - 9a85dcd4-03a9-41e0-aaed-a93416dd5a33
         note: Anchors restored after reclassifying (owner review 2026-12-01, sheet item 10).
+      - id: 594b4f74-62ab-4ccf-a5f9-222083ddc9ef
+        date: '2026-12-02T02:13:54.665Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 723694bf-fc8c-4044-8ebf-dd943b2c6fea
+        note: 'Owner review 2026-12-01, sheet items D and 13, chat reply 4 and the process answer applied: the owner''s role.'
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals"; it restates, for this project, the owner's guidance library's rule that humans review guiding elements, not decisions
   - id: P27
     name: Size limits to accidents
     statement: Process limits, locks and permissions are sized to the accidents a cooperative agent or a human is likely to make, not to an adversary.
@@ -3172,11 +3231,13 @@ heuristics:
           email: maintainer@example.com
   - id: H3
     name: Make technical calls from stated values
-    statement: A technical question that the owner's stated goals and values decide is decided by the agent from them, with its rationale recorded. Only genuinely ambiguous choices go to the owner, disambiguated first.
+    statement: If the owner's stated goals, values and requirements decide a technical question, the agent decides it from them and records the rationale. If they leave more than one reasonable answer, the agent picks one, writes the guiding-element change that would make the pick follow, and puts that change to the owner as the value trade-off it settles, never the architecture behind it.
     maps_to:
       - travel-app:P26
       - travel-app:P20
+      - travel-app:U15
     tags:
+      - owner-rationale
       - process
     origin:
       - id: 15239474-8073-4664-8412-930451089787
@@ -3185,6 +3246,30 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals", and DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay"
+    updated_by:
+      - id: e1bd38b9-b0ed-4aa1-90e4-9b8502140c3f
+        date: '2026-12-02T02:13:47.628Z'
+        rationale: An ambiguous choice now reaches the owner as a guiding-element change framed as a value trade-off, as he asked (owner review 2026-12-01, "On process and approvals").
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: f5cce848-548a-4695-b4c1-d5d98e0868ae
+        date: '2026-12-02T02:13:49.425Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: c647c042-747c-425b-9121-5a32c8d2fbae
+        date: '2026-12-02T02:13:53.262Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e1bd38b9-b0ed-4aa1-90e4-9b8502140c3f
+        note: 'Owner review 2026-12-01, sheet items D and 13, chat reply 4 and the process answer applied: the owner''s role.'
   - id: H4
     name: 'Retired: reclassified as P47'
     statement: 'RETIRED -- reclassified as a principle, P47, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
@@ -3711,6 +3796,32 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: H21
+    name: A goal or value alone is weighed, not checked
+    statement: If a review finding cites only a goal or a value (or a principle with no stated check), and no user requirement, rule, constraint or stated check is breached, record it as a trade-off note for the next decision, not as a defect; only a breached requirement, rule, constraint or stated check blocks.
+    rationale: 'Claude''s call: goals and values are directions that are weighed, never checked off (the GVP category tests), so citing one alone can''t end a review. This keeps broad elements such as G11 in their owner''s words while a review that cites them still terminates (owner review 2026-12-01, sheet item 13).'
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:P26
+      - travel-app:P18
+      - travel-app:U15
+    origin:
+      - id: 11ba47fd-f755-4781-bc2d-a62a12eea11b
+        date: '2026-12-02T02:13:47.628Z'
+        note: Imported from 2026-12-01-owner-role.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: b272532c-1b77-4903-aa54-1de71ce49cdb
+        date: '2026-12-02T02:13:49.425Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
 user_requirements:
   - id: U1
     name: Fully expressive conditions, or none
@@ -3967,3 +4078,46 @@ user_requirements:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: U15
+    name: The owner's input is guiding-element review and his own requirements
+    statement: Past giving his user requirements, the owner's input is (a) reviewing changes to guiding elements, values and principles above all, put to him as the value trade-off each change settles rather than the architecture behind it, and (b) anything that affects a user requirement he stated. Nothing else waits on him. The check - every request for the owner's input says whether it is (a) or (b).
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals" (and sheet item D)
+    tags:
+      - owner-rationale
+      - process
+    requires_decision: true
+    maps_to:
+      - travel-app:C24
+    origin:
+      - id: 99394c0e-3bff-41b4-a602-1401a17ff5a5
+        date: '2026-12-02T02:13:47.628Z'
+        note: Imported from 2026-12-01-owner-role.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U16
+    name: In v0, merging to main needs no owner approval
+    statement: For the duration of v0, work that is ready and passes the checks merges to main without the owner's approval.
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 4, sheet item D and "On process and approvals"
+    tags:
+      - owner-rationale
+      - process
+    requires_decision: true
+    maps_to:
+      - travel-app:C24
+      - travel-app:U15
+    origin:
+      - id: a99da7e5-c9a9-4118-b507-b982ac6dfb96
+        date: '2026-12-02T02:13:47.628Z'
+        note: Imported from 2026-12-01-owner-role.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: de8d9521-4bef-4525-9ff2-bfc50e5fad3a
+        date: '2026-12-02T02:13:49.425Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true

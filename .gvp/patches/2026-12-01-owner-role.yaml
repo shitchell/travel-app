@@ -1,0 +1,81 @@
+# Owner review 2026-12-01, sheet item D, sheet item 13, chat reply 4 and "On process and approvals": the owner's role.
+meta:
+  multi_document: true
+project:
+  document: travel-app
+  patch:
+    user_requirements:
+      - id: "?u_owner_input"
+        name: The owner's input is guiding-element review and his own requirements
+        statement: Past giving his user requirements, the owner's input is (a) reviewing changes to guiding elements, values and principles above all, put to him as the value trade-off each change settles rather than the architecture behind it, and (b) anything that affects a user requirement he stated. Nothing else waits on him. The check - every request for the owner's input says whether it is (a) or (b).
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals" (and sheet item D)
+        tags: [owner-rationale, process]
+        requires_decision: true
+        maps_to: [travel-app:C24]
+      - id: "?u_merge_free"
+        name: In v0, merging to main needs no owner approval
+        statement: For the duration of v0, work that is ready and passes the checks merges to main without the owner's approval.
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 4, sheet item D and "On process and approvals"
+        tags: [owner-rationale, process]
+        requires_decision: true
+        maps_to: [travel-app:C24, "?u_owner_input"]
+    goals:
+      - id: "?g_test_branch"
+        name: A test branch that always takes pushes and deploys to a test environment
+        statement: Besides main, a dev or test branch accepts every push, always, and deploys to a test environment.
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 4
+        tags: [owner-rationale, process, deployment]
+        maps_to: [travel-app:C24]
+    constraints:
+      - id: C24
+        impact: There is one owner, and his time and attention are the scarcest resource in building and running the app - every request for his input costs more than the agent time it saves.
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals"
+        tags: [owner-rationale, process]
+        update_rationale: Stated as a fact, now that it is a constraint; what the owner's input covers moved to the new user requirement on his role (owner review 2026-12-01, "On process and approvals"). The phrase "never on waiting", which the owner found unclear (sheet item 13), is gone.
+    principles:
+      - id: P26
+        statement: The owner reviews guidance - changes to goals, values, principles, heuristics, rules, constraints, user requirements and exclusions - and anything that affects a user requirement he stated. A decision that follows from guidance needs no owner review; agents record decisions and their refs freely.
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals"; it restates, for this project, the owner's guidance library's rule that humans review guiding elements, not decisions
+        tags: [owner-rationale, process]
+        maps_to: [travel-app:C24, "?u_owner_input", travel-app:V1, travel-app:G1]
+        update_rationale: Matches the owner's stated role - "the checking machinery" dropped from what he reviews, his user requirements added (owner review 2026-12-01, "On process and approvals", sheet item D).
+    heuristics:
+      - id: H3
+        statement: If the owner's stated goals, values and requirements decide a technical question, the agent decides it from them and records the rationale. If they leave more than one reasonable answer, the agent picks one, writes the guiding-element change that would make the pick follow, and puts that change to the owner as the value trade-off it settles, never the architecture behind it.
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals", and DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay"
+        tags: [owner-rationale, process]
+        maps_to: [travel-app:P26, travel-app:P20, "?u_owner_input"]
+        update_rationale: An ambiguous choice now reaches the owner as a guiding-element change framed as a value trade-off, as he asked (owner review 2026-12-01, "On process and approvals").
+      - id: "?h_weigh_goals"
+        name: A goal or value alone is weighed, not checked
+        statement: If a review finding cites only a goal or a value (or a principle with no stated check), and no user requirement, rule, constraint or stated check is breached, record it as a trade-off note for the next decision, not as a defect; only a breached requirement, rule, constraint or stated check blocks.
+        rationale: "Claude's call: goals and values are directions that are weighed, never checked off (the GVP category tests), so citing one alone can't end a review. This keeps broad elements such as G11 in their owner's words while a review that cites them still terminates (owner review 2026-12-01, sheet item 13)."
+        tags: [claude-call, process]
+        maps_to: [travel-app:P26, travel-app:P18, "?u_owner_input"]
+build:
+  document: build
+  patch:
+    decisions:
+      - id: "?d_gate_scope"
+        name: The approval gate covers only guiding-element changes; merges to main need no approval in v0
+        summary: The owner's approval is asked only for changes to guiding elements (and for anything that affects a user requirement he stated). Chunk merges, protected-path changes and vocabulary additions that pass the checks merge without it during v0. The gate itself is changed in its own chunk; this records the guidance that chunk follows.
+        rationale: "Owner: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item D, chat reply 4 and \"On process and approvals\" (he never asked to approve merges, and does not want to). Claude's call (L0): the gate shrinks to the one thing the owner asked to review."
+        tags: [owner-rationale, claude-call, process]
+        maps_to: ["?u_owner_input", "?u_merge_free", travel-app:C24, travel-app:P26]
+        considered:
+          Owner approval for protected paths and vocabulary as well:
+            description: The earlier gate - a protected-path change or a new vocabulary word waited for the owner.
+            rationale: Rejected by the owner. It asked him to approve work that was ready, which he did not ask for.
+            would_have_served: [travel-app:P20, travel-app:P5]
+            conflicts_with: ["?u_owner_input", "?u_merge_free", travel-app:C24]
+      - id: "?d_test_branch"
+        name: A test branch that always takes pushes and deploys to a test environment is deferred
+        disposition: deferred
+        rationale: "Owner direction: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", chat reply 4 (a desired addition, not a v0 requirement). Claude's call: there is no test environment to deploy to yet. Revisit trigger: once the core loop runs end to end and a test deployment target exists."
+        tags: [owner-rationale, claude-call, process]
+        maps_to: ["?g_test_branch", travel-app:C24]
+        considered:
+          Build the test branch and deployment now:
+            rationale: Deferred. Nothing deploys yet, so the branch would have nothing to deploy.
+            would_have_served: ["?g_test_branch"]
+            conflicts_with: [travel-app:V1]

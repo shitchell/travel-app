@@ -1,0 +1,66 @@
+meta:
+  multi_document: true
+travel_app:
+  document: travel-app
+  patch:
+    principles:
+    - id: P26
+      maps_to:
+      - travel-app:C24
+      - travel-app:U15
+      - travel-app:V1
+      - travel-app:G1
+      skip_review: true
+    heuristics:
+    - id: H3
+      maps_to:
+      - travel-app:P26
+      - travel-app:P20
+      - travel-app:U15
+      skip_review: true
+    - id: H21
+      maps_to:
+      - travel-app:P26
+      - travel-app:P18
+      - travel-app:U15
+      skip_review: true
+    user_requirements:
+    - id: U16
+      maps_to:
+      - travel-app:C24
+      - travel-app:U15
+      skip_review: true
+build:
+  document: build
+  patch:
+    decisions:
+    - id: D7
+      maps_to:
+      - travel-app:U15
+      - travel-app:U16
+      - travel-app:C24
+      - travel-app:P26
+      considered:
+        Owner approval for protected paths and vocabulary as well:
+          rationale: Rejected by the owner. It asked him to approve work that was ready, which he did not ask for.
+          description: The earlier gate - a protected-path change or a new vocabulary word waited for the owner.
+          would_have_served:
+          - travel-app:P20
+          - travel-app:P5
+          conflicts_with:
+          - travel-app:U15
+          - travel-app:U16
+          - travel-app:C24
+      skip_review: true
+    - id: D8
+      maps_to:
+      - travel-app:G14
+      - travel-app:C24
+      considered:
+        Build the test branch and deployment now:
+          rationale: Deferred. Nothing deploys yet, so the branch would have nothing to deploy.
+          would_have_served:
+          - travel-app:G14
+          conflicts_with:
+          - travel-app:V1
+      skip_review: true

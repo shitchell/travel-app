@@ -221,3 +221,91 @@ decisions:
         updates_reviewed:
           - 1c9a03c1-e98e-48b3-b360-c972e4f8a57a
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+  - id: D7
+    name: The approval gate covers only guiding-element changes; merges to main need no approval in v0
+    summary: The owner's approval is asked only for changes to guiding elements (and for anything that affects a user requirement he stated). Chunk merges, protected-path changes and vocabulary additions that pass the checks merge without it during v0. The gate itself is changed in its own chunk; this records the guidance that chunk follows.
+    rationale: 'Owner: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item D, chat reply 4 and "On process and approvals" (he never asked to approve merges, and does not want to). Claude''s call (L0): the gate shrinks to the one thing the owner asked to review.'
+    tags:
+      - owner-rationale
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:U15
+      - travel-app:U16
+      - travel-app:C24
+      - travel-app:P26
+    considered:
+      Owner approval for protected paths and vocabulary as well:
+        rationale: Rejected by the owner. It asked him to approve work that was ready, which he did not ask for.
+        description: The earlier gate - a protected-path change or a new vocabulary word waited for the owner.
+        would_have_served:
+          - travel-app:P20
+          - travel-app:P5
+        conflicts_with:
+          - travel-app:U15
+          - travel-app:U16
+          - travel-app:C24
+    origin:
+      - id: ec8f396a-29fb-4cc6-ae13-d9873b6c8a0a
+        date: '2026-12-02T02:13:47.628Z'
+        note: Imported from 2026-12-01-owner-role.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: a05a5770-eeed-407e-966a-b283c7148993
+        date: '2026-12-02T02:13:49.425Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+  - id: D8
+    name: A test branch that always takes pushes and deploys to a test environment is deferred
+    disposition: deferred
+    rationale: 'Owner direction: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 4 (a desired addition, not a v0 requirement). Claude''s call: there is no test environment to deploy to yet. Revisit trigger: once the core loop runs end to end and a test deployment target exists.'
+    tags:
+      - owner-rationale
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:G14
+      - travel-app:C24
+      - travel-app:V1
+    considered:
+      Build the test branch and deployment now:
+        rationale: Deferred. Nothing deploys yet, so the branch would have nothing to deploy.
+        would_have_served:
+          - travel-app:G14
+        conflicts_with:
+          - travel-app:V1
+    origin:
+      - id: 4b69d872-f96c-4b87-9549-9b9c3656e94f
+        date: '2026-12-02T02:13:47.628Z'
+        note: Imported from 2026-12-01-owner-role.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 420b0e30-26a0-4b21-aa17-9ceaed5666d3
+        date: '2026-12-02T02:13:49.425Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 8e457eec-6d0c-431e-b7b4-8393cd43dec3
+        date: '2026-12-02T02:14:04.057Z'
+        rationale: 'Value anchor: deferring until there is something to deploy is the simplicity value (V1).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: ef8f79a9-18ad-4073-b0a9-7f8af7f1ad46
+        date: '2026-12-02T02:14:06.476Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8e457eec-6d0c-431e-b7b4-8393cd43dec3
+        note: 'Owner review 2026-12-01, chat reply 4: value anchor for the deferred test branch.'
