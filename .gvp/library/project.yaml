@@ -1202,7 +1202,7 @@ constraints:
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C17
     name: One user and one contributor today
-    impact: Today there is one human user of the data and one human contributor to the code. A same-field conflict between devices means the user changed their mind on another device.
+    impact: Today there is one human user of the data and one human contributor to the code. This is a present condition, not a permanent one (G12 aims past it), so a decision that rests on it names a revisit trigger for when it stops holding.
     tags:
       - owner-rationale
       - process
@@ -1214,11 +1214,17 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
-    rationale: 'see travel-data docs/design/DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay" (one contributor); one user: travel-data docs/design/DESIGN-v20.md §13.3'
+    rationale: 'see travel-data docs/design/DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay" (one contributor); one user: travel-data docs/design/DESIGN-v20.md §13.3. Split (second fix round, R1): the sentence reading a same-field conflict as a change of mind was a design argument, so it now lives in D128''s rationale as Claude''s call.'
     updated_by:
       - id: 08c83bdf-c4bc-4681-b2c2-f9c55df9728e
         date: '2026-12-02T02:16:22.662Z'
         rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 7fb57646-d37e-4037-884a-328a755e9a3c
+        date: '2026-12-02T02:44:38.812Z'
+        rationale: 'Second fix round, R1/M7: the second sentence was D128''s argument, not a fact about the world, so it moved into D128''s rationale; the first is marked as a present condition with a revisit trigger.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -1231,6 +1237,14 @@ constraints:
         updates_reviewed:
           - 08c83bdf-c4bc-4681-b2c2-f9c55df9728e
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+      - id: eb2f162b-eb0f-455f-8265-54944210b6c3
+        date: '2026-12-02T02:44:46.965Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7fb57646-d37e-4037-884a-328a755e9a3c
+        note: 'Second fix round, M3/M4/F1/F2/R1: checked against H13, D121-D124 and R21.'
   - id: C18
     name: Agents are cooperative; their failures are accidents
     impact: The agents building the app share its goals. What goes wrong is mistakes, not attacks, so limits are designed against likely accidents and containing a hostile agent is out of scope.
@@ -3616,7 +3630,7 @@ rules:
           name: maintainer
           email: maintainer@example.com
   - id: R5
-    name: Every edit is an op
+    name: Every edit made through the app or the CLI is an op
     statement: Every change to editable data (ticks, ratings, visits, settings, layout) and every authoring change made through the app or the CLI is recorded as an op in the append-only log. Authored files may also be edited directly by a person or an AI assistant; the validator runs either way.
     maps_to:
       - travel-app:G9
@@ -3641,6 +3655,12 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: bfdc1991-b1cc-46aa-9a55-c085b4c568c0
+        date: '2026-12-02T02:44:38.812Z'
+        rationale: 'Second fix round, m16: the name claimed every edit is an op while the statement allows direct edits to authored files.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: f86ce1b0-6008-448f-b62a-3c8f2e472dac
         date: '2026-12-02T02:09:47.653Z'
@@ -3650,6 +3670,14 @@ rules:
         updates_reviewed:
           - f42fa6c9-566d-427d-a799-b83d0c35cbab
         note: 'Owner review 2026-12-01, sheet item 8 applied: direct edits to authored files.'
+      - id: 3762227c-a160-48d1-b40c-8af401c4ab92
+        date: '2026-12-02T02:44:48.549Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - bfdc1991-b1cc-46aa-9a55-c085b4c568c0
+        note: 'Second fix round, M3/M4/F1/F2/R1: checked against H13, D121-D124 and R21.'
   - id: R6
     name: Ops are append-only within a version
     statement: An op, once written, is never rewritten or moved within a v0 version. A breaking v0 version may rebase the log with a one-off script (D9); git history itself is never rewritten, so the history before a rebase stays in git.
@@ -4186,8 +4214,8 @@ rules:
         note: 'Owner review 2026-12-01, sheet item 7 applied: join codes and credentials.'
   - id: R21
     name: Nothing older or machine-made overwrites a person's newer edit
-    statement: 'A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall) or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill only what is unset, and the person''s own pending edits are always shown on top of synced state. Exempt: a one-shot transform or log rebase that ships with a breaking v0 version (U11, D77, D9) changes the data''s shape and is reviewed as a change to the data, so it is not a machine-produced value in this sense.'
-    rationale: Comparator (loop 2). Derived from V4 and V5. D84 ('a reinstalled or lagging device never loses or regresses a tick'; the app folds the bundle with its local outbox), D161 (migrations map an old key only 'when the new key is unset'; 'no stale device overwriting a newer edit'), D164 (home zone 'prefilled from the device; its only writer, and only while unset'), D185 (seeded values 'never overwrite user edits'). The v0 transform exemption (consistency review M18) keeps the rule from catching the owner-run one-shot transforms that X4 and D77 call for.
+    statement: 'A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall) or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill only what is unset, and the person''s own pending edits are always shown on top of synced state. A person''s edit includes one made through a tool on their behalf (an AI assistant, a text editor, the CLI); a machine-produced value is one no person chose. A change that was made without seeing a person''s edit (the value it was made against differs from the current one), and can''t be shown to be newer than that edit, is held for the person, not applied over it. Exempt: a one-shot transform or log rebase that ships with a breaking v0 version (U11, D77, D9) changes the data''s shape and is reviewed as a change to the data, so it is not a machine-produced value in this sense.'
+    rationale: 'Comparator (loop 2). Derived from V4 and V5. D84 (''a reinstalled or lagging device never loses or regresses a tick''; the app folds the bundle with its local outbox), D161 (migrations map an old key only ''when the new key is unset''; ''no stale device overwriting a newer edit''), D164 (home zone ''prefilled from the device; its only writer, and only while unset''), D185 (seeded values ''never overwrite user edits''). The v0 transform exemption (consistency review M18) keeps the rule from catching the owner-run one-shot transforms that X4 and D77 call for. Claude''s call (second fix round, F2): who chose the value decides whether it is a person''s, not which program wrote it, and a change that never saw the current value can''t claim to be newer than it.'
     maps_to:
       - travel-app:V4
       - travel-app:V5
@@ -4231,6 +4259,12 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: be6072e5-82e8-41e6-b896-639260596a7e
+        date: '2026-12-02T02:44:38.812Z'
+        rationale: 'Second fix round, F2: classifies edits made through a tool (an AI assistant included) as the person''s, and says how a change that never saw a newer edit is handled.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 0ab92ee1-4e44-4093-9ba1-6b6fd4a018a9
         date: '2026-12-01T03:32:27.219Z'
@@ -4256,6 +4290,14 @@ rules:
         updates_reviewed:
           - 37e1db36-f783-4753-a3a2-28179deefade
         note: 'Owner review 2026-12-01, sheet items 3 and 4 applied: machine-made values and the home zone.'
+      - id: 465b5c31-2cb4-4151-a365-d2b015b3def9
+        date: '2026-12-02T02:44:50.134Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - be6072e5-82e8-41e6-b896-639260596a7e
+        note: 'Second fix round, M3/M4/F1/F2/R1: checked against H13, D121-D124 and R21.'
   - id: R22
     name: Kinds of things are registered data, not code branches
     statement: Entity types, vocabularies, relation types, behaviors and lookup tables are declared as data or registrations. Core code has no per-type branches, so a new kind of thing is a registration or a data entry, never a code change in the core.
