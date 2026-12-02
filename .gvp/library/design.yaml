@@ -6771,15 +6771,15 @@ decisions:
   - id: D202
     name: Placement is markdown until phase 3, then a placements field
     summary: Where a Role lives in the bag for a trip; later a placements field on the trip keyed by role and instance; also a grouping lens.
-    rationale: 'Rationale: none recorded (GLOSSARY.md, Placement).'
+    rationale: 'Claude''s call, not the owner''s. The design states no reason (GLOSSARY.md, Placement). The evident one is phasing: nothing reads placement until phase 3, so a markdown note costs nothing now and a structured field waits for its first consumer (P10, P4, V1). The cost is that until then placement is not a lens the user can group by, which P45 asks for; that cost is recorded below, not claimed as support.'
     tags:
-      - no-rationale
+      - claude-call
       - gear
       - phasing
     maps_to:
       - travel-app:G1
-      - travel-app:P45
       - travel-app:P10
+      - travel-app:P4
       - travel-app:V1
     origin:
       - id: 75221448-7859-4298-8934-159179637465
@@ -6808,6 +6808,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 7ca4ba60-7c3d-4959-985a-b9ba0717741f
+        date: '2026-12-02T02:12:04.595Z'
+        rationale: Not the owner's decision (owner review 2026-12-01, sheet item 11), so claude-call with the evident rationale inline; P45 (formerly V6) moved from maps_to to what the decision gives up, since D202 violates it until phase 3.
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 37974695-52b4-4283-8dad-a193dd323760
         date: '2026-12-02T02:01:25.561Z'
@@ -6825,6 +6831,24 @@ decisions:
         updates_reviewed:
           - 54461d74-e3e0-456d-9946-796e41361f2d
         note: Anchors restored after reclassifying (owner review 2026-12-01, sheet item 10).
+      - id: d5a85891-e744-4a38-a16c-d08b14b53f56
+        date: '2026-12-02T02:12:08.752Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7ca4ba60-7c3d-4959-985a-b9ba0717741f
+        note: 'Owner review 2026-12-01, sheet item 11 applied: D202 provenance and mapping.'
+    considered:
+      A placements field from phase 1:
+        description: A structured placements field on the trip, keyed by item category and instance, from the start.
+        rationale: Rejected for now. Nothing consumes it before phase 3, and a field with no reader is a seam built early.
+        would_have_served:
+          - travel-app:P45
+          - travel-app:V4
+        conflicts_with:
+          - travel-app:P10
+          - travel-app:V1
   - id: D203
     name: No multi-user accounts or sharing in v0
     disposition: deferred
