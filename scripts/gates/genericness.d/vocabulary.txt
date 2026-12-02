@@ -480,6 +480,7 @@ cwd
 desc
 dlx
 enoent
+enotdir
 enum
 execdir
 filename
