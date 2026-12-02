@@ -21,6 +21,11 @@ decisions:
     considered:
       One PR per chunk:
         rationale: Its GitHub-dependent approval gate drew most build-review findings, and every value it served is met more cheaply without it.
+        would_have_served:
+          - travel-app:G12
+        conflicts_with:
+          - travel-app:V1
+          - travel-app:C24
     origin:
       - id: 73482975-8825-4502-8192-476405109481
         date: '2026-12-01T02:53:14.794Z'
@@ -49,6 +54,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 47c6c436-3eed-40d1-a0fc-80858b9ecd9d
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 8df6dedb-4456-4181-8423-9c45163d1d71
         date: '2026-12-02T02:00:14.331Z'
@@ -58,6 +69,14 @@ decisions:
         updates_reviewed:
           - 26f9d22c-205e-40f6-987a-47a771ce2cfc
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 3c226a6a-b4d4-4be1-802f-cd18d360f972
+        date: '2026-12-02T02:20:22.705Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 47c6c436-3eed-40d1-a0fc-80858b9ecd9d
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D2
     name: An Android emulator is the primary device tier; the real phone is occasional
     summary: Agent-run device tests use an emulator installed in stage 0; the real phone is for an occasional interactive check and for what an emulator can't prove.
@@ -141,8 +160,18 @@ decisions:
     considered:
       Patching the session lock again:
         rationale: Rising findings on one mechanism mean it's unbounded.
+        would_have_served:
+          - travel-app:P5
+        conflicts_with:
+          - travel-app:P18
+          - travel-app:P27
+          - travel-app:H2
       A lock around state writes only:
         rationale: It ordered writes, not sessions.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:P27
     origin:
       - id: 04457810-2827-4385-8291-756065038872
         date: '2026-12-01T02:53:14.794Z'
@@ -150,6 +179,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 93187ad2-99be-4db9-b4c3-3f14736dedd0
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 6a9eef7f-dc5f-488e-9f0a-b7f71f151050
+        date: '2026-12-02T02:20:24.132Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 93187ad2-99be-4db9-b4c3-3f14736dedd0
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D5
     name: The emulator's owner is specified as properties and mandatory test cases
     summary: The device owner (run wrapper, device lock, sign-in helper) states properties and makes every reviewer scenario a test, built in its own tested chunk.
@@ -164,8 +209,17 @@ decisions:
     considered:
       Patching the prose again:
         rationale: Rising findings.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:P29
+          - travel-app:H2
       Structurally serial device use:
         rationale: Spikes and device testers need the device during chunk work.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:C24
     origin:
       - id: 95636359-8838-4368-8592-853598302772
         date: '2026-12-01T02:53:14.794Z'
@@ -173,6 +227,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 886d830c-977c-4c2b-b54d-18b3f4bbb1c9
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 56cd1579-be51-46ae-8d79-b2d2a0915275
+        date: '2026-12-02T02:20:25.656Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 886d830c-977c-4c2b-b54d-18b3f4bbb1c9
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D6
     name: Unattended units get no new external authority; spikes get named, pre-allowed routes
     summary: Writes outside the two repos go only through routes allowed and bite-tested from stage 0 (a sandbox repo with spike branches, adb reverse, a secret gist, the existing broker user with local broker tests, allowlisted sibling directories); no spike starts in the stage-0/1 sitting; device spikes run one at a time.
@@ -189,8 +259,17 @@ decisions:
     considered:
       Adding allowances case by case:
         rationale: Repeats the pattern of patching instances.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:H2
       A broker account or hosting on the owner's server:
         rationale: A server change needs the owner's OK and would stop an unattended stage.
+        would_have_served:
+          - travel-app:U5
+        conflicts_with:
+          - travel-app:U10
+          - travel-app:C24
     origin:
       - id: 83070334-6024-4937-8845-350187465160
         date: '2026-12-01T02:53:14.794Z'
@@ -212,6 +291,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: c8afff8c-afe0-4a6d-8405-15c5e39e5028
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 4fa85d52-8f01-4d17-b316-b340d37cfc4a
         date: '2026-12-02T02:00:17.011Z'
@@ -221,6 +306,14 @@ decisions:
         updates_reviewed:
           - 1c9a03c1-e98e-48b3-b360-c972e4f8a57a
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: a88325f9-ceaf-451a-8912-9490ed186f4e
+        date: '2026-12-02T02:20:27.155Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c8afff8c-afe0-4a6d-8405-15c5e39e5028
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D7
     name: The approval gate covers only guiding-element changes; merges to main need no approval in v0
     summary: The owner's approval is asked only for changes to guiding elements (and for anything that affects a user requirement he stated). Chunk merges, protected-path changes and vocabulary additions that pass the checks merge without it during v0. The gate itself is changed in its own chunk; this records the guidance that chunk follows.

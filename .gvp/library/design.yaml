@@ -1315,8 +1315,16 @@ decisions:
     considered:
       trip.bucket:
         rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §5.1.'
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:V9
       trip.ideas:
         rationale: 'Claude''s call: doesn''t match the chosen term exactly.'
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:V9
     origin:
       - id: 49265311-1244-4344-8813-061334180200
         date: '2026-12-01T02:53:14.794Z'
@@ -1324,6 +1332,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 5e291287-bcb7-4bc0-a9c6-daf59e588ce0
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: c498b7fa-bfbb-441d-9f63-8a545e632ce6
+        date: '2026-12-02T02:20:44.132Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5e291287-bcb7-4bc0-a9c6-daf59e588ce0
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D41
     name: One shared relevance fragment for things to do
     summary: where (location IDs), geo {lat, lon, radius_m}, window, priority, when, tags.
@@ -1935,6 +1959,11 @@ decisions:
     considered:
       Segmented series:
         rationale: Outside-trip segments with their own UIDs renumbered on edits and double-fired; dropped once one series with overrides was shown to work.
+        would_have_served:
+          - travel-app:P16
+        conflicts_with:
+          - travel-app:H7
+          - travel-app:V5
     origin:
       - id: 46211910-6292-4443-8882-102885163029
         date: '2026-12-01T02:53:14.794Z'
@@ -1942,6 +1971,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: c46a5e3f-98c0-47f3-957b-f5856c95defe
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: daf4493e-f959-4636-b7fc-18d4ea467d8e
+        date: '2026-12-02T02:20:45.711Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c46a5e3f-98c0-47f3-957b-f5856c95defe
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D61
     name: The occurrence key is the local date-time
     summary: YYYY-MM-DDTHH:MM; used for ticks, reminder dedupe and RECURRENCE-ID; in-app only, never a separate calendar UID.
@@ -2077,7 +2122,7 @@ decisions:
   - id: D67
     name: CEL through cel-js behind an Evaluator seam
     summary: 'expr: "cel@1" in the manifest; the same library in browser, CLI and validator.'
-    rationale: 'Claude''s call: C-like syntax, list macros, typed functions, a pre-evaluation type checker, guaranteed termination, no eval (so a strict CSP works), and a multi-implementation spec with a second implementation as fallback. Owner''s input on syntax: see travel-data docs/design/DESIGN-v20.md §7.'
+    rationale: 'Claude''s call: C-like syntax, list macros, typed functions, a pre-evaluation type checker, guaranteed termination, no eval (so a strict CSP works), and a spec with several implementations (in other languages too), so tools outside the browser are not tied to one library. Owner''s input on syntax: see travel-data docs/design/DESIGN-v20.md §7. Corrected: @bufbuild/cel can''t be a browser fallback, since it fails the CSP.'
     tags:
       - claude-call
       - expressions
@@ -2091,15 +2136,41 @@ decisions:
       - travel-app:H14
     considered:
       '@bufbuild/cel':
-        rationale: Larger, and hits eval-style code under the CSP; kept as the fallback implementation of the same spec.
+        rationale: Larger, and hits eval-style code under the CSP, so it can't run in the browser at all; usable as a fallback only outside the browser (CLI, CI), where no CSP applies.
+        would_have_served:
+          - travel-app:P37
+        conflicts_with:
+          - travel-app:C8
+          - travel-app:R10
       JEXL:
         rationale: No macros or typed functions, stale, and hits eval.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:U1
+          - travel-app:C8
       filtrex:
         rationale: Compiles to JS, so fails the strict CSP; no list macros.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:C8
+          - travel-app:U1
       expr-eval:
         rationale: Critical security advisories, and hits eval.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:C8
+          - travel-app:V11
       JSONLogic:
         rationale: Safe, but unreadable inline.
+        would_have_served:
+          - travel-app:C8
+          - travel-app:R10
+        conflicts_with:
+          - travel-app:P35
+          - travel-app:V9
     origin:
       - id: 93718984-0315-4585-8473-890439397392
         date: '2026-12-01T02:53:14.794Z'
@@ -2128,6 +2199,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 37169544-b530-4a28-96cd-985030fa4683
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always). Rationale corrected: the claimed browser fallback fails the CSP.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: d64c7541-d44b-4a00-aeb0-a2e1658af2e0
         date: '2026-12-02T02:02:01.054Z'
@@ -2137,6 +2214,14 @@ decisions:
         updates_reviewed:
           - 237ce843-0bcb-4c06-b99e-58f334ac1cc7
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 956e878f-8fc4-41fa-94c5-e8314662ed79
+        date: '2026-12-02T02:20:47.221Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 37169544-b530-4a28-96cd-985030fa4683
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D68
     name: One table of CEL variables and functions shared by app and CLI
     summary: Variables trip, today, now, location, settings, params, row, role; functions in_location, owned, visit_count, last_visit, tagged, during, date, instant, days_before, days_after, least, greatest, sum, avg.
@@ -2408,10 +2493,23 @@ decisions:
     considered:
       Zod:
         rationale: TypeScript-only; not language-neutral.
+        would_have_served:
+          - travel-app:P41
+        conflicts_with:
+          - travel-app:P37
       Pydantic:
         rationale: Python-only.
+        would_have_served:
+          - travel-app:P41
+        conflicts_with:
+          - travel-app:P37
       CUE:
         rationale: Doesn't run in the browser app and CI alike as simply.
+        would_have_served:
+          - travel-app:P12
+        conflicts_with:
+          - travel-app:P24
+          - travel-app:V1
     origin:
       - id: 22738776-2594-4179-8133-274705675985
         date: '2026-12-01T02:53:14.794Z'
@@ -2427,6 +2525,21 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 17fc4e54-4f7a-4c7f-827d-c79a80ea31c3
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 4de0738a-40a3-4649-b43a-e41b546481c4
+        date: '2026-12-02T02:20:48.787Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 17fc4e54-4f7a-4c7f-827d-c79a80ea31c3
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D75
     name: The validator's passes
     summary: schema; references (x-ref, md and file targets, rating keys, op targets, relation endpoints); graph (cycles, duplicate identities after merge); expressions (parse, type-check, resolve every trip); requirements (shortfalls); semantic warnings; settings (every key read is declared); secrets; privacy.
@@ -2752,8 +2865,14 @@ decisions:
     considered:
       FlexSearch:
         rationale: Bigger.
+        would_have_served:
+          - travel-app:G11
+        conflicts_with:
+          - travel-app:C20
       Fuse.js:
-        rationale: Its latest release was too new to pin.
+        rationale: 'The recorded reason, ''its latest release was too new to pin'', misreads H6: H6 pins an older release, it never rejects a library. No other reason is recorded; MiniSearch stands on its small size and on indexing every collection, phrase language and markdown section.'
+        would_have_served:
+          - travel-app:G11
     origin:
       - id: 18841231-7591-4963-8785-397290995045
         date: '2026-12-01T02:53:14.794Z'
@@ -2769,6 +2888,21 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: e8a38071-be7e-4fd9-a52e-f181d1d01a25
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 2eb576ba-ba46-4e6a-8551-12124e09e313
+        date: '2026-12-02T02:20:50.309Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e8a38071-be7e-4fd9-a52e-f181d1d01a25
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D83
     name: Hash routing
     rationale: 'Claude''s call: works on any static host with relative paths.'
@@ -3269,6 +3403,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 870a30a7-5b9b-4ccf-880a-cc6fd765a8cd
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: Gives the alternative its rationale names a considered entry, with what it would have served (owner review 2026-12-01, sheet item 10).
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: ef1db6d7-8812-4fc3-86ab-4a8dcfcfd181
         date: '2026-12-02T02:02:28.235Z'
@@ -3278,6 +3418,23 @@ decisions:
         updates_reviewed:
           - 84575143-cba3-42b4-86a8-1b85cdd12000
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: ac58d61f-7ef8-422f-ba10-69df02c7811c
+        date: '2026-12-02T02:20:51.911Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 870a30a7-5b9b-4ccf-880a-cc6fd765a8cd
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+    considered:
+      Compiled validators for data-declared schemas too:
+        description: Compile every schema at build time with the same validator the app uses for built-ins.
+        rationale: Rejected. Data-declared schemas arrive with the data, after the build, and runtime compilation is forbidden by the CSP; CI runs both validators over the data to keep them in step.
+        would_have_served:
+          - travel-app:P24
+        conflicts_with:
+          - travel-app:C8
+          - travel-app:R10
   - id: D99
     name: A built-in collection manifest in defaults, extended by the data manifest
     rationale: 'Claude''s call (review round 3): an empty-config or safe-route boot can still merge built-in defaults.'
@@ -3415,9 +3572,16 @@ decisions:
       - travel-app:P31
       - travel-app:P33
       - travel-app:R19
+      - travel-app:P48
     considered:
       OAuth device flow:
-        rationale: The git host's token endpoints send no CORS headers, so it would need a proxy.
+        rationale: 'Rejected for now: the git host''s token endpoints send no CORS headers, so a browser-only device flow needs a proxy (C7). An optional proxy layer (P31) could carry it later; until then a scoped token is the easier path that works on a static host.'
+        would_have_served:
+          - travel-app:V10
+          - travel-app:G12
+        conflicts_with:
+          - travel-app:C7
+          - travel-app:P31
     origin:
       - id: 98828137-5070-4851-8276-411522584244
         date: '2026-12-01T02:53:14.794Z'
@@ -3433,6 +3597,21 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 511a6f32-108f-41b6-8e5d-912f2d25943f
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always). Maps P48 (buy reversibility): the device token is the reversible choice while OAuth waits on a proxy.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: d7ed418e-890a-494c-9a0c-ff7e46987ab5
+        date: '2026-12-02T02:20:28.585Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 511a6f32-108f-41b6-8e5d-912f2d25943f
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D103
     name: The outbox flushes as one PUT per flush, serially, with retry
     summary: On 409 or 422, re-GET content and sha, re-append, retry with jittered backoff; every line ends in a newline; roll over to a new part file before 512 KB; duplicates from a lost response are absorbed by ULID dedupe.
@@ -3586,6 +3765,30 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    considered:
+      Rebase onto the new main:
+        description: On a rejected push, rebase the fold commit onto the new main.
+        rationale: Rejected. A rebase is not conflict-free once authoring ops fold into files that are also edited directly; resetting and folding again always converges.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:V5
+    updated_by:
+      - id: e3e88c51-930d-4a58-89a3-c8dfe62e6c8a
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: Gives the alternative its rationale names a considered entry, with what it would have served (owner review 2026-12-01, sheet item 10).
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: bdbb7c0f-07a8-4bcb-b0c9-24f56cbea7c4
+        date: '2026-12-02T02:20:30.143Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e3e88c51-930d-4a58-89a3-c8dfe62e6c8a
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D108
     name: The CLI writes relayed ops to its own relayed file
     rationale: 'Claude''s call (review round 1): it never writes into a phone''s file; fold dedupes by ULID.'
@@ -3715,6 +3918,11 @@ decisions:
     considered:
       WebRTC peer-to-peer:
         rationale: Needs TURN for many networks and fails when the phone is offline at push time; phase 4 only.
+        would_have_served:
+          - travel-app:V11
+        conflicts_with:
+          - travel-app:C4
+          - travel-app:U5
     origin:
       - id: 52103173-4358-4073-8383-627125603776
         date: '2026-12-01T02:53:14.794Z'
@@ -3743,6 +3951,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: e7acd82d-9a7a-4371-ac4a-68d0ec578616
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: b0a7287c-3c5f-4404-b2e1-48191bfd2449
         date: '2026-12-02T02:00:25.333Z'
@@ -3752,6 +3966,14 @@ decisions:
         updates_reviewed:
           - 7930a374-0553-491a-8c9c-1f9d81ce9128
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 1f987057-32b0-4e25-919b-29c79a45b358
+        date: '2026-12-02T02:20:31.754Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e7acd82d-9a7a-4371-ac4a-68d0ec578616
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D113
     name: Relay requirements for any deployment
     summary: An MQTT broker over wss with per-user ACLs (one topic root per user), persistence, deliberate queue limits and session expiry, and retained messages; the CLI subscriber and phone use a fixed client ID, clean false and QoS 1; verified in the seam spike.
@@ -4003,6 +4225,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: bb37a859-0934-42c8-b46b-534e51fd64cd
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: Gives the alternative its rationale names a considered entry, with what it would have served (owner review 2026-12-01, sheet item 10).
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 590bd79c-85d7-4e06-b6a8-21183cdbf6b6
         date: '2026-12-02T02:00:29.888Z'
@@ -4012,6 +4240,23 @@ decisions:
         updates_reviewed:
           - f7970ca4-5ead-4ced-b058-a79598f0f97b
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 4a914f40-3f44-4812-8f38-5ef518f86f3e
+        date: '2026-12-02T02:20:33.266Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - bb37a859-0934-42c8-b46b-534e51fd64cd
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+    considered:
+      A thin native shell:
+        description: Wrap the web app in a native shell for background geolocation.
+        rationale: 'Rejected for now (D204): a web app meets every v0 need, and the provider seam keeps the shell possible.'
+        would_have_served:
+          - travel-app:U12
+        conflicts_with:
+          - travel-app:U3
+          - travel-app:V1
   - id: D120
     name: The op shape
     summary: '{v, id, dev, actor, hlc, target {collection, key}, field, op (set, unset, add, remove), value, base}; targets use registered collection names; the user is the op file''s mount root. A machine-made op can be told apart by the fold - a seeder''s op carries seeded_from (D185), and an importer writes under its own device id, which the fold treats as machine-made (D194).'
@@ -4431,11 +4676,13 @@ decisions:
     maps_to:
       - travel-app:U5
       - travel-app:C5
-      - travel-app:V10
       - travel-app:P31
     considered:
       Scheduled CI push:
         rationale: Dropped by the owner; scheduled-run cost and precision were also poor (review round 1).
+        would_have_served:
+          - travel-app:V10
+          - travel-app:P31
     origin:
       - id: 00163278-9314-4048-8254-199687256690
         date: '2026-12-01T02:53:14.794Z'
@@ -4464,6 +4711,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 6c281402-47c2-4443-bc37-6c737f3a4df9
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always). V10 removed from maps_to: the chosen server push costs ease of setup, which the rejected scheduled CI push would have served; it is recorded there instead.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: fdf9802c-44ae-4551-94df-8b0a23ad4541
         date: '2026-12-02T02:00:40.009Z'
@@ -4473,6 +4726,14 @@ decisions:
         updates_reviewed:
           - db8dd740-7bfe-4454-ba5e-b66b18b600af
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 5efa95dc-875c-4a75-b79b-49baed697995
+        date: '2026-12-02T02:20:34.849Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 6c281402-47c2-4443-bc37-6c737f3a4df9
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D131
     name: The push sender reads the user's data and computes reminders server-side (dropped)
     summary: trip reminders serve reads the user's data, computes dueOccurrences(user, now) with core, sends Web Push with the VAPID private key from its own environment, and keeps its sent log locally.
@@ -5769,6 +6030,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 7a5e8e02-379a-4ae2-885e-d012ebc6f1c4
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: Gives the alternative its rationale names a considered entry, with what it would have served (owner review 2026-12-01, sheet item 10).
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: ae63c43d-7ce8-4fb3-8b45-4c3306e33849
         date: '2026-12-02T02:01:00.975Z'
@@ -5778,6 +6045,23 @@ decisions:
         updates_reviewed:
           - 62091425-2e86-4342-9072-0b78d5799fb8
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: a84e7259-5f87-48f5-9b8c-cf4974dec6ab
+        date: '2026-12-02T02:20:36.426Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7a5e8e02-379a-4ae2-885e-d012ebc6f1c4
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+    considered:
+      Uploaded and web fonts:
+        description: Let a user upload a font or pick a web font.
+        rationale: Rejected. Large fonts cost offline storage and first render, and a web font would add hosts to the CSP; a choices list is the flex point.
+        would_have_served:
+          - travel-app:V4
+        conflicts_with:
+          - travel-app:C20
+          - travel-app:R9
   - id: D172
     name: Live contrast warnings, a live preview, and theme export and import
     rationale: 'Claude''s call: a warning, never a block.'
@@ -6134,6 +6418,11 @@ decisions:
     considered:
       what3words:
         rationale: Proprietary and keyed.
+        would_have_served:
+          - travel-app:V10
+        conflicts_with:
+          - travel-app:P17
+          - travel-app:P50
     origin:
       - id: 42896978-3955-4928-8128-879103133776
         date: '2026-12-01T02:53:14.794Z'
@@ -6155,6 +6444,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 6e58a9a8-e199-4f5f-bf47-06d770b6341a
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 87b07630-a42b-421b-829d-7be1a5b83fb5
         date: '2026-12-02T02:01:08.331Z'
@@ -6164,6 +6459,14 @@ decisions:
         updates_reviewed:
           - a59f1f53-f458-47e9-9187-68c55201c3c1
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 9233dcbb-9bff-4826-885c-5d077fa78b00
+        date: '2026-12-02T02:20:37.961Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 6e58a9a8-e199-4f5f-bf47-06d770b6341a
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D185
     name: Seeders are plugins; seeded values record their source and never overwrite user edits
     summary: Photon or Nominatim for names, hierarchy and geo; computed plus code; offline tz lookup; bundled CLDR data; Open-Meteo for climate; a static plugs table; not-seedable attributes are optional wizard questions.
@@ -6224,6 +6527,7 @@ decisions:
       - travel-app:C16
       - travel-app:P50
       - travel-app:P30
+      - travel-app:P48
     origin:
       - id: 96402206-0018-4946-8066-548491050305
         date: '2026-12-01T02:53:14.794Z'
@@ -6252,6 +6556,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 28879127-b972-4e9a-acd3-af028dc135d1
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Gives the alternative its rationale names a considered entry, with what it would have served (owner review 2026-12-01, sheet item 10). Maps P48 (buy reversibility): a free service now, swappable for a paid one.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: bd65a6cd-5a33-4379-98b4-3a5c0fc18bc4
         date: '2026-12-02T02:01:11.291Z'
@@ -6261,6 +6571,22 @@ decisions:
         updates_reviewed:
           - 9618470a-5a79-40ab-849a-35f61d35787e
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 10367a5a-fc28-492d-86b1-bf8019c339ae
+        date: '2026-12-02T02:20:39.521Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 28879127-b972-4e9a-acd3-af028dc135d1
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+    considered:
+      A paid climate service:
+        description: A commercial climate API with terms that allow commercial use.
+        rationale: Not now. The free service fits a non-commercial deployment; a paid one is a swap behind the same seam when needed.
+        would_have_served:
+          - travel-app:C16
+        conflicts_with:
+          - travel-app:V1
   - id: D187
     name: One relative-path build per deployment, on any static host
     summary: base ./, relative manifest and service-worker scope, hash routes; public static hosting through an Actions deploy, or self-hosted with headers; no data baked in; switching hosts is a redeploy plus re-pairing; no placeholder host is created early.
@@ -6438,6 +6764,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 51b404a6-4249-4754-bc79-e01b04537f39
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: Gives the alternative its rationale names a considered entry, with what it would have served (owner review 2026-12-01, sheet item 10).
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 6ef48765-c296-4529-a488-a6171e33a44c
         date: '2026-12-02T02:01:17.013Z'
@@ -6447,6 +6779,22 @@ decisions:
         updates_reviewed:
           - 7d1a3df9-1136-4d2c-a181-0694c74fe52d
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 08a655fc-5cb3-447b-9678-cf3801898a95
+        date: '2026-12-02T02:20:41.085Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 51b404a6-4249-4754-bc79-e01b04537f39
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+    considered:
+      A flex point for replicated types now:
+        description: Build a seam for conflict-free replicated types and a permissions UI ahead of need.
+        rationale: Rejected. No plausible near need, so even a seam is cost without a caller.
+        would_have_served:
+          - travel-app:P4
+        conflicts_with:
+          - travel-app:V1
   - id: D192
     name: Phase 0 is four throwaway de-risking spikes
     summary: '1: GitHub round trip from the browser (CORS, ETag with raw media, concurrent PUTs, the CI loop, Actions minutes). 2: time model, CEL and ICS on the target calendar app (import and feed, VALARM, floating time after a zone change). 3: installed PWA on the phone (airplane-mode render, persist, the strict CSP with bundled validators, Background Sync flush). 4: MQTT seam (encrypted retained bundle, queued QoS 1 ops, broker restart, over 1,000 queued messages, mobile data).'
@@ -6648,7 +6996,7 @@ decisions:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D197
     name: Library pins as of the design
-    summary: cel-js 8.0.0 (bufbuild 0.6.1 fallback), ajv 8.20.0, vite-plugin-pwa 2.0.0 and workbox 7.4.1, minisearch 7.2.0, mqtt 5.16.x, trystero 0.26.0, tz-lookup 11.x, open-location-code 1.0.3 vendored, forms candidates JSON Forms 3.7.x and rjsf 6.x.
+    summary: cel-js 8.0.0 (bufbuild 0.6.1 only outside the browser, where no CSP applies), ajv 8.20.0, vite-plugin-pwa 2.0.0 and workbox 7.4.1, minisearch 7.2.0, mqtt 5.16.x, trystero 0.26.0, tz-lookup 11.x, open-location-code 1.0.3 vendored, forms candidates JSON Forms 3.7.x and rjsf 6.x.
     rationale: 'Claude''s call: exact pins, skipping releases from the last two weeks.'
     tags:
       - claude-call
@@ -6679,6 +7027,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: b3721da3-79e7-47c8-925a-ba9323c60990
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: The bufbuild pin is not a browser fallback, since it fails the CSP (consistency review, corrected with D67).
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 74ff05ae-8c14-49b5-bdf2-c12fd9879ca2
         date: '2026-12-02T02:01:22.696Z'
@@ -6688,6 +7042,14 @@ decisions:
         updates_reviewed:
           - 1bf9ae50-3b32-4e5a-916e-0a97aab55d08
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: db8fb6d8-834b-4295-9c54-d16cac143a18
+        date: '2026-12-02T02:20:42.624Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - b3721da3-79e7-47c8-925a-ba9323c60990
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D198
     name: The glossary is canonical and wins on wording
     summary: Terms are used exactly in code, data, UI copy and docs; a term changes in the glossary first, then everywhere in the same change.
