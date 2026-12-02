@@ -2444,17 +2444,19 @@ decisions:
           email: maintainer@example.com
   - id: D77
     name: In v0, breaking changes ship a one-shot transform; migration machinery is v1
-    summary: Kept in v0, the schema-version stamps, the app refusing newer schemas, and stale-change reporting. Deferred to v1, op upcasters, renames.json alias folding, the settings and layout read-time migration runner, and trip migrate as an engine.
-    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope". The op-log rebase was confirmed without a stated reason (option pick), same place.'
+    summary: 'Kept in v0: the schema-version stamps, the app refusing newer schemas, and stale-change reporting. Not used during v0: op upcasters, renames.json alias folding, the settings and layout read-time migration runner, and trip migrate as an engine. They are built and validated before backwards compatibility starts to matter, before v1 (U13), so they are proven before they have to work.'
+    rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope" (no backwards compatibility in v0). The op-log rebase was confirmed without a stated reason (option pick), same place. Building the mechanism before v1: the owner, see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 3. Claude''s call: upcasters and the alias map themselves were design reviewers'' proposals, not the owner''s (same document, "The owner''s stated requirements on git and process", the "Not the owner''s" entry).'
     tags:
       - owner-rationale
       - option-pick
+      - claude-call
       - phasing
       - data
     maps_to:
       - travel-app:U11
       - travel-app:R13
       - travel-app:V1
+      - travel-app:U13
     origin:
       - id: 69829834-6122-4054-8366-828643624983
         date: '2026-12-01T02:53:14.794Z'
@@ -2476,6 +2478,19 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: d06fff69-c0a8-4d81-a64a-1c4e5194929d
+        date: '2026-12-02T02:11:05.066Z'
+        rationale: The deferred machinery is now built and validated before v1, as the owner requires (owner review 2026-12-01, chat reply 3); provenance of upcasters and aliases corrected to the reviewers.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 07823251-40f9-40ee-8c6b-7179904fb691
+        date: '2026-12-02T02:11:06.958Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: e819f0bb-d167-42fa-a424-c57916f61eaa
         date: '2026-12-02T02:02:11.122Z'
@@ -2485,6 +2500,31 @@ decisions:
         updates_reviewed:
           - 899250e1-c8c9-4a73-be2c-ab5e83bf78b8
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 0d6cc963-60f8-4d9d-9aeb-c6d22e2bc0b5
+        date: '2026-12-02T02:11:09.365Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d06fff69-c0a8-4d81-a64a-1c4e5194929d
+        note: 'Owner review 2026-12-01, chat reply 3 applied: the compatibility mechanism is proven before v1.'
+    considered:
+      Compatibility machinery in use during v0:
+        rationale: Rejected. v0 actively avoids backwards compatibility (U11); a breaking change ships a one-off transform instead.
+        description: Upcasters and alias folding run on every fold from the start.
+        would_have_served:
+          - travel-app:V5
+        conflicts_with:
+          - travel-app:U11
+          - travel-app:V1
+      Build the machinery only when v1 first needs it:
+        rationale: Rejected by the owner's requirement - the mechanism would be first tried exactly when it has to work.
+        description: Implement upcasters and aliases at the first release that must read older data.
+        would_have_served:
+          - travel-app:P4
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:U13
   - id: D78
     name: Vite, TypeScript and Preact with a small signal store; everything below the UI is plain TS in core
     rationale: 'Claude''s call: a small, fast stack, with all logic in a shared core the CLI also runs.'

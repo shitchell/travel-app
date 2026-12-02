@@ -1,0 +1,35 @@
+# Owner review 2026-12-01, chat reply 3: build and validate the backwards-compatibility mechanism before it matters.
+meta:
+  multi_document: true
+project:
+  document: travel-app
+  patch:
+    user_requirements:
+      - id: "?u_compat_first"
+        name: The backwards-compatibility mechanism is proven before compatibility matters
+        statement: The mechanism that provides backwards compatibility (such as op upcasters, an id alias map and a settings migration runner) is built and validated before backwards compatibility starts to matter - before v1 - not first tried when it has to work. It is the one named exception to building seams only on first use (P4).
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 3
+        tags: [owner-rationale, data, phasing]
+        requires_decision: true
+        maps_to: [travel-app:V5, travel-app:P6]
+design:
+  document: design
+  patch:
+    decisions:
+      - id: D77
+        summary: "Kept in v0: the schema-version stamps, the app refusing newer schemas, and stale-change reporting. Not used during v0: op upcasters, renames.json alias folding, the settings and layout read-time migration runner, and trip migrate as an engine. They are built and validated before backwards compatibility starts to matter, before v1 (U13), so they are proven before they have to work."
+        rationale: "Owner: see travel-data docs/design/DESIGN-v20.md, the status block \"v0 scope\" (no backwards compatibility in v0). The op-log rebase was confirmed without a stated reason (option pick), same place. Building the mechanism before v1: the owner, see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", chat reply 3. Claude's call: upcasters and the alias map themselves were design reviewers' proposals, not the owner's (same document, \"The owner's stated requirements on git and process\", the \"Not the owner's\" entry)."
+        tags: [owner-rationale, option-pick, claude-call, phasing, data]
+        maps_to: [travel-app:U11, travel-app:R13, travel-app:V1, "?u_compat_first"]
+        considered:
+          Compatibility machinery in use during v0:
+            description: Upcasters and alias folding run on every fold from the start.
+            rationale: Rejected. v0 actively avoids backwards compatibility (U11); a breaking change ships a one-off transform instead.
+            would_have_served: [travel-app:V5]
+            conflicts_with: [travel-app:U11, travel-app:V1]
+          Build the machinery only when v1 first needs it:
+            description: Implement upcasters and aliases at the first release that must read older data.
+            rationale: Rejected by the owner's requirement - the mechanism would be first tried exactly when it has to work.
+            would_have_served: [travel-app:P4, travel-app:V1]
+            conflicts_with: ["?u_compat_first"]
+        update_rationale: The deferred machinery is now built and validated before v1, as the owner requires (owner review 2026-12-01, chat reply 3); provenance of upcasters and aliases corrected to the reviewers.

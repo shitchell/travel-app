@@ -3915,3 +3915,22 @@ user_requirements:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: U13
+    name: The backwards-compatibility mechanism is proven before compatibility matters
+    statement: The mechanism that provides backwards compatibility (such as op upcasters, an id alias map and a settings migration runner) is built and validated before backwards compatibility starts to matter - before v1 - not first tried when it has to work. It is the one named exception to building seams only on first use (P4).
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 3
+    tags:
+      - owner-rationale
+      - data
+      - phasing
+    requires_decision: true
+    maps_to:
+      - travel-app:V5
+      - travel-app:P6
+    origin:
+      - id: c7729f0c-1a45-4945-ad44-7fe7045bc21b
+        date: '2026-12-02T02:11:05.066Z'
+        note: Imported from 2026-12-01-compat-first.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
