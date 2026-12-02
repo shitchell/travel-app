@@ -1414,8 +1414,8 @@ principles:
           - 435a9e8b-7fc5-46b1-87a0-cf5641dea992
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P21
-    name: Secrets live only where they are used
-    statement: Credentials live only on the devices, servers or secret stores that use them, and never in version control, build configuration or shareable codes.
+    name: 'Retired: merged into R8'
+    statement: RETIRED -- merged into rule R8, which now carries "credentials live only where they are used" together with the join-code wording. This entry is a tombstone, not guidance; its id is never reused. Why - the two said the same thing at two strengths, and the owner's answer on join codes settled R8's wording.
     maps_to:
       - travel-app:G7
       - travel-app:V11
@@ -1426,6 +1426,14 @@ principles:
       - id: 27734183-0108-4171-8847-927418178418
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: da486a56-e824-483f-8fa0-80797afdef14
+        date: '2026-12-02T02:09:06.025Z'
+        rationale: Merged into R8 (owner review 2026-12-01, sheet item 7).
         by:
           name: maintainer
           email: maintainer@example.com
@@ -1813,7 +1821,7 @@ principles:
     rationale: Comparator (loop 1). D102 (PAT scoped to the data repo, contents and metadata only, expiring within a year), D136 ('the phone's PAT stays single-repo', so the feed is written by data-repo CI), D113 (per-user broker ACLs, one topic root per user), D131 (VAPID key only in the sender's own environment).
     maps_to:
       - travel-app:V11
-      - travel-app:P21
+      - travel-app:R8
       - travel-app:P27
       - travel-app:G7
     tags:
@@ -1840,6 +1848,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 154fa180-4f62-4218-aa63-91bce82abfea
+        date: '2026-12-02T02:09:06.025Z'
+        rationale: Re-pointed from P21, which merged into R8 (owner review 2026-12-01, sheet item 7).
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: e2991a0f-3d63-422f-a9fc-aaa28586a1f3
         date: '2026-12-01T03:31:27.327Z'
@@ -1849,6 +1863,14 @@ principles:
         updates_reviewed:
           - ccd50219-56c0-4904-8fde-6900693ddf75
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: 9bda9214-23c0-4673-b1a1-02b5dcd1c04f
+        date: '2026-12-02T02:09:14.099Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 154fa180-4f62-4218-aa63-91bce82abfea
+        note: 'Owner review 2026-12-01, sheet item 7 applied: join codes and credentials.'
   - id: P34
     name: Merge at the finest independent granularity
     statement: Record and reconcile changes at the smallest unit a user edits independently (a field, a list item with a declared identity, a setting key), so unrelated edits never collide and a conflict only ever concerns the same unit. Keep what a smarter policy would later need.
@@ -2608,12 +2630,14 @@ rules:
           name: maintainer
           email: maintainer@example.com
   - id: R8
-    name: Secrets never enter VCS, config or shareable codes
-    statement: No credential is committed, placed in the deployment config served to browsers, or carried in a join code meant for sharing; data containing secret patterns is refused.
+    name: Data credentials never leave the places that use them; join codes are for your own devices
+    statement: Credentials live only on the devices, servers or secret stores that use them. No data-access credential (one that can read or write the private data, such as the device's repository token) is committed, placed in the deployment config served to browsers, or carried in a join code. Service credentials (relay and push tokens) may ride in a join code, since they protect the service, not the data. A join code also carries the room key, so sharing one hands over the room - join codes are for a user's own devices. Data containing secret patterns is refused.
     maps_to:
       - travel-app:G7
       - travel-app:V11
     tags:
+      - option-pick
+      - claude-call
       - sync
       - deployment
     origin:
@@ -2623,6 +2647,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'On the owner''s pick of option A (option pick): see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 7. Claude''s call before that: secrets out of version control and build config is standard practice, and the join code already carried service credentials and the room key (D116), which the old wording forbade.'
+    updated_by:
+      - id: c1f3aef0-6d58-4cf3-bbb6-c67ca32abd81
+        date: '2026-12-02T02:09:06.025Z'
+        rationale: Separates data-access credentials (never in a code) from service credentials (allowed), says that sharing a join code hands over the room key, and absorbs P21 (owner review 2026-12-01, sheet item 7).
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 90823781-5b19-4be5-95d6-17082cb0e43a
+        date: '2026-12-02T02:09:17.091Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c1f3aef0-6d58-4cf3-bbb6-c67ca32abd81
+        note: 'Owner review 2026-12-01, sheet item 7 applied: join codes and credentials.'
   - id: R9
     name: The app contacts only allowlisted hosts
     statement: The app may contact only the hosts in its build's allowlist. Runtime overrides (join codes, pairing, device settings) may only name allowlisted hosts.
@@ -2859,7 +2900,7 @@ rules:
     rationale: 'Narrowed on the owner''s pick of option A: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 1. Claude''s call before that (comparator, loop 1): D117 and D112 support exactly this relay property; the earlier ''no server ever holds plaintext'' form outlawed decisions it was never checked against. Wider privacy (what may leave the store at all) is the job of V11 and the minimal-trust principle, not of this rule.'
     maps_to:
       - travel-app:V11
-      - travel-app:P21
+      - travel-app:R8
       - travel-app:C4
       - travel-app:P51
     tags:
@@ -2887,6 +2928,12 @@ rules:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: c6e0254d-b828-45e1-913a-68931dbe42f5
+        date: '2026-12-02T02:09:06.025Z'
+        rationale: Re-pointed from P21, which merged into R8 (owner review 2026-12-01, sheet item 7).
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: e80d31c8-9023-4eb2-937e-3dcae6aa9b52
         date: '2026-12-02T02:04:12.495Z'
@@ -2896,6 +2943,14 @@ rules:
         updates_reviewed:
           - 28bac9fd-ba5d-41d7-b8a1-7eecef0b152f
         note: 'Owner review 2026-12-01, sheet items 1 and 2 and chat replies 5 to 7 applied: privacy and trust.'
+      - id: b7ccaf0e-4705-42b0-a179-4db31c248621
+        date: '2026-12-02T02:09:15.564Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c6e0254d-b828-45e1-913a-68931dbe42f5
+        note: 'Owner review 2026-12-01, sheet item 7 applied: join codes and credentials.'
   - id: R21
     name: Nothing older or machine-made overwrites a person's newer edit
     statement: 'A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall) or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill only what is unset, and the person''s own pending edits are always shown on top of synced state. Exempt: a one-shot transform or log rebase that ships with a breaking v0 version (U11, D77, D9) changes the data''s shape and is reviewed as a change to the data, so it is not a machine-produced value in this sense.'

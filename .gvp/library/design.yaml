@@ -3786,7 +3786,7 @@ decisions:
   - id: D116
     name: Versioned join codes in QR byte mode
     summary: 'trip1: + raw JSON {v, relay?, room, key, source?, push?}; byte mode with ECC L; the CLI checks terminal width and falls back to PNG/SVG or a local HTML page; the phone scans with BarcodeDetector, jsQR as fallback, then paste; the PAT QR is always separate; trip pair registers the push sender token.'
-    rationale: 'Claude''s call (review rounds 3-5, measured): a realistic payload fits a terminal QR, and a shared join code never carries a PAT.'
+    rationale: 'Claude''s call (review rounds 3-5, measured): a realistic payload fits a terminal QR. The code carries service credentials and the room key but never a data-access credential (the repository token''s QR is always separate), which R8 allows; a join code is for the user''s own devices, since sharing it shares the room.'
     tags:
       - claude-call
       - sync
@@ -3810,6 +3810,21 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 3e944043-e745-4476-bc21-b4c65002a5a4
+        date: '2026-12-02T02:09:06.025Z'
+        rationale: Rationale restated against the revised R8 (owner review 2026-12-01, sheet item 7).
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 714bf80b-a5f3-4a60-9e94-bd40c5cff694
+        date: '2026-12-02T02:09:10.813Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3e944043-e745-4476-bc21-b4c65002a5a4
+        note: 'Owner review 2026-12-01, sheet item 7 applied: join codes and credentials.'
   - id: D117
     name: End-to-end encrypted payloads with topic-bound associated data
     summary: Topics derive from the room; payloads are AES-GCM; broker credentials protect the broker, not the data; re-pairing rotates room and key.
@@ -3820,7 +3835,7 @@ decisions:
     maps_to:
       - travel-app:V11
       - travel-app:C4
-      - travel-app:P21
+      - travel-app:R8
       - travel-app:R20
     origin:
       - id: 72167477-5838-4995-8216-981062193081
@@ -3837,6 +3852,21 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 341603e5-8257-4906-9443-fbf150bbbe11
+        date: '2026-12-02T02:09:06.025Z'
+        rationale: Re-pointed from P21, which merged into R8 (owner review 2026-12-01, sheet item 7).
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: be4c0491-e747-4852-a3a6-93744617741f
+        date: '2026-12-02T02:09:12.445Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 341603e5-8257-4906-9443-fbf150bbbe11
+        note: 'Owner review 2026-12-01, sheet item 7 applied: join codes and credentials.'
   - id: D118
     name: A Transport interface; the MQTT client is lazy-loaded
     summary: connect, publish, on, onPresence?, disconnect; modeled on a relay seam proven in a prior project.
