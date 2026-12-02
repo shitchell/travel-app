@@ -618,3 +618,10 @@ geodata
 javascript
 recency
 tunable
+
+# The parallel test runner (stage 1 ci-speed chunk: scripts/test-bats)
+formatter
+junit
+nproc
+passthrough
+testsuite
