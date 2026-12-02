@@ -101,13 +101,41 @@ same_everywhere() {
         and has("gvp:other#P9")' <<<"$base_states"
 }
 
-@test "A15: global (HOME) config variations give the identical result" {
+# The one-key-at-a-time loops are split into SLICES interleaved slices of CONFIGS, one test each,
+# so `bats --jobs` runs them side by side (one loop is ~23 checks of four gate runs each). Every
+# key is still checked in every place; the slicing test below proves the slices cover CONFIGS.
+SLICES=4
+
+# slice <n>: the CONFIGS entries of slice n (1..SLICES), one per line.
+slice() {
+    local i
+    for ((i = $1 - 1; i < ${#CONFIGS[@]}; i += SLICES)); do echo "${CONFIGS[i]}"; done
+}
+
+@test "A15: the config slices cover every CONFIGS entry exactly once" {
+    local n all=()
+    for ((n = 1; n <= SLICES; n++)); do mapfile -t -O "${#all[@]}" all < <(slice "$n"); done
+    [ "$(printf '%s\n' "${all[@]}" | sort)" = "$(printf '%s\n' "${CONFIGS[@]}" | sort)" ]
+    [ "${#all[@]}" -eq "${#CONFIGS[@]}" ]
+}
+
+# vary_global <n>: each key of slice n alone in the global (HOME) config.
+vary_global() {
     local kv
-    for kv in "${CONFIGS[@]}"; do
+    while read -r kv; do
         git config --global "${kv%%=*}" "${kv#*=}"
         same_everywhere "global $kv"
         git config --global --unset-all "${kv%%=*}"
-    done
+    done < <(slice "$1")
+}
+
+@test "A15: global (HOME) config variations give the identical result (slice 1)" { vary_global 1; }
+@test "A15: global (HOME) config variations give the identical result (slice 2)" { vary_global 2; }
+@test "A15: global (HOME) config variations give the identical result (slice 3)" { vary_global 3; }
+@test "A15: global (HOME) config variations give the identical result (slice 4)" { vary_global 4; }
+
+@test "A15: global (HOME) config, every variation at once, gives the identical result" {
+    local kv
     for kv in "${CONFIGS[@]}"; do git config --global "${kv%%=*}" "${kv#*=}"; done
     same_everywhere "global, all at once"
 }
@@ -123,21 +151,37 @@ same_everywhere() {
     same_everywhere "system, all at once"
 }
 
-@test "A15: repo-local config variations give the identical result" {
+# vary_local <n>: each key of slice n alone in the repo-local config.
+vary_local() {
     local kv
-    for kv in "${CONFIGS[@]}"; do
+    while read -r kv; do
         git config --local "${kv%%=*}" "${kv#*=}"
         same_everywhere "local $kv"
         git config --local --unset-all "${kv%%=*}"
-    done
+    done < <(slice "$1")
 }
 
-@test "A15: GIT_CONFIG_PARAMETERS and GIT_CONFIG_COUNT variations give the identical result" {
-    local kv params='' i=0
-    for kv in "${CONFIGS[@]}"; do
+@test "A15: repo-local config variations give the identical result (slice 1)" { vary_local 1; }
+@test "A15: repo-local config variations give the identical result (slice 2)" { vary_local 2; }
+@test "A15: repo-local config variations give the identical result (slice 3)" { vary_local 3; }
+@test "A15: repo-local config variations give the identical result (slice 4)" { vary_local 4; }
+
+# vary_parameters <n>: each key of slice n alone in GIT_CONFIG_PARAMETERS.
+vary_parameters() {
+    local kv
+    while read -r kv; do
         GIT_CONFIG_PARAMETERS="'${kv%%=*}'='${kv#*=}'" same_everywhere "parameters $kv"
-        params+="'${kv%%=*}'='${kv#*=}' "
-    done
+    done < <(slice "$1")
+}
+
+@test "A15: GIT_CONFIG_PARAMETERS variations give the identical result (slice 1)" { vary_parameters 1; }
+@test "A15: GIT_CONFIG_PARAMETERS variations give the identical result (slice 2)" { vary_parameters 2; }
+@test "A15: GIT_CONFIG_PARAMETERS variations give the identical result (slice 3)" { vary_parameters 3; }
+@test "A15: GIT_CONFIG_PARAMETERS variations give the identical result (slice 4)" { vary_parameters 4; }
+
+@test "A15: GIT_CONFIG_PARAMETERS and GIT_CONFIG_COUNT, every variation at once, give the identical result" {
+    local kv params='' i=0
+    for kv in "${CONFIGS[@]}"; do params+="'${kv%%=*}'='${kv#*=}' "; done
     GIT_CONFIG_PARAMETERS=$params same_everywhere "parameters, all at once"
     for kv in "${CONFIGS[@]}"; do
         export "GIT_CONFIG_KEY_$i=${kv%%=*}" "GIT_CONFIG_VALUE_$i=${kv#*=}"

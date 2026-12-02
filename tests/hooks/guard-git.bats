@@ -4,6 +4,9 @@
 # every allowed shape, the worktree, sandbox, gist, gh and refs/approvals cases, and the canary.
 
 setup_file() {
+    # The tests share one scratch tree built here, so they run in order (the file still runs
+    # beside the other suites under scripts/test-bats' --jobs).
+    export BATS_NO_PARALLELIZE_WITHIN_FILE=true
     load helpers
     export T="$BATS_FILE_TMPDIR"
     build_tree "$T"
