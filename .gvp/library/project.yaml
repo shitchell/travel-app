@@ -5121,6 +5121,25 @@ heuristics:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+  - id: H22
+    name: A value computed ahead carries what it was computed from
+    statement: If a value is computed ahead of its use (a queued reminder, a cached render, an index built in advance) from inputs that can change while the computing party can't see them (a zone, a setting, the data), store those inputs with the value, compare them when the value is used, and if they differ, redo the computation where possible and label the stale use plainly where not.
+    rationale: 'Claude''s call: a value computed ahead is only as right as the inputs it was computed from, and checking them at the point of use is the cheapest way to catch a change nobody was present to see (second fix round, F3, where a queued reminder outlived a zone change).'
+    tags:
+      - claude-call
+      - reminders
+      - architecture
+    maps_to:
+      - travel-app:V2
+      - travel-app:V5
+      - travel-app:R24
+    origin:
+      - id: 396c61b4-8f35-4987-9c33-135ccafc6faf
+        date: '2026-12-02T02:40:55.233Z'
+        note: Imported from 2026-12-01-zone-change.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
 user_requirements:
   - id: U1
     name: Fully expressive conditions, or none

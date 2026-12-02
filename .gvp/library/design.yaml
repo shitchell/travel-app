@@ -1834,6 +1834,7 @@ decisions:
       - travel-app:P16
       - travel-app:H15
       - travel-app:U12
+      - design:D207
     origin:
       - id: 03448914-4416-4239-8412-306474077752
         date: '2026-12-01T02:53:14.794Z'
@@ -1862,7 +1863,13 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
-    summary: A reminder with only a time fires at that wall-clock time in the zone the device currently reports, and today and now use the same zone; a recurring Task's reminders do too (a daily 21:00 means 21:00 wherever the user is). Each reminder occurrence has its own id, and the device stores and queues the moment it fires as a UTC instant, working it out again when the reminder or the device's zone changes, so working it out again replaces a queued push instead of adding a second one.
+      - id: ec96d960-f2de-485a-a140-3842bb94596b
+        date: '2026-12-02T02:40:55.233Z'
+        rationale: 'Second fix round, M5/F3: points to D207 for how a closed app notices a zone change and the limit while it can''t.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    summary: A reminder with only a time fires at that wall-clock time in the zone the device currently reports, and today and now use the same zone; a recurring Task's reminders do too (a daily 21:00 means 21:00 wherever the user is). Each reminder occurrence has its own id, and the device stores and queues the moment it fires as a UTC instant, working it out again when the reminder or the device's zone changes, so working it out again replaces a queued push instead of adding a second one. How a closed app notices a zone change, and the limit while it can't, is D207.
     considered:
       Resolve routines in the itinerary's zone (the Leg covering the day):
         rationale: Rejected. It disagrees with the device whenever plans change, and the owner's requirement names the device's zone.
@@ -1881,6 +1888,14 @@ decisions:
         updates_reviewed:
           - 1dbf31d1-bc8f-4b8b-9c8a-6fbf95a73b04
         note: 'Owner review 2026-12-01, chat reply 1 and sheet item 5 applied: reminder semantics.'
+      - id: 7ef0903a-5024-4ab4-bf57-f9be95b783cd
+        date: '2026-12-02T02:41:03.669Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ec96d960-f2de-485a-a140-3842bb94596b
+        note: 'Second fix round, B2/F3/F4/F7: checked against U12, X5, D55 and D56.'
   - id: D57
     name: Calendar-day arithmetic through days_before and days_after
     summary: The validator warns on fixed-hour duration arithmetic over date fields.
@@ -2039,17 +2054,23 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D63
-    name: TZID fallback if floating time is pinned
-    summary: 'If spike 2 shows floating time doesn''t follow a zone change: Task series use TZID in the first Leg''s zone with overrides for other Legs'' days; other series use calendar.home_tz; one VTIMEZONE per TZID from a vendored tzdb table.'
-    rationale: 'Claude''s call: still one UID per series; pending spike 2''s result.'
+    name: If floating time doesn't follow a zone change, routines drop calendar alarms rather than pin a zone
+    summary: 'Floating time stays the calendar form for every series (D60), one UID per series. If spike 2 shows a calendar app keeps a floating time on the old zone after the device''s zone changes: exported routines (recurring Tasks and other reminders tied to the person rather than a place) carry no calendar alarm, and their reminders come only from the in-app layer and the opt-in sealed queue (D207), which follow the zone the device reports (U12); the events stay in the calendar as a plain view. That a calendar app may not move floating times with the device is recorded as a calendar-app limit (X5) and labelled in the export settings (V2). A recurring Scheduled Activity belongs to a place, so under the same result it is written with a TZID from the place chain (D55, H15), with one VTIMEZONE per TZID from a vendored tzdb table.'
+    rationale: 'Claude''s call, within the owner''s reminder requirement (U12, travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 1) and X5: a reminder with only a time follows the device''s zone, so no zone the export could pin is right after plans change; dropping the calendar alarm keeps the one wrong-time firing out, and the layers the app controls still fire on time. Pending spike 2''s result; if floating time does follow the zone, nothing here applies.'
     tags:
       - claude-call
       - reminders
       - time
     maps_to:
+      - travel-app:U12
+      - travel-app:X5
+      - travel-app:V2
       - travel-app:C11
       - travel-app:C10
-      - travel-app:P6
+      - travel-app:H15
+      - design:D55
+      - design:D60
+      - design:D207
     origin:
       - id: 14532712-8602-4431-8920-911491365068
         date: '2026-12-01T02:53:14.794Z'
@@ -2057,6 +2078,49 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    considered:
+      Pin Task series to Leg zones and other series to the home zone:
+        description: 'The earlier form: Task series use TZID in the first Leg''s zone with overrides for other Legs'' days; other series use calendar.home_tz.'
+        rationale: 'Rejected. It is the itinerary-zone model D56 rejects: it disagrees with the device whenever plans change (U12), puts a recurring Scheduled Activity abroad hours off (D55, H15), and changes every consumer''s output because of one calendar app''s behavior (X5).'
+        would_have_served:
+          - travel-app:C11
+          - travel-app:P17
+        conflicts_with:
+          - travel-app:U12
+          - travel-app:X5
+          - travel-app:H15
+      Keep floating time and calendar alarms, and only state the limit:
+        description: Leave the export unchanged and label the zone-change behavior as a calendar-app limit.
+        rationale: Rejected. The calendar alarm would fire at the old zone's time while the in-app layer or the sealed queue fires at the new one, so a routine fires twice, once at the wrong time.
+        would_have_served:
+          - travel-app:V1
+          - travel-app:C11
+        conflicts_with:
+          - travel-app:U12
+      Leg zones as a labelled approximation of the device zone:
+        description: Pin routines to the zone of the Leg covering each day, and label it as an approximation.
+        rationale: Rejected. A labelled approximation still fires at the wrong time when plans change, and the requirement names the device's zone.
+        would_have_served:
+          - travel-app:C11
+          - travel-app:V2
+        conflicts_with:
+          - travel-app:U12
+    updated_by:
+      - id: e2e527bf-0718-40cc-8994-b34f1b75a92f
+        date: '2026-12-02T02:40:55.233Z'
+        rationale: 'Second fix round, B2/F7: the fallback pinned Task series to Leg zones and other series to the home zone, the itinerary-zone model D56 rejects; it breached U12 and the place chain, and changed every consumer''s output for one calendar app''s behavior (X5). Floating time stays; under the fallback, routines lose calendar alarms instead, and the limit is stated.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: f36ce956-b986-4792-a20a-0527d9c824fc
+        date: '2026-12-02T02:41:05.159Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e2e527bf-0718-40cc-8994-b34f1b75a92f
+        note: 'Second fix round, B2/F3/F4/F7: checked against U12, X5, D55 and D56.'
   - id: D64
     name: Locations form a hierarchy with inheritance and memberships
     summary: A child inherits attributes from its parent (its own value wins); member_of adds non-geographic groupings that in_location can match; attributes are open, the well-known ones typed.
@@ -4664,7 +4728,7 @@ decisions:
         note: 'Owner review 2026-12-01, sheet items 3 and 4 applied: machine-made values and the home zone.'
   - id: D129
     name: Reminder layers, deduped by UID and occurrence key
-    summary: In-app (exact), calendar alarms from the export (exact where VALARM is honored), periodic background sync (best-effort), and optionally a content-free daily digest and an opt-in sealed queue of device-computed, encrypted reminders.
+    summary: 'In-app (exact), calendar alarms from the export (exact where VALARM is honored), periodic background sync (best-effort), and optionally a content-free daily digest and an opt-in sealed queue of device-computed, encrypted reminders. One occurrence fires once: notifications are tagged by occurrence id, and exported alarms are left out for what the sealed queue covers (D207).'
     rationale: 'Claude''s call: exact timing comes from calendar alarms where honored, and server push is the closed-app nudge.'
     tags:
       - claude-call
@@ -4673,6 +4737,7 @@ decisions:
       - travel-app:C5
       - travel-app:C11
       - travel-app:P17
+      - design:D207
     origin:
       - id: 76490188-2186-4200-8268-486204490821
         date: '2026-12-01T02:53:14.794Z'
@@ -4687,6 +4752,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 228eee3b-6223-4943-9c0f-3437ca8ef767
+        date: '2026-12-02T02:40:55.233Z'
+        rationale: 'Second fix round, M5/F3: says how the layers avoid firing twice for one occurrence (D207).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: ed24261d-6895-44e0-870d-7f866b755d56
         date: '2026-12-02T02:04:08.214Z'
@@ -4696,6 +4767,14 @@ decisions:
         updates_reviewed:
           - 20108627-afbd-4476-829e-9126fa162c2d
         note: 'Owner review 2026-12-01, sheet items 1 and 2 and chat replies 5 to 7 applied: privacy and trust.'
+      - id: a332d434-0195-4fef-ad0b-1266d5980719
+        date: '2026-12-02T02:41:06.769Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 228eee3b-6223-4943-9c0f-3437ca8ef767
+        note: 'Second fix round, B2/F3/F4/F7: checked against U12, X5, D55 and D56.'
   - id: D130
     name: No push from hosted CI; a server-based push sender plus .ics
     rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Push. Rationale beyond the directive: none recorded.'
@@ -4808,7 +4887,7 @@ decisions:
         note: 'Owner review 2026-12-01, sheet items 1 and 2 and chat replies 5 to 7 applied: privacy and trust.'
   - id: D132
     name: Push subscriptions go to the sender's one subscribe endpoint
-    summary: 'The endpoint accepts a device''s push subscription and, for the opt-in sealed queue, the device''s encrypted queue items (each an opaque occurrence id, a delivery slot and ciphertext). Rate-limited, authenticated by the push sender token, CORS for the allowlisted origin; re-POST on pushsubscriptionchange. The sender learns no zone and no content: the device computes every instant (D56, D207).'
+    summary: 'The endpoint accepts a device''s push subscription and, for the opt-in sealed queue, the device''s encrypted queue items (each an opaque occurrence id, a delivery time - exact, or a slot if the user opted into rounding - and ciphertext). Rate-limited, authenticated by the push sender token, CORS for the allowlisted origin; re-POST on pushsubscriptionchange. The sender learns no zone and no content: the device computes every instant (D56, D207).'
     rationale: 'Claude''s call: one small endpoint keeps the sender''s surface minimal, and with the device computing reminders the sender needs nothing beyond a subscription and sealed items.'
     tags:
       - claude-call
@@ -4843,6 +4922,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: c1ae31bd-c46f-466e-9a40-6d18d1c06e37
+        date: '2026-12-02T02:40:55.233Z'
+        rationale: 'Second fix round, F4: the delivery time is exact unless the user opted into slot rounding (D207).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 5d2239b8-544e-4f5f-8186-8725cde4350e
         date: '2026-12-02T02:06:19.695Z'
@@ -4852,6 +4937,14 @@ decisions:
         updates_reviewed:
           - 8fbf17b2-93a2-4243-bd33-d6c12469c952
         note: 'Owner review 2026-12-01, chat reply 1 and sheet item 5 applied: reminder semantics.'
+      - id: 0fe079e8-d078-4845-a2df-a5d1d1d84d4d
+        date: '2026-12-02T02:41:08.317Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c1ae31bd-c46f-466e-9a40-6d18d1c06e37
+        note: 'Second fix round, B2/F3/F4/F7: checked against U12, X5, D55 and D56.'
   - id: D133
     name: Every push shows a notification; data-updated pushes are coalesced
     rationale: 'Claude''s call (review round 2): browsers forbid silent pushes.'
@@ -7427,7 +7520,7 @@ decisions:
         skip_review: true
   - id: D207
     name: Reminders are computed on the device; a server sees at most a content-free ping or sealed ciphertext
-    summary: 'Baseline, device only: calendar alarms from the .ics export, the in-app reminder layer, and periodic background sync where the browser offers it. Optional: a content-free daily digest - a push at fixed times that says only ''open the app''; the app then shows the day''s items from its own data. Opt-in: a sealed queue for exact reminders while the app is closed - the device computes upcoming reminders and encrypts each to its push subscription''s keys (Web Push message encryption, RFC 8291), so the sender holds only ciphertext, an opaque occurrence id and a delivery time, with no access to the data and no read credential. The device replaces queued items by occurrence id when a reminder or the device''s zone changes. Remaining leak: delivery timing (when a user has something due); mitigations are rounding delivery to fixed slots and padding the queue with dummy items.'
+    summary: 'Baseline, device only: calendar alarms from the .ics export, the in-app reminder layer, and periodic background sync where the browser offers it. Optional: a content-free daily digest - a push at fixed times that says only ''open the app''; the app then shows the day''s items from its own data. Opt-in: a sealed queue for exact reminders while the app is closed - the device computes upcoming reminders and encrypts each to its push subscription''s keys (Web Push message encryption, RFC 8291), so the sender holds only ciphertext, an opaque occurrence id and a delivery time, with no access to the data and no read credential. The device replaces queued items by occurrence id when a reminder changes, and replaces its whole queue when its zone changes; it notices a zone change whenever the app opens, background sync runs, or its service worker handles a push (each sealed item carries, inside the ciphertext, the zone it was computed for). Stated limit (V2): while the app is closed and nothing has run since the zone changed, queued items fire at the old zone''s wall-clock time; the first such item the service worker shows says it was set for the old zone, and the service worker then replaces the queue. With the sealed queue on, exported calendar events for the reminders it covers carry no alarm, so one layer fires per occurrence; every reminder notification uses the occurrence id as its tag, so the in-app layer and a push for the same occurrence replace each other instead of stacking. Remaining leak: delivery timing (when a user has something due). Mitigations: padding the queue with dummy items, and opt-in rounding of delivery to fixed slots whose size the user picks (default 0, exact delivery), so a reminder is never more than one chosen slot from its own time.'
     rationale: 'Owner: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 6 (accepting this design) and sheet item 1 (encrypt as much as possible, dates included). Claude''s call on the mechanism: the web can''t schedule an exact local notification (C5), so exact closed-app timing needs a push; encrypting each push to the subscription''s own keys is the standard Web Push mechanism, so the sender can deliver without reading anything.'
     tags:
       - owner-rationale
@@ -7440,6 +7533,9 @@ decisions:
       - travel-app:R20
       - design:D129
       - design:D130
+      - travel-app:U12
+      - travel-app:V2
+      - travel-app:V4
     considered:
       Server-side sender that reads the data:
         rationale: Rejected. It puts plaintext trip data and a data credential on a server.
@@ -7474,6 +7570,21 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 20e14eb4-a9b6-4505-98c7-46c8d6dd530b
+        date: '2026-12-02T02:40:55.233Z'
+        rationale: 'Second fix round, M5/F3 and F4/m5: states how the queue is replaced on a zone change, the limit while a closed app can''t notice one, which layer fires, and the precision bound of slot rounding (opt-in, user-chosen slot, default exact).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: e2e0329b-4200-4db7-9115-6764c7acfbad
+        date: '2026-12-02T02:41:09.857Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 20e14eb4-a9b6-4505-98c7-46c8d6dd530b
+        note: 'Second fix round, B2/F3/F4/F7: checked against U12, X5, D55 and D56.'
   - id: D208
     name: Encrypting the private store at rest is deferred past v0
     disposition: deferred

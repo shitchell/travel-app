@@ -1,0 +1,151 @@
+# Second fix round, B2/F7 (the TZID fallback), M5/F3 (closed-app zone change) and F4/m5 (slot precision).
+meta:
+  multi_document: true
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D63
+      name: If floating time doesn't follow a zone change, routines drop calendar alarms rather than pin a zone
+      summary: 'Floating time stays the calendar form for every series (D60), one UID per series. If spike 2 shows a calendar
+        app keeps a floating time on the old zone after the device''s zone changes: exported routines (recurring Tasks and
+        other reminders tied to the person rather than a place) carry no calendar alarm, and their reminders come only from
+        the in-app layer and the opt-in sealed queue (D207), which follow the zone the device reports (U12); the events stay
+        in the calendar as a plain view. That a calendar app may not move floating times with the device is recorded as a
+        calendar-app limit (X5) and labelled in the export settings (V2). A recurring Scheduled Activity belongs to a place,
+        so under the same result it is written with a TZID from the place chain (D55, H15), with one VTIMEZONE per TZID from
+        a vendored tzdb table.'
+      rationale: 'Claude''s call, within the owner''s reminder requirement (U12, travel-data docs/design/DECISIONS-v16.md,
+        section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 1) and X5: a reminder with only a time
+        follows the device''s zone, so no zone the export could pin is right after plans change; dropping the calendar alarm
+        keeps the one wrong-time firing out, and the layers the app controls still fire on time. Pending spike 2''s result;
+        if floating time does follow the zone, nothing here applies.'
+      maps_to:
+      - travel-app:U12
+      - travel-app:X5
+      - travel-app:V2
+      - travel-app:C11
+      - travel-app:C10
+      - travel-app:H15
+      - design:D55
+      - design:D60
+      - design:D207
+      considered:
+        Pin Task series to Leg zones and other series to the home zone:
+          description: 'The earlier form: Task series use TZID in the first Leg''s zone with overrides for other Legs'' days;
+            other series use calendar.home_tz.'
+          rationale: 'Rejected. It is the itinerary-zone model D56 rejects: it disagrees with the device whenever plans change
+            (U12), puts a recurring Scheduled Activity abroad hours off (D55, H15), and changes every consumer''s output because
+            of one calendar app''s behavior (X5).'
+          would_have_served:
+          - travel-app:C11
+          - travel-app:P17
+          conflicts_with:
+          - travel-app:U12
+          - travel-app:X5
+          - travel-app:H15
+        Keep floating time and calendar alarms, and only state the limit:
+          description: Leave the export unchanged and label the zone-change behavior as a calendar-app limit.
+          rationale: Rejected. The calendar alarm would fire at the old zone's time while the in-app layer or the sealed queue
+            fires at the new one, so a routine fires twice, once at the wrong time.
+          would_have_served:
+          - travel-app:V1
+          - travel-app:C11
+          conflicts_with:
+          - travel-app:U12
+        Leg zones as a labelled approximation of the device zone:
+          description: Pin routines to the zone of the Leg covering each day, and label it as an approximation.
+          rationale: Rejected. A labelled approximation still fires at the wrong time when plans change, and the requirement
+            names the device's zone.
+          would_have_served:
+          - travel-app:C11
+          - travel-app:V2
+          conflicts_with:
+          - travel-app:U12
+      update_rationale: 'Second fix round, B2/F7: the fallback pinned Task series to Leg zones and other series to the home
+        zone, the itinerary-zone model D56 rejects; it breached U12 and the place chain, and changed every consumer''s output
+        for one calendar app''s behavior (X5). Floating time stays; under the fallback, routines lose calendar alarms instead,
+        and the limit is stated.'
+    - id: D207
+      summary: 'Baseline, device only: calendar alarms from the .ics export, the in-app reminder layer, and periodic background
+        sync where the browser offers it. Optional: a content-free daily digest - a push at fixed times that says only ''open
+        the app''; the app then shows the day''s items from its own data. Opt-in: a sealed queue for exact reminders while
+        the app is closed - the device computes upcoming reminders and encrypts each to its push subscription''s keys (Web
+        Push message encryption, RFC 8291), so the sender holds only ciphertext, an opaque occurrence id and a delivery time,
+        with no access to the data and no read credential. The device replaces queued items by occurrence id when a reminder
+        changes, and replaces its whole queue when its zone changes; it notices a zone change whenever the app opens, background
+        sync runs, or its service worker handles a push (each sealed item carries, inside the ciphertext, the zone it was
+        computed for). Stated limit (V2): while the app is closed and nothing has run since the zone changed, queued items
+        fire at the old zone''s wall-clock time; the first such item the service worker shows says it was set for the old
+        zone, and the service worker then replaces the queue. With the sealed queue on, exported calendar events for the reminders
+        it covers carry no alarm, so one layer fires per occurrence; every reminder notification uses the occurrence id as
+        its tag, so the in-app layer and a push for the same occurrence replace each other instead of stacking. Remaining
+        leak: delivery timing (when a user has something due). Mitigations: padding the queue with dummy items, and opt-in
+        rounding of delivery to fixed slots whose size the user picks (default 0, exact delivery), so a reminder is never
+        more than one chosen slot from its own time.'
+      maps_to:
+      - travel-app:V11
+      - travel-app:P51
+      - travel-app:C5
+      - travel-app:R20
+      - design:D129
+      - design:D130
+      - travel-app:U12
+      - travel-app:V2
+      - travel-app:V4
+      update_rationale: 'Second fix round, M5/F3 and F4/m5: states how the queue is replaced on a zone change, the limit while
+        a closed app can''t notice one, which layer fires, and the precision bound of slot rounding (opt-in, user-chosen slot,
+        default exact).'
+    - id: D56
+      summary: A reminder with only a time fires at that wall-clock time in the zone the device currently reports, and today
+        and now use the same zone; a recurring Task's reminders do too (a daily 21:00 means 21:00 wherever the user is). Each
+        reminder occurrence has its own id, and the device stores and queues the moment it fires as a UTC instant, working
+        it out again when the reminder or the device's zone changes, so working it out again replaces a queued push instead
+        of adding a second one. How a closed app notices a zone change, and the limit while it can't, is D207.
+      maps_to:
+      - travel-app:G1
+      - travel-app:V4
+      - travel-app:P16
+      - travel-app:H15
+      - travel-app:U12
+      - design:D207
+      update_rationale: 'Second fix round, M5/F3: points to D207 for how a closed app notices a zone change and the limit
+        while it can''t.'
+    - id: D132
+      summary: 'The endpoint accepts a device''s push subscription and, for the opt-in sealed queue, the device''s encrypted
+        queue items (each an opaque occurrence id, a delivery time - exact, or a slot if the user opted into rounding - and
+        ciphertext). Rate-limited, authenticated by the push sender token, CORS for the allowlisted origin; re-POST on pushsubscriptionchange.
+        The sender learns no zone and no content: the device computes every instant (D56, D207).'
+      update_rationale: 'Second fix round, F4: the delivery time is exact unless the user opted into slot rounding (D207).'
+    - id: D129
+      summary: 'In-app (exact), calendar alarms from the export (exact where VALARM is honored), periodic background sync
+        (best-effort), and optionally a content-free daily digest and an opt-in sealed queue of device-computed, encrypted
+        reminders. One occurrence fires once: notifications are tagged by occurrence id, and exported alarms are left out
+        for what the sealed queue covers (D207).'
+      maps_to:
+      - travel-app:C5
+      - travel-app:C11
+      - travel-app:P17
+      - design:D207
+      update_rationale: 'Second fix round, M5/F3: says how the layers avoid firing twice for one occurrence (D207).'
+travel_app:
+  document: travel-app
+  patch:
+    heuristics:
+    - id: ?h_computed_ahead
+      name: A value computed ahead carries what it was computed from
+      statement: If a value is computed ahead of its use (a queued reminder, a cached render, an index built in advance) from
+        inputs that can change while the computing party can't see them (a zone, a setting, the data), store those inputs
+        with the value, compare them when the value is used, and if they differ, redo the computation where possible and label
+        the stale use plainly where not.
+      rationale: 'Claude''s call: a value computed ahead is only as right as the inputs it was computed from, and checking
+        them at the point of use is the cheapest way to catch a change nobody was present to see (second fix round, F3, where
+        a queued reminder outlived a zone change).'
+      tags:
+      - claude-call
+      - reminders
+      - architecture
+      maps_to:
+      - travel-app:V2
+      - travel-app:V5
+      - travel-app:R24
