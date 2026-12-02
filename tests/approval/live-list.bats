@@ -53,6 +53,10 @@ setup() {
     chunk chunk/2-gvp
     put_export "$(gvp_doc project @local "[$(principle P1 'Keep it small.')]")"
     commit 'feat: guiding principle'
+    # The driver's poll (--matches) still waits for a record, too.
+    run --separate-stderr scripts/gates/approval-check --matches chunk/2-gvp
+    [ "$status" -eq 1 ]
+    [ "${lines[${#lines[@]} - 1]}" = "approval-check: no-record" ]
     merge_chunk chunk/2-gvp
     branches_file chunk/2-gvp
     check_range

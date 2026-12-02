@@ -17,7 +17,8 @@ import { targetsOf } from './paths.mjs';
 const GUARDED_REPOS = new Set(['travel-app', 'travel-data']);
 const LIST_PATH = 'scripts/gates/protected-paths';
 
-/** al_glob_match: the pattern source (not anchored) for one protected-path glob. */
+/** al_glob_match: the pattern source (not anchored) for one protected-path glob; compile it with
+ * the `s` flag, so `.*` crosses newlines as bash's ERE does. */
 export function globSource(p) {
   const cs = [...p];
   let out = '';
@@ -71,7 +72,7 @@ function check(abs) {
   const repoPath = relative(info.top, abs).split(sep).join('/');
   if (repoPath.startsWith('..')) return;
   const globs = listPatterns(info.top);
-  if (!globs.some((g) => new RegExp(`^(${globSource(g)})$`).test(repoPath))) return;
+  if (!globs.some((g) => new RegExp(`^(${globSource(g)})$`, 's').test(repoPath))) return;
   throw new Deny(
     `${repoPath} is a protected path (BUILD 6) and ${info.repo}'s checkout at ${info.top} is on main; ` +
       'draft the change in a chunk worktree (.claude/worktrees/<chunk>), which merges with an approval',
@@ -85,8 +86,8 @@ function namesProtected(cwd) {
   const info = repoInfo(existingDir(cwd));
   if (!info || !GUARDED_REPOS.has(info.repo)) return [];
   return listPatterns(info.top).flatMap((g) => {
-    const out = [new RegExp(`(^|/)(${globSource(g)})(/|$)`)];
-    if (g.endsWith('/**')) out.push(new RegExp(`(^|/)(${globSource(g.slice(0, -3))})$`));
+    const out = [new RegExp(`(^|/)(${globSource(g)})(/|$)`, 's')];
+    if (g.endsWith('/**')) out.push(new RegExp(`(^|/)(${globSource(g.slice(0, -3))})$`, 's'));
     return out;
   });
 }
