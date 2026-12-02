@@ -1,0 +1,12 @@
+meta:
+  multi_document: true
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D33
+      maps_to:
+      - travel-app:U6
+      - travel-app:V9
+      - travel-app:U14
+      skip_review: true

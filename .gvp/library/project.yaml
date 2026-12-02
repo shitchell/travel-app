@@ -3790,9 +3790,9 @@ user_requirements:
           name: maintainer
           email: maintainer@example.com
   - id: U6
-    name: Usage and importance ratings per role, model and trip
-    statement: Gear usage and importance are recorded as two rating tables, each entry unique on the role, the model and the trip, so packing choices can be judged across trips.
-    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10; §4.1
+    name: Importance and usage ratings per item category, model and trip
+    statement: Gear importance and usage are recorded as two rating tables, each entry unique on the item category, the model and the trip. (The design calls an item category a Role.)
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10 (the owner's original words); travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 12
     tags:
       - owner-rationale
       - gear
@@ -3804,6 +3804,22 @@ user_requirements:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: e08b1e19-7954-4f77-9507-1488b9133bac
+        date: '2026-12-02T02:11:32.778Z'
+        rationale: Worded as the owner's original words have it - item category, not role - after the owner said he never said ratings are per role (owner review 2026-12-01, sheet item 12). The design's term for an item category (Role) is kept in brackets.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 0daa7b4f-0512-4209-b099-e87cd419a9a4
+        date: '2026-12-02T02:11:38.615Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e08b1e19-7954-4f77-9507-1488b9133bac
+        note: 'Owner review 2026-12-01, sheet item 12 and chat reply 2 applied: gear ratings.'
   - id: U7
     name: Every question to the owner becomes a setting
     statement: Any default the design had to ask the owner about is a setting, with the owner's answer as its default.
@@ -3931,6 +3947,23 @@ user_requirements:
       - id: c7729f0c-1a45-4945-ad44-7fe7045bc21b
         date: '2026-12-02T02:11:05.066Z'
         note: Imported from 2026-12-01-compat-first.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U14
+    name: Two items of the same model are rated separately
+    statement: Two items of the same model packed for one trip can be rated separately.
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 2 (and sheet item 12)
+    tags:
+      - owner-rationale
+      - gear
+    requires_decision: true
+    maps_to:
+      - travel-app:U6
+    origin:
+      - id: de0ed876-ef7a-4610-a28a-221e23de34f8
+        date: '2026-12-02T02:11:32.778Z'
+        note: Imported from 2026-12-01-gear-ratings.yaml
         by:
           name: maintainer
           email: maintainer@example.com

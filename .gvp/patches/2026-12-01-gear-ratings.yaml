@@ -1,0 +1,27 @@
+# Owner review 2026-12-01, sheet item 12 and chat reply 2: gear ratings are user requirements, keyed by item category.
+meta:
+  multi_document: true
+project:
+  document: travel-app
+  patch:
+    user_requirements:
+      - id: U6
+        name: Importance and usage ratings per item category, model and trip
+        statement: Gear importance and usage are recorded as two rating tables, each entry unique on the item category, the model and the trip. (The design calls an item category a Role.)
+        rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10 (the owner's original words); travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 12
+        update_rationale: Worded as the owner's original words have it - item category, not role - after the owner said he never said ratings are per role (owner review 2026-12-01, sheet item 12). The design's term for an item category (Role) is kept in brackets.
+      - id: "?u_rate_units"
+        name: Two items of the same model are rated separately
+        statement: Two items of the same model packed for one trip can be rated separately.
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 2 (and sheet item 12)
+        tags: [owner-rationale, gear]
+        requires_decision: true
+        maps_to: [travel-app:U6]
+design:
+  document: design
+  patch:
+    decisions:
+      - id: D33
+        rationale: "Owner, for the key: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10 and §4.1 (item category, model and trip; the design's Role is the item category), and for the instance label, §4.1. Claude's call (the instance). The owner confirmed that two items of the same model are rated separately: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", chat reply 2."
+        maps_to: [travel-app:U6, travel-app:V9, "?u_rate_units"]
+        update_rationale: Maps the confirmed per-item extension (owner review 2026-12-01, chat reply 2) and names the item category behind the design's Role.
