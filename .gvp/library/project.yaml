@@ -2864,7 +2864,7 @@ rules:
         note: 'Owner review 2026-12-01, sheet items 1 and 2 and chat replies 5 to 7 applied: privacy and trust.'
   - id: R21
     name: Nothing older or machine-made overwrites a person's newer edit
-    statement: 'A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall) or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill only what is unset, and the person''s own pending edits are always shown on top of synced state. Exempt: a one-shot transform the owner runs between v0 versions (X4, D77) changes the data''s shape and is reviewed as a change to the data, so it is not a machine-produced value in this sense.'
+    statement: 'A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall) or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill only what is unset, and the person''s own pending edits are always shown on top of synced state. Exempt: a one-shot transform or log rebase that ships with a breaking v0 version (U11, D77, D9) changes the data''s shape and is reviewed as a change to the data, so it is not a machine-produced value in this sense.'
     rationale: Comparator (loop 2). Derived from V4 and V5. D84 ('a reinstalled or lagging device never loses or regresses a tick'; the app folds the bundle with its local outbox), D161 (migrations map an old key only 'when the new key is unset'; 'no stale device overwriting a newer edit'), D164 (home zone 'prefilled from the device; its only writer, and only while unset'), D185 (seeded values 'never overwrite user edits'). The v0 transform exemption (consistency review M18) keeps the rule from catching the owner-run one-shot transforms that X4 and D77 call for.
     maps_to:
       - travel-app:V4
@@ -2903,6 +2903,12 @@ rules:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 37e1db36-f783-4753-a3a2-28179deefade
+        date: '2026-12-02T02:06:45.136Z'
+        rationale: The exemption now names U11 (was X4) and covers the v0 log rebase as well as the one-shot transform, matching D9's mechanics (owner review 2026-12-01, sheet items 3 and 6).
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 0ab92ee1-4e44-4093-9ba1-6b6fd4a018a9
         date: '2026-12-01T03:32:27.219Z'
@@ -2920,6 +2926,14 @@ rules:
         updates_reviewed:
           - 325a57e7-a81f-4b9c-80ac-3bd9aaf2f7a0
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 374774ec-febb-4731-9221-b596958283cc
+        date: '2026-12-02T02:06:56.700Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 37e1db36-f783-4753-a3a2-28179deefade
+        note: 'Owner review 2026-12-01, sheet items 3 and 4 applied: machine-made values and the home zone.'
   - id: R22
     name: Kinds of things are registered data, not code branches
     statement: Entity types, vocabularies, relation types, behaviors and lookup tables are declared as data or registrations. Core code has no per-type branches, so a new kind of thing is a registration or a data entry, never a code change in the core.
@@ -3229,7 +3243,7 @@ heuristics:
           email: maintainer@example.com
   - id: H12
     name: Separate identity from ordering
-    statement: If records from several devices must be identified, use the ID only for identity and dedupe. If they must be ordered or compared for recency, use a logical or hybrid clock that survives a wrong device clock, never the device's wall clock alone.
+    statement: If records from several devices must be identified, use the ID only for identity and dedupe. If they must be ordered or compared for recency, use a logical or hybrid clock that survives a wrong device clock, never the device's wall clock alone, and bound how far ahead of the receiving clock a stamp may be, since a hybrid clock alone does not stop a clock that runs fast.
     rationale: 'Comparator (loop 1). D122 (''Monotonic ULIDs for identity; HLCs for ordering'': ''a wrong device clock can''t hide or reorder ops''), D128 (LWW by HLC: ''the HLC survives wrong clocks'').'
     maps_to:
       - travel-app:C13
@@ -3245,6 +3259,22 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 0946394d-2fad-4356-94ee-19a1d7d5c8de
+        date: '2026-12-02T02:06:45.136Z'
+        rationale: Names the limit the consistency review found (a hybrid clock does not protect against a clock running ahead) and the clamp that covers it, accepted by the owner (owner review 2026-12-01, sheet item 3).
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: c765a8e2-aa9c-4a4f-a644-d52aa8fa18aa
+        date: '2026-12-02T02:06:55.243Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0946394d-2fad-4356-94ee-19a1d7d5c8de
+        note: 'Owner review 2026-12-01, sheet items 3 and 4 applied: machine-made values and the home zone.'
   - id: H13
     name: Authored mistakes fail loudly; streamed ones are quarantined
     statement: If invalid input has a person who can fix it at write time (an authored file, a config being built), fail hard where they see it. If it arrives asynchronously from many writers (ops, relay messages, imports), quarantine it, keep it, show it and retry it, so one bad item never blocks the rest.

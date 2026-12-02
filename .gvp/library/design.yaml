@@ -3891,7 +3891,7 @@ decisions:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D120
     name: The op shape
-    summary: '{v, id, dev, actor, hlc, target {collection, key}, field, op (set, unset, add, remove), value, base}; targets use registered collection names; the user is the op file''s mount root.'
+    summary: '{v, id, dev, actor, hlc, target {collection, key}, field, op (set, unset, add, remove), value, base}; targets use registered collection names; the user is the op file''s mount root. A machine-made op can be told apart by the fold - a seeder''s op carries seeded_from (D185), and an importer writes under its own device id, which the fold treats as machine-made (D194).'
     rationale: Claude's call (review rounds 1-2).
     tags:
       - claude-call
@@ -3907,6 +3907,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: be65041e-b6c7-4c2e-8a25-6a80f0a406d1
+        date: '2026-12-02T02:06:45.136Z'
+        rationale: Says how the fold tells a machine-made op from a person's, for D128's machine-op rule (owner review 2026-12-01, sheet item 3).
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 75ba1840-0895-41f3-bf83-e7d06165f408
+        date: '2026-12-02T02:06:49.380Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - be65041e-b6c7-4c2e-8a25-6a80f0a406d1
+        note: 'Owner review 2026-12-01, sheet items 3 and 4 applied: machine-made values and the home zone.'
   - id: D121
     name: The fold watermark is a line count per op file
     summary: state/watermark.json; folding never moves ops; the unfolded tail is every line past the watermark.
@@ -4099,7 +4115,7 @@ decisions:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D126
     name: An editable-fields registry
-    summary: '{collection, field, type, policy: lww}; growing toward full editing means adding registrations.'
+    summary: '{collection, field, type, policy: lww}; under lww a machine-made op sets a field only while it is unset (D128); growing toward full editing means adding registrations.'
     rationale: Claude's call.
     tags:
       - claude-call
@@ -4129,6 +4145,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 73f7e9b7-efb8-4c41-8505-79d96ae5e595
+        date: '2026-12-02T02:06:45.136Z'
+        rationale: The policy now carries the machine-op rule from D128 (owner review 2026-12-01, sheet item 3).
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 09b98fce-ba71-4ce5-8c84-cf4ea5673167
         date: '2026-12-02T02:00:37.075Z'
@@ -4138,6 +4160,14 @@ decisions:
         updates_reviewed:
           - 300e53ba-b051-4a6d-b590-a07b6d9fbef8
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: b71821bc-ce4e-4dea-a120-a89efd1878f5
+        date: '2026-12-02T02:06:50.824Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 73f7e9b7-efb8-4c41-8505-79d96ae5e595
+        note: 'Owner review 2026-12-01, sheet items 3 and 4 applied: machine-made values and the home zone.'
   - id: D127
     name: Op log for editable fields, files for authored data
     summary: Editable fields (ticks, ratings, visits, user settings, layout) are authoritative in the op log, with tables as a rebuildable cache; authored data (trips, kits, roles, relations) is authoritative in files, with authoring ops folded into them by apply-ops.
@@ -4158,23 +4188,39 @@ decisions:
           email: maintainer@example.com
   - id: D128
     name: Last write wins per field, by HLC
-    summary: base is kept so a smarter policy can be added later.
-    rationale: 'Claude''s call: one user means a same-field conflict is a change of mind, per-field granularity keeps fields independent, and the HLC survives wrong clocks. Owner''s input on LWW: see travel-data docs/design/DESIGN-v20.md §13.3.'
+    summary: 'base is kept so a smarter policy can be added later. The fold tells machine-made ops apart (a seeder''s seeded_from mark, D185, or an importer''s device id, D194) and lets them set only fields that are unset, so a later seeder or import never replaces a person''s edit (R21). Clock-skew clamp: an op stamped further ahead of the folding clock than a configured bound is held back and flagged, not applied.'
+    rationale: 'Claude''s call: one user means a same-field conflict is a change of mind, and per-field granularity keeps fields independent. Owner''s input on LWW: see travel-data docs/design/DESIGN-v20.md §13.3. Amended on the owner''s acceptance (option pick): see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 3 - plain LWW let a later seeder or import overwrite a person''s edit, and a hybrid clock alone does not stop a clock running ahead.'
     tags:
       - claude-call
       - owner-rationale
+      - option-pick
       - edits
     maps_to:
       - travel-app:C17
-      - design:D205
       - travel-app:V1
       - travel-app:P34
       - travel-app:P35
       - travel-app:R21
       - travel-app:H12
+      - travel-app:C13
+      - design:D205
     considered:
       Conflict-free replicated data types:
         rationale: Heavy, and their documents are opaque in git.
+        would_have_served:
+          - travel-app:V5
+        conflicts_with:
+          - travel-app:P35
+          - travel-app:V1
+          - travel-app:C17
+      Plain last write wins, machine ops included:
+        description: The earlier form of this decision.
+        rationale: A seeder or import run after a person's edit carries a later clock and would win.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:R21
+          - travel-app:V4
     origin:
       - id: 43853828-7021-4262-8608-547545549266
         date: '2026-12-01T02:53:14.794Z'
@@ -4196,6 +4242,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 186ee7fa-3f51-4cdb-8016-1c3a1695e2cd
+        date: '2026-12-02T02:06:45.136Z'
+        rationale: Machine-made ops fill only unset fields, and a clock-skew clamp holds back far-future stamps, on the owner's acceptance (owner review 2026-12-01, sheet item 3). Records what the rejected alternatives would have served.
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: f04179ee-c790-45da-9b79-26a23323f0e2
         date: '2026-12-02T02:00:38.549Z'
@@ -4205,6 +4257,14 @@ decisions:
         updates_reviewed:
           - 349209be-f68e-4b97-a2d8-681f922082b7
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: b52ddd8c-ec15-4e07-81d9-edfb033303c8
+        date: '2026-12-02T02:06:52.259Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 186ee7fa-3f51-4cdb-8016-1c3a1695e2cd
+        note: 'Owner review 2026-12-01, sheet items 3 and 4 applied: machine-made values and the home zone.'
   - id: D129
     name: Reminder layers, deduped by UID and occurrence key
     summary: In-app (exact), calendar alarms from the export (exact where VALARM is honored), periodic background sync (best-effort), and optionally a content-free daily digest and an opt-in sealed queue of device-computed, encrypted reminders.
@@ -5377,10 +5437,11 @@ decisions:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D164
     name: A short first-run page, everything on it repeated in Settings
-    summary: Pairing or sources, location, notifications, rating steppers, and the home time zone (prefilled from the device; its only writer, and only while unset).
-    rationale: 'Claude''s call (review rounds 9-11): a first pairing abroad can''t save the travel zone by accident.'
+    summary: Pairing or sources, location, notifications, rating steppers, and the home time zone (prefilled from the device; first run is the only time a machine fills it in, and the user can change it anywhere settings are written).
+    rationale: 'Claude''s call (review rounds 9-11): a first pairing abroad can''t save the travel zone by accident. Reworded on the owner''s acceptance (option pick): see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 4 - the old ''its only writer'' would have stopped the user correcting the zone after a move.'
     tags:
       - claude-call
+      - option-pick
       - ui
       - settings
     maps_to:
@@ -5404,6 +5465,21 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 534daeee-6791-49ef-8f2c-3d0fb9023142
+        date: '2026-12-02T02:06:45.136Z'
+        rationale: First run is the only time a machine fills in the home zone, not its only writer (owner review 2026-12-01, sheet item 4).
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 44823a53-179b-4128-bbe7-04940c9d5b9d
+        date: '2026-12-02T02:06:53.720Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 534daeee-6791-49ef-8f2c-3d0fb9023142
+        note: 'Owner review 2026-12-01, sheet items 3 and 4 applied: machine-made values and the home zone.'
   - id: D165
     name: Three token layers, and tokens are settings
     summary: Primitive (raw palette, scales), semantic (meaning) and component (per-widget hooks via WidgetSpec.tokens) layers; each token is a css-token setting with token_kind, var, label, section, tier and levels; the Theme Advanced editor is generated and shows labels, never variable names.
