@@ -5182,6 +5182,23 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: H23
+    name: Weakening what enforces a user requirement affects that requirement
+    statement: If a change removes or weakens a check that enforces a stated user requirement (a gate, a hook, a test, a permission rule), treat it as affecting that requirement and put it to the requirement's owner; any other change to checks merges once the checks pass.
+    rationale: 'Claude''s call: a requirement is only as strong as what enforces it (P5), so loosening the enforcement changes what the requirement delivers, which is the kind of change the owner asked to see (U15 b); tightening or reshuffling checks is not.'
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:U15
+      - travel-app:P5
+    origin:
+      - id: b47a294b-8f4e-412c-ad13-71db8277cb39
+        date: '2026-12-02T02:45:54.530Z'
+        note: Imported from 2026-12-01-decision-repairs.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
 user_requirements:
   - id: U1
     name: Fully expressive conditions, or none
@@ -5262,8 +5279,8 @@ user_requirements:
           email: maintainer@example.com
   - id: U6
     name: Importance and usage ratings per item category, model and trip
-    statement: Gear importance and usage are recorded as two rating tables, each entry unique on the item category, the model and the trip. (The design calls an item category a Role.)
-    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10 (the owner's original words); travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 12
+    statement: Gear importance and usage are recorded as two rating tables, each entry unique on the item category, the model and the trip, with a label for the copy where two copies of one model on one trip are rated separately (U14). (The design calls an item category a Role.)
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10 (the owner's original words); travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 12. The copy clause reconciles the key with the owner's later answer (U14; travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 2); it adds a dimension only where two copies are rated apart.
     tags:
       - owner-rationale
       - gear
@@ -5282,6 +5299,12 @@ user_requirements:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: fa4370b9-a52a-45c3-a063-44ef1476c230
+        date: '2026-12-02T02:45:54.530Z'
+        rationale: 'Second fix round, M6: reconciled with the owner''s later answer U14 (two copies of one model rated separately), which the key as written did not allow. The item category, model and trip key is unchanged.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 0daa7b4f-0512-4209-b099-e87cd419a9a4
         date: '2026-12-02T02:11:38.615Z'
@@ -5291,6 +5314,14 @@ user_requirements:
         updates_reviewed:
           - e08b1e19-7954-4f77-9507-1488b9133bac
         note: 'Owner review 2026-12-01, sheet item 12 and chat reply 2 applied: gear ratings.'
+      - id: 52657520-6131-46f5-b4a1-441eeb336b8a
+        date: '2026-12-02T02:46:12.590Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - fa4370b9-a52a-45c3-a063-44ef1476c230
+        note: 'Second fix round, M6/M11/m2-m7: checked against U6, U14, U8, U15 and D195.'
   - id: U7
     name: Every question to the owner becomes a setting
     statement: Any default the design had to ask the owner about is a setting, with the owner's answer as its default.
@@ -5310,8 +5341,8 @@ user_requirements:
           email: maintainer@example.com
   - id: U8
     name: Tasks are trip-scoped, and recurrence never outlives the trip
-    statement: Every Task belongs to a trip, and no recurring Task can produce an occurrence outside its trip's dates, by any path.
-    rationale: see travel-data docs/design/DESIGN-v20.md §5.2; DECISIONS-v15.md, section "calendar direction (v12)"
+    statement: 'Every Task belongs to a trip, and no recurring Task can produce an occurrence outside its trip''s dates, by any path. The check: every occurrence core''s recurrence expander produces, and every occurrence a reference iCalendar (RFC 5545) expander produces from the exported rules and overrides, falls within the trip''s dates.'
+    rationale: see travel-data docs/design/DESIGN-v20.md §5.2; DECISIONS-v15.md, section "calendar direction (v12)". The closing check is Claude's, added so a review can end (H21); the requirement's words are unchanged.
     tags:
       - owner-rationale
       - tasks
@@ -5325,6 +5356,22 @@ user_requirements:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: a79fcf4e-47ac-443e-b7f1-48e9d0605717
+        date: '2026-12-02T02:45:54.530Z'
+        rationale: 'Second fix round, M11: adds a check so a review of "by any path" can end (H21). The owner''s requirement is unchanged.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 766887be-421e-4158-88d3-994e9a038a98
+        date: '2026-12-02T02:46:14.101Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a79fcf4e-47ac-443e-b7f1-48e9d0605717
+        note: 'Second fix round, M6/M11/m2-m7: checked against U6, U14, U8, U15 and D195.'
   - id: U9
     name: The app-level location setting is authoritative
     statement: When the app's own location setting is off, the app never reads location, whatever the browser permission says.

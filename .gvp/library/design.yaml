@@ -503,7 +503,7 @@ decisions:
           email: maintainer@example.com
   - id: D15
     name: Every data path lives under a mount root
-    summary: catalog/ is the shared layer; ~<user>/ is a personal overlay holding annotations, owned units, kits, presets, relations, task templates, views, scorers, activities, trips, calendar, visits, ratings, settings, layouts, profiles, templates, state (ticks, clock, watermark, quarantine) and ops; every JSON file declares $schema.
+    summary: catalog/ is the shared layer; ~<user>/ is a personal overlay that may hold the user's additions to any catalog collection (places, roles, models and the rest; D180, D182), and also holds annotations, owned units, kits, presets, relations, task templates, views, scorers, activities, trips, calendar, visits, ratings, settings, layouts, profiles, templates, state (ticks, clock, watermark, quarantine) and ops; every JSON file declares $schema.
     rationale: 'Claude''s call (review round 1): every path is reachable through mounts, and per-user state never sits outside a user''s root.'
     tags:
       - claude-call
@@ -513,6 +513,7 @@ decisions:
       - travel-app:G12
       - travel-app:V3
       - travel-app:P15
+      - design:D182
     origin:
       - id: 48063740-9613-4894-8884-438932220826
         date: '2026-12-01T02:53:14.794Z'
@@ -520,6 +521,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 3dd4aee2-41a5-4e6e-b94b-67993d63b079
+        date: '2026-12-02T02:45:54.530Z'
+        rationale: 'Second fix round, m6/F5: the overlay may hold a user''s additions to any catalog collection, so browser authoring of new places, roles and models (D182, D180) has somewhere to write.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 91173bed-1091-48c6-bad5-e1a37fbd017b
+        date: '2026-12-02T02:46:17.078Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3dd4aee2-41a5-4e6e-b94b-67993d63b079
+        note: 'Second fix round, M6/M11/m2-m7: checked against U6, U14, U8, U15 and D195.'
   - id: D16
     name: Ownership is derived from the mount root
     summary: Everything under ~<user>/ is that user's, everything under catalog/ is intrinsic; an owner field is allowed only where it agrees with the root, and the validator checks it.
@@ -1138,13 +1155,15 @@ decisions:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D35
     name: The model, not the owned unit, is in the rating key
-    rationale: 'Claude''s call: identical units are interchangeable.'
+    rationale: 'Claude''s call: the owner''s key names the model, not the owned unit (U6), so a rating follows the model from trip to trip and survives replacing a unit with an identical one. Two copies of one model rated separately on one trip (U14) are told apart by D33''s instance label, not by unit.'
     tags:
       - claude-call
       - gear
     maps_to:
       - travel-app:U6
+      - travel-app:U14
       - travel-app:V1
+      - design:D33
     origin:
       - id: 75012174-4109-4272-8134-194888837107
         date: '2026-12-01T02:53:14.794Z'
@@ -1166,6 +1185,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 51e16ae4-472e-4d0c-b6d4-877d3d657fad
+        date: '2026-12-02T02:45:54.530Z'
+        rationale: 'Second fix round, M6: the old reason ("identical units are interchangeable") contradicted U14; the decision now rests on U6, which names the model, and leaves copies to D33.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 9e9dd1d7-31be-4dc7-afe1-6ab5f9daf2d8
         date: '2026-12-02T02:01:39.855Z'
@@ -1175,6 +1200,14 @@ decisions:
         updates_reviewed:
           - bf89599b-e0f2-4a46-8c73-eb1f20ab22c9
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 519ae6a3-5da6-44f3-8663-8d98bc97b719
+        date: '2026-12-02T02:46:18.650Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 51e16ae4-472e-4d0c-b6d4-877d3d657fad
+        note: 'Second fix round, M6/M11/m2-m7: checked against U6, U14, U8, U15 and D195.'
   - id: D36
     name: Rating dimensions are data
     summary: 'ratings/dimensions.json: usage (u), importance (i), enjoyment (e, for Activities, stored on Visits).'
@@ -2201,7 +2234,7 @@ decisions:
   - id: D67
     name: CEL through cel-js behind an Evaluator seam
     summary: 'expr: "cel@1" in the manifest; the same library in browser, CLI and validator.'
-    rationale: 'Claude''s call: C-like syntax, list macros, typed functions, a pre-evaluation type checker, guaranteed termination, no eval (so a strict CSP works), and a spec with several implementations (in other languages too), so tools outside the browser are not tied to one library. Owner''s input on syntax: see travel-data docs/design/DESIGN-v20.md §7. Corrected: @bufbuild/cel can''t be a browser fallback, since it fails the CSP.'
+    rationale: 'Claude''s call: C-like syntax, list macros, typed functions, a pre-evaluation type checker, guaranteed termination, no eval (so a strict CSP works), and a spec with several implementations (in other languages too), so tools outside the browser are not tied to one library. Owner''s input on syntax: see travel-data docs/design/DESIGN-v20.md §7. Corrected: @bufbuild/cel can''t be a browser fallback, since it fails the CSP. Cost: H14 prefers a second implementation usable as a fallback; none passes the CSP, so the browser has no fallback, and @bufbuild/cel serves only the CLI and CI.'
     tags:
       - claude-call
       - expressions
@@ -2284,6 +2317,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: f6907046-a303-4089-a0a0-e2e3c046c206
+        date: '2026-12-02T02:45:54.530Z'
+        rationale: 'Second fix round, m5: records the cost against H14''s browser-fallback preference.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: d64c7541-d44b-4a00-aeb0-a2e1658af2e0
         date: '2026-12-02T02:02:01.054Z'
@@ -2301,6 +2340,14 @@ decisions:
         updates_reviewed:
           - 37169544-b530-4a28-96cd-985030fa4683
         note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+      - id: 3f3f939a-fa13-494f-90b9-0d8c71450bf5
+        date: '2026-12-02T02:46:20.226Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f6907046-a303-4089-a0a0-e2e3c046c206
+        note: 'Second fix round, M6/M11/m2-m7: checked against U6, U14, U8, U15 and D195.'
   - id: D68
     name: One table of CEL variables and functions shared by app and CLI
     summary: Variables trip, today, now, location, settings, params, row, role; functions in_location, owned, visit_count, last_visit, tagged, during, date, instant, days_before, days_after, least, greatest, sum, avg.
@@ -5600,6 +5647,7 @@ decisions:
     maps_to:
       - travel-app:G11
       - travel-app:V4
+      - travel-app:U7
     origin:
       - id: 75368692-6078-4744-8661-570243386898
         date: '2026-12-01T02:53:14.794Z'
@@ -5607,6 +5655,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: ea2b299f-f224-424f-b4ef-4f6abfe29f5b
+        date: '2026-12-02T02:45:54.530Z'
+        rationale: 'Second fix round, m3: the default is a setting with the owner''s answer as its default, which is U7.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 227ee919-f1ad-453c-b190-2c05190faae0
+        date: '2026-12-02T02:46:21.779Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ea2b299f-f224-424f-b4ef-4f6abfe29f5b
+        note: 'Second fix round, M6/M11/m2-m7: checked against U6, U14, U8, U15 and D195.'
   - id: D148
     name: Page params are declared; props are per instance and widget settings per type
     summary: Columns takes breakpoints so one layout serves phone and desktop.
@@ -6662,7 +6726,7 @@ decisions:
           email: maintainer@example.com
   - id: D182
     name: The browser writes only the user's overlay; additions stay there until promoted
-    rationale: 'The shared catalog is read-only in the browser (Claude''s call). That additions stay until promoted was the owner''s pick, without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §19 and DECISIONS-v15.md, "Decision summary (through v8)".'
+    rationale: 'The shared catalog is read-only in the browser (Claude''s call): the catalog is shared with other people (G12), so a browser edit would change their data with no review step, and until the promote flow exists (phase 4, D195) a user''s additions stay usable in their own overlay. Cost: a user without an AI assistant can''t correct a shared record from the browser, only shadow it in their overlay (G12, V4). That additions stay until promoted was the owner''s pick, without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §19 and DECISIONS-v15.md, "Decision summary (through v8)".'
     tags:
       - option-pick
       - claude-call
@@ -6673,6 +6737,7 @@ decisions:
       - travel-app:V11
       - travel-app:P15
       - travel-app:P38
+      - design:D195
     origin:
       - id: 40314191-4420-4932-8089-998817906870
         date: '2026-12-01T02:53:14.794Z'
@@ -6688,6 +6753,31 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 678d4758-3355-4b11-9a99-58bec8b62c46
+        date: '2026-12-02T02:45:54.530Z'
+        rationale: 'Second fix round, m4: records the reason the shared catalog is read-only in the browser, its cost against G12 and V4, and the rejected alternative.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    considered:
+      Edit the shared catalog in the browser:
+        description: The browser writes shared records directly.
+        rationale: Rejected for now. Shared data would change for everyone with no review step; promotion (phase 4) is the reviewed path.
+        would_have_served:
+          - travel-app:G12
+          - travel-app:V4
+        conflicts_with:
+          - travel-app:P38
+          - travel-app:P15
+    reviewed_by:
+      - id: e07c8a7f-780c-457d-9be9-92412a12eb48
+        date: '2026-12-02T02:46:23.390Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 678d4758-3355-4b11-9a99-58bec8b62c46
+        note: 'Second fix round, M6/M11/m2-m7: checked against U6, U14, U8, U15 and D195.'
   - id: D183
     name: The place picker
     summary: 'Photon search for type-ahead, Nominatim for one-shot geocoding and reverse lookups, a map pin on OSM tiles, current location, or a pasted Plus Code or maps link; everything resolves to {lat, lon, plus_code, osm?}. What leaves the device (P51''s list): Photon reads each search''s text as it is typed, and a location bias if one is sent; Nominatim reads a geocoding query''s text, or for a reverse lookup the exact coordinates looked up (a pin, or the current location); the tile server reads the tile coordinates of every map view, so the area and zoom being looked at; each also sees the device''s IP address and the time. Current location comes from the browser''s own location service; Plus Codes and pasted links resolve on the device.'
@@ -7145,8 +7235,8 @@ decisions:
           - cae5d1d5-2126-4658-874a-962d6f7205dd
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D191
-    name: Not built and given no flex point - conflict-free replicated types and a permissions UI
-    rationale: 'Claude''s call: no plausible near need.'
+    name: No flex point for conflict-free replicated types
+    rationale: 'Claude''s call: D205 declines replicated types for the first builds, and a seam with no caller is cost; this is revisited with D205, when C17 stops holding. The permissions UI that once shared this decision is D211.'
     tags:
       - claude-call
       - extensions
@@ -7175,6 +7265,19 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: d80d30d5-31c9-43f6-ba92-961ce30c41a7
+        date: '2026-12-02T02:45:54.530Z'
+        rationale: 'Second fix round, m7: split; this decision keeps only replicated types, and the permissions UI becomes its own deferred decision tied to phase 4''s sharing.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 54bf09fa-b0cf-47c3-ba43-066bb53845a7
+        date: '2026-12-02T02:46:05.526Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: 6ef48765-c296-4529-a488-a6171e33a44c
         date: '2026-12-02T02:01:17.013Z'
@@ -7192,10 +7295,18 @@ decisions:
         updates_reviewed:
           - 51b404a6-4249-4754-bc79-e01b04537f39
         note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+      - id: 89006d69-dc46-4052-8e14-f44c8679213d
+        date: '2026-12-02T02:46:24.859Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d80d30d5-31c9-43f6-ba92-961ce30c41a7
+        note: 'Second fix round, M6/M11/m2-m7: checked against U6, U14, U8, U15 and D195.'
     considered:
       A flex point for replicated types now:
-        description: Build a seam for conflict-free replicated types and a permissions UI ahead of need.
-        rationale: Rejected. No plausible near need, so even a seam is cost without a caller.
+        description: Build a seam for conflict-free replicated types ahead of need.
+        rationale: Rejected. No caller until D205 is revisited, so even a seam is cost without use.
         would_have_served:
           - travel-app:P4
         conflicts_with:
@@ -7986,3 +8097,32 @@ decisions:
         updates_reviewed:
           - 0bd77a28-9cac-45dd-bf47-8b243746ca11
         note: 'Second fix round, M3/M4/F1/F2/R1: checked against H13, D121-D124 and R21.'
+  - id: D211
+    name: A permissions UI is deferred to the sharing phase
+    disposition: deferred
+    summary: No permissions UI is built before sharing exists. It is built with phase 4's sharing (D195), when a second person can see a user's data.
+    rationale: 'Claude''s call: a permissions UI has nothing to govern until data is shared with another person, and phase 4 plans sharing (D195), so it is deferred to that phase, not ruled out. Revisit trigger: when sharing or a second user is planned (D203).'
+    tags:
+      - claude-call
+      - multi-user
+      - phasing
+    maps_to:
+      - travel-app:G12
+      - travel-app:V1
+      - design:D195
+      - design:D203
+    considered:
+      Build the permissions UI now:
+        description: Ship sharing controls before anything can be shared.
+        rationale: Rejected. It would govern nothing until sharing exists.
+        would_have_served:
+          - travel-app:G12
+        conflicts_with:
+          - travel-app:V1
+    origin:
+      - id: 9a94ab53-067a-4ef6-bf7f-421384af3077
+        date: '2026-12-02T02:45:54.530Z'
+        note: Imported from 2026-12-01-decision-repairs.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com

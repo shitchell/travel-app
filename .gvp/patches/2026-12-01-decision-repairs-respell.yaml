@@ -1,0 +1,28 @@
+# Second fix round, m2/m7: points to the ids assigned on import (H23, D211).
+meta:
+  multi_document: true
+build:
+  document: build
+  patch:
+    decisions:
+    - id: D7
+      summary: The owner's approval is asked only for changes to guiding elements (and for anything that affects a user requirement
+        he stated). Chunk merges, protected-path changes and vocabulary additions that pass the checks merge without it during
+        v0. The gate itself is changed in its own chunk; this records the guidance that chunk follows. A change that removes
+        or weakens a check enforcing one of his stated requirements affects that requirement, so it goes to him under U15
+        (b) (H23); every other gate, hook or protected-path change merges once the checks pass.
+      maps_to:
+      - travel-app:U15
+      - travel-app:U16
+      - travel-app:C24
+      - travel-app:P26
+      - travel-app:H23
+      skip_review: true
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D191
+      rationale: 'Claude''s call: D205 declines replicated types for the first builds, and a seam with no caller is cost;
+        this is revisited with D205, when C17 stops holding. The permissions UI that once shared this decision is D211.'
+      skip_review: true

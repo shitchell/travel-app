@@ -316,7 +316,7 @@ decisions:
         note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D7
     name: The approval gate covers only guiding-element changes; merges to main need no approval in v0
-    summary: The owner's approval is asked only for changes to guiding elements (and for anything that affects a user requirement he stated). Chunk merges, protected-path changes and vocabulary additions that pass the checks merge without it during v0. The gate itself is changed in its own chunk; this records the guidance that chunk follows.
+    summary: The owner's approval is asked only for changes to guiding elements (and for anything that affects a user requirement he stated). Chunk merges, protected-path changes and vocabulary additions that pass the checks merge without it during v0. The gate itself is changed in its own chunk; this records the guidance that chunk follows. A change that removes or weakens a check enforcing one of his stated requirements affects that requirement, so it goes to him under U15 (b) (H23); every other gate, hook or protected-path change merges once the checks pass.
     rationale: 'Owner: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item D, chat reply 4 and "On process and approvals" (he never asked to approve merges, and does not want to). Claude''s call (L0): the gate shrinks to the one thing the owner asked to review.'
     tags:
       - owner-rationale
@@ -327,6 +327,7 @@ decisions:
       - travel-app:U16
       - travel-app:C24
       - travel-app:P26
+      - travel-app:H23
     considered:
       Owner approval for protected paths and vocabulary as well:
         rationale: Rejected by the owner. It asked him to approve work that was ready, which he did not ask for.
@@ -353,6 +354,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 95735715-e194-4952-9623-da59f968c9b9
+        date: '2026-12-02T02:45:54.530Z'
+        rationale: 'Second fix round, m2: says which gate or hook change still goes to the owner, under U15 (b).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 654b8c2a-5085-46ca-afba-3447179195c7
+        date: '2026-12-02T02:46:05.526Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 371ead35-22a3-40a0-ac0c-5aad946950fa
+        date: '2026-12-02T02:46:15.625Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 95735715-e194-4952-9623-da59f968c9b9
+        note: 'Second fix round, M6/M11/m2-m7: checked against U6, U14, U8, U15 and D195.'
   - id: D8
     name: A test branch that always takes pushes and deploys to a test environment is deferred
     disposition: deferred
