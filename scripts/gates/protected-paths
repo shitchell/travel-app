@@ -1,9 +1,9 @@
 # Protected paths (BUILD 6.1): one glob per line over repo-relative paths. `**` matches across
 # directories, `*` within one segment, `?` one character; blank lines and comments are ignored.
-.github/workflows/**
-lefthook.yml
-.claude/settings.json
-.claude/hooks/**
-.claude/agents/**
-scripts/gates/**
-scripts/approve
+#
+# v0 scope: no path patterns. Only the guiding .gvp/ elements (the non-Decision elements and
+# each document's meta, compared by canonical export hash) need the owner's approval; machinery
+# merges to main freely. See travel-data docs/design/DECISIONS-v16.md §Owner review of the
+# stage-1 GVP library.
+#
+# Protecting machinery again is a later decision, made by adding patterns back here.

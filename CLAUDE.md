@@ -25,8 +25,11 @@ BUILD is the build plan; when it and this file disagree, BUILD wins.
 
 - `.ai/STATE.md` has one writer: the main session (L0). Subagents put what L0 needs in their
   reply or report (`.ai/reports/<chunk>.json`); a hook denies their STATE.md writes.
-- Protected paths (`.claude/**` hooks, agents and settings, `lefthook.yml`, `.github/workflows/**`,
-  `scripts/gates/**`) change only on a chunk branch, and merge with the owner's approval.
+- For v0 only the guiding `.gvp/` elements (the non-Decision elements) need the owner's approval
+  to merge; machinery (`.claude/**`, `lefthook.yml`, `.github/workflows/**`, `scripts/gates/**`)
+  merges to main freely (travel-data `docs/design/DECISIONS-v16.md` §Owner review of the stage-1
+  GVP library). `scripts/gates/protected-paths` lists no paths; protecting machinery again means
+  adding patterns back there.
 
 ## The driver
 

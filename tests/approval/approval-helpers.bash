@@ -83,14 +83,21 @@ commit() {
     git commit -q --no-verify -m "$1"
 }
 
-# install_gate [dir]: copy the real gate files that exist in $GATE_SRC (modes kept), its real
-# lefthook.yml, and a stub ci-checks that logs its call and passes.
+# The protected-path list the throwaway repos use: the machinery list the gate shipped with before
+# v0 emptied the live one (the owner's direction, DECISIONS-v16), so the A-cases keep proving the
+# gate's mechanics on real protected paths. The live list is checked in live-list.bats.
+FIXTURE_PATHS="$BATS_TEST_DIRNAME/fixtures/protected-paths"
+
+# install_gate [dir]: copy the real gate files that exist in $GATE_SRC (modes kept), the fixture
+# protected-path list over the copied live one, its real lefthook.yml, and a stub ci-checks that
+# logs its call and passes.
 install_gate() {
     local d=${1:-.} f
     mkdir -p "$d/scripts/gates"
     for f in "${GATE_FILES[@]}"; do
         if [[ -e $GATE_SRC/$f ]]; then cp -p "$GATE_SRC/$f" "$d/$f"; fi
     done
+    cp "$FIXTURE_PATHS" "$d/scripts/gates/protected-paths"
     cp "$GATE_SRC/lefthook.yml" "$d/lefthook.yml"
     printf '#!/usr/bin/env bash\necho "ci-checks $*" >>"$CI_RUNS"\n' >"$d/scripts/gates/ci-checks"
     chmod +x "$d/scripts/gates/ci-checks"

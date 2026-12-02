@@ -87,7 +87,7 @@ msg_check() {
 # ---------------------------------------------------------------- travel-data through lefthook
 
 # td_setup: a throwaway travel-data-shaped repo: travel-data's real gate files, lefthook.yml and
-# ci-checks (no stub), on an empty seeded root; the baseline is on chunk/1-td, checked out (the
+# ci-checks (no stub; the fixture protected-path list), on an empty seeded root; the baseline is on chunk/1-td, checked out (the
 # seeded main has no scripts/approve yet, so the owner approves from the branch, as in stage 0).
 td_setup() {
     GATE_SRC=$TD
@@ -100,6 +100,9 @@ td_setup() {
         .github/workflows/ci.yml; do
         cp -p "$TD/$f" "$f"
     done
+    # travel-data's live list is empty for v0; the fixture list gives the baseline protected paths,
+    # so A1/A2 still prove travel-data's own gate refuses and passes through its lefthook.
+    cp "$FIXTURE_PATHS" scripts/gates/protected-paths
     printf '{"a": 1}\n' >catalog.json
     commit 'chore: travel-data baseline'
 }
