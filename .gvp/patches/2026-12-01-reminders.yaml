@@ -1,0 +1,69 @@
+# Owner review 2026-12-01, sheet item 5 and chat reply 1: what a reminder is and when it fires.
+meta:
+  multi_document: true
+project:
+  document: travel-app
+  patch:
+    user_requirements:
+      - id: "?u_reminder"
+        name: A reminder can carry a time, a location, or both
+        statement: A reminder can carry a time, a location, or both. With only a time, it fires at that wall-clock time in the zone the device currently reports. With only a location, it fires the next time the user is at that location. With both, it fires at that time if the user is also at that location.
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 1 (and sheet item 5)
+        tags: [owner-rationale, reminders, time, location]
+        requires_decision: true
+        maps_to: [travel-app:V4]
+    heuristics:
+      - id: H15
+        statement: If a time is tied to a place or a scheduled event (a flight, an opening hour, a booking), resolve it in that place's zone. If it is tied to the person rather than a place (a time-only reminder, a daily routine, today, now), resolve it in the zone the device currently reports.
+        maps_to: [travel-app:P16, travel-app:V4, travel-app:C12, "?u_reminder"]
+        update_rationale: The person's side now names its signal - the zone the device reports - as the owner's reminder requirement states (owner review 2026-12-01, chat reply 1). This removes the device-zone versus itinerary-zone split between D56 and D132.
+    principles:
+      - id: P16
+        statement: Dates and wall-clock times that belong to a place resolve in its zone through one fixed chain. A time with no place (a time-only reminder, today, now) resolves in the zone the device currently reports. Day arithmetic is calendar-aware, comparisons of local values are wall-clock, and absolute moments are compared only as instants.
+        update_rationale: Scoped to times that belong to a place, and names the device's zone for times that don't, following the owner's reminder requirement (owner review 2026-12-01, chat reply 1).
+design:
+  document: design
+  patch:
+    decisions:
+      - id: D56
+        name: Time-only reminders, today and now follow the zone the device reports
+        summary: A reminder with only a time fires at that wall-clock time in the zone the device currently reports, and today and now use the same zone; a recurring Task's reminders do too (a daily 21:00 means 21:00 wherever the user is). Each reminder occurrence has its own id, and the device stores and queues the moment it fires as a UTC instant, working it out again when the reminder or the device's zone changes, so working it out again replaces a queued push instead of adding a second one.
+        rationale: "Owner: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", chat reply 1 (what a reminder's time means) and sheet item 5 (store and push instants; give each reminder its own id). Claude's call (the device works it out): the device is the one party that knows its zone, so it computes the instant."
+        tags: [owner-rationale, claude-call, time, reminders]
+        maps_to: [travel-app:G1, travel-app:V4, travel-app:P16, travel-app:H15, "?u_reminder"]
+        considered:
+          Resolve routines in the itinerary's zone (the Leg covering the day):
+            description: The zone chain's current-location step, from the trip's Legs.
+            rationale: Rejected. It disagrees with the device whenever plans change, and the owner's requirement names the device's zone.
+            would_have_served: [travel-app:P3]
+            conflicts_with: ["?u_reminder", travel-app:V4]
+        update_rationale: Reworked to the owner's reminder requirement (owner review 2026-12-01, chat reply 1) - the device's reported zone, UTC instants and a per-occurrence id - which removes the conflict with D132 the consistency review found.
+      - id: D132
+        name: Push subscriptions go to the sender's one subscribe endpoint
+        summary: "The endpoint accepts a device's push subscription and, for the opt-in sealed queue, the device's encrypted queue items (each an opaque occurrence id, a delivery slot and ciphertext). Rate-limited, authenticated by the push sender token, CORS for the allowlisted origin; re-POST on pushsubscriptionchange. The sender learns no zone and no content: the device computes every instant (D56, D207)."
+        rationale: "Claude's call: one small endpoint keeps the sender's surface minimal, and with the device computing reminders the sender needs nothing beyond a subscription and sealed items."
+        tags: [claude-call, reminders]
+        maps_to: [travel-app:C5, travel-app:V11, travel-app:P22, "travel-app:P51", design:D207]
+        considered:
+          Subscriptions as ops in the data repo:
+            rationale: "Claude's call: the sender would need repo read access just to learn subscriptions, coupling push to git."
+            would_have_served: [travel-app:P32, travel-app:V1]
+            conflicts_with: [travel-app:V11, travel-app:P51, travel-app:P33]
+        update_rationale: No longer reports the device's zone, since the device computes every reminder (owner review 2026-12-01, sheet item 5, chat replies 1 and 6). Records what the rejected alternative would have served.
+      - id: "?d_loc_reminders"
+        name: Location reminders fire on the app's foreground location check; a closed web app can't fire them
+        summary: A reminder with a location fires when the foreground location check (D176) next places the user there, which needs the app open and location on (U9). A reminder with a time and a location fires at that time if the check, run then, places the user there; while the app is closed nothing can check location (C3), so such a reminder is not queued for push, and if its time passed unchecked the app shows it as missed at the next open. The LocationProvider seam (D179) is where a native shell could fire location reminders while closed.
+        rationale: "Owner requirement: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", chat reply 1. Claude's call on the mechanism: the web has no background geolocation (C3), so this is the most of the requirement a web app can meet; the gap is a stated limit."
+        tags: [owner-rationale, claude-call, reminders, location]
+        maps_to: ["?u_reminder", travel-app:C3, travel-app:U9, design:D176, design:D179]
+        considered:
+          Background geofencing through a native shell:
+            description: A thin native shell watches geofences and fires location reminders while the app is closed.
+            rationale: Not built (D204). It is the one route to the closed-app half of the requirement, and stays open through the LocationProvider seam.
+            would_have_served: ["?u_reminder"]
+            conflicts_with: [travel-app:U3, travel-app:V1]
+          Push a time-and-location reminder without checking location:
+            description: Deliver it at its time through the sealed queue whatever the location.
+            rationale: Rejected. It would fire when the user is elsewhere, which the requirement rules out.
+            would_have_served: [travel-app:C5]
+            conflicts_with: ["?u_reminder"]

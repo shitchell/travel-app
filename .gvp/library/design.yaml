@@ -1729,16 +1729,19 @@ decisions:
           email: maintainer@example.com
         skip_review: true
   - id: D56
-    name: today and now follow the current location's zone; recurring Tasks fire there
-    rationale: 'Claude''s call: a daily 21:00 reminder means 21:00 wherever the user is.'
+    name: Time-only reminders, today and now follow the zone the device reports
+    rationale: 'Owner: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 1 (what a reminder''s time means) and sheet item 5 (store and push instants; give each reminder its own id). Claude''s call (the device works it out): the device is the one party that knows its zone, so it computes the instant.'
     tags:
+      - owner-rationale
       - claude-call
       - time
+      - reminders
     maps_to:
       - travel-app:G1
       - travel-app:V4
       - travel-app:P16
       - travel-app:H15
+      - travel-app:U12
     origin:
       - id: 03448914-4416-4239-8412-306474077752
         date: '2026-12-01T02:53:14.794Z'
@@ -1754,6 +1757,38 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 1dbf31d1-bc8f-4b8b-9c8a-6fbf95a73b04
+        date: '2026-12-02T02:06:15.390Z'
+        rationale: Reworked to the owner's reminder requirement (owner review 2026-12-01, chat reply 1) - the device's reported zone, UTC instants and a per-occurrence id - which removes the conflict with D132 the consistency review found.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 5e1a0000-7a55-4b30-8579-044bec60cc28
+        date: '2026-12-02T02:06:17.212Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    summary: A reminder with only a time fires at that wall-clock time in the zone the device currently reports, and today and now use the same zone; a recurring Task's reminders do too (a daily 21:00 means 21:00 wherever the user is). Each reminder occurrence has its own id, and the device stores and queues the moment it fires as a UTC instant, working it out again when the reminder or the device's zone changes, so working it out again replaces a queued push instead of adding a second one.
+    considered:
+      Resolve routines in the itinerary's zone (the Leg covering the day):
+        rationale: Rejected. It disagrees with the device whenever plans change, and the owner's requirement names the device's zone.
+        description: The zone chain's current-location step, from the trip's Legs.
+        would_have_served:
+          - travel-app:P3
+        conflicts_with:
+          - travel-app:U12
+          - travel-app:V4
+    reviewed_by:
+      - id: d4e1cf26-28af-4a2f-ae32-2c63d7377ade
+        date: '2026-12-02T02:06:21.181Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1dbf31d1-bc8f-4b8b-9c8a-6fbf95a73b04
+        note: 'Owner review 2026-12-01, chat reply 1 and sheet item 5 applied: reminder semantics.'
   - id: D57
     name: Calendar-day arithmetic through days_before and days_after
     summary: The validator warns on fixed-hour duration arithmetic over date fields.
@@ -4300,8 +4335,8 @@ decisions:
         note: 'Owner review 2026-12-01, sheet items 1 and 2 and chat replies 5 to 7 applied: privacy and trust.'
   - id: D132
     name: Push subscriptions go to the sender's one subscribe endpoint
-    summary: Rate-limited, authenticated by the push sender token, CORS for the allowlisted origin; re-POST on pushsubscriptionchange; the subscribe call reports the device's zone.
-    rationale: Claude's call.
+    summary: 'The endpoint accepts a device''s push subscription and, for the opt-in sealed queue, the device''s encrypted queue items (each an opaque occurrence id, a delivery slot and ciphertext). Rate-limited, authenticated by the push sender token, CORS for the allowlisted origin; re-POST on pushsubscriptionchange. The sender learns no zone and no content: the device computes every instant (D56, D207).'
+    rationale: 'Claude''s call: one small endpoint keeps the sender''s surface minimal, and with the device computing reminders the sender needs nothing beyond a subscription and sealed items.'
     tags:
       - claude-call
       - reminders
@@ -4309,9 +4344,18 @@ decisions:
       - travel-app:C5
       - travel-app:V11
       - travel-app:P22
+      - travel-app:P51
+      - design:D207
     considered:
       Subscriptions as ops in the data repo:
         rationale: 'Claude''s call: the sender would need repo read access just to learn subscriptions, coupling push to git.'
+        would_have_served:
+          - travel-app:P32
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:V11
+          - travel-app:P51
+          - travel-app:P33
     origin:
       - id: 06966945-3955-4906-8208-848439874332
         date: '2026-12-01T02:53:14.794Z'
@@ -4319,6 +4363,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 8fbf17b2-93a2-4243-bd33-d6c12469c952
+        date: '2026-12-02T02:06:15.390Z'
+        rationale: No longer reports the device's zone, since the device computes every reminder (owner review 2026-12-01, sheet item 5, chat replies 1 and 6). Records what the rejected alternative would have served.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 5d2239b8-544e-4f5f-8186-8725cde4350e
+        date: '2026-12-02T02:06:19.695Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8fbf17b2-93a2-4243-bd33-d6c12469c952
+        note: 'Owner review 2026-12-01, chat reply 1 and sheet item 5 applied: reminder semantics.'
   - id: D133
     name: Every push shows a notification; data-updated pushes are coalesced
     rationale: 'Claude''s call (review round 2): browsers forbid silent pushes.'
@@ -6758,6 +6818,52 @@ decisions:
     updated_by:
       - id: 00df616b-13ca-4463-aefb-2e391a330a0e
         date: '2026-12-02T02:04:05.350Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+  - id: D209
+    name: Location reminders fire on the app's foreground location check; a closed web app can't fire them
+    summary: A reminder with a location fires when the foreground location check (D176) next places the user there, which needs the app open and location on (U9). A reminder with a time and a location fires at that time if the check, run then, places the user there; while the app is closed nothing can check location (C3), so such a reminder is not queued for push, and if its time passed unchecked the app shows it as missed at the next open. The LocationProvider seam (D179) is where a native shell could fire location reminders while closed.
+    rationale: 'Owner requirement: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 1. Claude''s call on the mechanism: the web has no background geolocation (C3), so this is the most of the requirement a web app can meet; the gap is a stated limit.'
+    tags:
+      - owner-rationale
+      - claude-call
+      - reminders
+      - location
+    maps_to:
+      - travel-app:U12
+      - travel-app:C3
+      - travel-app:U9
+      - design:D176
+      - design:D179
+    considered:
+      Background geofencing through a native shell:
+        rationale: Not built (D204). It is the one route to the closed-app half of the requirement, and stays open through the LocationProvider seam.
+        description: A thin native shell watches geofences and fires location reminders while the app is closed.
+        would_have_served:
+          - travel-app:U12
+        conflicts_with:
+          - travel-app:U3
+          - travel-app:V1
+      Push a time-and-location reminder without checking location:
+        rationale: Rejected. It would fire when the user is elsewhere, which the requirement rules out.
+        description: Deliver it at its time through the sealed queue whatever the location.
+        would_have_served:
+          - travel-app:C5
+        conflicts_with:
+          - travel-app:U12
+    origin:
+      - id: b04ee35c-3c26-484c-8f6e-51a79c5ea2c3
+        date: '2026-12-02T02:06:15.390Z'
+        note: Imported from 2026-12-01-reminders.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: cd4b5ed0-e88d-4b96-adcb-b20646f077b3
+        date: '2026-12-02T02:06:17.212Z'
         rationale: skip-review update
         by:
           name: maintainer
