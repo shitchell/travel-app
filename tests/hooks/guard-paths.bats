@@ -3,6 +3,9 @@
 # synthetic PreToolUse stdin against a scratch tree of the three repos.
 
 setup_file() {
+    # The tests share one scratch tree built here, so they run in order (the file still runs
+    # beside the other suites under scripts/test-bats' --jobs).
+    export BATS_NO_PARALLELIZE_WITHIN_FILE=true
     load helpers
     export T="$BATS_FILE_TMPDIR"
     build_tree "$T"
@@ -365,7 +368,9 @@ planted() { cat "$ROOT/tests/fixtures/genericness/planted/$1"; }
 @test "generic: generic text is allowed" {
     run_hook guard-generic.sh "$(write_input "$WT/notes.md" 'The trip plan lists every stop.' "$WT")"
     allowed
-    run_hook guard-generic.sh "$(hook_input Edit "$(jq -nc --arg f "$WT/plan.md" \
+    # Its own file: the Edit must apply (old_string present) for the result to be scanned.
+    echo 'The trip plan lists one stop.' >"$WT/plan-generic.md"
+    run_hook guard-generic.sh "$(hook_input Edit "$(jq -nc --arg f "$WT/plan-generic.md" \
         '{file_path: $f, old_string: "one", new_string: "every", replace_all: true}')" "$WT")"
     allowed
 }

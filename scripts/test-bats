@@ -78,6 +78,8 @@ for _ in $(seq 50); do
     sleep 0.1
 done
 echo
+grep -qs '</testsuites>' "$report/report.xml" ||
+    echo "test-bats: WARNING: bats' junit report is missing or incomplete; the slowest-files list may be short"
 echo "test-bats: slowest files (sum of their tests' times):"
 # Each <testsuite> line carries its file name and total time.
 sed -n 's/.*<testsuite name="\([^"]*\)".* time="\([0-9.]*\)".*/\2 \1/p' "$report/report.xml" 2>/dev/null |

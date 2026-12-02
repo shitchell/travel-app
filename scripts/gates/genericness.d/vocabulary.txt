@@ -623,5 +623,6 @@ tunable
 formatter
 junit
 nproc
+parallelize
 passthrough
 testsuite
