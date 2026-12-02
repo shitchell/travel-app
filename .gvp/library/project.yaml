@@ -332,6 +332,23 @@ goals:
         updates_reviewed:
           - af61222a-ad90-4721-bd47-22f4ba5858eb
         note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
+  - id: G15
+    name: Location reminders and notifications work in real time
+    statement: Reminders and notifications tied to a location fire when the user gets there, in real time, whether or not the app is open. Until a native shell exists, the closed-app half is a stated limit.
+    rationale: see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 1
+    tags:
+      - owner-rationale
+      - reminders
+      - location
+    maps_to:
+      - travel-app:U12
+    origin:
+      - id: bedb17c0-b0ad-4a9e-be11-7919bb7d6db0
+        date: '2026-12-02T18:32:39.703Z'
+        note: Imported from 2026-12-02-owner-review-v2.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
 exclusions:
   - id: X1
     name: 'Retired: reclassified as D203'
@@ -6164,3 +6181,21 @@ user_requirements:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+  - id: U17
+    name: An in-app page says who can access which data
+    statement: The app has a "how we use your data" page. It lists every party with access to any of the user's data - the deployment's own server, the host of the private data, each third-party service, the relay and the push service - and, for each one, exactly which data it can see.
+    rationale: see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 2
+    tags:
+      - owner-rationale
+      - multi-user
+      - ui
+    requires_decision: true
+    maps_to:
+      - travel-app:V11
+    origin:
+      - id: 0ef7e876-9133-43c0-9328-db109f37cc19
+        date: '2026-12-02T18:32:39.703Z'
+        note: Imported from 2026-12-02-owner-review-v2.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com

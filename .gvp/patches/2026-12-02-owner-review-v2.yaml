@@ -1,0 +1,121 @@
+# Owner review v2 of the stage-1 GVP library: answer 1 (place reminders while the app is closed),
+# answer 2 (outside lookups) and answer 3 (keep these elements project level; nothing to move).
+meta:
+  multi_document: true
+project:
+  document: travel-app
+  patch:
+    goals:
+      - id: G15
+        name: Location reminders and notifications work in real time
+        statement: Reminders and notifications tied to a location fire when the user gets there, in real time, whether or not the app is open. Until a native shell exists, the closed-app half is a stated limit.
+        rationale: see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 1
+        tags: [owner-rationale, reminders, location]
+        maps_to: [travel-app:U12]
+    user_requirements:
+      - id: U17
+        name: An in-app page says who can access which data
+        statement: The app has a "how we use your data" page. It lists every party with access to any of the user's data - the deployment's own server, the host of the private data, each third-party service, the relay and the push service - and, for each one, exactly which data it can see.
+        rationale: see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 2
+        tags: [owner-rationale, multi-user, ui]
+        requires_decision: true
+        maps_to: [travel-app:V11]
+design:
+  document: design
+  patch:
+    decisions:
+      - id: D212
+        name: The web app is wrapper-ready - platform features sit behind adapter seams
+        disposition: accepted
+        summary: The app stays a web app (U3). Feature code reaches every platform feature it uses - location, notifications, background work and device storage - only through an adapter seam (the LocationProvider of D179, the Doorbell of D115, and one each for background work and storage), never by calling the browser API directly. A seam with a single implementation is declared as a type only (P4). A native wrapper that hosts the same web code (Capacitor or similar) can then put native implementations behind those seams without a rewrite; the closed-app half of U12 (D209) is the first gap it would close.
+        rationale: 'Claude''s call. The one gap the web app can''t close, location while the app is closed (C3), is a platform capability, not a UI one, so the way to keep a native app cheap later is to isolate platform access, not to change the UI stack. Cheap seams now (P4) turn a later wrapper into an adapter swap, and its cost is paid only if D204''s revisit trigger fires (P10, V1). Prompted by the owner''s question whether to start in a native framework: see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 1.'
+        tags: [claude-call, architecture, location, reminders]
+        maps_to: [travel-app:U3, travel-app:C3, travel-app:G15, travel-app:P4, travel-app:P10, travel-app:V1]
+        considered:
+          Build in React Native now:
+            description: Write the app in React Native (or a similar native framework) from the start, so that a native app later needs no port.
+            rationale: Rejected for now. It redoes the UI stack (D78), adds a second rendering target beside the web build that U3 still requires, and brings native build machinery now, for a need that may never arrive. The seams keep the same native path open for less.
+            would_have_served: [travel-app:G15, travel-app:U12]
+            conflicts_with: [travel-app:P10, travel-app:V1, travel-app:P4]
+          Feature code calls browser APIs directly:
+            description: Geolocation, push, background sync and storage are called wherever a feature needs them.
+            rationale: Rejected. Cheapest today, but a native wrapper later would mean finding and rewriting every call site.
+            would_have_served: [travel-app:V1]
+            conflicts_with: [travel-app:P4, travel-app:G15]
+      - id: D213
+        name: The data-use page is generated from the outside-sends list
+        disposition: accepted
+        summary: The "how we use your data" page (U17) is built from the same list P51's check maintains - every place data leaves the device or the private store, with the party there and what it can read - kept as one data file, not as prose. The build joins it with the deployment config (D90), so the page names this deployment's own server, data host, relay, push service and each configured third-party service, and shows whether each lookup is on or off for the user. The CSP allowlist (D87) is checked against the list, so a host the app can reach that the list does not name fails the build.
+        rationale: 'Claude''s call. One home for the list (P3) means the page, the P51 check and the CSP can''t disagree; tying the list to the allowlist makes a new outside host fail the build until it is described, so the page can''t drift from what the app sends.'
+        tags: [claude-call, multi-user, ui, deployment]
+        maps_to: [travel-app:U17, travel-app:V11, travel-app:P51, travel-app:P3, design:D87, design:D90]
+        considered:
+          A hand-written page:
+            description: Write the page as prose and update it when a service changes.
+            rationale: Rejected. It drifts the first time a service is added or a config points elsewhere, and nothing catches it.
+            would_have_served: [travel-app:V1]
+            conflicts_with: [travel-app:P3, travel-app:P51]
+      - id: D204
+        summary: There is no native app or native shell in v0. Capabilities only a native shell could add stay behind seams, and platform features sit behind adapter seams (D212), so a native wrapper can host the same web code later.
+        rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §12.6 and §16.4): a web app meets every v0 need; the one capability that would justify a native shell is background geolocation, which stays behind a provider seam (D119, D179). The owner accepted the closed-app limit this leaves for v0, and gave the revisit trigger: see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 1. Revisit trigger: when the features foregone for lack of a native app add up to enough to outweigh an install and a native build. Foregone so far: the closed-app half of U12 (D209, toward G15).'
+        tags: [owner-rationale, claude-call, architecture]
+        maps_to: [travel-app:C3, travel-app:U3, travel-app:V1, travel-app:G15, design:D212]
+        update_rationale: 'Owner review v2, answer 1: the closed-app limit is accepted for v0, the revisit trigger is the owner''s (foregone features stack up), and the wrapper-ready seams (D212) are linked.'
+      - id: D209
+        summary: A reminder with a location fires when the foreground location check (D176) next places the user there, which needs the app open and location on (U9). A reminder with a time and a location fires at that time if the check, run then, places the user there; while the app is closed nothing can check location (C3), so such a reminder is not queued for push, and if its time passed unchecked the app shows it as missed at the next open. The LocationProvider seam (D179, D212) is where a native wrapper could fire location reminders while closed.
+        rationale: 'Owner requirement: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 1. Claude''s call on the mechanism: the web has no background geolocation (C3), so this is the most of the requirement a web app can meet; the gap is a stated limit. The owner accepted that limit for v0 and prefers real-time location notifications (G15): see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 1. The gap is the first entry on D204''s revisit trigger.'
+        maps_to: [travel-app:U12, travel-app:C3, travel-app:U9, design:D176, design:D179, travel-app:G15, design:D212]
+        considered:
+          Background geofencing through a native shell:
+            rationale: Not built in v0 (D204; the owner accepted the limit for v0). It is the one route to the closed-app half of the requirement, it counts toward D204's revisit trigger, and the seams (D179, D212) keep it an adapter swap.
+            description: A thin native shell watches geofences and fires location reminders while the app is closed.
+            would_have_served: [travel-app:U12, travel-app:G15]
+            conflicts_with: [travel-app:U3, travel-app:V1]
+          Push a time-and-location reminder without checking location:
+            rationale: Rejected. It would fire when the user is elsewhere, which the requirement rules out.
+            description: Deliver it at its time through the sealed queue whatever the location.
+            would_have_served: [travel-app:C5]
+            conflicts_with: [travel-app:U12]
+        update_rationale: 'Owner review v2, answer 1: the closed-app limit is accepted for v0; maps the owner''s real-time preference (G15) and the wrapper-ready seams (D212).'
+      - id: D183
+        summary: 'Photon search for type-ahead, Nominatim for one-shot geocoding and reverse lookups, a map pin on OSM tiles, current location, or a pasted Plus Code or maps link; everything resolves to {lat, lon, plus_code, osm?}. Outside lookups are opt-in: place search, address and pin lookups, and the map each send nothing until the user enables them in settings; until then a place comes from current location, a pasted Plus Code or maps link, or typed coordinates. What leaves the device once enabled (P51''s list): Photon reads each search''s text as it is typed, and a location bias if one is sent; Nominatim reads a geocoding query''s text, or for a reverse lookup the exact coordinates looked up (a pin, or the current location); the tile server reads the tile coordinates of every map view, so the area and zoom being looked at; each also sees the device''s IP address and the time. Current location comes from the browser''s own location service; Plus Codes and pasted links resolve on the device.'
+        rationale: 'Owner, for OpenStreetMap: see travel-data docs/design/DESIGN-v20.md §17.2. Claude''s call (the services, by their terms and CORS). The sends listed in the summary are the privacy cost of free services that need no key (P50) against minimal trust (V11, P51). Owner, for making them opt-in (the value trade-off): see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 2. Each send happens only after the user enables it, so it is opted in (P51), and the data-use page lists it (U17, D213).'
+        maps_to: [travel-app:C16, travel-app:P50, travel-app:G12, travel-app:V11, travel-app:P51]
+        considered:
+          On by default, as a named limit:
+            description: Search, lookups and the map work out of the box, and the sends are recorded as a named limit.
+            rationale: Rejected by the owner's answer (opt-in). One less step, but data leaves the device before the user has chosen it.
+            would_have_served: [travel-app:G12, travel-app:V1]
+            conflicts_with: [travel-app:V11, travel-app:P51]
+          Geocoding and tile servers the deployment runs itself:
+            description: Self-host or proxy Photon, Nominatim and tiles, so no third party sees a query.
+            rationale: Not the default. It needs a server beyond the static baseline and an operator to run it; a deployment can still point the config at one (D90).
+            would_have_served: [travel-app:V11, travel-app:P51]
+            conflicts_with: [travel-app:P31, travel-app:V10, travel-app:V1]
+          Bundled offline geodata and map tiles:
+            description: Ship place names and tiles with the app, so nothing is sent.
+            rationale: Not built. World geodata and tiles are far too large to cache on a phone.
+            would_have_served: [travel-app:V11, travel-app:U4]
+            conflicts_with: [travel-app:C20]
+        update_rationale: 'Owner review v2, answer 2: outside lookups are opt-in, replacing the pending note; the on-by-default option is recorded as considered.'
+      - id: D185
+        summary: 'Photon or Nominatim for names, hierarchy and geo; computed plus code; offline tz lookup; bundled CLDR data; Open-Meteo for climate; a static plugs table; not-seedable attributes are optional wizard questions. Seeders that send anything run only when the user taps to seed a place, one place at a time; the on-device seeders (time zone, plus code, CLDR data, plugs table) run when a location is created, since they send nothing. What leaves the device when the user seeds a place (P51''s list): Photon or Nominatim read the place''s name or coordinates, and Open-Meteo reads its coordinates and the period asked for, so together they see the trip''s destinations, close to when the trip is planned; each also sees the IP address and the time.'
+        rationale: 'Claude''s call: seeding fills the facts a person would otherwise look up, from services that need no key (P50), and seeded values never displace a person''s edit (R21). The sends listed in the summary are its privacy cost (V11, P51). Owner, for seeding only on a tap per place (the value trade-off): see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 2. Running the on-device seeders at once is Claude''s call: they send nothing.'
+        tags: [owner-rationale, claude-call, places, extensions]
+        maps_to: [travel-app:G12, travel-app:V5, travel-app:R23, travel-app:R21, travel-app:V11, travel-app:P51]
+        considered:
+          Seed automatically when a location is created:
+            description: Every seeder, outside lookups included, runs as soon as a location is added.
+            rationale: Rejected by the owner's answer (opt-in). It saves a tap per place, but sends the trip's destinations without the user asking.
+            would_have_served: [travel-app:G12, travel-app:V1]
+            conflicts_with: [travel-app:V11, travel-app:P51]
+        update_rationale: 'Owner review v2, answer 2: seeding that sends anything runs on a tap per place, replacing the pending note; automatic seeding is recorded as considered.'
+      - id: D186
+        summary: 'Open-Meteo''s free climate API seeds a location''s climate, only when the user taps to seed that place (D185). What leaves the device then (P51''s list): the coordinates of the seeded location and the period asked for, so the trip''s destinations, plus the IP address and the time.'
+        rationale: 'Owner accepted its non-commercial terms without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §17.3; a paid service would swap it. Owner, for making the lookup opt-in: see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 2.'
+        tags: [option-pick, owner-rationale, places]
+        update_rationale: 'Owner review v2, answer 2: the climate lookup is opt-in (a tap per place), replacing the pending note.'
+      - id: D90
+        summary: Validated against schema/deploy-config.json; every block optional (an empty config gives a clean working setup); only public values (URLs, the VAPID public key); public third-party services have schema defaults. Those defaults only name the services; each outside lookup listed in D183, D185 and D186 stays off until the user enables it, so an empty config sends nothing to a third-party service on its own. A deployment can point each service elsewhere or leave it unset.
+        rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Generic app (§10.1). Claude''s call on the defaults: a clean working setup can offer place search and maps, and the free services need no key. Owner, for keeping outside lookups opt-in: see travel-data docs/design/DECISIONS-v17.md, section "Owner review v2 of the stage-1 GVP library (2026-12-02)", answer 2.'
+        update_rationale: 'Owner review v2, answer 2: the services'' defaults name them but turn nothing on; outside lookups are opt-in, replacing the pending note.'
