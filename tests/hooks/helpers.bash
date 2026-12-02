@@ -90,3 +90,10 @@ allowed() {
         return 1
     fi
 }
+
+# put_list <tree> <content>: write <content> as the tree's scripts/gates/protected-paths (the list
+# guard-protected reads from the target worktree's top level).
+put_list() {
+    mkdir -p "$1/scripts/gates"
+    printf '%s' "$2" >"$1/scripts/gates/protected-paths"
+}
