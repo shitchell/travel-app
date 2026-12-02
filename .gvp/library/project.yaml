@@ -2035,9 +2035,9 @@ principles:
           email: maintainer@example.com
         skip_review: true
   - id: P38
-    name: One writer per namespace
-    statement: Every file, folder or namespace that changes has exactly one writer (a device, the CLI, CI, or one user), and other writers add their own namespace instead of writing into it. Shared things change only through the single writer or an explicit promotion.
-    rationale: 'Comparator (loop 1). Generalizes R11 and R12: D108 (the CLI ''never writes into a phone''s file''), D182 (the browser writes only the user''s overlay; additions stay there until promoted), D17 (personal facts go in the user''s overlay, not the shared record), D104 (a fresh install never adopts an old device''s file).'
+    name: One writer per machine-written namespace
+    statement: Every file, folder or namespace that a machine writes (a device's op files, the CLI's relayed file, CI's folded tables and bundle, one user's overlay) has exactly one writer, and other writers add their own namespace instead of writing into it. Shared things change only through the single writer or an explicit promotion. The named exception is authored files (trips, kits, roles, relations and the like) - a person or an AI assistant may edit them directly, and CI also folds authoring ops into them; the validator runs either way.
+    rationale: 'Comparator (loop 1), Claude''s call. Generalizes R11 and R12: D108 (the CLI ''never writes into a phone''s file''), D182 (the browser writes only the user''s overlay; additions stay there until promoted), D17 (personal facts go in the user''s overlay, not the shared record), D104 (a fresh install never adopts an old device''s file). Scoped to machine writers and op streams, with authored files as the named exception, on the owner''s pick (option pick): see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 8.'
     maps_to:
       - travel-app:R11
       - travel-app:R12
@@ -2045,6 +2045,7 @@ principles:
       - travel-app:C17
     tags:
       - claude-call
+      - option-pick
       - data
       - sync
       - edits
@@ -2062,6 +2063,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 490dcceb-aefb-4b4c-a279-95a85a09c8b2
+        date: '2026-12-02T02:09:41.936Z'
+        rationale: Scoped to machine writers and op streams, with authored files as the named exception, on the owner's pick of option A (owner review 2026-12-01, sheet item 8).
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: e32215b9-bf44-45b2-acfa-1742671e73dd
         date: '2026-12-02T02:02:50.013Z'
@@ -2071,6 +2078,14 @@ principles:
         updates_reviewed:
           - d3d6e179-bb42-4b2a-822a-2e9aa3bef232
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 3a741e7d-de8d-43eb-9e68-aaacfa031f89
+        date: '2026-12-02T02:09:46.189Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 490dcceb-aefb-4b4c-a279-95a85a09c8b2
+        note: 'Owner review 2026-12-01, sheet item 8 applied: direct edits to authored files.'
   - id: P39
     name: Every shortcut has a manual path that is always there
     statement: 'Any automatic, shortcut, optional or one-time path (detection, a tab bar, a first-run page, a subscribed feed, a relay) has an equivalent manual path the user can always reach. Turning off, losing or skipping the shortcut never strands a feature, a page or a setting. The check: with each shortcut turned off, lost or skipped, the same feature, page or setting is reachable through Settings or the app''s ordinary navigation.'
@@ -2545,12 +2560,14 @@ rules:
           email: maintainer@example.com
   - id: R5
     name: Every edit is an op
-    statement: Every change to editable data (ticks, ratings, visits, settings, layout, authoring, and edits made by an AI assistant) is recorded as an op in the append-only log.
+    statement: Every change to editable data (ticks, ratings, visits, settings, layout) and every authoring change made through the app or the CLI is recorded as an op in the append-only log. Authored files may also be edited directly by a person or an AI assistant; the validator runs either way.
     maps_to:
       - travel-app:G9
       - travel-app:V5
       - travel-app:V3
     tags:
+      - claude-call
+      - option-pick
       - edits
     origin:
       - id: 92590611-8767-4472-8454-453726209599
@@ -2559,6 +2576,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §13.1): one record of change per datum keeps sync and folding uniform across devices. Scoped on the owner''s pick (option pick): see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 8 - direct edits to authored files stay allowed.'
+    updated_by:
+      - id: f42fa6c9-566d-427d-a799-b83d0c35cbab
+        date: '2026-12-02T02:09:41.936Z'
+        rationale: Scoped so direct edits to authored files are allowed alongside ops, on the owner's pick of option A (owner review 2026-12-01, sheet item 8).
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: f86ce1b0-6008-448f-b62a-3c8f2e472dac
+        date: '2026-12-02T02:09:47.653Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f42fa6c9-566d-427d-a799-b83d0c35cbab
+        note: 'Owner review 2026-12-01, sheet item 8 applied: direct edits to authored files.'
   - id: R6
     name: Ops are append-only within a version
     statement: An op, once written, is never rewritten or moved within a v0 version. A breaking v0 version may rebase the log with a one-off script (D9); git history itself is never rewritten, so the history before a rebase stays in git.

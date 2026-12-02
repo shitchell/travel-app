@@ -7006,3 +7006,35 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+  - id: D210
+    name: Authored files may be edited directly, by a person or an AI assistant; the validator runs either way
+    summary: Authored data (trips, kits, roles, relations) is authoritative in files (D127). Besides authoring ops folded in by CI, a person or an AI assistant may edit those files directly and commit them; the pre-commit validator and the data repo's CI check the result exactly as they check a fold. Editable fields (ticks, ratings, visits, settings, layout) still change only through ops.
+    rationale: 'On the owner''s pick of option A (option pick): see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 8. Claude''s call: authored files are hand-edited in practice, and the validator guards both paths, so forcing every edit through ops adds machinery for no extra safety.'
+    tags:
+      - option-pick
+      - claude-call
+      - edits
+      - authoring
+    maps_to:
+      - travel-app:G2
+      - travel-app:V1
+      - travel-app:P38
+      - travel-app:R5
+      - design:D127
+      - design:D76
+    considered:
+      Every change is an op, AI edits included:
+        description: The AI assistant edits authored data only through op-emitting commands, never the files.
+        rationale: Rejected. It adds a path for every kind of edit while the validator already guards direct edits, and authored files are edited by hand in practice.
+        would_have_served:
+          - travel-app:P38
+          - travel-app:V2
+        conflicts_with:
+          - travel-app:V1
+    origin:
+      - id: dece6ff1-dd1a-4c60-b0f4-87c4c90f2bec
+        date: '2026-12-02T02:09:41.936Z'
+        note: Imported from 2026-12-01-direct-edits.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
