@@ -1,0 +1,39 @@
+# Owner review 2026-12-01, sheet item 6: the owner's stated git requirements, and L0's call within them.
+meta:
+  multi_document: true
+project:
+  document: travel-app
+  patch:
+    rules:
+      - id: R6
+        statement: An op, once written, is never rewritten or moved within a v0 version. A breaking v0 version may rebase the log with a one-off script (D9); git history itself is never rewritten, so the history before a rebase stays in git.
+        rationale: "Claude's call, not the owner's: 'ops are never rewritten' came from design reviewers (see travel-data docs/design/DECISIONS-v16.md, section \"The owner's stated requirements on git and process (collected 2026-12-01)\", the \"Not the owner's\" entry). Other devices hold their op files' versions and outbox copies, so rewriting an op in place would put them out of step; the owner's rebase allowance is the one exception, at a breaking v0 version."
+        tags: [claude-call, edits]
+        update_rationale: Provenance corrected to Claude's call (reviewers' rule, not the owner's), and the rebase exception aligned with D9 - a breaking v0 version, a one-off script, git history never rewritten (owner review 2026-12-01, sheet item 6).
+      - id: R12
+        statement: Outside a v0 log rebase (D9), only the data repository's CI commits folded tables and folded authored files; local folds are previews.
+        rationale: "Claude's call, not the owner's: 'only CI commits folded tables' came from design reviewers (see travel-data docs/design/DECISIONS-v16.md, section \"The owner's stated requirements on git and process (collected 2026-12-01)\", the \"Not the owner's\" entry). One writer for folded output keeps every device's view a fold of the same log; a v0 rebase is a reviewed, one-off change merged like any other."
+        tags: [claude-call, sync]
+        update_rationale: Provenance corrected to Claude's call (reviewers' rule), and the v0 rebase named as the one exception, which D9 now defines (owner review 2026-12-01, sheet item 6).
+design:
+  document: design
+  patch:
+    decisions:
+      - id: D9
+        name: Renames go through trip mv-id; a v0 rebase is a one-off script inside a breaking version
+        summary: "trip mv-id rewrites authored references. If a rename (or any breaking change) needs the op log rebased, that happens only as part of a breaking v0 version bump: a one-off script, which Claude runs, folds the log into the tables and starts fresh op files; the result is validated and merged locally like any change (hooks run, as for every merge); git history is never rewritten, so the pre-rebase history stays in git. The renames.json alias map is not built in v0."
+        rationale: "Owner's requirements: see travel-data docs/design/DECISIONS-v16.md, section \"The owner's stated requirements on git and process (collected 2026-12-01)\" - v0 has no backwards compatibility, a breaking change may rebase the edit log with a one-off script with the pre-rebase history kept only in git, and changes land by local merges plus hooks. Claude's call within those (L0): who runs the script and how it lands, since the owner left the rest to agents (sheet item 6 of the same document's owner review)."
+        tags: [owner-rationale, claude-call, data]
+        maps_to: [travel-app:G2, travel-app:V5, travel-app:R3, travel-app:R6, travel-app:R12, travel-app:U11]
+        considered:
+          mv-id commits a rebase marker and CI does the fold:
+            description: The review sheet's proposal - the rename commits a marker, the data repo's CI folds and starts fresh op files.
+            rationale: Rejected. It splits one breaking change across two writers and two runs; a one-off script reviewed and merged as one change is simpler and keeps the rebase inside a version bump.
+            would_have_served: [travel-app:R12]
+            conflicts_with: [travel-app:V1]
+          An alias map instead of a rebase:
+            description: renames.json maps old ids to new ones, applied by the fold to every reference.
+            rationale: Not in v0 - it is compatibility machinery, and v0 has none (U11). It is part of the mechanism U13 asks to build and validate before v1.
+            would_have_served: [travel-app:V5]
+            conflicts_with: [travel-app:U11, travel-app:V1]
+        update_rationale: Mechanics stated per the owner's git requirements, which the owner asked to have found and logged (owner review 2026-12-01, sheet item 6); L0's call fills the rest.

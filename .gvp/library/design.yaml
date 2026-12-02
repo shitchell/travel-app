@@ -267,9 +267,9 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D9
-    name: Renames go through trip mv-id
-    summary: trip mv-id rewrites authored references. In v0 it may rebase the op log (fold everything into the tables, start fresh op files, history stays in git); the renames.json alias map is v1 scope.
-    rationale: 'Owner, for v0 scope and the op-log rebase: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope". Claude''s call: references stay valid without editing ops in place within a version.'
+    name: Renames go through trip mv-id; a v0 rebase is a one-off script inside a breaking version
+    summary: 'trip mv-id rewrites authored references. If a rename (or any breaking change) needs the op log rebased, that happens only as part of a breaking v0 version bump: a one-off script, which Claude runs, folds the log into the tables and starts fresh op files; the result is validated and merged locally like any change (hooks run, as for every merge); git history is never rewritten, so the pre-rebase history stays in git. The renames.json alias map is not built in v0.'
+    rationale: 'Owner''s requirements: see travel-data docs/design/DECISIONS-v16.md, section "The owner''s stated requirements on git and process (collected 2026-12-01)" - v0 has no backwards compatibility, a breaking change may rebase the edit log with a one-off script with the pre-rebase history kept only in git, and changes land by local merges plus hooks. Claude''s call within those (L0): who runs the script and how it lands, since the owner left the rest to agents (sheet item 6 of the same document''s owner review).'
     tags:
       - owner-rationale
       - claude-call
@@ -279,6 +279,7 @@ decisions:
       - travel-app:V5
       - travel-app:R3
       - travel-app:R6
+      - travel-app:R12
       - travel-app:U11
     origin:
       - id: 32578166-3121-4727-8319-464769304272
@@ -301,6 +302,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: e5a914d8-2fcb-4979-8738-57e945946a6b
+        date: '2026-12-02T02:08:29.326Z'
+        rationale: Mechanics stated per the owner's git requirements, which the owner asked to have found and logged (owner review 2026-12-01, sheet item 6); L0's call fills the rest.
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 152950f3-2717-4ac3-af4d-8cd6a3ac5e12
         date: '2026-12-02T02:02:24.003Z'
@@ -310,6 +317,30 @@ decisions:
         updates_reviewed:
           - 1938522a-c5f5-45b2-9044-18b5a63d1b63
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 35084d59-1ddc-4baf-9b89-e06c2c832319
+        date: '2026-12-02T02:08:33.440Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e5a914d8-2fcb-4979-8738-57e945946a6b
+        note: 'Owner review 2026-12-01, sheet item 6 applied: the owner''s git requirements and L0''s call within them.'
+    considered:
+      mv-id commits a rebase marker and CI does the fold:
+        description: The review sheet's proposal - the rename commits a marker, the data repo's CI folds and starts fresh op files.
+        rationale: Rejected. It splits one breaking change across two writers and two runs; a one-off script reviewed and merged as one change is simpler and keeps the rebase inside a version bump.
+        would_have_served:
+          - travel-app:R12
+        conflicts_with:
+          - travel-app:V1
+      An alias map instead of a rebase:
+        description: renames.json maps old ids to new ones, applied by the fold to every reference.
+        rationale: Not in v0 - it is compatibility machinery, and v0 has none (U11). It is part of the mechanism U13 asks to build and validate before v1.
+        would_have_served:
+          - travel-app:V5
+        conflicts_with:
+          - travel-app:U11
+          - travel-app:V1
   - id: D10
     name: ULIDs for device-created records
     summary: Ops, visits and device IDs use ULIDs.
