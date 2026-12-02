@@ -1,0 +1,101 @@
+meta:
+  multi_document: true
+travel_app:
+  document: travel-app
+  patch:
+    principles:
+    - id: P51
+      maps_to:
+      - travel-app:V11
+      - travel-app:G7
+      - travel-app:G13
+      skip_review: true
+    rules:
+    - id: R20
+      maps_to:
+      - travel-app:V11
+      - travel-app:P21
+      - travel-app:C4
+      - travel-app:P51
+      skip_review: true
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D206
+      maps_to:
+      - travel-app:V11
+      - travel-app:P51
+      - travel-app:C11
+      - travel-app:X5
+      - design:D135
+      - design:D6
+      considered:
+        Subscribed feed of every item at a secret URL:
+          rationale: Rejected by the owner. Plaintext titles and times at a bearer URL are far too public for trip
+            details.
+          description: The dropped D136 - CI writes one .ics per user to an unlisted gist; the URL is the only secret.
+          would_have_served:
+          - travel-app:C11
+          - travel-app:P39
+          conflicts_with:
+          - travel-app:V11
+          - travel-app:P51
+        Encrypted subscribed feed:
+          rationale: Not possible. Calendar apps fetch and render a subscribed .ics themselves and hold no key,
+            so a feed they can read is plaintext to whoever holds the URL; any layer that unlocks it would have
+            to be our own app, which is what export already is.
+          description: Encrypt the feed and have it unlocked on its way into the calendar.
+          would_have_served:
+          - travel-app:V11
+          conflicts_with:
+          - travel-app:C11
+          - travel-app:X5
+      skip_review: true
+    - id: D207
+      maps_to:
+      - travel-app:V11
+      - travel-app:P51
+      - travel-app:C5
+      - travel-app:R20
+      - design:D129
+      - design:D130
+      considered:
+        Server-side sender that reads the data:
+          rationale: Rejected. It puts plaintext trip data and a data credential on a server.
+          description: The dropped D131 - the sender holds a read credential, reads trip data and computes due occurrences
+            itself.
+          would_have_served:
+          - travel-app:P24
+          - travel-app:P31
+          conflicts_with:
+          - travel-app:V11
+          - travel-app:P51
+        Device only, no push of any kind:
+          rationale: Kept as the baseline, but alone it gives no exact reminder while the app is closed on calendars
+            that ignore alarms, so the digest and the sealed queue are offered as options.
+          description: Only calendar alarms, the in-app layer and background sync.
+          would_have_served:
+          - travel-app:V11
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:C5
+          - travel-app:C11
+      skip_review: true
+    - id: D208
+      maps_to:
+      - travel-app:G13
+      - travel-app:V11
+      - travel-app:P51
+      considered:
+        Encrypt the private store at rest in v0:
+          rationale: Deferred, not rejected. It touches every reader (CI fold, bundle build, the app) and the owner
+            accepts the host's trust for now.
+          description: Store ops and tables encrypted, so the host never sees plaintext.
+          would_have_served:
+          - travel-app:G13
+          - travel-app:V11
+          conflicts_with:
+          - travel-app:V1
+          - travel-app:P44
+      skip_review: true

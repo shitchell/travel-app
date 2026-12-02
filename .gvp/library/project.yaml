@@ -276,6 +276,23 @@ goals:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: G13
+    name: The data host needs no trust
+    statement: Trip data is encrypted at rest, so the host of the private store holds only ciphertext and needs no trust. Until then the host is trusted, as a stated limit.
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 7
+    tags:
+      - owner-rationale
+      - sync
+      - multi-user
+    maps_to:
+      - travel-app:V11
+    origin:
+      - id: 3b459974-149b-4a9d-9374-3fc28f0428c7
+        date: '2026-12-02T02:04:03.957Z'
+        note: Imported from 2026-12-01-privacy-trust.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
 exclusions:
   - id: X1
     name: 'Retired: reclassified as D203'
@@ -511,9 +528,10 @@ values:
           name: maintainer
           email: maintainer@example.com
   - id: V11
-    name: Privacy
-    statement: Private data stays private. Credentials and personal data never leave the places meant to hold them, and nothing reaches a shared or central service unless it is explicitly marked shareable.
+    name: Privacy and minimal trust
+    statement: Private data stays private, and no server is trusted with more than it must hold. Credentials and personal data never leave the places meant to hold them, nothing leaves the private store as plaintext except what a user opts in to sharing, and what a server could learn from timing or correlation counts as a leak too.
     tags:
+      - owner-rationale
       - multi-user
       - sync
     origin:
@@ -523,6 +541,23 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet items 1 and 2 and chat replies 5 and 7
+    updated_by:
+      - id: bb1ae834-d5f3-4b9e-a3cd-62d082ab8d0d
+        date: '2026-12-02T02:04:03.957Z'
+        rationale: Strengthened to the owner's stated stance on encryption and trust (owner review 2026-12-01, sheet items 1 and 2, chat replies 5 and 7). The value now also covers keeping trust in any server to a minimum and leaks through timing and correlation.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 3c8c0dd9-0ff2-4a69-bf27-880e8745bcc8
+        date: '2026-12-02T02:04:13.495Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - bb1ae834-d5f3-4b9e-a3cd-62d082ab8d0d
+        note: 'Owner review 2026-12-01, sheet items 1 and 2 and chat replies 5 to 7 applied: privacy and trust.'
   - id: V12
     name: 'Retired: reclassified as C24'
     statement: 'RETIRED -- reclassified as a constraint, C24, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: It states a fact about the world the build runs in (one owner, with limited time), not a sentiment that guides trade-offs, so it is a constraint.'
@@ -2358,6 +2393,34 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+  - id: P51
+    name: Encrypt everything that can be encrypted; trust servers as little as possible
+    statement: Encrypt as much as possible, dates and times included, and design so that no server needs to be trusted with what it carries. Nothing leaves the private store as plaintext except what a user opts in to sharing. Timing and correlation (when something is sent, how big it is, where it goes) count as leaks, and are reduced (fixed time slots, padding) where they can't be removed. A server that must still be trusted is named as a stated limit, with a direction to remove that trust. The check, so a review can end - every place data leaves the device or the private store is listed with what an outside party can read there, and every readable item on that list is either opted in by the user or a named limit.
+    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet items 1 and 2 and chat replies 5, 6 and 7
+    tags:
+      - owner-rationale
+      - sync
+      - multi-user
+      - reminders
+    maps_to:
+      - travel-app:V11
+      - travel-app:G7
+      - travel-app:G13
+    origin:
+      - id: 49af9ae5-cd24-4a17-97bc-d1f1ee02944a
+        date: '2026-12-02T02:04:03.957Z'
+        note: Imported from 2026-12-01-privacy-trust.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 1071617b-4129-4444-9d97-4bc2f6e082d9
+        date: '2026-12-02T02:04:05.350Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
 rules:
   - id: R1
     name: 'Retired: reclassified as U7'
@@ -2741,15 +2804,17 @@ rules:
           name: maintainer
           email: maintainer@example.com
   - id: R20
-    name: Intermediaries never hold plaintext
-    statement: Apart from the data's own private store, no server, including one the operator runs, ever holds trip data in plaintext. Anything crossing a relay, push service or other intermediary is end-to-end encrypted, bound to its destination, and service credentials protect the service, not the data.
-    rationale: Comparator (loop 1). D117 ('no server of ours holds plaintext'; AES-GCM with topic-bound associated data; 'broker credentials protect the broker, not the data'), D112 ('no server holding plaintext is achievable with end-to-end encryption over a relay'). Derived from V11 and P21.
+    name: Sync traffic through an intermediary is end-to-end encrypted
+    statement: Sync traffic that crosses a relay, a push service or a peer link is end-to-end encrypted and bound to its destination, so the intermediary carries only ciphertext. Service credentials protect the service, not the data.
+    rationale: 'Narrowed on the owner''s pick of option A: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 1. Claude''s call before that (comparator, loop 1): D117 and D112 support exactly this relay property; the earlier ''no server ever holds plaintext'' form outlawed decisions it was never checked against. Wider privacy (what may leave the store at all) is the job of V11 and the minimal-trust principle, not of this rule.'
     maps_to:
       - travel-app:V11
       - travel-app:P21
       - travel-app:C4
+      - travel-app:P51
     tags:
       - claude-call
+      - option-pick
       - sync
     origin:
       - id: 2a3b7338-9dc9-41e1-9784-389840072af2
@@ -2758,6 +2823,29 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 28bac9fd-ba5d-41d7-b8a1-7eecef0b152f
+        date: '2026-12-02T02:04:03.957Z'
+        rationale: Narrowed to sync traffic crossing a relay, push service or peer link, on the owner's pick of option A (owner review 2026-12-01, sheet item 1). The broader stance moved into V11 and a new minimal-trust principle.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 9267564d-11aa-445c-a927-7c3e1049767f
+        date: '2026-12-02T02:04:05.350Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: e80d31c8-9023-4eb2-937e-3dcae6aa9b52
+        date: '2026-12-02T02:04:12.495Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 28bac9fd-ba5d-41d7-b8a1-7eecef0b152f
+        note: 'Owner review 2026-12-01, sheet items 1 and 2 and chat replies 5 to 7 applied: privacy and trust.'
   - id: R21
     name: Nothing older or machine-made overwrites a person's newer edit
     statement: 'A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall) or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill only what is unset, and the person''s own pending edits are always shown on top of synced state. Exempt: a one-shot transform the owner runs between v0 versions (X4, D77) changes the data''s shape and is reviewed as a change to the data, so it is not a machine-produced value in this sense.'
