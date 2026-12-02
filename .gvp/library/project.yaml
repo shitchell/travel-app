@@ -11,6 +11,10 @@ meta:
         description: 'PROVENANCE (F-09b): the owner picked among offered options, or accepted a proposal, without stating a reason. The element rests on that pick, not on owner rationale.'
       no-rationale:
         description: 'PROVENANCE: no rationale was recorded for this choice.'
+      upstream:
+        description: 'PROVENANCE: restates, in this project''s terms, an element of the owner''s own guidance library (inherited only as local configuration, so a fork doesn''t get it). The rationale names the upstream element as the design cites it; the project wording is the design agent''s.'
+      external-fact:
+        description: 'PROVENANCE: a fact about the world (a standard, a platform, a service, a measurement), not anyone''s choice. The rationale says where it is documented or verified.'
       data:
         description: 'DOMAIN: data model, IDs, collections, repo layout, merge.'
       gear:
@@ -414,6 +418,7 @@ values:
     name: Simplicity
     statement: Complexity must earn its place. Prefer the smaller mechanism that meets the need, and remove machinery that drew more defects than the risk it guarded.
     tags:
+      - upstream
       - process
     origin:
       - id: 61312284-7528-4398-8997-879356578104
@@ -422,10 +427,35 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Restates the owner''s guidance library value V1 (Simplicity: complexity must earn its place), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s.'
+    updated_by:
+      - id: 04f91a4e-2bdc-4634-b194-c0ce2b4f6cfc
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: e11f1d1d-6bdf-4a41-bbf0-c4632e9c2a4b
+        date: '2026-12-02T02:18:44.046Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 3b93e5b2-78e1-463f-a529-4eeb9efebdb0
+        date: '2026-12-02T02:18:12.058Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 04f91a4e-2bdc-4634-b194-c0ce2b4f6cfc
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: V2
     name: Transparency
     statement: Be honest about trade-offs and limits, in the design and in the UI. Show why the app did something (which terms moved a ranking, which level a setting came from), and label limits plainly instead of claiming more than is true.
     tags:
+      - upstream
       - ui
     origin:
       - id: 14534825-9079-4720-8729-636392760795
@@ -434,10 +464,28 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Restates the owner''s guidance library value V2 (Transparency: be honest about trade-offs and limits), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s.'
+    updated_by:
+      - id: 45acfd5e-84e0-481f-9adb-741716f23d10
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 09cdb864-3b68-44df-b6f4-d0eb8aa19397
+        date: '2026-12-02T02:18:13.531Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 45acfd5e-84e0-481f-9adb-741716f23d10
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: V3
     name: Composability and DRY
     statement: One fact lives in one place, and features are compositions of small shared mechanisms rather than parallel copies.
     tags:
+      - upstream
       - data
     origin:
       - id: 01863407-2199-4391-8074-434687055177
@@ -446,10 +494,28 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library value V3 (Composability and DRY), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    updated_by:
+      - id: 9b2b4d75-14a8-4559-abc6-7f1170645a9c
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: f281906e-9aae-417d-9642-01acadb9b66b
+        date: '2026-12-02T02:18:15.010Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9b2b4d75-14a8-4559-abc6-7f1170645a9c
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: V4
     name: User autonomy
     statement: The user decides. Offer options with sensible defaults rather than fixed behavior, and never take away a choice the user made.
     tags:
+      - upstream
       - settings
     origin:
       - id: 72883336-6371-4252-8274-774306600774
@@ -458,10 +524,28 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Restates the owner''s guidance library value V4 (User autonomy: options and defaults; the user decides), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s.'
+    updated_by:
+      - id: f3c581c5-6fd5-4710-a885-e952bd6b17dd
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 5df6cd80-15cd-4afb-828d-f13a3c6b7d45
+        date: '2026-12-02T02:18:16.515Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f3c581c5-6fd5-4710-a885-e952bd6b17dd
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: V5
     name: Data preservation
     statement: Never silently discard or strand data. Unknown fields survive, invalid input is set aside and shown, and stale changes are listed rather than dropped.
     tags:
+      - upstream
       - data
     origin:
       - id: 00831063-3293-4407-8666-860650809390
@@ -470,6 +554,23 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Restates the owner''s guidance library value V5 (Data preservation: never silently discard or strand data), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s.'
+    updated_by:
+      - id: 86ac7842-2b1f-4171-b99e-91f3b269cae2
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 2020a82d-b34b-4cb3-b50c-4a3304fb9ce8
+        date: '2026-12-02T02:18:18.018Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 86ac7842-2b1f-4171-b99e-91f3b269cae2
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: V6
     name: 'Retired: reclassified as P45'
     statement: 'RETIRED -- reclassified as a principle, P45, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: It gives direction for one area (how things are grouped and classified) rather than naming a broad sentiment, so it is a principle; the sentiments it serves are user autonomy and composability.'
@@ -494,6 +595,7 @@ values:
     name: Flexibility and optionality
     statement: Keep plausible futures cheap to reach. When options are otherwise close, prefer the one that keeps more doors open.
     tags:
+      - upstream
       - extensions
     origin:
       - id: 00503311-0798-4289-8093-429833169400
@@ -502,6 +604,23 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library value V7 (Flexibility and optionality), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    updated_by:
+      - id: 73fcedfa-6278-48bd-a2f8-b4ff0a932e98
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 9789112f-6a32-49a0-92c2-0a49f1e0d19a
+        date: '2026-12-02T02:18:19.593Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 73fcedfa-6278-48bd-a2f8-b4ff0a932e98
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: V8
     name: Genericness
     statement: The app is fully generic and knows nothing about any one deployment. Anything deployment-specific arrives through build-time configuration, and anyone can fork the app and get a clean setup with no link to another deployment's people or infrastructure.
@@ -600,6 +719,7 @@ constraints:
     name: Static hosting serves files only
     impact: A static host serves fixed files and runs no code per request. The CSP, web manifest and configuration are baked in at build time, and a public static host can't send custom HTTP headers, so a meta-tag CSP can't carry frame-ancestors, sandbox or reporting directives and doesn't cover the service-worker script.
     tags:
+      - external-fact
       - deployment
       - architecture
     origin:
@@ -609,10 +729,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §10 and §10.1.
+    updated_by:
+      - id: af5bc4f6-fc2f-4cc7-8355-250584026281
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: a0f9fe14-de42-4e34-bc8a-5a62f9dd98d4
+        date: '2026-12-02T02:16:31.844Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - af5bc4f6-fc2f-4cc7-8355-250584026281
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C2
     name: Private repositories need a paid plan for free static hosting
     impact: The chosen public static host serves a site from a private repository only on a paid plan, so a free deployment needs the app's source to be public.
     tags:
+      - external-fact
       - deployment
     origin:
       - id: 80809346-5927-4622-8985-708508092563
@@ -621,10 +759,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §2.5.
+    updated_by:
+      - id: d5460cdf-658d-49e4-8e20-cac9bd022e54
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 3956a9b5-c810-4a3d-9ea9-f4ce4da13fc7
+        date: '2026-12-02T02:16:46.572Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d5460cdf-658d-49e4-8e20-cac9bd022e54
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C3
     name: The web has no background geolocation
     impact: No browser exposes geolocation to service workers, and no geofencing API shipped. A closed web app can't detect arrival anywhere, and a page can't revoke a browser permission it was granted.
     tags:
+      - external-fact
       - location
     origin:
       - id: 34726846-4635-4687-8434-233932859549
@@ -633,10 +789,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §16.1 and §16.4.
+    updated_by:
+      - id: 4661da9f-9f5c-45ff-b454-5837935b2075
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: df7fbab2-2fbe-4315-936a-0d77f9a34710
+        date: '2026-12-02T02:16:53.898Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 4661da9f-9f5c-45ff-b454-5837935b2075
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C4
     name: Browser peer-to-peer needs servers and both peers online
     impact: Browser peer-to-peer connections always need signaling and usually a TURN relay across NATs, and nothing reaches a peer that is offline.
     tags:
+      - external-fact
       - sync
     origin:
       - id: 20440831-6903-4439-8271-683433348240
@@ -645,10 +819,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §12.2.
+    updated_by:
+      - id: 3abadef1-84d8-4059-93ac-01aa60c61d7b
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: dc98dc4e-0f25-44b3-a971-0ade8dc43c89
+        date: '2026-12-02T02:16:55.324Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3abadef1-84d8-4059-93ac-01aa60c61d7b
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C5
     name: Web push must be user-visible
     impact: Browsers require every web push to show a notification; silent pushes are impossible. No browser API schedules exact local notifications, and periodic background sync is best-effort (installed app, engagement, known networks, coarse intervals).
     tags:
+      - external-fact
       - reminders
     origin:
       - id: 46566598-2104-4223-8837-605007837502
@@ -657,10 +849,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §14.1.
+    updated_by:
+      - id: f0e666ce-6d22-462a-b547-0ef6e4015879
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 697cd6e1-fe8b-4d8b-9b65-c278d8d3e0ba
+        date: '2026-12-02T02:16:56.827Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f0e666ce-6d22-462a-b547-0ef6e4015879
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C6
     name: The hosted git contents API has write and size limits
     impact: The git host's contents API needs serial writes to one file (parallel writes conflict), returns full JSON content only up to 1 MB (raw media up to 100 MB), and caches responses for about a minute.
     tags:
+      - external-fact
       - sync
     origin:
       - id: 42410384-6911-4809-8029-984109784318
@@ -669,10 +879,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §11.4 (spike 1 measures it).
+    updated_by:
+      - id: 0ac87cc1-4cb2-48af-9c8e-e9f38a45cf9e
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 622420af-01f3-4691-9e09-ac922307a500
+        date: '2026-12-02T02:16:58.279Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0ac87cc1-4cb2-48af-9c8e-e9f38a45cf9e
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C7
     name: Browser CORS limits on the git host
     impact: The git host's OAuth token endpoints send no CORS headers, so a browser-only device flow needs a proxy, and the token-expiry response header isn't readable from a browser.
     tags:
+      - external-fact
       - sync
     origin:
       - id: 13712795-6980-4431-8670-531848963689
@@ -681,10 +909,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §11.3 and §11.4 (verified).
+    updated_by:
+      - id: 984e9d00-9cff-4f8f-9fc9-db39fc611dc2
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 21cdfb93-ba8a-4a50-8cae-96c70b12d6e7
+        date: '2026-12-02T02:16:59.795Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 984e9d00-9cff-4f8f-9fc9-db39fc611dc2
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C8
     name: A strict CSP forbids runtime code generation
     impact: Under a strict CSP (no unsafe-eval, no inline scripts except by hash), nothing may generate or evaluate code at runtime, which rules out libraries that compile to JS or call eval or new Function in the browser.
     tags:
+      - external-fact
       - architecture
       - validation
     origin:
@@ -694,10 +940,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §9 and §10.
+    updated_by:
+      - id: 62000ee5-af54-413d-b7ee-d28f833f9cd9
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 2fc97e77-d874-4fce-bdf8-291616e58e80
+        date: '2026-12-02T02:17:01.357Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 62000ee5-af54-413d-b7ee-d28f833f9cd9
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C9
     name: Validator standalone output isn't self-contained
     impact: The schema validator's "standalone" output still requires runtime modules, and an unresolved import stops a bundler build outright, so build-time compilation needs bundling and its own checks.
     tags:
+      - external-fact
       - validation
     origin:
       - id: 23613723-3916-4177-8357-107574702258
@@ -706,10 +970,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §9 (verified).
+    updated_by:
+      - id: 60996f8f-03b4-4b4b-89e4-529ff9ca17a9
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 28f3fd47-fe55-4eb4-8289-d34e7f17a2cf
+        date: '2026-12-02T02:17:02.856Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 60996f8f-03b4-4b4b-89e4-529ff9ca17a9
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C10
     name: iCalendar semantics
     impact: RFC 5545 counts DTSTART as an occurrence, treats a RECURRENCE-ID component as a full replacement, requires a VTIMEZONE per TZID used, requires DUE after DTSTART on a to-do, and needs DTSTART for start-relative alarm triggers. UNTIL and RECURRENCE-ID must take the form of the series' DTSTART.
     tags:
+      - external-fact
       - reminders
       - time
     origin:
@@ -719,10 +1001,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in RFC 5545; travel-data docs/design/DESIGN-v20.md §5.5 and §14.2.
+    updated_by:
+      - id: 19241286-c809-43c3-8e82-93cfcde25b6c
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 95b65f0a-ca4e-49c0-81e1-0ff6bf6cf234
+        date: '2026-12-02T02:16:33.290Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 19241286-c809-43c3-8e82-93cfcde25b6c
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C11
     name: Calendar apps differ and aren't ours to control
     impact: Calendar apps vary in what they honor. Some ignore alarms on subscribed feeds or poll them rarely, many ignore to-do components on import, re-importing a one-shot file may update or duplicate, and floating time may or may not follow a zone change.
     tags:
+      - external-fact
       - reminders
     origin:
       - id: 30286979-3378-4652-8330-533887191084
@@ -731,10 +1031,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §14.1 and §14.2 (community reports; spike 2 tests it).
+    updated_by:
+      - id: 98a08ecb-df0a-4623-9dda-d67b1c5adf9e
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: fe358ab2-fcd2-4b23-bb26-9d63438d2b9e
+        date: '2026-12-02T02:16:34.794Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 98a08ecb-df0a-4623-9dda-d67b1c5adf9e
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C12
     name: Fixed durations and timestamps don't model calendar days
     impact: A fixed-length duration shifts wall-clock time across a DST change, date-only values are rejected as timestamps by the expression library, and the library has no built-in equality on custom types.
     tags:
+      - external-fact
       - time
       - expressions
     origin:
@@ -744,10 +1062,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §5.5 (spiked).
+    updated_by:
+      - id: 2f7ebc6d-6aa8-4286-bd02-77e683152b0b
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: cc988407-2d84-49cc-a144-a21279e08da3
+        date: '2026-12-02T02:16:36.301Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 2f7ebc6d-6aa8-4286-bd02-77e683152b0b
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C13
     name: Offline devices share no counter, and clocks lie
     impact: Devices create records while offline, so they can't share a counter for IDs, and phone clocks can be wrong.
     tags:
+      - external-fact
       - sync
       - edits
     origin:
@@ -757,10 +1093,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §2.2 and §13.1.
+    updated_by:
+      - id: 623e6681-c2ce-4210-9a0b-d130f62f282c
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 63a56df0-5d64-440d-8af3-7d27bb191b27
+        date: '2026-12-02T02:16:37.720Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 623e6681-c2ce-4210-9a0b-d130f62f282c
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C14
     name: CI and branch rules on the git host
     impact: Pushes made with the CI's own token trigger no new workflows; protected-branch or required-check rules block both CI token pushes and phone contents-API writes; CI checkout fetches only the default branch, and fetching a branch that doesn't exist aborts the job.
     tags:
+      - external-fact
       - sync
     origin:
       - id: 59875888-6644-4278-8528-904017141842
@@ -769,10 +1123,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §11.4 (verified).
+    updated_by:
+      - id: f9ef06be-7d51-4041-ad1f-1033f78f58c4
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: fa733adf-a6fd-451b-80a0-3c4828f718f8
+        date: '2026-12-02T02:16:39.189Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f9ef06be-7d51-4041-ad1f-1033f78f58c4
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C15
     name: Browser storage can be evicted
     impact: Browser storage may be evicted unless persistence is granted, and the persistence request can be refused silently.
     tags:
+      - external-fact
       - sync
     origin:
       - id: 83716479-5209-4380-8833-046018365204
@@ -781,10 +1153,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §10.
+    updated_by:
+      - id: d3358205-bd40-4e16-9634-ddf6e12b11b1
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: b27f6a56-542c-4357-b73f-2b8a73c727f4
+        date: '2026-12-02T02:16:40.686Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d3358205-bd40-4e16-9634-ddf6e12b11b1
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C16
     name: Third-party service terms
     impact: Public services have terms that shape their use. The geocoding service's policy forbids client-side autocomplete; the climate API's free tier is for non-commercial use; proprietary location codes need keys.
     tags:
+      - external-fact
       - places
     origin:
       - id: 24011273-1028-4881-8431-955276965411
@@ -793,10 +1183,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §17.2 and §17.3.
+    updated_by:
+      - id: 1b90bf98-129c-4459-ba7b-717ebb7c8cef
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 4f9dc550-0287-444c-9432-a012570e10e9
+        date: '2026-12-02T02:16:42.171Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1b90bf98-129c-4459-ba7b-717ebb7c8cef
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C17
     name: One user and one contributor today
     impact: Today there is one human user of the data and one human contributor to the code. A same-field conflict between devices means the user changed their mind on another device.
     tags:
+      - owner-rationale
       - process
       - edits
     origin:
@@ -806,10 +1214,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'see travel-data docs/design/DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay" (one contributor); one user: travel-data docs/design/DESIGN-v20.md §13.3'
+    updated_by:
+      - id: 08c83bdf-c4bc-4681-b2c2-f9c55df9728e
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 56715e3c-874f-4f45-9fa7-75db63b566ee
+        date: '2026-12-02T02:16:43.627Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 08c83bdf-c4bc-4681-b2c2-f9c55df9728e
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C18
     name: Agents are cooperative; their failures are accidents
     impact: The agents building the app share its goals. What goes wrong is mistakes, not attacks, so limits are designed against likely accidents and containing a hostile agent is out of scope.
     tags:
+      - upstream
       - process
     origin:
       - id: 99295403-7395-4831-8127-421034626146
@@ -818,6 +1244,23 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's agent-practice library constraint C5 (limits are designed against likely accidents), as cited in travel-data docs/design/DECISIONS-v15.md, section "One L0 at a time by structure; the session lock removed". The project wording is the design agent's.
+    updated_by:
+      - id: a2a34543-0928-4296-bb27-0109e820be62
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: d27adc6b-17da-4d74-b807-dcb64095fbcc
+        date: '2026-12-02T02:16:45.108Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a2a34543-0928-4296-bb27-0109e820be62
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C19
     name: Small bottom tab bars
     impact: A phone's bottom tab bar has room for only a few items.
@@ -836,6 +1279,7 @@ constraints:
     name: Large fonts and libraries cost offline storage and load time
     impact: CJK web fonts are multi-megabyte, and some libraries are large (the MQTT client is about 110 KB compressed), so caching or loading them up front costs storage and first render.
     tags:
+      - external-fact
       - ui
       - architecture
     origin:
@@ -845,10 +1289,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §12.5 and §15.8.
+    updated_by:
+      - id: 0efbdd8c-81bc-4401-9c4b-3927b202b402
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 1d232224-97cc-43ca-8305-d88c488cc13d
+        date: '2026-12-02T02:16:48.007Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0efbdd8c-81bc-4401-9c4b-3927b202b402
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C21
     name: MQTT session and queue behavior is broker configuration
     impact: Whether a broker queues messages for an offline subscriber depends on client settings (fixed client ID, persistent session, QoS 1) and on broker settings (persistence, queue limit, session expiry). A fixed client ID can be held by one connection at a time.
     tags:
+      - external-fact
       - sync
     origin:
       - id: 04778300-9532-4235-8906-907590726164
@@ -857,10 +1319,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md §12.3 (the relay spike verifies it).
+    updated_by:
+      - id: 0df2553b-8714-4d35-aedd-5b71a8a2ef19
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 807e52f3-4c20-40fa-bd65-d791c27ecd56
+        date: '2026-12-02T02:16:49.520Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0df2553b-8714-4d35-aedd-5b71a8a2ef19
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C22
     name: An emulator can't prove everything a phone can
     impact: An Android emulator covers most device testing, but not real mobile data and a few other phone-only behaviors.
     tags:
+      - external-fact
       - process
     origin:
       - id: 03801900-9058-4998-8530-069943327915
@@ -869,10 +1349,28 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DECISIONS-v15.md, section "Android emulator is the primary device tier; the real phone is occasional".
+    updated_by:
+      - id: cda6b7a7-4cc7-46cf-8ce8-ba86b9134ef0
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 000e369d-2bbe-45e5-9591-19b14a2b5ec2
+        date: '2026-12-02T02:16:50.966Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - cda6b7a7-4cc7-46cf-8ce8-ba86b9134ef0
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C23
     name: A device signed into a real account reaches that account
     impact: An agent-driven device signed into a person's real account can reach their mail, files, contacts and real calendar, and calendar tests would write to it.
     tags:
+      - external-fact
       - process
     origin:
       - id: 06063487-2960-4521-8601-108800768735
@@ -881,6 +1379,23 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'A fact about the world, not a choice. Documented or verified in travel-data docs/design/DECISIONS-v15.md, section "Emulator Google account: a dedicated test account on one persistent AVD".'
+    updated_by:
+      - id: 40ef416d-969a-41ff-979e-b5aa04e7899d
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 8d670216-8fdf-485c-8270-bbb8b154e3c5
+        date: '2026-12-02T02:16:52.436Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 40ef416d-969a-41ff-979e-b5aa04e7899d
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: C24
     name: Owner attention is scarce
     impact: There is one owner, and his time and attention are the scarcest resource in building and running the app - every request for his input costs more than the agent time it saves.
@@ -985,6 +1500,7 @@ principles:
       - travel-app:G2
       - travel-app:V3
     tags:
+      - upstream
       - data
     origin:
       - id: 58469292-0154-4732-8659-644744678709
@@ -1000,6 +1516,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 78619c97-8d6d-45a8-9233-ed2eb28f5f5c
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: de70f506-ad78-43f2-968c-81c6835d506c
         date: '2026-12-01T03:31:23.777Z'
@@ -1009,6 +1531,15 @@ principles:
         updates_reviewed:
           - dcad478c-b0f9-492d-909f-4f3e15bbce66
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: b6b644c1-4b85-4d54-8945-e10f3d516041
+        date: '2026-12-02T02:17:35.639Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 78619c97-8d6d-45a8-9233-ed2eb28f5f5c
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: Restates the owner's guidance library principle RTP3 (single source of truth), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's. Applied in travel-data docs/design/DESIGN-v20.md §13.2.
   - id: P4
     name: Buy cheap seams now, implement on first use
     statement: Put cheap flex points (interfaces, registries, optional fields, version stamps) where a plausible future need would otherwise force a rewrite. Implement behind them only when something first calls them; an interface with no caller is declared as a type only.
@@ -1018,6 +1549,7 @@ principles:
       - travel-app:V7
       - travel-app:V1
     tags:
+      - upstream
       - extensions
       - phasing
     origin:
@@ -1027,6 +1559,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library principles P1, P17 and P21 and heuristic H10 (design around cheap flex points; build uncertain, costly seams early), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    updated_by:
+      - id: c67d89e9-a34a-4137-a9d1-eb6f9279642c
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 1800ad51-d815-4929-80df-93fb7d83ab1e
+        date: '2026-12-02T02:17:37.149Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c67d89e9-a34a-4137-a9d1-eb6f9279642c
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P5
     name: Every rule has an enforcement mechanism
     statement: A rule that matters is enforced by something that runs (schema, generator, validator, test, lint, hook or CI), not by convention. An invariant whose breach would lose or strand data (V5), expose private data (V11) or break the offline render path (U4) is enforced at more than one layer, for example the schema and a test, or the app and CI.
@@ -1034,6 +1583,7 @@ principles:
       - travel-app:G2
       - travel-app:V5
     tags:
+      - upstream
       - validation
     origin:
       - id: 00541088-6218-4934-8109-511005502384
@@ -1056,6 +1606,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 9ccda981-701f-443a-a3a0-b0b7a88d2edc
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 3f72fbea-705c-4e2a-911b-a04e0e682246
         date: '2026-12-01T03:32:25.504Z'
@@ -1065,6 +1621,15 @@ principles:
         updates_reviewed:
           - 7050dfb4-c011-4830-bc56-563e49bf4974
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: da1c2ccb-0cbf-41b2-9c1b-850e9c93715a
+        date: '2026-12-02T02:17:46.235Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9ccda981-701f-443a-a3a0-b0b7a88d2edc
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: Restates the owner's guidance library principle P7 and CP10 (every process needs an enforcement mechanism; hooks and CI over convention), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
   - id: P6
     name: Validate risky assumptions empirically before committing
     statement: Claims about libraries, platforms and services are verified by a spike or a test before the design depends on them, and the design says which claims were verified. Unverified ones are scheduled for a spike.
@@ -1073,6 +1638,7 @@ principles:
       - travel-app:U4
       - travel-app:V2
     tags:
+      - upstream
       - phasing
     origin:
       - id: 95558747-6892-4550-8200-817747016188
@@ -1095,6 +1661,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 8bbc1207-bcd3-41e7-83d5-ffd97e80fb14
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 5c8c5d84-d08d-4f34-8d59-671ae1888955
         date: '2026-12-02T02:02:54.479Z'
@@ -1104,6 +1676,15 @@ principles:
         updates_reviewed:
           - 0031a3ed-ce70-433d-b845-3b44f9170c8f
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: adbd73d6-a7d6-4ef8-b900-a0aff1ff5870
+        date: '2026-12-02T02:17:49.281Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8bbc1207-bcd3-41e7-83d5-ffd97e80fb14
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: Restates the owner's guidance library principle P2 (validate empirically before committing), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
   - id: P7
     name: 'Retired: reclassified as R24'
     statement: 'RETIRED -- reclassified as a rule, R24, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: A hard, testable line on how the code is built, with no weighing left, so it is a rule, not a soft principle.'
@@ -1161,6 +1742,7 @@ principles:
       - travel-app:V3
       - travel-app:V4
     tags:
+      - claude-call
       - settings
       - ui
     origin:
@@ -1170,6 +1752,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: storing customizations as changes over the defaults below them lets new defaults still arrive and makes reset a delete. Generalizes D156, D169 and D17.'
+    updated_by:
+      - id: 5ada89ae-ff2e-45cd-92b6-fba9ab3e7a70
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 6370a1d6-372b-40aa-8f12-f200a1cfded0
+        date: '2026-12-02T02:17:50.881Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5ada89ae-ff2e-45cd-92b6-fba9ab3e7a70
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P10
     name: Plan each phase after the previous one lands
     statement: Only the next phases are detailed; later phases are planned once earlier ones teach what is needed. De-risking spikes come first and are thrown away, keeping only their findings.
@@ -1178,6 +1777,7 @@ principles:
       - travel-app:V1
       - travel-app:V7
     tags:
+      - upstream
       - phasing
     origin:
       - id: 38764816-4754-4456-8288-183474393205
@@ -1186,6 +1786,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library principle P5 (plan phase N+1 after phase N teaches you), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    updated_by:
+      - id: ffea40ac-d223-47bb-90f9-6080c67276e6
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 211eb8b1-1097-4e5a-b379-1b3b26c89c5d
+        date: '2026-12-02T02:17:11.818Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ffea40ac-d223-47bb-90f9-6080c67276e6
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P11
     name: Rigor scales with what depends on it
     statement: Foundations that everything else builds on (the data model, expression language, merge semantics, source, sync and edit interfaces, repo layout, UI structure) are made firm enough that they are unlikely to need a restart. Things that depend on little (visual design) stay open.
@@ -1211,6 +1828,7 @@ principles:
       - travel-app:G2
       - travel-app:V9
     tags:
+      - claude-call
       - data
       - validation
     origin:
@@ -1220,6 +1838,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: a shape that can''t express a mistake beats a check that catches it later. Generalizes D2 (keyed by ID), D23 (direction in field names) and D34 (one leaf shape).'
+    updated_by:
+      - id: 7643a6a3-f3ee-4572-b075-48d06dba2582
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: f3e09d2a-a2b2-474e-995a-bd0cf55313e2
+        date: '2026-12-02T02:17:13.275Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7643a6a3-f3ee-4572-b075-48d06dba2582
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P13
     name: Expressions are typed data, checked before evaluation
     statement: Conditions, quantities, dues, rankings and queries are expressions in one sandboxed, typed language with guaranteed termination, type-checked against a declared context before anything evaluates them. A literal is never mistaken for an expression.
@@ -1228,6 +1863,7 @@ principles:
       - travel-app:V9
       - travel-app:V5
     tags:
+      - claude-call
       - expressions
     origin:
       - id: 27445397-3007-4440-8817-532916583957
@@ -1250,6 +1886,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: e1fac2e1-fd23-4691-8011-8a8c15b69939
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: ccf9eb56-c5e5-40cd-977c-478e8661e083
         date: '2026-12-02T02:02:36.346Z'
@@ -1259,6 +1901,15 @@ principles:
         updates_reviewed:
           - e31ecf28-b17f-476f-bf2d-8ee347025d71
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: bf993928-f844-4a4a-a7f0-75f26fbc6fcd
+        date: '2026-12-02T02:17:14.784Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e1fac2e1-fd23-4691-8011-8a8c15b69939
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §7): one sandboxed, typed expression language serves U1 (fully expressive conditions) without runtime code. Generalizes D58, D59 and D67.'
   - id: P14
     name: Relevance first, terse by default
     statement: Every view defaults to what matters at the current time and place, with the rest one tap away, and shows the terse form first with detail behind a tap.
@@ -1266,6 +1917,7 @@ principles:
       - travel-app:G11
       - travel-app:V1
     tags:
+      - owner-rationale
       - ui
     origin:
       - id: 87383185-1127-4072-8013-019510978202
@@ -1274,6 +1926,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Origin and §15.1
+    updated_by:
+      - id: feece4cf-6b0d-4b96-b4c1-e5a42fa30102
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 5b4dfa62-819a-4e5a-b8f6-535f13884612
+        date: '2026-12-02T02:17:16.261Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - feece4cf-6b0d-4b96-b4c1-e5a42fa30102
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P15
     name: Ownership comes from where data lives
     statement: Who owns a record is determined by the mount root it lives under (shared catalog or a user's namespace), never by a field that could disagree.
@@ -1282,6 +1951,7 @@ principles:
       - travel-app:V3
       - travel-app:V11
     tags:
+      - claude-call
       - data
       - multi-user
     origin:
@@ -1291,6 +1961,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call (review round 1): ownership stored twice can disagree, so it is derived from where data lives. Generalizes D15, D16 and D26.'
+    updated_by:
+      - id: c2a29400-ccea-490f-a974-9096c76b00fd
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 00bd62a5-8455-4c15-bdc2-290cce9cf435
+        date: '2026-12-02T02:17:17.756Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c2a29400-ccea-490f-a974-9096c76b00fd
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P16
     name: Times carry their place
     statement: Dates and wall-clock times that belong to a place resolve in its zone through one fixed chain. A time with no place (a time-only reminder, today, now) resolves in the zone the device currently reports. Day arithmetic is calendar-aware, comparisons of local values are wall-clock, and absolute moments are compared only as instants.
@@ -1299,6 +1986,7 @@ principles:
       - travel-app:V9
       - travel-app:V5
     tags:
+      - claude-call
       - time
     origin:
       - id: 20158505-5975-4798-8333-558691659426
@@ -1314,6 +2002,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: f08f01dc-5f5d-49a2-946a-25ab9d8311ea
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 6da2b380-3101-425b-a674-d2c3de02d98c
         date: '2026-12-02T02:06:24.119Z'
@@ -1323,6 +2017,15 @@ principles:
         updates_reviewed:
           - f88e23ec-ba0b-486e-a8fb-318a70e1a6ab
         note: 'Owner review 2026-12-01, chat reply 1 and sheet item 5 applied: reminder semantics.'
+      - id: 4c28dca9-d84e-49e8-9d8b-2f046aaafb22
+        date: '2026-12-02T02:17:19.233Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f08f01dc-5f5d-49a2-946a-25ab9d8311ea
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: Claude's call (travel-data docs/design/DESIGN-v20.md §5.5, added after the viability review found relative dues failing on date-only data); scoped for U12, the owner's reminder requirement.
   - id: P17
     name: Standards over provider specifics
     statement: Connect through open standards (iCalendar, Web Push, JSON Schema, the CEL spec, open location codes, OpenStreetMap data), so any compliant client, host or service can take part. Core code and data formats are standards-based; anything specific to one provider is confined to an adapter behind a generic interface (P30).
@@ -1332,6 +2035,7 @@ principles:
       - travel-app:V8
       - travel-app:V10
     tags:
+      - claude-call
       - architecture
     origin:
       - id: 01328595-3117-4372-8046-203588128581
@@ -1360,6 +2064,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 5cf987df-feeb-4b25-a53e-8b9473811166
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 21c80a5e-c779-41d2-8624-4f2a149484ef
         date: '2026-12-01T03:31:24.667Z'
@@ -1377,6 +2087,15 @@ principles:
         updates_reviewed:
           - 9991037e-1a98-44d1-8f59-cab506c84bd4
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: e4ea77ee-404b-484e-bdae-c43cc28689aa
+        date: '2026-12-02T02:17:20.764Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5cf987df-feeb-4b25-a53e-8b9473811166
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: 'Claude''s call: open standards let any compliant client, host or service take part (travel-data docs/design/DESIGN-v20.md §12.3, §14.2), in line with the owner''s provider-agnostic calendar stance (X5) and V10.'
   - id: P18
     name: Gates must earn their friction
     statement: A check or lock is worth adding only if it catches more than it costs. Prefer a cheap check that catches the likely accident over machinery that keeps drawing defects.
@@ -1384,6 +2103,7 @@ principles:
       - travel-app:V1
       - travel-app:C18
     tags:
+      - upstream
       - process
       - validation
     origin:
@@ -1393,6 +2113,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library principle P18 (gates must earn their friction), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    updated_by:
+      - id: b177782c-317b-4ec5-afd1-b30540c40cfd
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 63f43fd8-113a-4045-b9d5-9499def30ac4
+        date: '2026-12-02T02:17:22.239Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - b177782c-317b-4ec5-afd1-b30540c40cfd
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P19
     name: Favor cheap, high-information signals
     statement: Show signals that cost little and tell a lot (diagnostics pages, detection-quality markers, the terms behind a ranking, which level a setting came from, contrast warnings) instead of blocking or hiding.
@@ -1400,6 +2137,7 @@ principles:
       - travel-app:G11
       - travel-app:V2
     tags:
+      - upstream
       - ui
     origin:
       - id: 02891563-1387-4067-8768-967472688344
@@ -1408,6 +2146,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library principle P19 (favor cheap, high-information signals), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    updated_by:
+      - id: 508b2c8c-ffb7-4e85-8cf8-115dbc300589
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 89fb85f1-8bca-4ac5-bfe1-71cb1b2ca2e1
+        date: '2026-12-02T02:17:23.689Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 508b2c8c-ffb7-4e85-8cf8-115dbc300589
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P20
     name: Change rules explicitly, not by drift
     statement: A rule, term or owner decision changes only through an explicit change at its source (the glossary first for terms, the owner for owner decisions), never because a reviewer or an implementation drifted from it.
@@ -1417,6 +2172,7 @@ principles:
       - travel-app:C24
       - travel-app:C18
     tags:
+      - claude-call
       - process
     origin:
       - id: 36665118-0979-4832-8044-965199766559
@@ -1439,6 +2195,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: cea02f57-04b1-46ab-b346-572b774d0f22
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 7169879d-86b3-48e9-bf9e-1af2a145ed0d
         date: '2026-12-02T02:02:38.664Z'
@@ -1448,6 +2210,15 @@ principles:
         updates_reviewed:
           - 435a9e8b-7fc5-46b1-87a0-cf5641dea992
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 201c1115-2da4-46dd-982d-11c29ed2939a
+        date: '2026-12-02T02:17:25.206Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - cea02f57-04b1-46ab-b346-572b774d0f22
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: 'Claude''s call: review rounds drifted terms and owner decisions when nothing named their source (travel-data docs/design/DECISIONS-v15.md, review triage); D198 makes the glossary that source for terms.'
   - id: P21
     name: 'Retired: merged into R8'
     statement: RETIRED -- merged into rule R8, which now carries "credentials live only where they are used" together with the join-code wording. This entry is a tombstone, not guidance; its id is never reused. Why - the two said the same thing at two strengths, and the owner's answer on join codes settled R8's wording.
@@ -1480,6 +2251,7 @@ principles:
       - travel-app:V5
       - travel-app:V11
     tags:
+      - upstream
       - validation
       - sync
     origin:
@@ -1509,6 +2281,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: dd71eaf3-613d-425b-9fea-1169c27e5b16
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: ca6ffe1e-0f16-49e2-aaa5-f130525b8e1a
         date: '2026-12-01T03:31:25.597Z'
@@ -1526,6 +2304,15 @@ principles:
         updates_reviewed:
           - ce06e431-d9e0-4b86-a369-9225b85260a4
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: b8c0b590-2138-4aaf-8f36-55d6aecfc3d9
+        date: '2026-12-02T02:17:26.690Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - dd71eaf3-613d-425b-9fea-1169c27e5b16
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: Restates the owner's guidance library web rules WP2 and WR2 (validate at trust boundaries; validate network messages), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
   - id: P23
     name: 'Retired: reclassified as H20'
     statement: 'RETIRED -- reclassified as a heuristic, H20, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: A near-deterministic if-then with a testable size and stability condition, so it is a heuristic, not a soft principle.'
@@ -1556,6 +2343,7 @@ principles:
       - travel-app:G12
       - travel-app:V3
     tags:
+      - claude-call
       - architecture
     origin:
       - id: 58041605-9723-4627-8065-812346177164
@@ -1564,6 +2352,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: one core for app, CLI, CI and server means they can never disagree. Generalizes D68, D79 and D84.'
+    updated_by:
+      - id: 088c0c05-66a6-4ff2-869e-2d9b31a14291
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 1a69597f-87b3-41c5-a657-bd7b4065b5ff
+        date: '2026-12-02T02:17:28.195Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 088c0c05-66a6-4ff2-869e-2d9b31a14291
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P25
     name: Graceful degradation
     statement: A bad configuration, unknown widget, missing host or failed network never leaves the app unusable. It falls back to defaults or the last good state, says so, and keeps working.
@@ -1572,6 +2377,7 @@ principles:
       - travel-app:G11
       - travel-app:V5
     tags:
+      - claude-call
       - ui
       - architecture
     origin:
@@ -1595,6 +2401,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: a18c932e-aa8e-44dd-8c3b-d4b1f6fbd1c5
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 7e73587a-2dc4-438d-9494-312ee7dcc21c
         date: '2026-12-02T02:02:40.951Z'
@@ -1604,6 +2416,15 @@ principles:
         updates_reviewed:
           - 1faa154c-6888-4f89-9fa4-ae5a65d8fe0f
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 1b17046a-63e8-4003-8886-1b5686346e40
+        date: '2026-12-02T02:17:29.703Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a18c932e-aa8e-44dd-8c3b-d4b1f6fbd1c5
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: 'Claude''s call (review round 1): configuration can never break the app. Generalizes D81, D99 and D142.'
   - id: P26
     name: Humans review guiding elements, not decisions
     statement: The owner reviews guidance - changes to goals, values, principles, heuristics, rules, constraints, user requirements and exclusions - and anything that affects a user requirement he stated. A decision that follows from guidance needs no owner review; agents record decisions and their refs freely.
@@ -1688,6 +2509,7 @@ principles:
       - travel-app:C18
       - travel-app:V1
     tags:
+      - upstream
       - process
     origin:
       - id: 76797191-4343-4557-8247-605062480730
@@ -1696,6 +2518,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's agent-practice library principle P5 (limits sized to accidents), as cited in travel-data docs/design/DECISIONS-v15.md, section "One L0 at a time by structure; the session lock removed". The project wording is the design agent's.
+    updated_by:
+      - id: 5ad143da-eed9-42c2-917e-6853b4910e39
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: f0d0ca48-6e2b-47bf-b1f5-ce1e077ad992
+        date: '2026-12-02T02:17:31.229Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5ad143da-eed9-42c2-917e-6853b4910e39
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P28
     name: Local checks equal CI checks
     statement: The checks run before a merge are the same check set CI runs, so problems surface locally first and CI confirms.
@@ -1704,6 +2543,8 @@ principles:
       - travel-app:V1
       - travel-app:C24
     tags:
+      - owner-rationale
+      - claude-call
       - process
     origin:
       - id: 65175362-6322-4076-8600-027189416760
@@ -1726,6 +2567,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 2c961702-df77-422e-874c-053497e268a6
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 3b5a50fe-447a-41b5-979d-63a1043b1c2c
         date: '2026-12-02T02:02:43.123Z'
@@ -1735,6 +2582,15 @@ principles:
         updates_reviewed:
           - af4e6347-2b11-4536-be17-d7ed061484a4
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 901fc111-ade8-41d3-bd0e-4af676cdde22
+        date: '2026-12-02T02:17:32.697Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 2c961702-df77-422e-874c-053497e268a6
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: 'Owner, for checks run locally through hooks: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals", and travel-data docs/design/DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay". Claude''s call: running the CI check set before each merge recovers the one thing pull requests added, fidelity at the source of truth.'
   - id: P29
     name: Specify by properties and tests, not prose algorithms
     statement: A mechanism with subtle edge cases is specified by the properties that must hold and mandatory test cases, and built in a tested unit, rather than described as an algorithm in prose.
@@ -1743,6 +2599,7 @@ principles:
       - travel-app:V2
       - travel-app:C18
     tags:
+      - claude-call
       - process
     origin:
       - id: 76642138-4187-4566-8850-222698954090
@@ -1751,6 +2608,23 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: an algorithm written as prose kept drawing review findings; properties plus mandatory tests bound it (travel-data docs/design/DECISIONS-v15.md, section "Emulator owner specified as properties and mandatory test cases").'
+    updated_by:
+      - id: 2ed72232-50f0-491b-96c3-6092f4771d30
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 607ad77b-6c4d-4378-aab9-6776a1bf421f
+        date: '2026-12-02T02:17:34.149Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 2ed72232-50f0-491b-96c3-6092f4771d30
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P30
     name: Provider specifics live only in adapters
     statement: Anything tied to one provider or product (a git host, a push service, a relay, an expression library, a geodata or climate service, a feed host) sits behind a generic interface as one adapter among possible others. Core code and data formats name only the interface, so a provider is swapped by adding an adapter, never by editing the core.
@@ -2396,6 +3270,7 @@ principles:
     name: No privileged classification
     statement: No single way of organizing things is privileged. Hierarchies, tags, kits, placements and categories are equal lenses, and the user can group by any of them.
     tags:
+      - upstream
       - data
     maps_to:
       - travel-app:G11
@@ -2408,10 +3283,28 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library value V6 (no privileged interpretive frame; swappable lenses), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's. Applied to classification in travel-data docs/design/DESIGN-v20.md §2.1.
+    updated_by:
+      - id: 185f975a-696e-4528-a195-e7f8d6a79d23
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: eef500cc-28bb-4244-b4ca-f46a84bd6e06
+        date: '2026-12-02T02:17:38.642Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 185f975a-696e-4528-a195-e7f8d6a79d23
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P46
     name: You might get to need it
     statement: Buy cheap flexibility for plausible needs. Measure the cost in effort, not in what kind of artifact it is; a registry that is about one Map is cheap.
     tags:
+      - upstream
       - extensions
     maps_to:
       - travel-app:P4
@@ -2424,10 +3317,28 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Restates the owner''s guidance library heuristic H10 (you might get to need it: buy cheap flexibility for plausible needs, measured in effort), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s. travel-data docs/design/DESIGN-v20.md''s status block names it the standing stance.'
+    updated_by:
+      - id: 8dcf6775-2b43-4f90-98b9-11e4524174db
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 40b63738-76c8-434b-98b1-d0c00cd1605f
+        date: '2026-12-02T02:17:40.236Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8dcf6775-2b43-4f90-98b9-11e4524174db
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P47
     name: Hints, not gates, for declared relationships
     statement: Treat declared relationships (alternatives, pairings) as light hints, and compute what actually holds from capabilities and requirements.
     tags:
+      - claude-call
       - gear
     maps_to:
       - travel-app:P3
@@ -2449,10 +3360,27 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: dd5be4aa-84d7-460f-a3f1-d800735ad773
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §3.5): declared alternatives are hints that boost a candidate''s score, while capabilities and requirements decide what holds. Generalizes D29 and D31.'
+    reviewed_by:
+      - id: 60b4021f-5edb-4301-a0dd-ee56b1c6d35b
+        date: '2026-12-02T02:17:41.747Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - dd5be4aa-84d7-460f-a3f1-d800735ad773
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P48
     name: Prefer what can be reversed cheaply
     statement: When proof is expensive and reversal is cheap, choose the reversible option and keep the evidence that would change the choice.
     tags:
+      - upstream
       - process
     maps_to:
       - travel-app:P4
@@ -2466,10 +3394,28 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Restates the owner''s guidance library heuristic H8 (buy reversibility), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s. Kept because two decisions rest on it: D102 (a device token now, OAuth rejected only for now) and D186 (a free climate service now, swappable for a paid one).'
+    updated_by:
+      - id: 47806c07-f251-4e2b-94a8-ad303f29d670
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 8dd2dbcb-38fc-4cd1-a40d-c299b6224a45
+        date: '2026-12-02T02:17:43.216Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 47806c07-f251-4e2b-94a8-ad303f29d670
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P49
     name: Lazy-load what first render doesn't need
     statement: Load large optional code only after first render or on first use.
     tags:
+      - claude-call
       - architecture
     maps_to:
       - travel-app:P14
@@ -2481,10 +3427,28 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: first render and offline storage are the scarce resources (C20). Generalizes D118 (the relay client is lazy-loaded) and D171.'
+    updated_by:
+      - id: 5edf0de9-253b-422a-ac62-56d5e2497acb
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 3e09ee39-2618-4258-89ad-7a66678095b7
+        date: '2026-12-02T02:17:44.709Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5edf0de9-253b-422a-ac62-56d5e2497acb
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P50
     name: Offline-friendly third parties only
     statement: Prefer third-party sources that need no key or token and whose results can be stored for offline use.
     tags:
+      - claude-call
       - places
     maps_to:
       - travel-app:P17
@@ -2505,6 +3469,22 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 611c0989-c454-4f3e-b10f-2029b231ccc9
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    rationale: 'Claude''s call: a source that needs no key and can be cached keeps working offline (U4) and needs no secret. Generalizes D183, D184 and D186.'
+    reviewed_by:
+      - id: f0914ebd-96bc-4aa9-bc0b-bc1d8f1dfb85
+        date: '2026-12-02T02:17:47.716Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 611c0989-c454-4f3e-b10f-2029b231ccc9
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P51
     name: Encrypt everything that can be encrypted; trust servers as little as possible
     statement: Encrypt as much as possible, dates and times included, and design so that no server needs to be trusted with what it carries. Nothing leaves the private store as plaintext except what a user opts in to sharing. Timing and correlation (when something is sent, how big it is, where it goes) count as leaks, and are reduced (fixed time slots, padding) where they can't be removed. A server that must still be trusted is named as a stated limit, with a direction to remove that trust. The check, so a review can end - every place data leaves the device or the private store is listed with what an outside party can read there, and every readable item on that list is either opted in by the user or a named limit.
@@ -2584,6 +3564,7 @@ rules:
       - travel-app:G2
       - travel-app:V5
     tags:
+      - claude-call
       - data
     origin:
       - id: 34155856-5846-4167-8245-204661147871
@@ -2592,6 +3573,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: a reference that silently breaks loses data. Renames go through one tool that rewrites every reference together (D9; D7''s ids are hand-written, so they must stay stable).'
+    updated_by:
+      - id: 85e6df42-7b69-435d-a42f-5dc122fda25d
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: ae8828d7-6cf6-4a83-ac74-9e7a2cb38b0c
+        date: '2026-12-02T02:18:07.516Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 85e6df42-7b69-435d-a42f-5dc122fda25d
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R4
     name: 'Retired: reclassified as U8'
     statement: 'RETIRED -- reclassified as a user requirement, U8, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
@@ -2714,6 +3712,7 @@ rules:
       - travel-app:G11
       - travel-app:V4
     tags:
+      - claude-call
       - theming
     origin:
       - id: 95599529-2831-4716-8634-918540986100
@@ -2722,6 +3721,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: tokens are what keep everything themeable as the app grows (D165, D166), which the owner''s theme requirements in travel-data docs/design/DESIGN-v20.md §15.8 need.'
+    updated_by:
+      - id: 59ecf1c3-4d2a-4c1d-ab37-b4d60fb78e2e
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 8c0248db-f664-439e-a083-893f7a9d103a
+        date: '2026-12-02T02:18:09.046Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 59ecf1c3-4d2a-4c1d-ab37-b4d60fb78e2e
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R8
     name: Data credentials never leave the places that use them; join codes are for your own devices
     statement: Credentials live only on the devices, servers or secret stores that use them. No data-access credential (one that can read or write the private data, such as the device's repository token) is committed, placed in the deployment config served to browsers, or carried in a join code. Service credentials (relay and push tokens) may ride in a join code, since they protect the service, not the data. A join code also carries the room key, so sharing one hands over the room - join codes are for a user's own devices. Data containing secret patterns is refused.
@@ -2765,6 +3781,7 @@ rules:
       - travel-app:C8
       - travel-app:V11
     tags:
+      - claude-call
       - deployment
       - architecture
     origin:
@@ -2774,6 +3791,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call (review round 2): a fixed CSP and runtime overrides would otherwise contradict each other (D87); it follows the CSP practice WP4 as cited in travel-data docs/design/DESIGN-v20.md, Appendix D.'
+    updated_by:
+      - id: 6a4c3ae3-f8ff-4bdd-a44b-2b7666c6f352
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 8722ec01-bc7f-43cf-9338-e7f98524fd69
+        date: '2026-12-02T02:18:10.573Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 6a4c3ae3-f8ff-4bdd-a44b-2b7666c6f352
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R10
     name: No runtime code generation
     statement: Nothing in the shipped app generates or evaluates code at runtime.
@@ -2781,6 +3815,7 @@ rules:
       - travel-app:C8
       - travel-app:V11
     tags:
+      - claude-call
       - architecture
     origin:
       - id: 96718260-7342-4561-8543-536995386183
@@ -2796,6 +3831,12 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: dcfb08f4-b823-4816-9054-713abcc1dec4
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 397b3905-c6a2-4f43-b879-9c5b55ab65da
         date: '2026-12-01T03:31:29.989Z'
@@ -2805,6 +3846,15 @@ rules:
         updates_reviewed:
           - 8afb4466-4fc9-43b5-8bad-38b708c9e7cd
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: cdfceef3-f154-42da-a3dd-120d6e142d41
+        date: '2026-12-02T02:17:52.381Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - dcfb08f4-b823-4816-9054-713abcc1dec4
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: 'Claude''s call: the strict CSP forbids runtime code generation (C8), and an app that never generates code can''t be made to run injected code. D74 and D98 follow it.'
   - id: R11
     name: Each device writes only its own files
     statement: A device writes only its own op files, keyed by an install-unique device ID, and never adopts another device's file.
@@ -2813,6 +3863,7 @@ rules:
       - travel-app:C13
       - travel-app:V5
     tags:
+      - claude-call
       - sync
     origin:
       - id: 36399457-9986-4480-8615-361616850698
@@ -2821,6 +3872,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call (review rounds 1-5): the contents API conflicts on parallel writes to one file (C6) and offline devices share no counter (C13), so each device owns its own files. D103, D104 and D108 follow it.'
+    updated_by:
+      - id: 29f3d72d-0873-41bf-b134-ab7ffdea6891
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 7a3d305c-fc1f-40be-b627-1532ba974299
+        date: '2026-12-02T02:17:53.880Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 29f3d72d-0873-41bf-b134-ab7ffdea6891
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R12
     name: Only CI commits folded data
     statement: Outside a v0 log rebase (D9), only the data repository's CI commits folded tables and folded authored files; local folds are previews.
@@ -2862,6 +3930,7 @@ rules:
       - travel-app:G2
       - travel-app:V5
     tags:
+      - claude-call
       - data
     origin:
       - id: 52553231-2600-4777-8755-458732122337
@@ -2870,6 +3939,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: the version stamp is nearly free and is what any later compatibility will key on (travel-data docs/design/DESIGN-v20.md, the status block "v0 scope", kept in v0). D77 and D161 follow it.'
+    updated_by:
+      - id: 9a424bcc-900b-4c8a-bf09-3b1ecbba2bd5
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 7540611f-b4c2-4682-a290-544353f6c2ec
+        date: '2026-12-02T02:17:55.427Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9a424bcc-900b-4c8a-bf09-3b1ecbba2bd5
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R14
     name: Placed things have stable IDs
     statement: Every page and every placed widget has a required, stable ID, and changes target it by ID.
@@ -2877,6 +3963,7 @@ rules:
       - travel-app:G11
       - travel-app:V9
     tags:
+      - claude-call
       - ui
     origin:
       - id: 21373386-1476-4119-8503-529300078283
@@ -2885,6 +3972,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call (review round 2): changes that target a stable id survive concurrent edits and reorders (D144).'
+    updated_by:
+      - id: afb5b7c2-a76a-494b-b9b8-926494dd5bcc
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: d55a1511-3e3e-4758-a7d7-3d4456d7b9c5
+        date: '2026-12-02T02:17:56.951Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - afb5b7c2-a76a-494b-b9b8-926494dd5bcc
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R15
     name: 'Retired: reclassified as U9'
     statement: 'RETIRED -- reclassified as a user requirement, U9, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
@@ -2919,6 +4023,7 @@ rules:
       - travel-app:V8
       - travel-app:V11
     tags:
+      - claude-call
       - validation
     origin:
       - id: 46958729-7172-4507-8785-745339508715
@@ -2927,6 +4032,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: the public app repository holds no personal data (R2, V8), so its tests run on a synthetic dataset (D196).'
+    updated_by:
+      - id: e3c9c926-05ae-4522-95e4-8ba25de994f3
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 6076d362-9e78-474f-a1cd-181b9de46080
+        date: '2026-12-02T02:17:58.464Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e3c9c926-05ae-4522-95e4-8ba25de994f3
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R17
     name: Agent-driven devices never carry a person's real accounts
     statement: Devices agents drive are signed into dedicated test accounts only. Checks that genuinely need a person's own account stay with that person.
@@ -2934,6 +4056,7 @@ rules:
       - travel-app:C23
       - travel-app:V11
     tags:
+      - option-pick
       - process
     origin:
       - id: 05366869-2187-4694-8642-673008061329
@@ -2942,6 +4065,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Accepted by the owner without a stated reason of his own (option pick): see travel-data docs/design/DECISIONS-v15.md, section "Emulator Google account: a dedicated test account on one persistent AVD".'
+    updated_by:
+      - id: 306aaadd-1c72-41af-ade9-a0ca1da28347
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 3b586175-8366-48d8-99ac-98e611182b37
+        date: '2026-12-02T02:18:00.061Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 306aaadd-1c72-41af-ade9-a0ca1da28347
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R18
     name: 'Retired: reclassified as U10'
     statement: 'RETIRED -- reclassified as a user requirement, U10, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
@@ -3120,6 +4260,7 @@ rules:
     name: Kinds of things are registered data, not code branches
     statement: Entity types, vocabularies, relation types, behaviors and lookup tables are declared as data or registrations. Core code has no per-type branches, so a new kind of thing is a registration or a data entry, never a code change in the core.
     tags:
+      - upstream
       - extensions
       - data
     maps_to:
@@ -3134,10 +4275,28 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library principle P4 and CP14 (generic mechanisms over special cases; equal affordances for plugins), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's. Applied in travel-data docs/design/DESIGN-v20.md §2.1.
+    updated_by:
+      - id: d0442941-5a60-43ea-8d29-ab81fbc068e7
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 3f8d0a10-6ebc-481e-8458-d3342c3bc69b
+        date: '2026-12-02T02:18:01.589Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d0442941-5a60-43ea-8d29-ab81fbc068e7
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R23
     name: Built-ins use the same path as extensions
     statement: 'Built-in sources, widgets, settings, relation effects, defaults and collections register through exactly the same entry points a plugin or fork would use. Nothing built in has affordances an extension lacks. The check: each built-in is registered by the same call a plugin makes, and core code has no branch that names a built-in.'
     tags:
+      - upstream
       - extensions
     maps_to:
       - travel-app:G12
@@ -3150,10 +4309,28 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library principle CP14 (equal affordances for plugins), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    updated_by:
+      - id: aaa5afb5-6df2-4014-8141-6e91501a6f2a
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 29586419-fde5-44d9-9ba1-9011175f3db3
+        date: '2026-12-02T02:18:03.073Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - aaa5afb5-6df2-4014-8141-6e91501a6f2a
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R24
     name: No silent failures or data loss
     statement: Anything that fails or is rejected is surfaced where the user or operator will see it (diagnostics, banners, warnings, quarantine lists), and the data involved is kept. Nothing is dropped quietly.
     tags:
+      - upstream
       - validation
       - sync
     maps_to:
@@ -3175,10 +4352,27 @@ rules:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 65d01acc-91cc-49b1-8306-35027be9f12e
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    rationale: Restates the owner's guidance library rule R2 (no silent failures or data loss), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    reviewed_by:
+      - id: ce783f7f-22c3-45ef-aac3-68ee5d772dd4
+        date: '2026-12-02T02:18:04.540Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 65d01acc-91cc-49b1-8306-35027be9f12e
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: R25
     name: Unknown data survives every hop
     statement: Fields a component doesn't understand are preserved through loading, editing, sync and formatting. Unknown things warn rather than fail, with an explicit way to silence the warning.
     tags:
+      - upstream
       - data
     maps_to:
       - travel-app:G2
@@ -3191,6 +4385,23 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library rule RTR2 (never drop unknown fields in sync), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    updated_by:
+      - id: 999bc629-b34c-4cd1-aadb-afb254be2ccb
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 6dd77cf4-3bfd-4fdd-9604-432b020e9b47
+        date: '2026-12-02T02:18:06.056Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 999bc629-b34c-4cd1-aadb-afb254be2ccb
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
 heuristics:
   - id: H1
     name: 'Retired: reclassified as P46'
@@ -3221,6 +4432,7 @@ heuristics:
       - travel-app:P29
       - travel-app:P18
     tags:
+      - upstream
       - process
     origin:
       - id: 37545561-3775-4051-8497-284191203321
@@ -3229,6 +4441,23 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's agent-practice guidance that findings rising on one mechanism mean the property under review is unbounded, as cited in travel-data docs/design/DECISIONS-v15.md, section "One L0 at a time by structure; the session lock removed".
+    updated_by:
+      - id: 06b41f15-d8b8-4fd5-aa9e-232034bdb31c
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 99b2d836-054d-4512-907d-4195d646297c
+        date: '2026-12-02T02:17:04.369Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 06b41f15-d8b8-4fd5-aa9e-232034bdb31c
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: H3
     name: Make technical calls from stated values
     statement: If the owner's stated goals, values and requirements decide a technical question, the agent decides it from them and records the rationale. If they leave more than one reasonable answer, the agent picks one, writes the guiding-element change that would make the pick follow, and puts that change to the owner as the value trade-off it settles, never the architecture behind it.
@@ -3295,11 +4524,12 @@ heuristics:
           email: maintainer@example.com
   - id: H5
     name: Stay well under hard limits
-    statement: When a platform has a hard limit, set the app's own threshold well below it, so normal growth never meets the limit.
+    statement: When a platform has a hard limit, set the app's own failing threshold at no more than half of it, with a warning before that, so normal growth never meets the limit.
     maps_to:
       - travel-app:R24
       - travel-app:C6
     tags:
+      - claude-call
       - sync
     origin:
       - id: 72489652-9328-4762-8687-249577539188
@@ -3322,6 +4552,12 @@ heuristics:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 1c649939-5aa7-4874-aee3-593c13fe0ee2
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag). Threshold made testable: at most half the hard limit.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: d555eb94-210c-4bee-809f-e86856be7d90
         date: '2026-12-02T02:02:35.192Z'
@@ -3331,6 +4567,15 @@ heuristics:
         updates_reviewed:
           - 71562959-0829-48ed-ba02-bf0f64446d4f
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 106a035b-31f1-471d-800e-e53ea70eddfc
+        date: '2026-12-02T02:17:07.417Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1c649939-5aa7-4874-aee3-593c13fe0ee2
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+    rationale: 'Claude''s call: thresholds well inside a hard limit leave room for normal growth. D85 fails the bundle at 8 MB against a 100 MB raw limit and warns at 2 MB; D103 rolls an op file over at 512 KB against a 1 MB limit.'
   - id: H6
     name: Pin dependencies at least two weeks old
     statement: Pin every library to an exact version released at least two weeks earlier, skipping releases too new to have been tested in the wild.
@@ -3338,6 +4583,7 @@ heuristics:
       - travel-app:P6
       - travel-app:P11
     tags:
+      - claude-call
       - architecture
     origin:
       - id: 16071251-9411-4426-8874-602947932998
@@ -3346,6 +4592,23 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: a release too new to have been tested in the wild is the likeliest to be withdrawn or broken (D197). The rule pins an older release; it never rejects a library.'
+    updated_by:
+      - id: f7563c81-a91d-4d7d-a8ce-2e266e66ee9c
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: cb989ea2-5fa1-4891-a6c4-310544c9bce8
+        date: '2026-12-02T02:17:08.873Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f7563c81-a91d-4d7d-a8ce-2e266e66ee9c
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: H7
     name: Use the format's own mechanism
     statement: When a standard format already has a mechanism for something (series overrides, exceptions, IDs), use it instead of inventing a parallel scheme.
@@ -3353,6 +4616,7 @@ heuristics:
       - travel-app:P17
       - travel-app:P3
     tags:
+      - claude-call
       - reminders
     origin:
       - id: 36957600-4591-4647-8324-250265172423
@@ -3361,6 +4625,23 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: 'Claude''s call: a parallel scheme duplicates what a standard already carries and drifts from it. D60 and D62 use iCalendar''s own overrides and exceptions.'
+    updated_by:
+      - id: bbb9876c-be67-48b8-a7b9-e563d68731ea
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 9baf20b4-9f3a-4578-a964-2389a03c314f
+        date: '2026-12-02T02:17:10.360Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - bbb9876c-be67-48b8-a7b9-e563d68731ea
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: H8
     name: 'Retired: reclassified as P48'
     statement: 'RETIRED -- reclassified as a principle, P48, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
@@ -3785,6 +5066,7 @@ heuristics:
     name: Write small things yourself
     statement: When a needed capability is small (roughly a couple of hundred lines) and its spec is stable, implement or vendor it instead of adopting a dependency.
     tags:
+      - upstream
       - architecture
     maps_to:
       - travel-app:V1
@@ -3796,6 +5078,23 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    rationale: Restates the owner's guidance library heuristic CH1 (write it yourself under about 200 lines), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    updated_by:
+      - id: 8deece77-c2cc-44b2-8e0a-d7ed4c8d5a77
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 7f22052d-d8a4-4278-b7e2-ffa475a3bf05
+        date: '2026-12-02T02:17:05.909Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8deece77-c2cc-44b2-8e0a-d7ed4c8d5a77
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: H21
     name: A goal or value alone is weighed, not checked
     statement: If a review finding cites only a goal or a value (or a principle with no stated check), and no user requirement, rule, constraint or stated check is breached, record it as a trade-off note for the next decision, not as a defect; only a breached requirement, rule, constraint or stated check blocks.

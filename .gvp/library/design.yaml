@@ -6855,6 +6855,7 @@ decisions:
     summary: Accounts, sharing and a central service are not built in v0. Only cheap flex points toward them are.
     rationale: 'Claude''s call, from the design''s non-goals for v0 (see travel-data docs/design/DESIGN-v20.md §1 Non-goals and §19): accounts, sharing and a central service cost far more than one user needs today, so only cheap flex points toward them are built (D188). Revisit trigger: Revisit when a second user or a central service is planned.'
     tags:
+      - claude-call
       - multi-user
       - phasing
     maps_to:
@@ -6868,12 +6869,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 9778f140-500c-4e75-a124-fbfe54e8a203
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 0efa1913-c5ae-4e1d-82ea-447273fcf541
+        date: '2026-12-02T02:16:27.136Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9778f140-500c-4e75-a124-fbfe54e8a203
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: D204
     name: No native app
     disposition: declined
     summary: There is no native app or native shell. Capabilities only a native shell could add stay behind seams.
     rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §12.6 and §16.4): a web app meets every v0 need; the one capability that would justify a native shell is background geolocation, which stays behind a provider seam (D119, D179). Revisit trigger: Revisit if a capability only a native shell can give (background geolocation, C3) becomes a need the web app cannot meet.'
     tags:
+      - claude-call
       - architecture
     maps_to:
       - travel-app:C3
@@ -6894,12 +6912,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: ce6ce84d-fa91-4ba6-a597-66f9bdf9c4f2
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 09027909-524e-4105-b14c-b454a4fe0c7b
+        date: '2026-12-02T02:16:28.719Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ce6ce84d-fa91-4ba6-a597-66f9bdf9c4f2
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: D205
     name: No conflict-free replicated data types
     disposition: declined
     summary: Sync does not use conflict-free replicated data types (or any other heavy merge machinery) in the first builds.
     rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §13.3): with one user a same-field conflict is a change of mind, so last write wins per field (D128) is enough, and conflict-free replicated types are heavy and opaque in git. Revisit trigger: Revisit when one user and one contributor (C17) stops holding.'
     tags:
+      - claude-call
       - edits
       - sync
     maps_to:
@@ -6912,6 +6946,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 3c4a60a6-a7ee-460d-b5d3-1fd5d200ea2b
+        date: '2026-12-02T02:16:22.662Z'
+        rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 86e5d20e-1555-452b-aac2-35d883e79660
+        date: '2026-12-02T02:16:30.337Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3c4a60a6-a7ee-460d-b5d3-1fd5d200ea2b
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: D206
     name: Calendar output is on-demand export to a device-only calendar; a feed is opt-in and carries only shareable items
     summary: The default is on-demand .ics export (D135) into a calendar kept only on the device; nothing about a trip is published by default. A user may opt in to a subscribed feed that carries only items they marked shareable (x-visibility, D6), published through the FeedPublisher interface. Which publisher is built, and the credential it needs, is decided when the feed is built; the data repository's CI holds no feed credential.
