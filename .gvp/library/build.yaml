@@ -14,7 +14,7 @@ decisions:
     maps_to:
       - travel-app:C17
       - travel-app:V1
-      - travel-app:V12
+      - travel-app:C24
       - travel-app:P28
       - travel-app:P26
       - travel-app:H3
@@ -36,6 +36,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 26f9d22c-205e-40f6-987a-47a771ce2cfc
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: c6fec80f-bb6a-4f98-9847-18a0f962e179
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 8df6dedb-4456-4181-8423-9c45163d1d71
+        date: '2026-12-02T02:00:14.331Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 26f9d22c-205e-40f6-987a-47a771ce2cfc
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D2
     name: An Android emulator is the primary device tier; the real phone is occasional
     summary: Agent-run device tests use an emulator installed in stage 0; the real phone is for an occasional interactive check and for what an emulator can't prove.
@@ -44,9 +66,9 @@ decisions:
       - owner-rationale
       - process
     maps_to:
-      - travel-app:V12
+      - travel-app:C24
       - travel-app:C22
-      - travel-app:G5
+      - travel-app:U3
       - travel-app:H18
     origin:
       - id: 11500284-0193-4476-8940-562067262144
@@ -63,6 +85,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 5e335770-c8b6-43f1-8ef0-b5ec82024974
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 68778419-20e2-4730-b362-fe1fa23eb093
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 79e4ae8f-210e-4f85-a838-836ff6b74f70
+        date: '2026-12-02T02:00:15.675Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5e335770-c8b6-43f1-8ef0-b5ec82024974
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D3
     name: A dedicated test account on one persistent emulator profile
     summary: Agent-driven devices never carry the owner's real account; the owner signs the persistent profile in once, by hand; it is never wiped; a re-login request becomes a needs-owner issue; throwaway profiles serve wipe and reset tests.
@@ -138,9 +182,9 @@ decisions:
       - owner-rationale
       - process
     maps_to:
-      - travel-app:V12
+      - travel-app:C24
       - travel-app:C18
-      - travel-app:R18
+      - travel-app:U10
       - travel-app:P18
     considered:
       Adding allowances case by case:
@@ -154,3 +198,26 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 1c9a03c1-e98e-48b3-b360-c972e4f8a57a
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: f8550f1c-d9ea-4ea9-9746-77ed534d975f
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 4fa85d52-8f01-4d17-b316-b340d37cfc4a
+        date: '2026-12-02T02:00:17.011Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1c9a03c1-e98e-48b3-b360-c972e4f8a57a
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.

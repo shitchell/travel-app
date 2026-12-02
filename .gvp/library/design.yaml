@@ -13,8 +13,8 @@ decisions:
     maps_to:
       - travel-app:G2
       - travel-app:V3
-      - travel-app:P1
-      - travel-app:P2
+      - travel-app:R22
+      - travel-app:R23
     origin:
       - id: 55906359-8254-4146-8588-540322404906
         date: '2026-12-01T02:53:14.794Z'
@@ -22,6 +22,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 284690cd-11f5-4229-8d0f-6ce6f022cac2
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 1e331824-0333-46b8-b7e0-8c648397a755
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: f5c2dd3e-bfc0-49d2-84fd-eadaef453020
+        date: '2026-12-02T02:00:18.362Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 284690cd-11f5-4229-8d0f-6ce6f022cac2
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D2
     name: Collections are objects keyed by ID
     summary: A collection is a JSON object keyed by ID, stored as one file or a directory of files.
@@ -50,7 +73,7 @@ decisions:
     maps_to:
       - travel-app:G2
       - travel-app:V5
-      - travel-app:P8
+      - travel-app:R25
     origin:
       - id: 44854838-4803-4023-8515-543041418345
         date: '2026-12-01T02:53:14.794Z'
@@ -58,6 +81,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: a25d42fa-e92f-48e4-9c73-ea5de700571b
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 695b7aa5-1629-4577-bea7-d6bff43209ea
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 51804eb6-e34b-4d15-aa73-9e5724ff07d6
+        date: '2026-12-02T02:01:34.159Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a25d42fa-e92f-48e4-9c73-ea5de700571b
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D4
     name: Vocabularies are data in vocab.json
     summary: Tags, statuses, relation types, capabilities, comparators, categories and lookup tables live in vocab.json; schemas reference it and the validator enforces it.
@@ -68,7 +114,7 @@ decisions:
     maps_to:
       - travel-app:G2
       - travel-app:V3
-      - travel-app:P1
+      - travel-app:R22
     origin:
       - id: 19370631-1520-4793-8496-601474652248
         date: '2026-12-01T02:53:14.794Z'
@@ -76,6 +122,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 9abcf9f2-3fc4-4f71-99db-3302f4661539
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 6dafad66-4a78-451e-8602-7146e4879dce
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 69404e2e-bdbb-472b-a663-8771a3041f82
+        date: '2026-12-02T02:01:45.561Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9abcf9f2-3fc4-4f71-99db-3302f4661539
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D5
     name: Dot paths, tags, kits, placements and category are equal lenses
     summary: No classification is privileged; the UI can group by any of them.
@@ -86,7 +155,9 @@ decisions:
       - ui
     maps_to:
       - travel-app:G11
-      - travel-app:V6
+      - travel-app:P45
+      - travel-app:V4
+      - travel-app:V3
     origin:
       - id: 02610898-5225-4257-8784-646772131755
         date: '2026-12-01T02:53:14.794Z'
@@ -94,6 +165,43 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 2c518f94-6e2f-4796-a51b-59faa4c1e43f
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 24b455a8-6c6b-4e3c-babf-7a14cf88fa39
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 22d550dc-9f82-4452-9324-87b5afda9097
+        date: '2026-12-02T02:02:58.834Z'
+        rationale: V6 became principle P45, so the decision names the values P45 serves (user autonomy, composability) as its value anchor.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: ae9982ea-837b-4142-9691-a4c836688e10
+        date: '2026-12-02T02:01:55.372Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 2c518f94-6e2f-4796-a51b-59faa4c1e43f
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 486b66f5-8902-4d99-9899-e16e33f3664e
+        date: '2026-12-02T02:03:02.736Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 22d550dc-9f82-4452-9324-87b5afda9097
+        note: Anchors restored after reclassifying (owner review 2026-12-01, sheet item 10).
   - id: D6
     name: Privacy classes with x-visibility on collections and fields
     summary: 'x-visibility: private | shareable | public; only shareable fields can reach a stats export.'
@@ -171,7 +279,7 @@ decisions:
       - travel-app:V5
       - travel-app:R3
       - travel-app:R6
-      - travel-app:X4
+      - travel-app:U11
     origin:
       - id: 32578166-3121-4727-8319-464769304272
         date: '2026-12-01T02:53:14.794Z'
@@ -179,6 +287,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 1938522a-c5f5-45b2-9044-18b5a63d1b63
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 6f172b70-b30f-49ea-b38c-b2657ca32832
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 152950f3-2717-4ac3-af4d-8cd6a3ac5e12
+        date: '2026-12-02T02:02:24.003Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1938522a-c5f5-45b2-9044-18b5a63d1b63
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D10
     name: ULIDs for device-created records
     summary: Ops, visits and device IDs use ULIDs.
@@ -189,7 +320,7 @@ decisions:
       - sync
     maps_to:
       - travel-app:C13
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:V5
       - travel-app:H11
     origin:
@@ -207,6 +338,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 2428c947-90f8-494a-8300-193b6435fedc
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 35045d73-7ff0-4503-b114-e4eb3c08d302
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 431ddf10-79d9-40cb-9f20-68f022f2fdb4
+        date: '2026-12-02T02:00:19.759Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 2428c947-90f8-494a-8300-193b6435fedc
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D11
     name: Derive trip fields at resolve time
     summary: Trip locations (legs + ancestors + memberships), countries, languages, nights, the Loadout, active Tasks, Events in range and the phrasebook are derived, never stored.
@@ -233,7 +386,7 @@ decisions:
       - owner-rationale
       - gear
     maps_to:
-      - travel-app:G4
+      - travel-app:U2
       - travel-app:V3
     origin:
       - id: 34948077-7497-4199-8990-782857579325
@@ -242,6 +395,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 0b555632-2f6d-433b-a2a3-2c96c180df6e
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: a2dbf547-a74b-44b3-942d-18bda9250962
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 48ee511a-9be4-4951-986a-4207b811994f
+        date: '2026-12-02T02:00:31.286Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0b555632-2f6d-433b-a2a3-2c96c180df6e
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D13
     name: Private details may live in the private data repo, marked private
     summary: Booking references and similar data are allowed in the data repo with x-visibility private.
@@ -389,7 +565,7 @@ decisions:
       - gear
     maps_to:
       - travel-app:G1
-      - travel-app:G3
+      - travel-app:U1
       - travel-app:V3
     origin:
       - id: 68452481-1014-4616-8234-369068660051
@@ -398,6 +574,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 0a75ec61-1744-44f5-9d33-703cfac4a3dd
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 1daa3bab-1586-45aa-aa33-e6993acf8dc8
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 8f402cbf-9d6d-4007-926f-bfa72d4aafdd
+        date: '2026-12-02T02:01:24.137Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0a75ec61-1744-44f5-9d33-703cfac4a3dd
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D21
     name: one_of picks the first option that leaves no unmet hard Requirement
     summary: The no-laptop rule needs no condition, since packing the laptop brings its Requirement, which selects the large power bank.
@@ -407,7 +606,7 @@ decisions:
       - claude-call
       - gear
     maps_to:
-      - travel-app:G3
+      - travel-app:U1
       - travel-app:V3
       - travel-app:P3
       - travel-app:P42
@@ -426,6 +625,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 30e265a2-7cd8-4cb1-94a1-1e97ee951ad9
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 757bc7d6-49e9-46d1-beea-170bd116d5cb
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: c8933773-e8a3-4ef6-bea4-31c0055dda47
+        date: '2026-12-02T02:01:26.988Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 30e265a2-7cd8-4cb1-94a1-1e97ee951ad9
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D22
     name: The relation form of one_of reuses a declared Alternatives row
     rationale: 'Claude''s call (review round 1): equivalences like one large equals two small are written once.'
@@ -472,9 +693,9 @@ decisions:
     maps_to:
       - travel-app:G2
       - travel-app:V7
-      - travel-app:P1
-      - travel-app:P2
-      - travel-app:P7
+      - travel-app:R22
+      - travel-app:R23
+      - travel-app:R24
     origin:
       - id: 43317634-7601-4987-8430-449852329433
         date: '2026-12-01T02:53:14.794Z'
@@ -482,6 +703,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 6cb87d61-e36c-46d5-8a27-2633c2d9df37
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 3e5654ce-f28e-406c-b8e4-10c6bd49e815
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: b87b5e54-b6b5-47b3-bf9b-afc09785f61d
+        date: '2026-12-02T02:01:28.373Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 6cb87d61-e36c-46d5-8a27-2633c2d9df37
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D25
     name: Relation endpoints may be any entity, a set, or a capability spec
     summary: '{role|model|kit|task|activity|location|trip: id}, a list meaning together, or {cap, min|max|eq}; triggers targets a Task template, depends_on a trip Task id resolved within the trip.'
@@ -525,7 +769,7 @@ decisions:
       - claude-call
       - gear
     maps_to:
-      - travel-app:G3
+      - travel-app:U1
       - travel-app:V3
       - travel-app:P3
       - travel-app:P42
@@ -544,6 +788,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: c4469f6c-e87f-4523-90d2-f57b151de3c0
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 3a3f5bdf-5361-46d7-a21e-6fb11ddefbaa
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 8dafb00e-11a4-4316-b05d-b1ac99d99e05
+        date: '2026-12-02T02:01:29.862Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c4469f6c-e87f-4523-90d2-f57b151de3c0
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D28
     name: Requirements live on the thing with the need
     summary: 'A requires relation is active only when its source is in the Loadout (or always, for trip *). Targets: a role or model (strict) or a capability spec with a comparison operator, thresholds optionally CEL over the trip. Environment conditions are first-class. strength: hard (default) or soft; provides may carry requires_with.'
@@ -553,7 +819,7 @@ decisions:
       - gear
     maps_to:
       - travel-app:G1
-      - travel-app:G3
+      - travel-app:U1
       - travel-app:V3
       - travel-app:P42
     origin:
@@ -571,6 +837,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: b7d4704e-fafe-4b93-bf09-229afbf2b37f
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 44475da0-9b3d-47a8-a141-56b769126494
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 017543a1-21ba-4f53-ac84-a038f833fa97
+        date: '2026-12-02T02:01:31.301Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - b7d4704e-fafe-4b93-bf09-229afbf2b37f
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D29
     name: Capabilities with units and combine rules; supply computed over the Loadout
     summary: Capabilities in vocab.json#capabilities carry a unit and combine (sum or max).
@@ -581,7 +869,7 @@ decisions:
     maps_to:
       - travel-app:G1
       - travel-app:V3
-      - travel-app:H4
+      - travel-app:P47
       - travel-app:P42
     origin:
       - id: 04738958-2416-4278-8029-584886261526
@@ -598,6 +886,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: a091a656-b0a4-4838-8c18-bb08a6125766
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 8242fb11-17ed-4ea7-8419-1f3e2a23b2dd
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: dfc3f64f-bb94-4165-9514-190e9e9910ed
+        date: '2026-12-02T02:01:32.745Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a091a656-b0a4-4838-8c18-bb08a6125766
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D30
     name: Shortfalls are computed by walking the Loadout's requirement graph
     summary: 'shortfalls(loadout, swap X->Y): find dependents of X transitively, re-evaluate with Y, report clean or falls short with numbers, and report unmet-now shortfalls with no swap.'
@@ -628,7 +938,7 @@ decisions:
     maps_to:
       - travel-app:G1
       - travel-app:V7
-      - travel-app:H4
+      - travel-app:P47
     origin:
       - id: 68025914-8352-4714-8376-280887035734
         date: '2026-12-01T02:53:14.794Z'
@@ -636,6 +946,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 2e50265b-0cd0-4140-8135-7fcd0512c834
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 7e201285-63b7-450c-9ddb-ecd960bc9646
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: e5747c21-440c-44c4-975d-55e7ff091060
+        date: '2026-12-02T02:01:35.612Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 2e50265b-0cd0-4140-8135-7fcd0512c834
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D32
     name: Candidates are ranked by a named, editable CEL scorer that shows its terms
     rationale: 'Claude''s design; the same mechanism as Stuff To Do sorts, and each candidate shows the terms that moved it. Owner accepted it without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §3.5.'
@@ -663,7 +996,7 @@ decisions:
       - claude-call
       - gear
     maps_to:
-      - travel-app:G10
+      - travel-app:U6
       - travel-app:V9
     origin:
       - id: 16099332-6849-4023-8608-622941066331
@@ -672,6 +1005,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 8e4017b4-19fb-4469-a84c-5a6b9958facb
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 03d94216-4943-4c68-bbd3-ce0ad2e93c43
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 5f63553a-6d0d-4b4b-b1a1-494318f24422
+        date: '2026-12-02T02:01:37.023Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8e4017b4-19fb-4469-a84c-5a6b9958facb
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D34
     name: One rating leaf shape, {v, note?}
     rationale: 'Claude''s call (review round 1): no bare numbers, so a value is never confused with an instance map.'
@@ -679,7 +1035,7 @@ decisions:
       - claude-call
       - gear
     maps_to:
-      - travel-app:G10
+      - travel-app:U6
       - travel-app:V9
       - travel-app:P12
     origin:
@@ -689,6 +1045,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 1ee59263-df2b-46b2-bad8-8909a2e9ce5e
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: cc707b43-06dd-461d-b6ed-7fdaa89be526
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 56d51f1c-0719-43b9-b070-51404f6ec9b0
+        date: '2026-12-02T02:01:38.472Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1ee59263-df2b-46b2-bad8-8909a2e9ce5e
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D35
     name: The model, not the owned unit, is in the rating key
     rationale: 'Claude''s call: identical units are interchangeable.'
@@ -696,7 +1075,7 @@ decisions:
       - claude-call
       - gear
     maps_to:
-      - travel-app:G10
+      - travel-app:U6
       - travel-app:V1
     origin:
       - id: 75012174-4109-4272-8134-194888837107
@@ -705,6 +1084,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: bf89599b-e0f2-4a46-8c73-eb1f20ab22c9
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 5c096068-e3ab-4f5b-9eeb-59c6a3494054
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 9e9dd1d7-31be-4dc7-afe1-6ab5f9daf2d8
+        date: '2026-12-02T02:01:39.855Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - bf89599b-e0f2-4a46-8c73-eb1f20ab22c9
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D36
     name: Rating dimensions are data
     summary: 'ratings/dimensions.json: usage (u), importance (i), enjoyment (e, for Activities, stored on Visits).'
@@ -713,9 +1115,9 @@ decisions:
       - claude-call
       - gear
     maps_to:
-      - travel-app:G10
+      - travel-app:U6
       - travel-app:V7
-      - travel-app:H1
+      - travel-app:P46
     origin:
       - id: 25771421-0326-4653-8574-031680349867
         date: '2026-12-01T02:53:14.794Z'
@@ -723,6 +1125,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 2ee22868-6f61-4a46-97b4-1ae229cc0582
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 5acc47ba-9e94-4dbd-a185-23ea11f31ac7
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 12fc3012-d833-4332-8838-8e63818e759e
+        date: '2026-12-02T02:01:41.256Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 2ee22868-6f61-4a46-97b4-1ae229cc0582
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D37
     name: History distinguishes rated 0 from not packed because a rule excluded it
     summary: Recomputed from past trips' resolved Loadouts.
@@ -731,7 +1156,7 @@ decisions:
       - claude-call
       - gear
     maps_to:
-      - travel-app:G10
+      - travel-app:U6
       - travel-app:V2
       - travel-app:P3
     origin:
@@ -741,6 +1166,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: a8a96905-e8bb-4fe7-a935-7c662a87243c
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 58137c8c-c844-425f-b46e-f87234fcea83
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: ce40b11d-5cfd-41b0-89c7-75b31152299e
+        date: '2026-12-02T02:01:42.711Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a8a96905-e8bb-4fe7-a935-7c662a87243c
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D38
     name: Views are saved CEL queries over rows, run by app and CLI alike
     summary: 'views.json: {source, where, group_by, order_by, params, sections}; built-ins include one role across trips, model vs previous model, cut candidates, insurance items used, alternatives grouped.'
@@ -750,8 +1198,8 @@ decisions:
       - gear
       - expressions
     maps_to:
-      - travel-app:G3
-      - travel-app:G10
+      - travel-app:U1
+      - travel-app:U6
       - travel-app:V3
       - travel-app:P24
     origin:
@@ -761,6 +1209,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: b0de8b9e-a242-4c23-b8c7-a81636f4f1ac
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 70a757c3-c360-4014-8956-09709e87938e
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 53b1bcae-683b-428a-ba37-7ac39ae09c36
+        date: '2026-12-02T02:01:44.129Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - b0de8b9e-a242-4c23-b8c7-a81636f4f1ac
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D39
     name: Things-to-do terms
     summary: Activity (catalog), Optional Activity (on a trip's optional list), Scheduled Activity (calendar entry), Task template (catalog, no dates), Task (always on a trip), Event (umbrella for anything with an at; not a collection).
@@ -827,7 +1298,7 @@ decisions:
     maps_to:
       - travel-app:G1
       - travel-app:V5
-      - travel-app:R4
+      - travel-app:U8
     origin:
       - id: 30153553-2556-4983-8717-211591246592
         date: '2026-12-01T02:53:14.794Z'
@@ -835,6 +1306,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: ccf92e88-5f3c-406b-b487-07def2373393
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: f4c083d6-344b-416e-8ade-2a2ac6f2556c
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 3d562e3e-f065-4e10-8b30-f428a007aadd
+        date: '2026-12-02T02:01:46.971Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ccf92e88-5f3c-406b-b487-07def2373393
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D43
     name: Task identity is (trip, id)
     summary: id defaults to the template ID; set an explicit id to use a template twice; one-offs have no template, and an explicit id may not equal a different template's ID; the manifest declares identity [id] for trip.tasks.
@@ -862,7 +1356,7 @@ decisions:
       - tasks
     maps_to:
       - travel-app:G1
-      - travel-app:G4
+      - travel-app:U2
       - travel-app:V9
       - travel-app:P12
       - travel-app:P42
@@ -881,6 +1375,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 12446937-55cb-43b2-a226-ebc0925c42e5
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 68a0a89c-a20b-420c-a44b-331b84318610
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: a80839eb-0cf0-46a2-9fac-0adeb99dc492
+        date: '2026-12-02T02:01:48.354Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 12446937-55cb-43b2-a226-ebc0925c42e5
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D45
     name: Restock Tasks come from consumes relations
     summary: Active when the from role (or a model filling it) is in the Loadout; id is restock.<to role> always; template restock.<to role> if one exists, else the built-in generic restock template in defaults/tasks.json, whose CEL text uses the role variable.
@@ -891,7 +1407,7 @@ decisions:
     maps_to:
       - travel-app:G1
       - travel-app:V3
-      - travel-app:P2
+      - travel-app:R23
       - travel-app:P42
     origin:
       - id: 67232215-7097-4312-8469-400875441147
@@ -908,6 +1424,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: c8a9263d-57fd-4ee4-8e32-ed7c2e1ab19a
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 3eb17b1b-7080-46a2-bf61-041afb62f6f0
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 9ad1c0c4-2119-4523-8e09-c169135d009d
+        date: '2026-12-02T02:01:49.748Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c8a9263d-57fd-4ee4-8e32-ed7c2e1ab19a
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D46
     name: Overrides are keyed by occurrence key and bounded by the trip
     summary: 'overrides: {<occurrence key>: {skip | at | text | zone}}; the validator rejects an override of a recurring Task whose at falls outside the trip and window, and warns on orphan keys.'
@@ -918,7 +1456,7 @@ decisions:
     maps_to:
       - travel-app:G1
       - travel-app:V5
-      - travel-app:R4
+      - travel-app:U8
     origin:
       - id: 44652419-1295-4120-8530-381373684664
         date: '2026-12-01T02:53:14.794Z'
@@ -926,6 +1464,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: c24847fb-6b6c-42a0-b5f3-b7c1513a0a0d
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 497aa9ea-bf49-467f-a9dc-8b4f129c0512
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 8834db65-180c-491d-bd36-21deaedecb3f
+        date: '2026-12-02T02:01:51.138Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c24847fb-6b6c-42a0-b5f3-b7c1513a0a0d
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D47
     name: One-off ticks omit the occurrence
     summary: A one-off's reminder dedupe key is its due's local date-time; a date-only due uses calendar.allday_alarm_time.
@@ -955,7 +1516,7 @@ decisions:
     maps_to:
       - travel-app:G1
       - travel-app:V5
-      - travel-app:R4
+      - travel-app:U8
       - travel-app:P5
       - travel-app:C10
     origin:
@@ -965,6 +1526,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 0e0b9447-c844-4a8b-bb6a-11f4160d8ec9
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 75660a1a-4869-4bad-824b-5c9e5c1abc12
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 915567e9-5604-4e97-98ec-1e61c84d082e
+        date: '2026-12-02T02:01:52.534Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0e0b9447-c844-4a8b-bb6a-11f4160d8ec9
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D49
     name: Task-relevant trips
     summary: A trip is task-relevant from its earliest Task due (or prep_horizon_days before its start, default 30) until the later of its end and its latest open Task due; Stuff To Do, due occurrences and trip context include every task-relevant trip.
@@ -975,7 +1559,7 @@ decisions:
     maps_to:
       - travel-app:G11
       - travel-app:V5
-      - travel-app:P7
+      - travel-app:R24
     origin:
       - id: 83218966-8716-4238-8996-753342222455
         date: '2026-12-01T02:53:14.794Z'
@@ -983,6 +1567,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 38df581c-52ec-4e56-994c-941c0f7febd4
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 94523119-1f43-4f5a-b931-9c68b6e3c9e5
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 02a0386a-2cee-4d00-98b3-2ae99c6b880e
+        date: '2026-12-02T02:01:53.937Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 38df581c-52ec-4e56-994c-941c0f7febd4
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D50
     name: Prerequisites are dues before departure; ordering uses depends_on
     rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §5.2.'
@@ -1008,7 +1615,7 @@ decisions:
       - tasks
     maps_to:
       - travel-app:C20
-      - travel-app:P23
+      - travel-app:H20
     origin:
       - id: 18329287-7181-4670-8919-944398407206
         date: '2026-12-01T02:53:14.794Z'
@@ -1016,6 +1623,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 1832511d-0f83-47f0-af95-ea9ceb68e114
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 0f3ccbbd-105d-415f-aa83-0bb1d1a5426b
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 0ce21598-d512-4c1d-84a3-42078e8981b8
+        date: '2026-12-02T02:01:56.782Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1832511d-0f83-47f0-af95-ea9ceb68e114
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D52
     name: The calendar collection is the single home for dated things
     summary: calendar/<year>.json; a trip includes entries by query (dates and location), adjusted with scheduled+ and scheduled-.
@@ -1169,7 +1799,7 @@ decisions:
       - claude-call
       - expressions
     maps_to:
-      - travel-app:G3
+      - travel-app:U1
       - travel-app:V9
       - travel-app:P13
     origin:
@@ -1179,6 +1809,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: d434076d-0c2c-4082-a81d-b9eccb5297a6
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 1ec8dc6a-14f8-4f18-8006-e11f491101e9
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: a8117983-2e34-4f90-9959-7b5e3c53b44e
+        date: '2026-12-02T02:01:58.191Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d434076d-0c2c-4082-a81d-b9eccb5297a6
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D60
     name: One calendar series per recurring item, UID from the app identity
     summary: UID is <trip>.<task> for Tasks and the entity ID for Scheduled Activities; the RRULE is written in floating time; per-occurrence differences are RECURRENCE-ID overrides with the same UID.
@@ -1266,7 +1919,7 @@ decisions:
     maps_to:
       - travel-app:G1
       - travel-app:V3
-      - travel-app:V6
+      - travel-app:P45
     origin:
       - id: 82624315-8009-4226-8265-684868848646
         date: '2026-12-01T02:53:14.794Z'
@@ -1274,6 +1927,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 7cf0e57e-f397-4a2d-b6cd-a3cac89cbb4b
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 56b5c177-7a06-4564-9f2f-e5e0a8e9d41f
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: d9dbe6b8-160b-4f3e-a5ef-697f110ca124
+        date: '2026-12-02T02:01:59.611Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7cf0e57e-f397-4a2d-b6cd-a3cac89cbb4b
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D65
     name: Phrases form one pool; category membership is stored once on the phrase
     summary: The reverse index is derived; the loader treats categories as a many-to-many link field, so a separate link table later is a storage-only change.
@@ -1318,7 +1994,7 @@ decisions:
       - claude-call
       - expressions
     maps_to:
-      - travel-app:G3
+      - travel-app:U1
       - travel-app:C8
       - travel-app:P13
       - travel-app:P4
@@ -1351,6 +2027,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 237ce843-0bcb-4c06-b99e-58f334ac1cc7
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 860a7244-4232-4aae-8ff5-b9b24d15b5ff
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: d64c7541-d44b-4a00-aeb0-a2e1658af2e0
+        date: '2026-12-02T02:02:01.054Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 237ce843-0bcb-4c06-b99e-58f334ac1cc7
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D68
     name: One table of CEL variables and functions shared by app and CLI
     summary: Variables trip, today, now, location, settings, params, row, role; functions in_location, owned, visit_count, last_visit, tagged, during, date, instant, days_before, days_after, least, greatest, sum, avg.
@@ -1359,7 +2057,7 @@ decisions:
       - claude-call
       - expressions
     maps_to:
-      - travel-app:G3
+      - travel-app:U1
       - travel-app:V3
       - travel-app:P24
     origin:
@@ -1369,6 +2067,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 5d54dfa3-a437-40d4-b1eb-cda91add6346
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 77bc226d-6cc3-45b4-8eff-a9b081eb37be
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 722b071c-c21f-4231-850e-2d6e9b7add65
+        date: '2026-12-02T02:02:02.564Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5d54dfa3-a437-40d4-b1eb-cda91add6346
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D69
     name: Lookup tables are data
     summary: vocab.json#tables, read with table(name, key).
@@ -1379,7 +2100,7 @@ decisions:
     maps_to:
       - travel-app:G2
       - travel-app:V7
-      - travel-app:P1
+      - travel-app:R22
     origin:
       - id: 14331537-7016-4419-8089-650597757435
         date: '2026-12-01T02:53:14.794Z'
@@ -1387,6 +2108,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 678223c4-e04e-46a6-bb2a-79d8fe39a05d
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 73db2738-5999-4fcb-8562-292b26aead9f
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: d0aa3547-c185-4ef4-bbeb-ebe4c448091f
+        date: '2026-12-02T02:02:04.017Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 678223c4-e04e-46a6-bb2a-79d8fe39a05d
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D70
     name: Presets merge left to right, the trip last
     summary: resolved = merge(...merge(merge({}, P1), P2)..., trip), with extends expanded in place; merging happens before conditions are evaluated.
@@ -1395,7 +2139,7 @@ decisions:
       - owner-rationale
       - data
     maps_to:
-      - travel-app:G4
+      - travel-app:U2
       - travel-app:V3
     origin:
       - id: 01550811-0521-4766-8322-759348055309
@@ -1404,6 +2148,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: af1e52fd-8659-4d3c-8dea-e67ae601c0cd
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 0fd39479-d705-4885-b013-21b854fbf3ec
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: f4e5adf5-9f5a-441a-beff-76a5f6e2598b
+        date: '2026-12-02T02:02:05.476Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - af1e52fd-8659-4d3c-8dea-e67ae601c0cd
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D71
     name: Merge operators
     summary: Objects merge recursively, scalars replace, null deletes; lists replace by default (key or key=), key+ appends, key- removes, +key prepends, key* upserts (with after/before), key@ reorders; order within a layer is replace, -, +, *, @.
@@ -1413,7 +2180,7 @@ decisions:
       - claude-call
       - data
     maps_to:
-      - travel-app:G4
+      - travel-app:U2
       - travel-app:V4
       - travel-app:V3
     origin:
@@ -1423,6 +2190,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 6d9f0979-c60f-469d-b6e8-04c25d0f1403
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 4229eb88-3a26-4e06-8c86-c5c234fe9cba
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 256184c4-86b9-43bf-b5e8-130c7ea1af26
+        date: '2026-12-02T02:02:06.869Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 6d9f0979-c60f-469d-b6e8-04c25d0f1403
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D72
     name: List identity is declared per list in the manifest; merge ops are a registry
     summary: A string's value, else the identity the manifest declares (kit items role+instance, legs location+from, optional activities activity); registerMergeOp.
@@ -1431,9 +2221,9 @@ decisions:
       - claude-call
       - data
     maps_to:
-      - travel-app:G4
+      - travel-app:U2
       - travel-app:V3
-      - travel-app:P1
+      - travel-app:R22
       - travel-app:P34
     origin:
       - id: 47876927-7537-4796-8797-312933250823
@@ -1450,6 +2240,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 5351df8e-b9ca-474b-a13e-c1a3ebba345f
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: dc05ea77-e0f0-477b-80b7-b278e1a117ba
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: ccb5733b-face-48a3-93c6-00b3f7f4762c
+        date: '2026-12-02T02:02:08.261Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5351df8e-b9ca-474b-a13e-c1a3ebba345f
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D73
     name: trip resolve --explain shows which layer set each field
     rationale: 'Claude''s call: stacked presets stay understandable.'
@@ -1457,7 +2269,7 @@ decisions:
       - claude-call
       - data
     maps_to:
-      - travel-app:G4
+      - travel-app:U2
       - travel-app:V2
       - travel-app:P19
     origin:
@@ -1467,6 +2279,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: f17b911b-78aa-45a3-96dd-b1deec251345
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: d38f410c-02c3-4e1e-8f65-3130376c88bd
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 9687c7b4-1bbd-41da-8e5a-73cd09309753
+        date: '2026-12-02T02:02:09.705Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f17b911b-78aa-45a3-96dd-b1deec251345
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D74
     name: JSON Schema 2020-12 with Ajv, compiled standalone at build time and bundled
     summary: Bundled with esbuild; gates are the build error, any external:true import in the metafile, any "Dynamic require of" in the output, and a CSP-strict browser test calling every compiled validator once; x-* keywords registered.
@@ -1551,7 +2386,7 @@ decisions:
       - phasing
       - data
     maps_to:
-      - travel-app:X4
+      - travel-app:U11
       - travel-app:R13
       - travel-app:V1
     origin:
@@ -1561,6 +2396,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 899250e1-c8c9-4a73-be2c-ab5e83bf78b8
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: c1750f72-074b-4671-82b0-57074a559a87
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: e819f0bb-d167-42fa-a424-c57916f61eaa
+        date: '2026-12-02T02:02:11.122Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 899250e1-c8c9-4a73-be2c-ab5e83bf78b8
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D78
     name: Vite, TypeScript and Preact with a small signal store; everything below the UI is plain TS in core
     rationale: 'Claude''s call: a small, fast stack, with all logic in a shared core the CLI also runs.'
@@ -1568,7 +2426,7 @@ decisions:
       - claude-call
       - architecture
     maps_to:
-      - travel-app:G5
+      - travel-app:U3
       - travel-app:V1
       - travel-app:P24
       - travel-app:P41
@@ -1589,6 +2447,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: d31ca85f-c749-4833-b08e-49d7780ee717
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 31498799-7181-426b-85ea-5379ff66f43b
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 3220d68b-0540-472f-8e6a-542024488ab5
+        date: '2026-12-02T02:02:12.537Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d31ca85f-c749-4833-b08e-49d7780ee717
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D79
     name: One resolver everywhere; the app resolves normalized collections itself
     rationale: 'Claude''s call: toggles re-evaluate live, and the app and CLI can''t disagree.'
@@ -1596,7 +2476,7 @@ decisions:
       - claude-call
       - architecture
     maps_to:
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:V3
       - travel-app:P24
     origin:
@@ -1606,6 +2486,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 0a66e5fd-1485-43d0-9bb2-be8fd292e3bb
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 2142580d-4e15-42c8-8361-ada2b990d6fe
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: e1e8722c-5393-49da-a5b2-c125331c8398
+        date: '2026-12-02T02:02:13.962Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0a66e5fd-1485-43d0-9bb2-be8fd292e3bb
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D80
     name: trip build produces bundle.json
     summary: Collections, markdown pre-rendered (markdown-it + DOMPurify) plus plain text for search, a content-hash version, schema and build time; PDFs and images are content-addressed side files.
@@ -1615,7 +2518,7 @@ decisions:
       - architecture
       - sync
     maps_to:
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:G2
       - travel-app:V3
       - travel-app:P43
@@ -1634,6 +2537,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 575d6720-e78b-4cb3-8bbe-0491227f3612
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 09ca376c-2d31-4e76-9fc2-852b0b710756
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 89f97480-2b86-49a9-a5e8-5c8410c2ce89
+        date: '2026-12-02T02:02:15.427Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 575d6720-e78b-4cb3-8bbe-0491227f3612
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D81
     name: Service worker with an offline-first shell and atomic bundle swaps
     summary: Workbox through vite-plugin-pwa precaches the shell; the bundle is network-first with a short timeout and falls back to the last good copy in IndexedDB; the app renders from IndexedDB at once, validates any fetched bundle and swaps it in atomically; it requests persistent storage.
@@ -1642,7 +2567,7 @@ decisions:
       - claude-call
       - architecture
     maps_to:
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:V5
       - travel-app:P25
       - travel-app:P32
@@ -1663,6 +2588,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: a4624349-ba56-4fbe-9d4d-44e29b3e83e2
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: ac08e717-61d2-4aea-a1e2-a81d8f1d9242
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: a22b7fb2-6a12-4681-a46f-6042f0b308c5
+        date: '2026-12-02T02:02:16.881Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a4624349-ba56-4fbe-9d4d-44e29b3e83e2
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D82
     name: MiniSearch in a worker for search
     rationale: 'Claude''s call: small, and indexes collections, phrases in every language and markdown sections.'
@@ -1702,7 +2649,7 @@ decisions:
       - architecture
     maps_to:
       - travel-app:C1
-      - travel-app:G5
+      - travel-app:U3
       - travel-app:V10
       - travel-app:P31
       - travel-app:H16
@@ -1721,6 +2668,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: f159cb01-67cf-4d0d-b8cb-c45e7bb901af
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: c4522858-b62c-487b-b96f-cee9ad1c0a71
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 004a5ab2-1413-40b8-b7ac-fe706870a260
+        date: '2026-12-02T02:02:18.281Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f159cb01-67cf-4d0d-b8cb-c45e7bb901af
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D84
     name: The app shows the fold of bundle tables, clock, tail and local outbox
     summary: The bundle carries tables, state/clock.json, folded_through per device, quarantined op IDs and the unfolded tail; the app folds them with the local outbox using the same core fold as CI.
@@ -1729,7 +2698,7 @@ decisions:
       - claude-call
       - sync
     maps_to:
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:G9
       - travel-app:V5
       - travel-app:P24
@@ -1750,6 +2719,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: b9dedde3-ec38-42cf-962d-fa30629cf342
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: a9479e19-9b32-4557-926a-ea85586c3305
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: ba155120-f9a5-496e-bdb9-e964784c2b6f
+        date: '2026-12-02T02:02:19.702Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - b9dedde3-ec38-42cf-962d-fa30629cf342
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D85
     name: Fetch the bundle with the raw media type; budget it in CI
     summary: CI warns at 2 MB and fails at 8 MB; the MQTT retained bundle uses the same budget; side files stay lazy.
@@ -1785,7 +2776,7 @@ decisions:
       - sync
     maps_to:
       - travel-app:C15
-      - travel-app:P7
+      - travel-app:R24
       - travel-app:V5
     origin:
       - id: 96431403-4619-4805-8219-378386893528
@@ -1794,6 +2785,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 6e080a95-baba-43b7-ae96-b74cd102f5bd
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 500d7b6b-50f8-4862-abbf-c68d85de59eb
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 50b9f34c-3676-4a29-b2f6-33eb21426dc1
+        date: '2026-12-02T02:02:21.140Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 6e080a95-baba-43b7-ae96-b74cd102f5bd
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D87
     name: The CSP is built from the host allowlist
     summary: Allowlist = the config schema's public defaults + hosts named in config.json + config.extraHosts; overrides naming another host are rejected with a clear message; policy default-src 'self', script-src 'self' plus the boot-script hash, style-src 'self', worker-src 'self' blob:, img-src with allowlisted tile hosts, connect-src with allowlisted hosts.
@@ -1840,7 +2854,7 @@ decisions:
     maps_to:
       - travel-app:C1
       - travel-app:V8
-      - travel-app:G5
+      - travel-app:U3
     origin:
       - id: 25211358-0688-4011-8713-980387089646
         date: '2026-12-01T02:53:14.794Z'
@@ -1848,6 +2862,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 47f9b9c7-1e78-4b6a-9e7f-747bd5298fba
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 3713685c-194c-4412-b3d5-73183867ab03
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 97f5863d-bbb8-4b5b-91e6-9600888b812c
+        date: '2026-12-02T02:02:22.565Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 47f9b9c7-1e78-4b6a-9e7f-747bd5298fba
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D90
     name: Deployment specifics come only through a build-time config.json
     summary: Validated against schema/deploy-config.json; every block optional (an empty config gives a clean working setup); only public values (URLs, the VAPID public key); public third-party services have schema defaults.
@@ -1876,7 +2913,7 @@ decisions:
       - deployment
     maps_to:
       - travel-app:V8
-      - travel-app:G5
+      - travel-app:U3
     origin:
       - id: 51510982-1330-4579-8284-310106946923
         date: '2026-12-01T02:53:14.794Z'
@@ -1884,6 +2921,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 91e0b959-4387-4661-9963-e8d8d11e1f02
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 206cd8d4-71b2-4817-8e73-e4f5da5efb74
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 2b4e7a64-5de9-43e1-aa41-a11f78ff8276
+        date: '2026-12-02T02:02:25.418Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 91e0b959-4387-4661-9963-e8d8d11e1f02
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D92
     name: Runtime overrides win over infra defaults, within the allowlist
     summary: Join codes, pairing and advanced device settings override config values; settings never require config.
@@ -1992,7 +3052,7 @@ decisions:
       - architecture
     maps_to:
       - travel-app:C8
-      - travel-app:P2
+      - travel-app:R23
       - travel-app:G12
       - travel-app:V7
       - travel-app:R19
@@ -2019,6 +3079,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: fdb7affb-6ed0-4257-8dfe-ff5020123548
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 49a4eec5-9f46-4d5c-90d7-787fb6d35b6e
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 99424c2e-76ca-4896-8823-22b9964df0c7
+        date: '2026-12-02T02:02:26.823Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - fdb7affb-6ed0-4257-8dfe-ff5020123548
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D98
     name: Data-declared collections bring schemas; the browser uses an interpreting validator
     summary: Schemas in the data repo's schema/ folder; an interpreting validator with no code generation (candidate @cfworker/json-schema) in a restricted dialect; CI runs both validators over the data.
@@ -2029,7 +3111,7 @@ decisions:
     maps_to:
       - travel-app:C8
       - travel-app:G2
-      - travel-app:P1
+      - travel-app:R22
       - travel-app:R19
     origin:
       - id: 48340876-1805-4445-8785-345157485415
@@ -2046,6 +3128,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 84575143-cba3-42b4-86a8-1b85cdd12000
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 31cb05ed-5fa8-4d45-a974-92c9a7f24ad9
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: ef1db6d7-8812-4fc3-86ab-4a8dcfcfd181
+        date: '2026-12-02T02:02:28.235Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 84575143-cba3-42b4-86a8-1b85cdd12000
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D99
     name: A built-in collection manifest in defaults, extended by the data manifest
     rationale: 'Claude''s call (review round 3): an empty-config or safe-route boot can still merge built-in defaults.'
@@ -2053,7 +3157,7 @@ decisions:
       - claude-call
       - data
     maps_to:
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:V3
       - travel-app:P25
     origin:
@@ -2063,6 +3167,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: b815abeb-2100-47b2-b7c5-9c37b88e922e
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: c729a96b-13a1-49de-b996-c1805ea004c9
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 1f71d809-bea0-46d6-a1ee-562928e4a3a5
+        date: '2026-12-02T02:02:29.546Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - b815abeb-2100-47b2-b7c5-9c37b88e922e
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D100
     name: Source and Parser interfaces, mounted at roots
     summary: Source {id, kind, caps, head, list?, read, write?, watch?}; Parser {ext, parse}; registerSource and registerParser for built-ins too; mounts in order, catalog at /catalog and the overlay at /~user; collisions are errors unless override; the manifest maps collections to paths; CSVs are typed by the target schema.
@@ -2074,7 +3201,7 @@ decisions:
     maps_to:
       - travel-app:G7
       - travel-app:V7
-      - travel-app:P2
+      - travel-app:R23
       - travel-app:P30
       - travel-app:H19
     origin:
@@ -2099,6 +3226,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 726797e4-e7bd-4ef2-baf4-4ef6bcdd959c
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: c4fac048-1aea-4e08-a29d-f4da83df3063
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: f2e1191b-1042-4920-8542-951d6d3f8c1b
+        date: '2026-12-02T02:00:21.169Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 726797e4-e7bd-4ef2-baf4-4ef6bcdd959c
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D101
     name: Built-in adapters github, url and file
     rationale: Claude's call.
@@ -2239,7 +3388,7 @@ decisions:
     maps_to:
       - travel-app:G9
       - travel-app:V5
-      - travel-app:P7
+      - travel-app:R24
       - travel-app:H13
     origin:
       - id: 65104466-8663-4101-8176-740729029673
@@ -2256,6 +3405,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 7d8c0a5e-d566-4ddd-8fa7-58e4b1382a1a
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: a0b1888a-c04e-4bf4-9700-f47812205d4d
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 8f448f11-b917-473b-8e32-382f7869c5d1
+        date: '2026-12-02T02:00:22.550Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7d8c0a5e-d566-4ddd-8fa7-58e4b1382a1a
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D107
     name: A rejected CI push resets, folds again and pushes again
     rationale: 'Claude''s call (review round 3): the fold is idempotent, so this converges; a rebase was not conflict-free once authoring ops fold into files.'
@@ -2309,7 +3480,7 @@ decisions:
     maps_to:
       - travel-app:C7
       - travel-app:V2
-      - travel-app:P7
+      - travel-app:R24
       - travel-app:H17
     origin:
       - id: 78754853-9266-4135-8100-656462822580
@@ -2326,6 +3497,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 29873239-a938-481f-9a9c-7cffb04daf67
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: ffce273e-7406-4b39-8309-73d9cadffabb
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 616463aa-3eec-4e36-ab1a-a5fd003e738c
+        date: '2026-12-02T02:00:23.938Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 29873239-a938-481f-9a9c-7cffb04daf67
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D110
     name: A secrets table, and the validator refuses secret patterns in data
     rationale: Claude's call (review round 1).
@@ -2370,7 +3563,7 @@ decisions:
       - owner-rationale
       - sync
     maps_to:
-      - travel-app:G8
+      - travel-app:U5
       - travel-app:C4
       - travel-app:V11
       - travel-app:P31
@@ -2394,6 +3587,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 7930a374-0553-491a-8c9c-1f9d81ce9128
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 6d77f657-1b2c-4219-a964-1a003f82ed04
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: b0a7287c-3c5f-4404-b2e1-48191bfd2449
+        date: '2026-12-02T02:00:25.333Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7930a374-0553-491a-8c9c-1f9d81ce9128
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D113
     name: Relay requirements for any deployment
     summary: An MQTT broker over wss with per-user ACLs (one topic root per user), persistence, deliberate queue limits and session expiry, and retained messages; the CLI subscriber and phone use a fixed client ID, clean false and QoS 1; verified in the seam spike.
@@ -2445,7 +3660,7 @@ decisions:
       - sync
       - reminders
     maps_to:
-      - travel-app:G8
+      - travel-app:U5
       - travel-app:V10
       - travel-app:P4
       - travel-app:P30
@@ -2465,6 +3680,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: a489360f-17d7-4f0f-b9ea-5224a8df4f8a
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 6b4bc7aa-0356-43f0-87f8-00004f18382b
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 27de46cb-937c-44ab-afa3-a9fa6d5a1825
+        date: '2026-12-02T02:00:26.926Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a489360f-17d7-4f0f-b9ea-5224a8df4f8a
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D116
     name: Versioned join codes in QR byte mode
     summary: 'trip1: + raw JSON {v, relay?, room, key, source?, push?}; byte mode with ECC L; the CLI checks terminal width and falls back to PNG/SVG or a local HTML page; the phone scans with BarcodeDetector, jsQR as fallback, then paste; the PAT QR is always separate; trip pair registers the push sender token.'
@@ -2529,7 +3766,7 @@ decisions:
       - extensions
     maps_to:
       - travel-app:C20
-      - travel-app:H9
+      - travel-app:P49
       - travel-app:P4
       - travel-app:P30
     origin:
@@ -2547,6 +3784,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: ddb8d1f4-d8f9-4848-b99b-85d756ccee83
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: fbd5afeb-d243-4d56-9688-6570f842dccd
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: bf64d325-e923-4686-b713-0e93a3b72f7a
+        date: '2026-12-02T02:00:28.465Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ddb8d1f4-d8f9-4848-b99b-85d756ccee83
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D119
     name: No native shell; background geolocation stays behind a provider seam
     rationale: 'Claude''s call: background geolocation is the one capability that would justify a native shell.'
@@ -2554,7 +3813,7 @@ decisions:
       - claude-call
       - architecture
     maps_to:
-      - travel-app:X2
+      - design:D204
       - travel-app:C3
       - travel-app:V1
     origin:
@@ -2564,6 +3823,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: f7970ca4-5ead-4ced-b058-a79598f0f97b
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 590bd79c-85d7-4e06-b6a8-21183cdbf6b6
+        date: '2026-12-02T02:00:29.888Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f7970ca4-5ead-4ced-b058-a79598f0f97b
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D120
     name: The op shape
     summary: '{v, id, dev, actor, hlc, target {collection, key}, field, op (set, unset, add, remove), value, base}; targets use registered collection names; the user is the op file''s mount root.'
@@ -2633,7 +3908,7 @@ decisions:
     maps_to:
       - travel-app:V5
       - travel-app:G9
-      - travel-app:P7
+      - travel-app:R24
       - travel-app:H13
     origin:
       - id: 32629852-6611-4958-8612-690634310581
@@ -2650,6 +3925,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 72244ffb-44eb-41a9-a034-bf35c258aec0
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 0ddd537d-41a1-480f-88fa-280c6803eb76
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 11ed9c21-e648-49f0-a0f1-fdbebc56fe9f
+        date: '2026-12-02T02:00:32.665Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 72244ffb-44eb-41a9-a034-bf35c258aec0
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D124
     name: Outbox ops are delivered, then retired
     summary: Delivered when this device's own PUT containing it succeeded; retired when delivered, at or below folded_through for this device, and not quarantined; folded_through comes only from the device's own files; a delivered op CI quarantined is excluded locally and shown as quarantined.
@@ -2661,7 +3958,7 @@ decisions:
     maps_to:
       - travel-app:V5
       - travel-app:G9
-      - travel-app:P7
+      - travel-app:R24
       - travel-app:P32
       - travel-app:P36
     origin:
@@ -2679,6 +3976,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 5648feec-f177-4cdb-ba3c-06374c546389
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: ea19baaf-b881-49e8-912f-089b9771ea52
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 43d64970-6c78-41d3-9ba7-b74b8b77d048
+        date: '2026-12-02T02:00:34.084Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5648feec-f177-4cdb-ba3c-06374c546389
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D125
     name: Typed tick targets
     summary: '{trip, item: {type, id, instance?, occurrence?}}; a collection becomes tickable by declaring the tickable behavior.'
@@ -2689,7 +4008,7 @@ decisions:
     maps_to:
       - travel-app:G9
       - travel-app:V9
-      - travel-app:P1
+      - travel-app:R22
       - travel-app:P41
     origin:
       - id: 36616051-3128-4450-8897-963403171180
@@ -2706,6 +4025,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 9580eb93-e40a-459f-942d-40174c750202
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 510ac924-c34e-49c2-a68b-36b58092a67a
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 28a33974-052b-4508-8729-9ceecf224954
+        date: '2026-12-02T02:00:35.570Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9580eb93-e40a-459f-942d-40174c750202
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D126
     name: An editable-fields registry
     summary: '{collection, field, type, policy: lww}; growing toward full editing means adding registrations.'
@@ -2716,7 +4057,7 @@ decisions:
     maps_to:
       - travel-app:G9
       - travel-app:V7
-      - travel-app:P1
+      - travel-app:R22
     origin:
       - id: 30715859-1984-4190-8415-016974047036
         date: '2026-12-01T02:53:14.794Z'
@@ -2724,6 +4065,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 300e53ba-b051-4a6d-b590-a07b6d9fbef8
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 377584fa-05cb-420b-b4cd-189383b896ec
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 09b98fce-ba71-4ce5-8c84-cf4ea5673167
+        date: '2026-12-02T02:00:37.075Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 300e53ba-b051-4a6d-b590-a07b6d9fbef8
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D127
     name: Op log for editable fields, files for authored data
     summary: Editable fields (ticks, ratings, visits, user settings, layout) are authoritative in the op log, with tables as a rebuildable cache; authored data (trips, kits, roles, relations) is authoritative in files, with authoring ops folded into them by apply-ops.
@@ -2752,7 +4116,7 @@ decisions:
       - edits
     maps_to:
       - travel-app:C17
-      - travel-app:X3
+      - design:D205
       - travel-app:V1
       - travel-app:P34
       - travel-app:P35
@@ -2776,6 +4140,21 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 349209be-f68e-4b97-a2d8-681f922082b7
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: f04179ee-c790-45da-9b79-26a23323f0e2
+        date: '2026-12-02T02:00:38.549Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 349209be-f68e-4b97-a2d8-681f922082b7
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D129
     name: Reminder layers, deduped by UID and occurrence key
     summary: In-app (exact), calendar alarms (exact where VALARM is honored), server push (optional, the sender's interval) and periodic background sync (best-effort).
@@ -2801,7 +4180,7 @@ decisions:
       - owner-rationale
       - reminders
     maps_to:
-      - travel-app:G8
+      - travel-app:U5
       - travel-app:C5
       - travel-app:V10
       - travel-app:P31
@@ -2823,6 +4202,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: db8dd740-7bfe-4454-ba5e-b66b18b600af
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: c644cafa-c383-4c3c-955d-dcdfc3ad207d
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: fdf9802c-44ae-4551-94df-8b0a23ad4541
+        date: '2026-12-02T02:00:40.009Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - db8dd740-7bfe-4454-ba5e-b66b18b600af
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D131
     name: The push sender is part of the generic CLI
     summary: trip reminders serve reads the user's data, computes dueOccurrences(user, now) with core, sends Web Push with the VAPID private key from its own environment, and keeps its sent log locally.
@@ -2913,7 +4314,7 @@ decisions:
       - owner-rationale
       - reminders
     maps_to:
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:G11
       - travel-app:V4
       - travel-app:P31
@@ -2933,6 +4334,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 4d48781a-9da6-439b-8cdc-178b04c3aeb3
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: ebf33918-9b3b-40c0-a4aa-9ce09260cd74
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 2caca53c-f66f-48e5-a247-bebec5bf7da1
+        date: '2026-12-02T02:00:41.410Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 4d48781a-9da6-439b-8cdc-178b04c3aeb3
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D136
     name: A subscribed feed written by data-repo CI to a secret gist
     summary: One .ics per user (optionally per trip) behind a FeedPublisher interface; the app shows the URL and a webcal link; the URL is the secret and can be rotated.
@@ -2991,7 +4414,7 @@ decisions:
     maps_to:
       - travel-app:C10
       - travel-app:C11
-      - travel-app:R1
+      - travel-app:U7
       - travel-app:H16
     origin:
       - id: 31044883-0895-4513-8848-606992406127
@@ -3008,6 +4431,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 6787d5fa-8848-4b19-8873-11b62e028687
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 327095a6-8b30-4770-a5b8-600093006d0e
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 9161e343-e485-4b19-89c7-971ca462dba1
+        date: '2026-12-02T02:00:42.812Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 6787d5fa-8848-4b19-8873-11b62e028687
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D139
     name: Calendar settings
     summary: calendar.mode (export, feed, both; default both), alarm offsets, and whether Add to calendar appears on every item; the app notes the first time an item would land in two calendars.
@@ -3017,7 +4462,7 @@ decisions:
       - reminders
       - settings
     maps_to:
-      - travel-app:R1
+      - travel-app:U7
       - travel-app:V4
       - travel-app:V2
       - travel-app:G11
@@ -3028,6 +4473,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: cac12995-4eac-40c3-9809-c80586017107
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 4083ca2e-a42e-437f-8455-79110fe88df9
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 9dcd3741-68d9-4146-9d18-1e3cf9662c2d
+        date: '2026-12-02T02:00:44.167Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - cac12995-4eac-40c3-9809-c80586017107
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D140
     name: A real design system with themeable CSS-variable tokens and one component library
     rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §15.1.'
@@ -3057,7 +4525,7 @@ decisions:
     maps_to:
       - travel-app:G11
       - travel-app:V3
-      - travel-app:P2
+      - travel-app:R23
     origin:
       - id: 13124161-9255-4646-8631-852382618394
         date: '2026-12-01T02:53:14.794Z'
@@ -3065,6 +4533,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 5ee932a7-6c91-4b71-8f99-0c3700041ac3
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 80ecc4ed-f699-4cfd-9284-3780af7da34d
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: a145942e-6e85-4f93-a127-fc3a33c3e8f4
+        date: '2026-12-02T02:00:45.574Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5ee932a7-6c91-4b71-8f99-0c3700041ac3
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D142
     name: The host renders states; containers are widgets; widgets fail safely
     summary: The host renders loading, empty and error states; Stack, Columns, Collapsible and Tabs are ordinary widgets; each instance sits in an error boundary naming the failing prop; unknown widgets render as placeholders keeping their props; an invalid layout falls back to the default with a banner; a
@@ -3092,7 +4583,7 @@ decisions:
     maps_to:
       - travel-app:G11
       - travel-app:V7
-      - travel-app:P2
+      - travel-app:R23
       - travel-app:P40
     origin:
       - id: 45018177-9383-4242-8905-128923730595
@@ -3109,6 +4600,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 8c274e5c-4e20-4184-8a39-54bb8a8a870f
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: d1704a20-9836-4c49-b878-d664c18bceb6
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 778a8d2d-9998-4581-9487-189cf3e74d55
+        date: '2026-12-02T02:00:46.966Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8c274e5c-4e20-4184-8a39-54bb8a8a870f
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D144
     name: Stable instance IDs and the key@ reorder operator
     summary: Stored layout changes are per-instance patches; each widget's position is its own editable field; a missing anchor places the widget last and marks it stale; cycles are rejected.
@@ -3137,7 +4650,7 @@ decisions:
     maps_to:
       - travel-app:G11
       - travel-app:V7
-      - travel-app:P1
+      - travel-app:R22
       - travel-app:R19
     origin:
       - id: 11868728-2275-4028-8871-198951959357
@@ -3154,6 +4667,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: f99e7ffd-c692-4f11-86ef-9ab7bec59803
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: eb511cd5-9aed-4767-924b-214d8bff4183
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 52c03d63-ed13-4a63-9b8e-9123241ff044
+        date: '2026-12-02T02:00:48.336Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f99e7ffd-c692-4f11-86ef-9ab7bec59803
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D146
     name: Views own query, ordering, params and sections; QueryList is one generic list
     summary: A View owns source, where, group_by, order_by (a list of {scorer | field, dir?, nulls?}), params and default sections; a scorer only ranks; a section narrows its View; QueryList takes view, template and overrides; changing the sort writes the instance's order_by patch.
@@ -3225,7 +4760,7 @@ decisions:
       - ui
     maps_to:
       - travel-app:C19
-      - travel-app:R1
+      - travel-app:U7
     origin:
       - id: 01819959-3309-4246-8117-146302348009
         date: '2026-12-01T02:53:14.794Z'
@@ -3233,6 +4768,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 3023f67b-04ad-4214-8e60-b39d3c294869
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: e6b60d0b-cd91-4e8e-94d7-91db710defa6
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: f78e740e-3b5b-418e-a0e6-daab0d380455
+        date: '2026-12-02T02:00:49.723Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3023f67b-04ad-4214-8e60-b39d3c294869
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D150
     name: The burger menu always lists every page
     rationale: 'Claude''s call (the owner left it open): turning tabs off never strands anything.'
@@ -3282,7 +4840,7 @@ decisions:
       - owner-rationale
       - ui
     maps_to:
-      - travel-app:G5
+      - travel-app:U3
       - travel-app:V1
     origin:
       - id: 20624440-7256-4627-8782-046510405205
@@ -3291,6 +4849,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: eb22e38e-5c09-484c-a85f-419fe3edfe2a
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 6691b6bc-e645-49fd-abd2-030372315ec2
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 134e5846-261b-41ac-93bf-22a53853f463
+        date: '2026-12-02T02:00:51.127Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - eb22e38e-5c09-484c-a85f-419fe3edfe2a
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D153
     name: Stuff To Do merges things to do around the "now" View
     summary: Scheduled and Optional Activities for active trips and Tasks for task-relevant trips; the built-in now View shows Scheduled Activities today and tomorrow, Tasks due within the horizon or undated with matching where, Optional Activities within the radius or in window; the rest behind Show all; the time filter applies only to dated items; one tap adds an Activity to the optional list.
@@ -3320,7 +4901,7 @@ decisions:
       - ui
       - expressions
     maps_to:
-      - travel-app:G3
+      - travel-app:U1
       - travel-app:G11
       - travel-app:V4
     origin:
@@ -3330,6 +4911,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 3b1e385a-8177-46cb-bdd9-e8ae9eac77f7
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 908c1501-6e55-41f4-a17e-e5846b4823ba
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 091aae63-c875-47fb-9c27-1459b13e169c
+        date: '2026-12-02T02:00:52.515Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3b1e385a-8177-46cb-bdd9-e8ae9eac77f7
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D155
     name: Settings are contributed fragments, and the settings pages are generated
     summary: registerSettings(namespace, fragment) by core, every widget and plugins; each tweakable declares key, type, default, tier (basic | advanced), description, levels, qualifiers and section; an advanced raw-JSON view exists.
@@ -3341,7 +4945,7 @@ decisions:
     maps_to:
       - travel-app:G11
       - travel-app:V4
-      - travel-app:P2
+      - travel-app:R23
       - travel-app:P40
     origin:
       - id: 46253653-8960-4532-8014-688870874999
@@ -3358,6 +4962,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 9a2fa1c4-140c-4b79-98b9-075476330261
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 97b8b4ac-560e-4a04-a828-0f292bd97bad
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 426c8f5d-4deb-4a25-9f47-0ef1254e5889
+        date: '2026-12-02T02:00:53.940Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9a2fa1c4-140c-4b79-98b9-075476330261
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D156
     name: One layer stack for settings and layout
     summary: built-in, catalog, user's profiles, user, trip's profiles, trip, device's profiles, device; settings take the highest layer that sets the key; layout merges through the same layers; trip settings live in the trip file and presets.
@@ -3423,7 +5049,7 @@ decisions:
     maps_to:
       - travel-app:G11
       - travel-app:V4
-      - travel-app:R1
+      - travel-app:U7
       - travel-app:P40
     origin:
       - id: 87479729-5110-4031-8641-244844199526
@@ -3440,6 +5066,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 4c6d97f8-da31-4975-b504-8f2ce1bfaa44
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: cbd8f518-2236-4ad6-afe9-26a393878c10
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: e3c64b2a-c02d-4bc1-892e-0c7ae51269fa
+        date: '2026-12-02T02:00:55.379Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 4c6d97f8-da31-4975-b504-8f2ce1bfaa44
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D160
     name: Reserve the CEL names settings, location and now in phase 1
     summary: now is populated in phase 1; settings and location in phase 2.
@@ -3449,7 +5097,7 @@ decisions:
       - expressions
       - phasing
     maps_to:
-      - travel-app:G3
+      - travel-app:U1
       - travel-app:V7
       - travel-app:P4
     origin:
@@ -3459,6 +5107,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 8f517adc-4df8-40e1-a784-b4ae83474a60
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: bc68a4da-e726-44da-8e4b-1c3805171b97
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 90945994-4c97-4c77-8cb6-8abdf68df945
+        date: '2026-12-02T02:00:56.781Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8f517adc-4df8-40e1-a784-b4ae83474a60
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D161
     name: Settings and layout migrations are pure read-time transforms that never emit ops
     summary: An old key maps to a new key only when the new key is unset; every stored change carries its schema version; stale changes show under "what I changed"; the runner is v1 scope.
@@ -3470,7 +5141,7 @@ decisions:
     maps_to:
       - travel-app:V5
       - travel-app:R13
-      - travel-app:X4
+      - travel-app:U11
       - travel-app:G11
       - travel-app:R21
     origin:
@@ -3488,6 +5159,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 0e50e5cd-da87-48d3-89fa-3b14d0ba4dc1
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 329039ac-c35a-4c08-bcae-39b7996e4f7a
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 511d5430-04a6-470f-8bb7-9649497e60f6
+        date: '2026-12-02T02:00:58.186Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0e50e5cd-da87-48d3-89fa-3b14d0ba4dc1
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D162
     name: Tools for staying in control of a lot of config
     summary: Settings search, a modified-only filter, reset per setting, section and all, export and import of settings and layouts, trip settings list|get|set|reset|diff in the CLI, validator warnings for unknown keys, and a generated settings reference.
@@ -3513,9 +5206,9 @@ decisions:
       - owner-rationale
       - ui
     maps_to:
-      - travel-app:G10
+      - travel-app:U6
       - travel-app:P14
-      - travel-app:R1
+      - travel-app:U7
       - travel-app:V4
     origin:
       - id: 94046720-2307-4079-8091-727722206904
@@ -3524,6 +5217,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 4be5a978-f8bb-4e6c-a605-ffe90175a592
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 04dddbfd-24d6-41a5-9563-385a41884907
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: a4411026-0c89-4945-8baa-f0c417a76a15
+        date: '2026-12-02T02:00:59.597Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 4be5a978-f8bb-4e6c-a605-ffe90175a592
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D164
     name: A short first-run page, everything on it repeated in Settings
     summary: Pairing or sources, location, notifications, rating steppers, and the home time zone (prefilled from the device; its only writer, and only while unset).
@@ -3687,8 +5403,8 @@ decisions:
       - theming
     maps_to:
       - travel-app:C20
-      - travel-app:G6
-      - travel-app:H1
+      - travel-app:U4
+      - travel-app:P46
       - travel-app:R19
       - travel-app:H16
     origin:
@@ -3706,6 +5422,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 62091425-2e86-4342-9072-0b78d5799fb8
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 1622c7b0-4968-49a9-9935-0b2d9fc2fc09
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: ae63c43d-7ce8-4fb3-8b45-4c3306e33849
+        date: '2026-12-02T02:01:00.975Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 62091425-2e86-4342-9072-0b78d5799fb8
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D172
     name: Live contrast warnings, a live preview, and theme export and import
     rationale: 'Claude''s call: a warning, never a block.'
@@ -3785,7 +5523,7 @@ decisions:
       - owner-rationale
       - location
     maps_to:
-      - travel-app:R15
+      - travel-app:U9
       - travel-app:C3
       - travel-app:V4
     origin:
@@ -3795,6 +5533,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: eb6e130e-df85-4c94-b42f-1906c913dd06
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 8d836574-3f13-44f6-b7c2-94a0a1937809
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: cf917ee7-0ae8-433b-8e17-15edfa6a3d3e
+        date: '2026-12-02T02:01:02.400Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - eb6e130e-df85-4c94-b42f-1906c913dd06
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D176
     name: Foreground check-in detection
     summary: Runs while enabled, granted and visible; place match by radius, accuracy and dwell; time match for dated Activities; suppression (already visited, snooze, don't ask); prompt in an in-app sheet, never alert(), with an optional quick rating.
@@ -3823,7 +5584,7 @@ decisions:
       - location
       - settings
     maps_to:
-      - travel-app:R1
+      - travel-app:U7
       - travel-app:V4
       - travel-app:G11
     origin:
@@ -3833,6 +5594,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 25d3f6d6-fc5a-4d0f-8e08-2d452a2696ee
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: a5360020-925f-4dde-b575-c90db75e1c64
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 4700e35c-10c6-47b0-99bc-db4f26290ba2
+        date: '2026-12-02T02:01:03.953Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 25d3f6d6-fc5a-4d0f-8e08-2d452a2696ee
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D178
     name: Manual check-in and Add visit everywhere
     rationale: 'Claude''s call: detection is foreground-only, so manual entry must always exist.'
@@ -3868,7 +5652,7 @@ decisions:
       - location
     maps_to:
       - travel-app:C3
-      - travel-app:X2
+      - design:D204
       - travel-app:P4
     origin:
       - id: 94475295-6433-4337-8448-603879915141
@@ -3877,6 +5661,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 53968269-473a-49ae-a185-16a1c45996aa
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 26b5200b-5a36-4f64-a5a0-9c34f2d7440a
+        date: '2026-12-02T02:01:05.418Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 53968269-473a-49ae-a185-16a1c45996aa
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D180
     name: One authoring core that emits ops, used by browser and CLI
     summary: createTrip, addLeg, upsertEntity, seedLocation, suggestId; a Create-a-trip wizard and a generic entity editor with schema-generated forms in the browser; trip new, add leg, place and edit in the CLI.
@@ -3954,7 +5754,7 @@ decisions:
       - authoring
     maps_to:
       - travel-app:C16
-      - travel-app:H10
+      - travel-app:P50
       - travel-app:G12
     origin:
       - id: 67048266-9353-4837-8532-888532940723
@@ -3963,6 +5763,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 788cf8ad-ee95-40f3-80e3-5bba7c0ca86a
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: e6727fb3-f793-4673-9111-31fff581b37e
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 6013cd95-86b3-4bcf-92bf-64770c141780
+        date: '2026-12-02T02:01:06.867Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 788cf8ad-ee95-40f3-80e3-5bba7c0ca86a
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D184
     name: Plus Codes for places without addresses, vendored
     rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §17.2. Claude''s call (vendoring; the reference code is small).'
@@ -3972,8 +5795,8 @@ decisions:
       - places
     maps_to:
       - travel-app:C16
-      - travel-app:H10
-      - travel-app:P23
+      - travel-app:P50
+      - travel-app:H20
     considered:
       what3words:
         rationale: Proprietary and keyed.
@@ -3984,6 +5807,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: a59f1f53-f458-47e9-9187-68c55201c3c1
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: b2ec5910-20c2-42a3-8a8f-0d6e714b551c
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 87b07630-a42b-421b-829d-7be1a5b83fb5
+        date: '2026-12-02T02:01:08.331Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a59f1f53-f458-47e9-9187-68c55201c3c1
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D185
     name: Seeders are plugins; seeded values record their source and never overwrite user edits
     summary: Photon or Nominatim for names, hierarchy and geo; computed plus code; offline tz lookup; bundled CLDR data; Open-Meteo for climate; a static plugs table; not-seedable attributes are optional wizard questions.
@@ -3995,7 +5841,7 @@ decisions:
     maps_to:
       - travel-app:G12
       - travel-app:V5
-      - travel-app:P2
+      - travel-app:R23
       - travel-app:R21
     origin:
       - id: 17782469-0744-4568-8129-229543720986
@@ -4012,6 +5858,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: e6646767-9973-4301-b026-ffe820e4d45c
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: e959dfc6-6158-46d7-9d4e-de2384c75760
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 89672e65-d5d6-4d2b-8343-c66a96a82548
+        date: '2026-12-02T02:01:09.783Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e6646767-9973-4301-b026-ffe820e4d45c
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D186
     name: Open-Meteo's climate API for now
     rationale: 'Owner accepted its non-commercial terms without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §17.3; a paid service would swap it.'
@@ -4020,7 +5888,7 @@ decisions:
       - places
     maps_to:
       - travel-app:C16
-      - travel-app:H10
+      - travel-app:P50
       - travel-app:P30
     origin:
       - id: 96402206-0018-4946-8066-548491050305
@@ -4037,6 +5905,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 9618470a-5a79-40ab-849a-35f61d35787e
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 6c24621c-6f26-4c67-9093-46fb6f09fd06
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: bd65a6cd-5a33-4379-98b4-3a5c0fc18bc4
+        date: '2026-12-02T02:01:11.291Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9618470a-5a79-40ab-849a-35f61d35787e
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D187
     name: One relative-path build per deployment, on any static host
     summary: base ./, relative manifest and service-worker scope, hash routes; public static hosting through an Actions deploy, or self-hosted with headers; no data baked in; switching hosts is a redeploy plus re-pairing; no placeholder host is created early.
@@ -4046,7 +5936,7 @@ decisions:
       - claude-call
       - deployment
     maps_to:
-      - travel-app:G5
+      - travel-app:U3
       - travel-app:C1
       - travel-app:V8
       - travel-app:P31
@@ -4065,6 +5955,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 628a5a0b-a568-4717-9295-9cd3a3fe8424
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 0ee2210c-05b7-419d-82fb-e3e91b1f26c6
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 9e01d0cb-91ff-42f4-ad35-0ae95265579c
+        date: '2026-12-02T02:01:12.703Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 628a5a0b-a568-4717-9295-9cd3a3fe8424
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D188
     name: Multi-user flex points built now
     summary: Backend (source + transport + auth), catalog and overlay mounting, ~user namespaces, actor on ops, x-visibility and an opt-in shareable stats export; end-to-end encryption vs aggregation resolved per field.
@@ -4075,7 +5987,7 @@ decisions:
       - multi-user
     maps_to:
       - travel-app:G12
-      - travel-app:X1
+      - design:D203
       - travel-app:V7
       - travel-app:P4
     origin:
@@ -4085,6 +5997,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 1f98ba68-8793-40d5-a611-98bd2c175fb6
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 3a773ff1-cb57-446b-8415-fda0812c6e27
+        date: '2026-12-02T02:01:14.128Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1f98ba68-8793-40d5-a611-98bd2c175fb6
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D189
     name: The shared catalog starts as a folder
     rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §2.5.'
@@ -4110,7 +6038,7 @@ decisions:
       - extensions
     maps_to:
       - travel-app:P4
-      - travel-app:H1
+      - travel-app:P46
       - travel-app:V3
       - travel-app:G12
       - travel-app:H19
@@ -4129,6 +6057,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: cae5d1d5-2126-4658-874a-962d6f7205dd
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 85749c04-0761-4f8e-bc65-e1e0447dde0d
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: de304f51-cb6c-46e3-ae26-bba0e18cb51b
+        date: '2026-12-02T02:01:15.571Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - cae5d1d5-2126-4658-874a-962d6f7205dd
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D191
     name: Not built and given no flex point - conflict-free replicated types and a permissions UI
     rationale: 'Claude''s call: no plausible near need.'
@@ -4136,9 +6086,10 @@ decisions:
       - claude-call
       - extensions
     maps_to:
-      - travel-app:X3
-      - travel-app:X1
+      - design:D205
+      - design:D203
       - travel-app:V1
+      - travel-app:C17
     origin:
       - id: 61983563-5528-4058-8237-209311904015
         date: '2026-12-01T02:53:14.794Z'
@@ -4146,6 +6097,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 7d1a3df9-1136-4d2c-a181-0694c74fe52d
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 6ef48765-c296-4529-a488-a6171e33a44c
+        date: '2026-12-02T02:01:17.013Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7d1a3df9-1136-4d2c-a181-0694c74fe52d
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D192
     name: Phase 0 is four throwaway de-risking spikes
     summary: '1: GitHub round trip from the browser (CORS, ETag with raw media, concurrent PUTs, the CI loop, Actions minutes). 2: time model, CEL and ICS on the target calendar app (import and feed, VALARM, floating time after a zone change). 3: installed PWA on the phone (airplane-mode render, persist, the strict CSP with bundled validators, Background Sync flush). 4: MQTT seam (encrypted retained bundle, queued QoS 1 ops, broker restart, over 1,000 queued messages, mobile data).'
@@ -4156,7 +6123,7 @@ decisions:
     maps_to:
       - travel-app:P6
       - travel-app:P10
-      - travel-app:G5
+      - travel-app:U3
       - travel-app:V2
       - travel-app:P44
       - travel-app:H18
@@ -4175,6 +6142,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 006b8d3d-6ecb-4aeb-acb3-c48315e177c1
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 677815c6-4dcd-4b56-8494-952204e700da
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 69f83f2d-b454-49e3-b574-dcc0738d5b64
+        date: '2026-12-02T02:01:18.415Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 006b8d3d-6ecb-4aeb-acb3-c48315e177c1
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D193
     name: Phase 1 is one trip, offline, with ticks and ratings round-tripping through git
     summary: The core, the CLI subset, the data CI, the app with github source, PAT by QR, service worker, outbox, UI foundations (the minimum seam set), View evaluation and the loadout View, one trip page, diagnostics, tests, and an empty-config build. Done when airplane-mode use works, ops reach the data repo, CI folds them, a reinstalled device shows the same state, and rewording a Task keeps its tick.
@@ -4184,7 +6173,7 @@ decisions:
       - claude-call
       - phasing
     maps_to:
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:G9
       - travel-app:P10
       - travel-app:P11
@@ -4205,6 +6194,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 9459a3a1-dcaa-41b1-a260-a97fb2226475
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: be497646-0d4a-4e28-a285-680a14330d52
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 1e6bdca0-fb4f-4922-b5d9-4423477b4325
+        date: '2026-12-02T02:01:19.828Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9459a3a1-dcaa-41b1-a260-a97fb2226475
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D194
     name: An importer seam; a deployment's own importer is its own deliverable
     summary: trip import <adapter> writes records and ops under a minted importer device ULID; the demo dataset includes an upcoming trip.
@@ -4261,7 +6272,7 @@ decisions:
     maps_to:
       - travel-app:R16
       - travel-app:P5
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:V5
       - travel-app:H18
     origin:
@@ -4279,6 +6290,28 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 5d762e99-10a4-475a-b70a-7c21c4fca804
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 391ca9f9-a694-4f61-96da-fb728d91b72c
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: d6041ed6-32a0-482d-8b32-28153224f02c
+        date: '2026-12-02T02:01:21.226Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5d762e99-10a4-475a-b70a-7c21c4fca804
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D197
     name: Library pins as of the design
     summary: cel-js 8.0.0 (bufbuild 0.6.1 fallback), ajv 8.20.0, vite-plugin-pwa 2.0.0 and workbox 7.4.1, minisearch 7.2.0, mqtt 5.16.x, trystero 0.26.0, tz-lookup 11.x, open-location-code 1.0.3 vendored, forms candidates JSON Forms 3.7.x and rjsf 6.x.
@@ -4289,7 +6322,7 @@ decisions:
     maps_to:
       - travel-app:H6
       - travel-app:P6
-      - travel-app:G5
+      - travel-app:U3
       - travel-app:V1
     origin:
       - id: 15953004-3405-4099-8093-019999424628
@@ -4298,6 +6331,29 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 1bf9ae50-3b32-4e5a-916e-0a97aab55d08
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: fcb41737-d83b-4ae2-804c-cc5be94f8d04
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 74ff05ae-8c14-49b5-bdf2-c12fd9879ca2
+        date: '2026-12-02T02:01:22.696Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1bf9ae50-3b32-4e5a-916e-0a97aab55d08
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D198
     name: The glossary is canonical and wins on wording
     summary: Terms are used exactly in code, data, UI copy and docs; a term changes in the glossary first, then everywhere in the same change.
@@ -4388,12 +6444,113 @@ decisions:
       - phasing
     maps_to:
       - travel-app:G1
-      - travel-app:V6
+      - travel-app:P45
       - travel-app:P10
+      - travel-app:V1
     origin:
       - id: 75221448-7859-4298-8934-159179637465
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 706e7309-695c-43c6-b6ef-8e9f612935c8
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: ec56bcca-b4f1-4a83-a2bc-d08f8b52f3bf
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 54461d74-e3e0-456d-9946-796e41361f2d
+        date: '2026-12-02T02:02:58.834Z'
+        rationale: V6 became principle P45; simplicity (V1) is the value the phase-3 deferral serves. Interim anchor; item 9 of the owner review reworks this decision.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 37974695-52b4-4283-8dad-a193dd323760
+        date: '2026-12-02T02:01:25.561Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 706e7309-695c-43c6-b6ef-8e9f612935c8
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 611c3f76-01b8-451b-bad0-3a1b9434706a
+        date: '2026-12-02T02:03:01.724Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 54461d74-e3e0-456d-9946-796e41361f2d
+        note: Anchors restored after reclassifying (owner review 2026-12-01, sheet item 10).
+  - id: D203
+    name: No multi-user accounts or sharing in v0
+    disposition: deferred
+    summary: Accounts, sharing and a central service are not built in v0. Only cheap flex points toward them are.
+    rationale: 'Claude''s call, from the design''s non-goals for v0 (see travel-data docs/design/DESIGN-v20.md §1 Non-goals and §19): accounts, sharing and a central service cost far more than one user needs today, so only cheap flex points toward them are built (D188). Revisit trigger: Revisit when a second user or a central service is planned.'
+    tags:
+      - multi-user
+      - phasing
+    maps_to:
+      - travel-app:G12
+      - travel-app:V1
+      - travel-app:C17
+    origin:
+      - id: 7ee27352-712e-48d4-bd5c-042b636a0d72
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D204
+    name: No native app
+    disposition: declined
+    summary: There is no native app or native shell. Capabilities only a native shell could add stay behind seams.
+    rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §12.6 and §16.4): a web app meets every v0 need; the one capability that would justify a native shell is background geolocation, which stays behind a provider seam (D119, D179). Revisit trigger: Revisit if a capability only a native shell can give (background geolocation, C3) becomes a need the web app cannot meet.'
+    tags:
+      - architecture
+    maps_to:
+      - travel-app:C3
+      - travel-app:U3
+      - travel-app:V1
+    origin:
+      - id: 1bfb6e2a-ffed-40e1-9003-3c9bf02298a6
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 4838f13a-c545-41f5-bc9a-3434faded306
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+  - id: D205
+    name: No conflict-free replicated data types
+    disposition: declined
+    summary: Sync does not use conflict-free replicated data types (or any other heavy merge machinery) in the first builds.
+    rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §13.3): with one user a same-field conflict is a change of mind, so last write wins per field (D128) is enough, and conflict-free replicated types are heavy and opaque in git. Revisit trigger: Revisit when one user and one contributor (C17) stops holding.'
+    tags:
+      - edits
+      - sync
+    maps_to:
+      - travel-app:C17
+      - travel-app:V1
+    origin:
+      - id: 35305def-0c66-48c3-8906-6ee3fe13dabf
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
         by:
           name: maintainer
           email: maintainer@example.com

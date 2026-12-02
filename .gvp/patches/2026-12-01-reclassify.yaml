@@ -1,0 +1,1484 @@
+meta:
+  multi_document: true
+travel_app_sub:
+  document: travel-app
+  patch:
+    user_requirements:
+    - id: ?u_g3
+      name: Fully expressive conditions, or none
+      statement: Wherever data is conditional, the condition language is fully expressive (boolean logic, grouping,
+        list operations, typed functions). A small hardcoded vocabulary of condition strings is worse than having
+        no conditions at all.
+      rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG3
+      tags:
+      - owner-rationale
+      - expressions
+      maps_to: []
+    - id: ?u_g4
+      name: Presets can define anything a trip can
+      statement: Presets are partial trips that can set any field a trip can set. They deep-merge under a trip and
+        stack in order, with explicit control over replacing, appending and removing list entries.
+      rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG4; §8
+      tags:
+      - owner-rationale
+      - data
+      maps_to: []
+    - id: ?u_g5
+      name: A static web app on any static host
+      statement: The app is a static web app (a PWA that installs on the device) for phone and desktop. It runs
+        on a public static host or on a self-run server, and moving between them is a redeploy, not a rework.
+      rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG5
+      tags:
+      - owner-rationale
+      - architecture
+      - deployment
+      maps_to: []
+    - id: ?u_g6
+      name: Offline, always
+      statement: The app works offline, always. Nothing in the render path needs the network; edits made offline
+        are kept and sync later.
+      rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG6
+      tags:
+      - owner-rationale
+      - architecture
+      - sync
+      maps_to: []
+    - id: ?u_g8
+      name: Updates reach the phone without re-sending files
+      statement: An AI assistant or the CLI can push data updates that reach the user's phone across NATs, including
+        when the phone was offline at push time. No more re-sending, saving and replacing a file per update.
+      rationale: see travel-data docs/design/DESIGN-v20.md §1 Origin and §1 Goals, TG8
+      tags:
+      - owner-rationale
+      - sync
+      maps_to: []
+    - id: ?u_g10
+      name: Usage and importance ratings per role, model and trip
+      statement: Gear usage and importance are recorded as two rating tables, each entry unique on the role, the
+        model and the trip, so packing choices can be judged across trips.
+      rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10; §4.1
+      tags:
+      - owner-rationale
+      - gear
+      maps_to: []
+    - id: ?u_r1
+      name: Every question to the owner becomes a setting
+      statement: Any default the design had to ask the owner about is a setting, with the owner's answer as its
+        default.
+      rationale: see travel-data docs/design/DESIGN-v20.md §15.5
+      tags:
+      - owner-rationale
+      - settings
+      maps_to:
+      - travel-app:G11
+      - travel-app:V4
+    - id: ?u_r4
+      name: Tasks are trip-scoped, and recurrence never outlives the trip
+      statement: Every Task belongs to a trip, and no recurring Task can produce an occurrence outside its trip's
+        dates, by any path.
+      rationale: see travel-data docs/design/DESIGN-v20.md §5.2; DECISIONS-v15.md, section "calendar direction (v12)"
+      tags:
+      - owner-rationale
+      - tasks
+      maps_to:
+      - travel-app:G1
+      - travel-app:V5
+    - id: ?u_r15
+      name: The app-level location setting is authoritative
+      statement: When the app's own location setting is off, the app never reads location, whatever the browser
+        permission says.
+      rationale: see travel-data docs/design/DESIGN-v20.md §16.1
+      tags:
+      - owner-rationale
+      - location
+      maps_to:
+      - travel-app:C3
+      - travel-app:V4
+      - travel-app:V11
+    - id: ?u_r18
+      name: Nothing changes the owner's servers without their OK
+      statement: Agents make no change on a server the owner runs without the owner's explicit OK, and an unattended
+        unit never needs one partway through.
+      rationale: see travel-data docs/design/DECISIONS-v15.md, section "Headless units get no new external authority;
+        spikes get named, pre-allowed routes" (reported there, not quoted)
+      tags:
+      - owner-rationale
+      - process
+      maps_to:
+      - ?c_v12
+      - travel-app:C18
+    - id: ?u_x4
+      name: No backwards compatibility within v0
+      statement: In v0 backwards compatibility is actively avoided. No v0 version is expected to read another v0
+        version's data, ops, settings or layout; compatibility machinery is v1 scope.
+      rationale: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope"
+      tags:
+      - owner-rationale
+      - phasing
+      maps_to: []
+    goals:
+    - id: G3
+      name: 'Retired: reclassified as U1'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U1, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: The owner decreed it as a pass-or-fail condition:
+        shipping without it would be rejected, not merely less good, and it does not follow from any value. That
+        makes it a user requirement, not a goal.'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). The owner decreed it as a pass-or-fail condition: shipping without it would
+        be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement,
+        not a goal.'
+    - id: G4
+      name: 'Retired: reclassified as U2'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U2, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: The owner decreed it as a pass-or-fail condition:
+        shipping without it would be rejected, not merely less good, and it does not follow from any value. That
+        makes it a user requirement, not a goal.'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). The owner decreed it as a pass-or-fail condition: shipping without it would
+        be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement,
+        not a goal.'
+    - id: G5
+      name: 'Retired: reclassified as U3'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U3, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: The owner decreed it as a pass-or-fail condition:
+        shipping without it would be rejected, not merely less good, and it does not follow from any value. That
+        makes it a user requirement, not a goal.'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). The owner decreed it as a pass-or-fail condition: shipping without it would
+        be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement,
+        not a goal.'
+    - id: G6
+      name: 'Retired: reclassified as U4'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U4, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: The owner decreed it as a pass-or-fail condition:
+        shipping without it would be rejected, not merely less good, and it does not follow from any value. That
+        makes it a user requirement, not a goal.'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). The owner decreed it as a pass-or-fail condition: shipping without it would
+        be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement,
+        not a goal.'
+    - id: G8
+      name: 'Retired: reclassified as U5'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U5, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: The owner decreed it as a pass-or-fail condition:
+        shipping without it would be rejected, not merely less good, and it does not follow from any value. That
+        makes it a user requirement, not a goal.'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). The owner decreed it as a pass-or-fail condition: shipping without it would
+        be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement,
+        not a goal.'
+    - id: G10
+      name: 'Retired: reclassified as U6'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U6, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: The owner said it is a user requirement, not
+        a goal (travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)",
+        sheet item 12 and chat reply 2).'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). The owner said it is a user requirement, not a goal (travel-data docs/design/DECISIONS-v16.md,
+        section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 12 and chat reply 2).'
+    rules:
+    - id: R1
+      name: 'Retired: reclassified as U7'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U7, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any
+        value, so it is a user requirement, not a value-derived rule.'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). Decreed by the owner and not derivable from any value, so it is a user requirement,
+        not a value-derived rule.'
+    - id: R4
+      name: 'Retired: reclassified as U8'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U8, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any
+        value, so it is a user requirement, not a value-derived rule.'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). Decreed by the owner and not derivable from any value, so it is a user requirement,
+        not a value-derived rule.'
+    - id: R15
+      name: 'Retired: reclassified as U9'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U9, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any
+        value, so it is a user requirement, not a value-derived rule.'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). Decreed by the owner and not derivable from any value, so it is a user requirement,
+        not a value-derived rule.'
+    - id: R18
+      name: 'Retired: reclassified as U10'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U10, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any
+        value, so it is a user requirement, not a value-derived rule.'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). Decreed by the owner and not derivable from any value, so it is a user requirement,
+        not a value-derived rule.'
+    - id: ?r_p1
+      name: Kinds of things are registered data, not code branches
+      statement: Entity types, vocabularies, relation types, behaviors and lookup tables are declared as data or
+        registrations. Core code has no per-type branches, so a new kind of thing is a registration or a data entry,
+        never a code change in the core.
+      tags:
+      - extensions
+      - data
+      maps_to:
+      - travel-app:G2
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:V7
+    - id: ?r_p2
+      name: Built-ins use the same path as extensions
+      statement: 'Built-in sources, widgets, settings, relation effects, defaults and collections register through
+        exactly the same entry points a plugin or fork would use. Nothing built in has affordances an extension
+        lacks. The check: each built-in is registered by the same call a plugin makes, and core code has no branch
+        that names a built-in.'
+      tags:
+      - extensions
+      maps_to:
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:V7
+    - id: ?r_p7
+      name: No silent failures or data loss
+      statement: Anything that fails or is rejected is surfaced where the user or operator will see it (diagnostics,
+        banners, warnings, quarantine lists), and the data involved is kept. Nothing is dropped quietly.
+      tags:
+      - validation
+      - sync
+      maps_to:
+      - ?u_g6
+      - travel-app:V5
+      - travel-app:V2
+    - id: ?r_p8
+      name: Unknown data survives every hop
+      statement: Fields a component doesn't understand are preserved through loading, editing, sync and formatting.
+        Unknown things warn rather than fail, with an explicit way to silence the warning.
+      tags:
+      - data
+      maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - travel-app:V7
+    - id: R6
+      maps_to:
+      - travel-app:G9
+      - travel-app:V5
+      - ?u_x4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: R21
+      maps_to:
+      - travel-app:V4
+      - travel-app:V5
+      - ?u_g6
+      - travel-app:G9
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    exclusions:
+    - id: X4
+      name: 'Retired: reclassified as U11'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a user requirement, U11, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner for v0 and bounded to v0,
+        so it is not a permanent exclusion; a decreed, pass-or-fail mandate is a user requirement.'
+      update_rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01,
+        sheet item 10: use GVP fully). Decreed by the owner for v0 and bounded to v0, so it is not a permanent exclusion;
+        a decreed, pass-or-fail mandate is a user requirement.'
+    - id: X1
+      name: 'Retired: reclassified as D203'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a decision, design:D203, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: Scoped to v0 or the first builds, with a live
+        reason to revisit it, so it is a decision (declined or deferred), not a permanent exclusion.'
+      update_rationale: 'Reclassified as a decision per the GVP category tests (owner review 2026-12-01, sheet item
+        10: use GVP fully). Scoped to v0 or the first builds, with a live reason to revisit it, so it is a decision
+        (declined or deferred), not a permanent exclusion.'
+    - id: X2
+      name: 'Retired: reclassified as D204'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a decision, design:D204, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: Scoped to v0 or the first builds, with a live
+        reason to revisit it, so it is a decision (declined or deferred), not a permanent exclusion.'
+      update_rationale: 'Reclassified as a decision per the GVP category tests (owner review 2026-12-01, sheet item
+        10: use GVP fully). Scoped to v0 or the first builds, with a live reason to revisit it, so it is a decision
+        (declined or deferred), not a permanent exclusion.'
+    - id: X3
+      name: 'Retired: reclassified as D205'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a decision, design:D205, which carries the text unchanged. This entry
+        is a tombstone, not guidance; its id is never reused. Why: Scoped to v0 or the first builds, with a live
+        reason to revisit it, so it is a decision (declined or deferred), not a permanent exclusion.'
+      update_rationale: 'Reclassified as a decision per the GVP category tests (owner review 2026-12-01, sheet item
+        10: use GVP fully). Scoped to v0 or the first builds, with a live reason to revisit it, so it is a decision
+        (declined or deferred), not a permanent exclusion.'
+    principles:
+    - id: ?p_v6
+      name: No privileged classification
+      statement: No single way of organizing things is privileged. Hierarchies, tags, kits, placements and categories
+        are equal lenses, and the user can group by any of them.
+      tags:
+      - data
+      maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:V3
+    - id: ?p_h1
+      name: You might get to need it
+      statement: Buy cheap flexibility for plausible needs. Measure the cost in effort, not in what kind of artifact
+        it is; a registry that is about one Map is cheap.
+      tags:
+      - extensions
+      maps_to:
+      - travel-app:P4
+      - travel-app:G12
+      - travel-app:V7
+    - id: ?p_h4
+      name: Hints, not gates, for declared relationships
+      statement: Treat declared relationships (alternatives, pairings) as light hints, and compute what actually
+        holds from capabilities and requirements.
+      tags:
+      - gear
+      maps_to:
+      - travel-app:P3
+      - ?r_p1
+      - travel-app:G1
+      - travel-app:V3
+    - id: ?p_h8
+      name: Prefer what can be reversed cheaply
+      statement: When proof is expensive and reversal is cheap, choose the reversible option and keep the evidence
+        that would change the choice.
+      tags:
+      - process
+      maps_to:
+      - travel-app:P4
+      - travel-app:P10
+      - travel-app:G1
+      - travel-app:V7
+    - id: ?p_h9
+      name: Lazy-load what first render doesn't need
+      statement: Load large optional code only after first render or on first use.
+      tags:
+      - architecture
+      maps_to:
+      - travel-app:P14
+      - travel-app:C20
+    - id: ?p_h10
+      name: Offline-friendly third parties only
+      statement: Prefer third-party sources that need no key or token and whose results can be stored for offline
+        use.
+      tags:
+      - places
+      maps_to:
+      - travel-app:P17
+      - ?u_g6
+      - travel-app:V10
+    - id: P1
+      name: 'Retired: reclassified as R22'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a rule, R22, which carries the text unchanged. This entry is a tombstone,
+        not guidance; its id is never reused. Why: A hard, testable line on how the code is built, with no weighing
+        left, so it is a rule, not a soft principle.'
+      update_rationale: 'Reclassified as a rule per the GVP category tests (owner review 2026-12-01, sheet item
+        10: use GVP fully). A hard, testable line on how the code is built, with no weighing left, so it is a rule,
+        not a soft principle.'
+    - id: P2
+      name: 'Retired: reclassified as R23'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a rule, R23, which carries the text unchanged. This entry is a tombstone,
+        not guidance; its id is never reused. Why: A hard, testable line on how the code is built, with no weighing
+        left, so it is a rule, not a soft principle.'
+      update_rationale: 'Reclassified as a rule per the GVP category tests (owner review 2026-12-01, sheet item
+        10: use GVP fully). A hard, testable line on how the code is built, with no weighing left, so it is a rule,
+        not a soft principle.'
+    - id: P7
+      name: 'Retired: reclassified as R24'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a rule, R24, which carries the text unchanged. This entry is a tombstone,
+        not guidance; its id is never reused. Why: A hard, testable line on how the code is built, with no weighing
+        left, so it is a rule, not a soft principle.'
+      update_rationale: 'Reclassified as a rule per the GVP category tests (owner review 2026-12-01, sheet item
+        10: use GVP fully). A hard, testable line on how the code is built, with no weighing left, so it is a rule,
+        not a soft principle.'
+    - id: P8
+      name: 'Retired: reclassified as R25'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a rule, R25, which carries the text unchanged. This entry is a tombstone,
+        not guidance; its id is never reused. Why: A hard, testable line on how the code is built, with no weighing
+        left, so it is a rule, not a soft principle.'
+      update_rationale: 'Reclassified as a rule per the GVP category tests (owner review 2026-12-01, sheet item
+        10: use GVP fully). A hard, testable line on how the code is built, with no weighing left, so it is a rule,
+        not a soft principle.'
+    - id: P23
+      name: 'Retired: reclassified as H20'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a heuristic, H20, which carries the text unchanged. This entry is a
+        tombstone, not guidance; its id is never reused. Why: A near-deterministic if-then with a testable size
+        and stability condition, so it is a heuristic, not a soft principle.'
+      update_rationale: 'Reclassified as a heuristic per the GVP category tests (owner review 2026-12-01, sheet
+        item 10: use GVP fully). A near-deterministic if-then with a testable size and stability condition, so it
+        is a heuristic, not a soft principle.'
+    - id: P6
+      maps_to:
+      - ?u_g5
+      - ?u_g6
+      - travel-app:V2
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P13
+      maps_to:
+      - ?u_g3
+      - travel-app:V9
+      - travel-app:V5
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P17
+      maps_to:
+      - ?u_g5
+      - travel-app:G12
+      - travel-app:V8
+      - travel-app:V10
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P20
+      maps_to:
+      - travel-app:V9
+      - travel-app:V4
+      - ?c_v12
+      - travel-app:C18
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P22
+      maps_to:
+      - ?u_g6
+      - travel-app:V5
+      - travel-app:V11
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P25
+      maps_to:
+      - ?u_g6
+      - travel-app:G11
+      - travel-app:V5
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P26
+      maps_to:
+      - ?c_v12
+      - travel-app:G1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P28
+      maps_to:
+      - travel-app:C17
+      - travel-app:V1
+      - ?c_v12
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P31
+      maps_to:
+      - ?u_g5
+      - ?u_g6
+      - travel-app:C1
+      - travel-app:V10
+      - travel-app:V1
+      - travel-app:P25
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P32
+      maps_to:
+      - travel-app:P3
+      - travel-app:V5
+      - ?u_g8
+      - travel-app:G9
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P34
+      maps_to:
+      - travel-app:C17
+      - travel-app:V5
+      - travel-app:V1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P35
+      maps_to:
+      - travel-app:G2
+      - travel-app:V9
+      - travel-app:V2
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P36
+      maps_to:
+      - travel-app:P25
+      - travel-app:P22
+      - travel-app:V5
+      - ?u_g6
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P38
+      maps_to:
+      - travel-app:R11
+      - travel-app:R12
+      - travel-app:P15
+      - travel-app:C17
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P40
+      maps_to:
+      - travel-app:G11
+      - travel-app:G12
+      - ?r_p1
+      - ?r_p2
+      - travel-app:V3
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P42
+      maps_to:
+      - travel-app:V3
+      - travel-app:P3
+      - ?p_h4
+      - ?u_g3
+      - travel-app:G1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: P43
+      maps_to:
+      - travel-app:P36
+      - travel-app:P24
+      - ?u_g6
+      - travel-app:P32
+      - travel-app:V5
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    values:
+    - id: V6
+      name: 'Retired: reclassified as P45'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a principle, P45, which carries the text unchanged. This entry is a
+        tombstone, not guidance; its id is never reused. Why: It gives direction for one area (how things are grouped
+        and classified) rather than naming a broad sentiment, so it is a principle; the sentiments it serves are
+        user autonomy and composability.'
+      update_rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet
+        item 10: use GVP fully). It gives direction for one area (how things are grouped and classified) rather
+        than naming a broad sentiment, so it is a principle; the sentiments it serves are user autonomy and composability.'
+    - id: V12
+      name: 'Retired: reclassified as C24'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a constraint, C24, which carries the text unchanged. This entry is
+        a tombstone, not guidance; its id is never reused. Why: It states a fact about the world the build runs
+        in (one owner, with limited time), not a sentiment that guides trade-offs, so it is a constraint.'
+      update_rationale: 'Reclassified as a constraint per the GVP category tests (owner review 2026-12-01, sheet
+        item 10: use GVP fully). It states a fact about the world the build runs in (one owner, with limited time),
+        not a sentiment that guides trade-offs, so it is a constraint.'
+    heuristics:
+    - id: H1
+      name: 'Retired: reclassified as P46'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a principle, P46, which carries the text unchanged. This entry is a
+        tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible,
+        cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
+      update_rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet
+        item 10: use GVP fully). Choosing still weighs soft preferences (what is plausible, cheap, large or preferable),
+        so it fails the hard/soft test a heuristic must pass and is a principle.'
+    - id: H4
+      name: 'Retired: reclassified as P47'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a principle, P47, which carries the text unchanged. This entry is a
+        tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible,
+        cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
+      update_rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet
+        item 10: use GVP fully). Choosing still weighs soft preferences (what is plausible, cheap, large or preferable),
+        so it fails the hard/soft test a heuristic must pass and is a principle.'
+    - id: H8
+      name: 'Retired: reclassified as P48'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a principle, P48, which carries the text unchanged. This entry is a
+        tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible,
+        cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
+      update_rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet
+        item 10: use GVP fully). Choosing still weighs soft preferences (what is plausible, cheap, large or preferable),
+        so it fails the hard/soft test a heuristic must pass and is a principle.'
+    - id: H9
+      name: 'Retired: reclassified as P49'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a principle, P49, which carries the text unchanged. This entry is a
+        tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible,
+        cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
+      update_rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet
+        item 10: use GVP fully). Choosing still weighs soft preferences (what is plausible, cheap, large or preferable),
+        so it fails the hard/soft test a heuristic must pass and is a principle.'
+    - id: H10
+      name: 'Retired: reclassified as P50'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a principle, P50, which carries the text unchanged. This entry is a
+        tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible,
+        cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
+      update_rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet
+        item 10: use GVP fully). Choosing still weighs soft preferences (what is plausible, cheap, large or preferable),
+        so it fails the hard/soft test a heuristic must pass and is a principle.'
+    - id: ?h_p23
+      name: Write small things yourself
+      statement: When a needed capability is small (roughly a couple of hundred lines) and its spec is stable, implement
+        or vendor it instead of adopting a dependency.
+      tags:
+      - architecture
+      maps_to:
+      - travel-app:V1
+      - travel-app:C20
+    - id: H5
+      maps_to:
+      - ?r_p7
+      - travel-app:C6
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: H13
+      maps_to:
+      - ?r_p7
+      - travel-app:V5
+      - travel-app:P22
+      - travel-app:G9
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: H16
+      maps_to:
+      - travel-app:P17
+      - travel-app:X5
+      - travel-app:C11
+      - ?u_r1
+      - travel-app:V10
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: H18
+      maps_to:
+      - travel-app:P6
+      - travel-app:P5
+      - travel-app:C8
+      - ?u_g6
+      - travel-app:C22
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: H19
+      maps_to:
+      - travel-app:H13
+      - ?r_p2
+      - travel-app:V2
+      - travel-app:P5
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    constraints:
+    - id: ?c_v12
+      name: Owner attention is scarce
+      impact: The owner's time and attention are the scarcest resource in building and running the app. Spend it
+        on guidance and on what only the owner can do, never on waiting or on reviewing what follows from guidance
+        already given.
+      tags:
+      - process
+      maps_to: []
+design_sub:
+  document: design
+  patch:
+    decisions:
+    - id: ?d_x1
+      name: No multi-user accounts or sharing in v0
+      disposition: deferred
+      summary: Accounts, sharing and a central service are not built in v0. Only cheap flex points toward them are.
+      rationale: 'Claude''s call, from the design''s non-goals for v0 (see travel-data docs/design/DESIGN-v20.md
+        §1 Non-goals and §19): accounts, sharing and a central service cost far more than one user needs today,
+        so only cheap flex points toward them are built (D188). Revisit trigger: Revisit when a second user or a
+        central service is planned.'
+      tags:
+      - multi-user
+      - phasing
+      maps_to:
+      - travel-app:G12
+      - travel-app:V1
+      - travel-app:C17
+    - id: ?d_x2
+      name: No native app
+      disposition: declined
+      summary: There is no native app or native shell. Capabilities only a native shell could add stay behind seams.
+      rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §12.6 and §16.4): a web app meets every
+        v0 need; the one capability that would justify a native shell is background geolocation, which stays behind
+        a provider seam (D119, D179). Revisit trigger: Revisit if a capability only a native shell can give (background
+        geolocation, C3) becomes a need the web app cannot meet.'
+      tags:
+      - architecture
+      maps_to:
+      - travel-app:C3
+      - ?u_g5
+      - travel-app:V1
+    - id: ?d_x3
+      name: No conflict-free replicated data types
+      disposition: declined
+      summary: Sync does not use conflict-free replicated data types (or any other heavy merge machinery) in the
+        first builds.
+      rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §13.3): with one user a same-field conflict
+        is a change of mind, so last write wins per field (D128) is enough, and conflict-free replicated types are
+        heavy and opaque in git. Revisit trigger: Revisit when one user and one contributor (C17) stops holding.'
+      tags:
+      - edits
+      - sync
+      maps_to:
+      - travel-app:C17
+      - travel-app:V1
+    - id: D1
+      maps_to:
+      - travel-app:G2
+      - travel-app:V3
+      - ?r_p1
+      - ?r_p2
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D3
+      maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - ?r_p8
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D4
+      maps_to:
+      - travel-app:G2
+      - travel-app:V3
+      - ?r_p1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D5
+      maps_to:
+      - travel-app:G11
+      - ?p_v6
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D9
+      maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - travel-app:R3
+      - travel-app:R6
+      - ?u_x4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D10
+      maps_to:
+      - travel-app:C13
+      - ?u_g6
+      - travel-app:V5
+      - travel-app:H11
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D12
+      maps_to:
+      - ?u_g4
+      - travel-app:V3
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D20
+      maps_to:
+      - travel-app:G1
+      - ?u_g3
+      - travel-app:V3
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D21
+      maps_to:
+      - ?u_g3
+      - travel-app:V3
+      - travel-app:P3
+      - travel-app:P42
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D24
+      maps_to:
+      - travel-app:G2
+      - travel-app:V7
+      - ?r_p1
+      - ?r_p2
+      - ?r_p7
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D27
+      maps_to:
+      - ?u_g3
+      - travel-app:V3
+      - travel-app:P3
+      - travel-app:P42
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D28
+      maps_to:
+      - travel-app:G1
+      - ?u_g3
+      - travel-app:V3
+      - travel-app:P42
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D29
+      maps_to:
+      - travel-app:G1
+      - travel-app:V3
+      - ?p_h4
+      - travel-app:P42
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D31
+      maps_to:
+      - travel-app:G1
+      - travel-app:V7
+      - ?p_h4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D33
+      maps_to:
+      - ?u_g10
+      - travel-app:V9
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D34
+      maps_to:
+      - ?u_g10
+      - travel-app:V9
+      - travel-app:P12
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D35
+      maps_to:
+      - ?u_g10
+      - travel-app:V1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D36
+      maps_to:
+      - ?u_g10
+      - travel-app:V7
+      - ?p_h1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D37
+      maps_to:
+      - ?u_g10
+      - travel-app:V2
+      - travel-app:P3
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D38
+      maps_to:
+      - ?u_g3
+      - ?u_g10
+      - travel-app:V3
+      - travel-app:P24
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D42
+      maps_to:
+      - travel-app:G1
+      - travel-app:V5
+      - ?u_r4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D44
+      maps_to:
+      - travel-app:G1
+      - ?u_g4
+      - travel-app:V9
+      - travel-app:P12
+      - travel-app:P42
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D45
+      maps_to:
+      - travel-app:G1
+      - travel-app:V3
+      - ?r_p2
+      - travel-app:P42
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D46
+      maps_to:
+      - travel-app:G1
+      - travel-app:V5
+      - ?u_r4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D48
+      maps_to:
+      - travel-app:G1
+      - travel-app:V5
+      - ?u_r4
+      - travel-app:P5
+      - travel-app:C10
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D49
+      maps_to:
+      - travel-app:G11
+      - travel-app:V5
+      - ?r_p7
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D51
+      maps_to:
+      - travel-app:C20
+      - ?h_p23
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D59
+      maps_to:
+      - ?u_g3
+      - travel-app:V9
+      - travel-app:P13
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D64
+      maps_to:
+      - travel-app:G1
+      - travel-app:V3
+      - ?p_v6
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D67
+      maps_to:
+      - ?u_g3
+      - travel-app:C8
+      - travel-app:P13
+      - travel-app:P4
+      - travel-app:P30
+      - travel-app:P37
+      - travel-app:H14
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D68
+      maps_to:
+      - ?u_g3
+      - travel-app:V3
+      - travel-app:P24
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D69
+      maps_to:
+      - travel-app:G2
+      - travel-app:V7
+      - ?r_p1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D70
+      maps_to:
+      - ?u_g4
+      - travel-app:V3
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D71
+      maps_to:
+      - ?u_g4
+      - travel-app:V4
+      - travel-app:V3
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D72
+      maps_to:
+      - ?u_g4
+      - travel-app:V3
+      - ?r_p1
+      - travel-app:P34
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D73
+      maps_to:
+      - ?u_g4
+      - travel-app:V2
+      - travel-app:P19
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D77
+      maps_to:
+      - ?u_x4
+      - travel-app:R13
+      - travel-app:V1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D78
+      maps_to:
+      - ?u_g5
+      - travel-app:V1
+      - travel-app:P24
+      - travel-app:P41
+      - travel-app:H14
+      - travel-app:C20
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D79
+      maps_to:
+      - ?u_g6
+      - travel-app:V3
+      - travel-app:P24
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D80
+      maps_to:
+      - ?u_g6
+      - travel-app:G2
+      - travel-app:V3
+      - travel-app:P43
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D81
+      maps_to:
+      - ?u_g6
+      - travel-app:V5
+      - travel-app:P25
+      - travel-app:P32
+      - travel-app:P36
+      - travel-app:P43
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D83
+      maps_to:
+      - travel-app:C1
+      - ?u_g5
+      - travel-app:V10
+      - travel-app:P31
+      - travel-app:H16
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D84
+      maps_to:
+      - ?u_g6
+      - travel-app:G9
+      - travel-app:V5
+      - travel-app:P24
+      - travel-app:P43
+      - travel-app:R21
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D86
+      maps_to:
+      - travel-app:C15
+      - ?r_p7
+      - travel-app:V5
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D89
+      maps_to:
+      - travel-app:C1
+      - travel-app:V8
+      - ?u_g5
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D91
+      maps_to:
+      - travel-app:V8
+      - ?u_g5
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D97
+      maps_to:
+      - travel-app:C8
+      - ?r_p2
+      - travel-app:G12
+      - travel-app:V7
+      - travel-app:R19
+      - travel-app:H19
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D98
+      maps_to:
+      - travel-app:C8
+      - travel-app:G2
+      - ?r_p1
+      - travel-app:R19
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D99
+      maps_to:
+      - ?u_g6
+      - travel-app:V3
+      - travel-app:P25
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D100
+      maps_to:
+      - travel-app:G7
+      - travel-app:V7
+      - ?r_p2
+      - travel-app:P30
+      - travel-app:H19
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D106
+      maps_to:
+      - travel-app:G9
+      - travel-app:V5
+      - ?r_p7
+      - travel-app:H13
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D109
+      maps_to:
+      - travel-app:C7
+      - travel-app:V2
+      - ?r_p7
+      - travel-app:H17
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D112
+      maps_to:
+      - ?u_g8
+      - travel-app:C4
+      - travel-app:V11
+      - travel-app:P31
+      - travel-app:P32
+      - travel-app:R20
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D115
+      maps_to:
+      - ?u_g8
+      - travel-app:V10
+      - travel-app:P4
+      - travel-app:P30
+      - travel-app:P32
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D118
+      maps_to:
+      - travel-app:C20
+      - ?p_h9
+      - travel-app:P4
+      - travel-app:P30
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D119
+      maps_to:
+      - ?d_x2
+      - travel-app:C3
+      - travel-app:V1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D123
+      maps_to:
+      - travel-app:V5
+      - travel-app:G9
+      - ?r_p7
+      - travel-app:H13
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D124
+      maps_to:
+      - travel-app:V5
+      - travel-app:G9
+      - ?r_p7
+      - travel-app:P32
+      - travel-app:P36
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D125
+      maps_to:
+      - travel-app:G9
+      - travel-app:V9
+      - ?r_p1
+      - travel-app:P41
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D126
+      maps_to:
+      - travel-app:G9
+      - travel-app:V7
+      - ?r_p1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D128
+      maps_to:
+      - travel-app:C17
+      - ?d_x3
+      - travel-app:V1
+      - travel-app:P34
+      - travel-app:P35
+      - travel-app:R21
+      - travel-app:H12
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D130
+      maps_to:
+      - ?u_g8
+      - travel-app:C5
+      - travel-app:V10
+      - travel-app:P31
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D135
+      maps_to:
+      - ?u_g6
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:P31
+      - travel-app:P39
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D138
+      maps_to:
+      - travel-app:C10
+      - travel-app:C11
+      - ?u_r1
+      - travel-app:H16
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D139
+      maps_to:
+      - ?u_r1
+      - travel-app:V4
+      - travel-app:V2
+      - travel-app:G11
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D141
+      maps_to:
+      - travel-app:G11
+      - travel-app:V3
+      - ?r_p2
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D143
+      maps_to:
+      - travel-app:G11
+      - travel-app:V7
+      - ?r_p2
+      - travel-app:P40
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D145
+      maps_to:
+      - travel-app:G11
+      - travel-app:V7
+      - ?r_p1
+      - travel-app:R19
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D149
+      maps_to:
+      - travel-app:C19
+      - ?u_r1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D152
+      maps_to:
+      - ?u_g5
+      - travel-app:V1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D154
+      maps_to:
+      - ?u_g3
+      - travel-app:G11
+      - travel-app:V4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D155
+      maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - ?r_p2
+      - travel-app:P40
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D159
+      maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - ?u_r1
+      - travel-app:P40
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D160
+      maps_to:
+      - ?u_g3
+      - travel-app:V7
+      - travel-app:P4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D161
+      maps_to:
+      - travel-app:V5
+      - travel-app:R13
+      - ?u_x4
+      - travel-app:G11
+      - travel-app:R21
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D163
+      maps_to:
+      - ?u_g10
+      - travel-app:P14
+      - ?u_r1
+      - travel-app:V4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D171
+      maps_to:
+      - travel-app:C20
+      - ?u_g6
+      - ?p_h1
+      - travel-app:R19
+      - travel-app:H16
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D175
+      maps_to:
+      - ?u_r15
+      - travel-app:C3
+      - travel-app:V4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D177
+      maps_to:
+      - ?u_r1
+      - travel-app:V4
+      - travel-app:G11
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D179
+      maps_to:
+      - travel-app:C3
+      - ?d_x2
+      - travel-app:P4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D183
+      maps_to:
+      - travel-app:C16
+      - ?p_h10
+      - travel-app:G12
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D184
+      maps_to:
+      - travel-app:C16
+      - ?p_h10
+      - ?h_p23
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D185
+      maps_to:
+      - travel-app:G12
+      - travel-app:V5
+      - ?r_p2
+      - travel-app:R21
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D186
+      maps_to:
+      - travel-app:C16
+      - ?p_h10
+      - travel-app:P30
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D187
+      maps_to:
+      - ?u_g5
+      - travel-app:C1
+      - travel-app:V8
+      - travel-app:P31
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D188
+      maps_to:
+      - travel-app:G12
+      - ?d_x1
+      - travel-app:V7
+      - travel-app:P4
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D190
+      maps_to:
+      - travel-app:P4
+      - ?p_h1
+      - travel-app:V3
+      - travel-app:G12
+      - travel-app:H19
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D191
+      maps_to:
+      - ?d_x3
+      - ?d_x1
+      - travel-app:V1
+      - travel-app:C17
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D192
+      maps_to:
+      - travel-app:P6
+      - travel-app:P10
+      - ?u_g5
+      - travel-app:V2
+      - travel-app:P44
+      - travel-app:H18
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D193
+      maps_to:
+      - ?u_g6
+      - travel-app:G9
+      - travel-app:P10
+      - travel-app:P11
+      - travel-app:V1
+      - travel-app:P44
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D196
+      maps_to:
+      - travel-app:R16
+      - travel-app:P5
+      - ?u_g6
+      - travel-app:V5
+      - travel-app:H18
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D197
+      maps_to:
+      - travel-app:H6
+      - travel-app:P6
+      - ?u_g5
+      - travel-app:V1
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D202
+      maps_to:
+      - travel-app:G1
+      - ?p_v6
+      - travel-app:P10
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+build_sub:
+  document: build
+  patch:
+    decisions:
+    - id: D1
+      maps_to:
+      - travel-app:C17
+      - travel-app:V1
+      - ?c_v12
+      - travel-app:P28
+      - travel-app:P26
+      - travel-app:H3
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D2
+      maps_to:
+      - ?c_v12
+      - travel-app:C22
+      - ?u_g5
+      - travel-app:H18
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.
+    - id: D6
+      maps_to:
+      - ?c_v12
+      - travel-app:C18
+      - ?u_r18
+      - travel-app:P18
+      update_rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10);
+        meaning unchanged.

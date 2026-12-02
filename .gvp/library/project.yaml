@@ -84,8 +84,8 @@ goals:
           name: maintainer
           email: maintainer@example.com
   - id: G3
-    name: Fully expressive conditions, or none
-    statement: Wherever data is conditional, the condition language is fully expressive (boolean logic, grouping, list operations, typed functions). A small hardcoded vocabulary of condition strings is worse than having no conditions at all.
+    name: 'Retired: reclassified as U1'
+    statement: 'RETIRED -- reclassified as a user requirement, U1, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: The owner decreed it as a pass-or-fail condition: shipping without it would be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement, not a goal.'
     rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG3
     tags:
       - owner-rationale
@@ -97,9 +97,17 @@ goals:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: e04914c2-0c42-47b8-a726-6ba2659ad258
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). The owner decreed it as a pass-or-fail condition: shipping without it would be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement, not a goal.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: G4
-    name: Presets can define anything a trip can
-    statement: Presets are partial trips that can set any field a trip can set. They deep-merge under a trip and stack in order, with explicit control over replacing, appending and removing list entries.
+    name: 'Retired: reclassified as U2'
+    statement: 'RETIRED -- reclassified as a user requirement, U2, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: The owner decreed it as a pass-or-fail condition: shipping without it would be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement, not a goal.'
     rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG4; §8
     tags:
       - owner-rationale
@@ -111,9 +119,17 @@ goals:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: a18898f3-b56e-4fb8-8e89-be7be3042a9e
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). The owner decreed it as a pass-or-fail condition: shipping without it would be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement, not a goal.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: G5
-    name: A static web app on any static host
-    statement: The app is a static web app (a PWA that installs on the device) for phone and desktop. It runs on a public static host or on a self-run server, and moving between them is a redeploy, not a rework.
+    name: 'Retired: reclassified as U3'
+    statement: 'RETIRED -- reclassified as a user requirement, U3, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: The owner decreed it as a pass-or-fail condition: shipping without it would be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement, not a goal.'
     rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG5
     tags:
       - owner-rationale
@@ -126,9 +142,17 @@ goals:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 72aa0b99-3507-4f24-8809-5e8aca93d50b
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). The owner decreed it as a pass-or-fail condition: shipping without it would be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement, not a goal.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: G6
-    name: Offline, always
-    statement: The app works offline, always. Nothing in the render path needs the network; edits made offline are kept and sync later.
+    name: 'Retired: reclassified as U4'
+    statement: 'RETIRED -- reclassified as a user requirement, U4, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: The owner decreed it as a pass-or-fail condition: shipping without it would be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement, not a goal.'
     rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG6
     tags:
       - owner-rationale
@@ -138,6 +162,14 @@ goals:
       - id: 81914994-1190-4716-8110-241160554282
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: b0fca05d-bbba-4236-a457-fbb6bde17260
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). The owner decreed it as a pass-or-fail condition: shipping without it would be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement, not a goal.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -157,8 +189,8 @@ goals:
           name: maintainer
           email: maintainer@example.com
   - id: G8
-    name: Updates reach the phone without re-sending files
-    statement: An AI assistant or the CLI can push data updates that reach the user's phone across NATs, including when the phone was offline at push time. No more re-sending, saving and replacing a file per update.
+    name: 'Retired: reclassified as U5'
+    statement: 'RETIRED -- reclassified as a user requirement, U5, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: The owner decreed it as a pass-or-fail condition: shipping without it would be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement, not a goal.'
     rationale: see travel-data docs/design/DESIGN-v20.md §1 Origin and §1 Goals, TG8
     tags:
       - owner-rationale
@@ -167,6 +199,14 @@ goals:
       - id: 30532853-0819-4670-8498-481814311652
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 95441ad0-7bec-4397-bc08-b7f4d87dfbf7
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). The owner decreed it as a pass-or-fail condition: shipping without it would be rejected, not merely less good, and it does not follow from any value. That makes it a user requirement, not a goal.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -186,8 +226,8 @@ goals:
           name: maintainer
           email: maintainer@example.com
   - id: G10
-    name: Usage and importance ratings per role, model and trip
-    statement: Gear usage and importance are recorded as two rating tables, each entry unique on the role, the model and the trip, so packing choices can be judged across trips.
+    name: 'Retired: reclassified as U6'
+    statement: 'RETIRED -- reclassified as a user requirement, U6, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: The owner said it is a user requirement, not a goal (travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 12 and chat reply 2).'
     rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10; §4.1
     tags:
       - owner-rationale
@@ -196,6 +236,14 @@ goals:
       - id: 52380407-9129-4442-8061-243333225984
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: bf488ec8-1b93-486c-a7f9-345e40352208
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). The owner said it is a user requirement, not a goal (travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 12 and chat reply 2).'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -230,8 +278,8 @@ goals:
           email: maintainer@example.com
 exclusions:
   - id: X1
-    name: No multi-user accounts or sharing in v0
-    statement: Accounts, sharing and a central service are not built in v0. Only cheap flex points toward them are.
+    name: 'Retired: reclassified as D203'
+    statement: 'RETIRED -- reclassified as a decision, design:D203, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Scoped to v0 or the first builds, with a live reason to revisit it, so it is a decision (declined or deferred), not a permanent exclusion.'
     tags:
       - multi-user
       - phasing
@@ -242,9 +290,17 @@ exclusions:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: fa3130c0-c3a9-4d55-b60e-7d5671afeede
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a decision per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Scoped to v0 or the first builds, with a live reason to revisit it, so it is a decision (declined or deferred), not a permanent exclusion.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: X2
-    name: No native app
-    statement: There is no native app or native shell. Capabilities only a native shell could add stay behind seams.
+    name: 'Retired: reclassified as D204'
+    statement: 'RETIRED -- reclassified as a decision, design:D204, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Scoped to v0 or the first builds, with a live reason to revisit it, so it is a decision (declined or deferred), not a permanent exclusion.'
     tags:
       - architecture
     origin:
@@ -254,9 +310,17 @@ exclusions:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 0f31760d-c326-49b2-99e1-230fc56d4524
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a decision per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Scoped to v0 or the first builds, with a live reason to revisit it, so it is a decision (declined or deferred), not a permanent exclusion.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: X3
-    name: No conflict-free replicated data types
-    statement: Sync does not use conflict-free replicated data types (or any other heavy merge machinery) in the first builds.
+    name: 'Retired: reclassified as D205'
+    statement: 'RETIRED -- reclassified as a decision, design:D205, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Scoped to v0 or the first builds, with a live reason to revisit it, so it is a decision (declined or deferred), not a permanent exclusion.'
     tags:
       - edits
       - sync
@@ -267,9 +331,17 @@ exclusions:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 48ebc43b-33c7-42c8-ac59-23cf69d55298
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a decision per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Scoped to v0 or the first builds, with a live reason to revisit it, so it is a decision (declined or deferred), not a permanent exclusion.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: X4
-    name: No backwards compatibility within v0
-    statement: In v0 backwards compatibility is actively avoided. No v0 version is expected to read another v0 version's data, ops, settings or layout; compatibility machinery is v1 scope.
+    name: 'Retired: reclassified as U11'
+    statement: 'RETIRED -- reclassified as a user requirement, U11, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner for v0 and bounded to v0, so it is not a permanent exclusion; a decreed, pass-or-fail mandate is a user requirement.'
     rationale: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope"
     tags:
       - owner-rationale
@@ -278,6 +350,14 @@ exclusions:
       - id: 74784522-0645-4413-8327-786551830618
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 0bb1ef30-061e-4f63-992a-bf9df95fc8df
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Decreed by the owner for v0 and bounded to v0, so it is not a permanent exclusion; a decreed, pass-or-fail mandate is a user requirement.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -357,14 +437,22 @@ values:
           name: maintainer
           email: maintainer@example.com
   - id: V6
-    name: No privileged classification
-    statement: No single way of organizing things is privileged. Hierarchies, tags, kits, placements and categories are equal lenses, and the user can group by any of them.
+    name: 'Retired: reclassified as P45'
+    statement: 'RETIRED -- reclassified as a principle, P45, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: It gives direction for one area (how things are grouped and classified) rather than naming a broad sentiment, so it is a principle; the sentiments it serves are user autonomy and composability.'
     tags:
       - data
     origin:
       - id: 63094764-4652-4335-8279-820250456429
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 17a21ab4-5381-471d-9bec-5db80eb09bd3
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). It gives direction for one area (how things are grouped and classified) rather than naming a broad sentiment, so it is a principle; the sentiments it serves are user autonomy and composability.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -436,14 +524,22 @@ values:
           name: maintainer
           email: maintainer@example.com
   - id: V12
-    name: Owner attention is scarce
-    statement: The owner's time and attention are the scarcest resource in building and running the app. Spend it on guidance and on what only the owner can do, never on waiting or on reviewing what follows from guidance already given.
+    name: 'Retired: reclassified as C24'
+    statement: 'RETIRED -- reclassified as a constraint, C24, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: It states a fact about the world the build runs in (one owner, with limited time), not a sentiment that guides trade-offs, so it is a constraint.'
     tags:
       - process
     origin:
       - id: 86806357-4360-4654-8191-015093666786
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 21ab0d10-c056-40d6-99c0-72ea718a4e02
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a constraint per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). It states a fact about the world the build runs in (one owner, with limited time), not a sentiment that guides trade-offs, so it is a constraint.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -733,10 +829,23 @@ constraints:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: C24
+    name: Owner attention is scarce
+    impact: The owner's time and attention are the scarcest resource in building and running the app. Spend it on guidance and on what only the owner can do, never on waiting or on reviewing what follows from guidance already given.
+    tags:
+      - process
+    maps_to: []
+    origin:
+      - id: 32462c6f-8294-49c4-824b-8ed89f6669e0
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
 principles:
   - id: P1
-    name: Kinds of things are registered data, not code branches
-    statement: Entity types, vocabularies, relation types, behaviors and lookup tables are declared as data or registrations. Core code has no per-type branches, so a new kind of thing is a registration or a data entry, never a code change in the core.
+    name: 'Retired: reclassified as R22'
+    statement: 'RETIRED -- reclassified as a rule, R22, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: A hard, testable line on how the code is built, with no weighing left, so it is a rule, not a soft principle.'
     maps_to:
       - travel-app:G2
       - travel-app:G12
@@ -752,9 +861,17 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: c893c697-b661-4c0c-88e0-64b1df9a1932
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a rule per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). A hard, testable line on how the code is built, with no weighing left, so it is a rule, not a soft principle.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: P2
-    name: Built-ins use the same path as extensions
-    statement: 'Built-in sources, widgets, settings, relation effects, defaults and collections register through exactly the same entry points a plugin or fork would use. Nothing built in has affordances an extension lacks. The check: each built-in is registered by the same call a plugin makes, and core code has no branch that names a built-in.'
+    name: 'Retired: reclassified as R23'
+    statement: 'RETIRED -- reclassified as a rule, R23, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: A hard, testable line on how the code is built, with no weighing left, so it is a rule, not a soft principle.'
     maps_to:
       - travel-app:G12
       - travel-app:V3
@@ -775,6 +892,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: ef7be39f-9ef6-4288-96cb-31deffa6a6ac
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a rule per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). A hard, testable line on how the code is built, with no weighing left, so it is a rule, not a soft principle.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: e06d4356-1d95-4f00-ab0d-0b9dfee9b8ef
         date: '2026-12-01T03:32:24.561Z'
@@ -784,6 +907,7 @@ principles:
         updates_reviewed:
           - 00ca5580-bac8-465c-a125-6485a3ff9d7f
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+    status: deprecated
   - id: P3
     name: One fact, one place; derive the rest
     statement: Every datum has a single authoritative home. Anything derivable (resolved trips, the Loadout, ownership, reverse indexes, shortfalls) is computed from that home. A derived copy is stored only as a rebuildable cache or a build artifact, and is never edited by hand or treated as authoritative.
@@ -835,7 +959,7 @@ principles:
           email: maintainer@example.com
   - id: P5
     name: Every rule has an enforcement mechanism
-    statement: A rule that matters is enforced by something that runs (schema, generator, validator, test, lint, hook or CI), not by convention. An invariant whose breach would lose or strand data (V5), expose private data (V11) or break the offline render path (G6) is enforced at more than one layer, for example the schema and a test, or the app and CI.
+    statement: A rule that matters is enforced by something that runs (schema, generator, validator, test, lint, hook or CI), not by convention. An invariant whose breach would lose or strand data (V5), expose private data (V11) or break the offline render path (U4) is enforced at more than one layer, for example the schema and a test, or the app and CI.
     maps_to:
       - travel-app:G2
       - travel-app:V5
@@ -855,6 +979,13 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: ee9a6290-f089-4c9f-852c-e3db16d91d83
+        date: '2026-12-02T02:02:58.325Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: 3f72fbea-705c-4e2a-911b-a04e0e682246
         date: '2026-12-01T03:32:25.504Z'
@@ -868,8 +999,8 @@ principles:
     name: Validate risky assumptions empirically before committing
     statement: Claims about libraries, platforms and services are verified by a spike or a test before the design depends on them, and the design says which claims were verified. Unverified ones are scheduled for a spike.
     maps_to:
-      - travel-app:G5
-      - travel-app:G6
+      - travel-app:U3
+      - travel-app:U4
       - travel-app:V2
     tags:
       - phasing
@@ -880,9 +1011,32 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 0031a3ed-ce70-433d-b845-3b44f9170c8f
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 842d8c31-8d4c-4933-9ba2-6527bfca7b04
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 5c8c5d84-d08d-4f34-8d59-671ae1888955
+        date: '2026-12-02T02:02:54.479Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0031a3ed-ce70-433d-b845-3b44f9170c8f
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P7
-    name: No silent failures or data loss
-    statement: Anything that fails or is rejected is surfaced where the user or operator will see it (diagnostics, banners, warnings, quarantine lists), and the data involved is kept. Nothing is dropped quietly.
+    name: 'Retired: reclassified as R24'
+    statement: 'RETIRED -- reclassified as a rule, R24, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: A hard, testable line on how the code is built, with no weighing left, so it is a rule, not a soft principle.'
     maps_to:
       - travel-app:G6
       - travel-app:V5
@@ -897,9 +1051,17 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: edf25801-8e0a-41fc-8eeb-f75511ee12e8
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a rule per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). A hard, testable line on how the code is built, with no weighing left, so it is a rule, not a soft principle.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: P8
-    name: Unknown data survives every hop
-    statement: Fields a component doesn't understand are preserved through loading, editing, sync and formatting. Unknown things warn rather than fail, with an explicit way to silence the warning.
+    name: 'Retired: reclassified as R25'
+    statement: 'RETIRED -- reclassified as a rule, R25, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: A hard, testable line on how the code is built, with no weighing left, so it is a rule, not a soft principle.'
     maps_to:
       - travel-app:G2
       - travel-app:V5
@@ -910,6 +1072,14 @@ principles:
       - id: 67208184-9441-4134-8518-213600572135
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: e9eb533e-eaba-426e-bacb-37950994ea85
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a rule per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). A hard, testable line on how the code is built, with no weighing left, so it is a rule, not a soft principle.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -984,7 +1154,7 @@ principles:
     name: Expressions are typed data, checked before evaluation
     statement: Conditions, quantities, dues, rankings and queries are expressions in one sandboxed, typed language with guaranteed termination, type-checked against a declared context before anything evaluates them. A literal is never mistaken for an expression.
     maps_to:
-      - travel-app:G3
+      - travel-app:U1
       - travel-app:V9
       - travel-app:V5
     tags:
@@ -996,6 +1166,29 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: e31ecf28-b17f-476f-bf2d-8ee347025d71
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 3c4a469c-4364-40e2-9662-257159273374
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: ccf9eb56-c5e5-40cd-977c-478e8661e083
+        date: '2026-12-02T02:02:36.346Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e31ecf28-b17f-476f-bf2d-8ee347025d71
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P14
     name: Relevance first, terse by default
     statement: Every view defaults to what matters at the current time and place, with the rest one tap away, and shows the terse form first with detail behind a tap.
@@ -1048,7 +1241,7 @@ principles:
     name: Standards over provider specifics
     statement: Connect through open standards (iCalendar, Web Push, JSON Schema, the CEL spec, open location codes, OpenStreetMap data), so any compliant client, host or service can take part. Core code and data formats are standards-based; anything specific to one provider is confined to an adapter behind a generic interface (P30).
     maps_to:
-      - travel-app:G5
+      - travel-app:U3
       - travel-app:G12
       - travel-app:V8
       - travel-app:V10
@@ -1068,6 +1261,19 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 9991037e-1a98-44d1-8f59-cab506c84bd4
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: d2332ef4-024a-407c-b034-69719646010a
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: 21c80a5e-c779-41d2-8624-4f2a149484ef
         date: '2026-12-01T03:31:24.667Z'
@@ -1077,6 +1283,14 @@ principles:
         updates_reviewed:
           - e33aec96-dd8d-4dff-a051-f3bbc360473c
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: 5f313990-882d-47af-b984-51cc2cce5ae2
+        date: '2026-12-02T02:02:37.520Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9991037e-1a98-44d1-8f59-cab506c84bd4
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P18
     name: Gates must earn their friction
     statement: A check or lock is worth adding only if it catches more than it costs. Prefer a cheap check that catches the likely accident over machinery that keeps drawing defects.
@@ -1114,7 +1328,7 @@ principles:
     maps_to:
       - travel-app:V9
       - travel-app:V4
-      - travel-app:V12
+      - travel-app:C24
       - travel-app:C18
     tags:
       - process
@@ -1125,6 +1339,29 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 435a9e8b-7fc5-46b1-87a0-cf5641dea992
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: b129f844-545f-4036-82fb-e3371978ce27
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 7169879d-86b3-48e9-bf9e-1af2a145ed0d
+        date: '2026-12-02T02:02:38.664Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 435a9e8b-7fc5-46b1-87a0-cf5641dea992
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P21
     name: Secrets live only where they are used
     statement: Credentials live only on the devices, servers or secret stores that use them, and never in version control, build configuration or shareable codes.
@@ -1145,7 +1382,7 @@ principles:
     name: Validate at trust boundaries
     statement: Everything arriving from outside (bundles, network messages, codes, config, imported files) is checked against its schema at the boundary before use; a failure is rejected, kept and shown (see H13).
     maps_to:
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:V5
       - travel-app:V11
     tags:
@@ -1165,6 +1402,19 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: ce06e431-d9e0-4b86-a369-9225b85260a4
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 44f1e8ef-ae1a-4bd9-b6c1-068639301367
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: ca6ffe1e-0f16-49e2-aaa5-f130525b8e1a
         date: '2026-12-01T03:31:25.597Z'
@@ -1174,9 +1424,17 @@ principles:
         updates_reviewed:
           - 90ac7367-ea00-4383-bad1-2471c274e0db
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: ef288332-204f-4416-a33a-3ea45d463a46
+        date: '2026-12-02T02:02:39.832Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ce06e431-d9e0-4b86-a369-9225b85260a4
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P23
-    name: Write small things yourself
-    statement: When a needed capability is small (roughly a couple of hundred lines) and its spec is stable, implement or vendor it instead of adopting a dependency.
+    name: 'Retired: reclassified as H20'
+    statement: 'RETIRED -- reclassified as a heuristic, H20, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: A near-deterministic if-then with a testable size and stability condition, so it is a heuristic, not a soft principle.'
     maps_to:
       - travel-app:V1
       - travel-app:C20
@@ -1186,6 +1444,14 @@ principles:
       - id: 05476791-8704-4284-8728-327804580786
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: a371cfc8-1d01-49d9-8366-b4968a49527e
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a heuristic per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). A near-deterministic if-then with a testable size and stability condition, so it is a heuristic, not a soft principle.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -1208,7 +1474,7 @@ principles:
     name: Graceful degradation
     statement: A bad configuration, unknown widget, missing host or failed network never leaves the app unusable. It falls back to defaults or the last good state, says so, and keeps working.
     maps_to:
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:G11
       - travel-app:V5
     tags:
@@ -1221,12 +1487,36 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 1faa154c-6888-4f89-9fa4-ae5a65d8fe0f
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 48eab5a7-d2dd-4dc5-83b9-901aaf2fe490
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 7e73587a-2dc4-438d-9494-312ee7dcc21c
+        date: '2026-12-02T02:02:40.951Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1faa154c-6888-4f89-9fa4-ae5a65d8fe0f
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P26
     name: Humans review guiding elements, not decisions
     statement: The owner reviews guidance (goals, values, constraints, principles, heuristics, rules) and the checking machinery. A decision that follows from guidance needs no owner review; agents record decisions and their refs freely.
     maps_to:
-      - travel-app:V12
+      - travel-app:C24
       - travel-app:G1
+      - travel-app:V1
     tags:
       - process
     origin:
@@ -1236,6 +1526,43 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: fb05ec1c-4264-4a26-bce9-2b5cc1daa6cb
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: e1d6c863-8362-4719-ae57-6fdf59a71d88
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 9a85dcd4-03a9-41e0-aaed-a93416dd5a33
+        date: '2026-12-02T02:02:58.834Z'
+        rationale: V12 became constraint C24, so P26 needs a value anchor; spending review on guidance rather than every decision is the simplicity value (V1).
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: f261446c-ccdc-4481-ae9a-fa4bf9eded2a
+        date: '2026-12-02T02:02:42.054Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - fb05ec1c-4264-4a26-bce9-2b5cc1daa6cb
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 0441be32-a839-4884-bc00-6f66937d5ebc
+        date: '2026-12-02T02:03:03.763Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9a85dcd4-03a9-41e0-aaed-a93416dd5a33
+        note: Anchors restored after reclassifying (owner review 2026-12-01, sheet item 10).
   - id: P27
     name: Size limits to accidents
     statement: Process limits, locks and permissions are sized to the accidents a cooperative agent or a human is likely to make, not to an adversary.
@@ -1257,7 +1584,7 @@ principles:
     maps_to:
       - travel-app:C17
       - travel-app:V1
-      - travel-app:V12
+      - travel-app:C24
     tags:
       - process
     origin:
@@ -1267,6 +1594,29 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: af4e6347-2b11-4536-be17-d7ed061484a4
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: aed0d9ce-c553-45f4-a0bd-0652febe8908
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 3b5a50fe-447a-41b5-979d-63a1043b1c2c
+        date: '2026-12-02T02:02:43.123Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - af4e6347-2b11-4536-be17-d7ed061484a4
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P29
     name: Specify by properties and tests, not prose algorithms
     statement: A mechanism with subtle edge cases is specified by the properties that must hold and mandatory test cases, and built in a tested unit, rather than described as an algorithm in prose.
@@ -1308,8 +1658,8 @@ principles:
     statement: The core loop works with only the least capable supported environment (a static host serving files and the private data store), with no server of the deployment's own. A feature that needs more (custom headers, path rewrites, a proxy, a relay, a push sender) is an optional layer above that baseline, and the app works, honestly degraded, without it. A choice made only because the baseline lacks a server is provisional, and is revisited when an optional layer can carry the richer mechanism. The baseline assumes the private store has CI that folds and builds the data (R12); a source without CI is a stated limit of pluggable sources.
     rationale: 'Comparator (loop 1). Rejected alternatives show it: D102 picks a scoped token over OAuth device flow because device flow ''would need a proxy''; D83 hash routing ''works on any static host with relative paths''; D187 one relative-path build on any static host; D112 ''Git works alone if everything else is down''; D130/D131 push sender is an optional server-based piece; D135 offline .ics alongside D136''s feed written by CI, not a server. Revised (consistency review M16): the closing "prefer no extra server" sentence hardened a choice its source records as provisional, so a baseline-forced choice is now marked provisional instead; the CI assumption is stated because the core loop depends on it (R12, D105).'
     maps_to:
-      - travel-app:G5
-      - travel-app:G6
+      - travel-app:U3
+      - travel-app:U4
       - travel-app:C1
       - travel-app:V10
       - travel-app:V1
@@ -1333,6 +1683,19 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: f761b45f-2e07-4f7a-83ca-eb17583286d6
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: cd65478a-6809-4086-9ed5-8a9156c535be
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: 8cf44b0f-ddcc-4a61-a1e8-007212fafff4
         date: '2026-12-01T03:31:26.467Z'
@@ -1342,6 +1705,14 @@ principles:
         updates_reviewed:
           - 0fd0e5ff-95f7-4553-8842-94239a6d2201
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: 01ef8713-1834-4276-b45a-17127d5f67bd
+        date: '2026-12-02T02:02:44.242Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f761b45f-2e07-4f7a-83ca-eb17583286d6
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P32
     name: One durable source of truth; faster channels only accelerate
     statement: Exactly one durable store is the source of truth. Every faster channel (live relay, push, peer link, cache) is an accelerator that carries a signal or a copy, never authority. Losing an accelerator costs only latency, and nothing is considered done, delivered or retired until the source of truth has it.
@@ -1349,7 +1720,7 @@ principles:
     maps_to:
       - travel-app:P3
       - travel-app:V5
-      - travel-app:G8
+      - travel-app:U5
       - travel-app:G9
     tags:
       - claude-call
@@ -1362,6 +1733,29 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: a1e630ce-0067-4ad9-ad6e-5f4d2a2e8f8b
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: a472d9f2-d573-41fc-bf34-8c8d96204095
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: a7a44487-93db-4764-9cb2-623b2b93d5e7
+        date: '2026-12-02T02:02:45.381Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - a1e630ce-0067-4ad9-ad6e-5f4d2a2e8f8b
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P33
     name: Grant the narrowest credential
     statement: Every credential is scoped to the least it needs (one repository, one topic root, the minimum permissions) and expires or can be rotated. When a feature would widen a device's credential, move that work to a place that already holds the wider one instead.
@@ -1410,7 +1804,6 @@ principles:
     rationale: 'Comparator (loop 1). D128 (last write wins per field: ''per-field granularity keeps fields independent''; ''base is kept so a smarter policy can be added later''), D72 (list identity declared per list for merges), D17 (per-user annotations deep-merged over shared records), P9 (changes over defaults per key).'
     maps_to:
       - travel-app:C17
-      - travel-app:X3
       - travel-app:V5
       - travel-app:V1
     tags:
@@ -1425,6 +1818,22 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: ed4f59c3-654a-4de5-8b66-f073fd2e85e9
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: a5ecc677-ad56-4669-95b6-a112295a2382
+        date: '2026-12-02T02:02:46.586Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ed4f59c3-654a-4de5-8b66-f073fd2e85e9
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P35
     name: Data stays legible to a person and to git
     statement: Data a person authors or reviews (stored records, ops, IDs) stays readable in a text editor and meaningful in a line-based git diff. Prefer plain text formats a person can write and review by hand over opaque, binary or machine-only encodings, even when the opaque one is more powerful. Privacy (V11) ranks above legibility, so encrypting data does not break this principle.
@@ -1433,7 +1842,6 @@ principles:
       - travel-app:G2
       - travel-app:V9
       - travel-app:V2
-      - travel-app:X3
     tags:
       - claude-call
       - data
@@ -1452,6 +1860,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: b8ca86c8-d7b8-4e23-9ee7-82ebd4a6d143
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 3851f7bf-489a-4609-aa72-02ac18c77967
         date: '2026-12-01T03:31:28.232Z'
@@ -1461,6 +1875,14 @@ principles:
         updates_reviewed:
           - a2aeb4ab-dfe5-4736-8aa6-e8a64432c288
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: 445265a9-ae0a-4be6-a3e2-7cf79a13c7e2
+        date: '2026-12-02T02:02:47.695Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - b8ca86c8-d7b8-4e23-9ee7-82ebd4a6d143
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P36
     name: Transitions are atomic and happen only after validation
     statement: A new state (a bundle, a fold, a cache, an imported file, a delivered op) replaces the old one only after it validates, and in one step; until then the last good state stays in use. A partial or failed transition leaves the previous state intact.
@@ -1469,7 +1891,7 @@ principles:
       - travel-app:P25
       - travel-app:P22
       - travel-app:V5
-      - travel-app:G6
+      - travel-app:U4
     tags:
       - claude-call
       - architecture
@@ -1489,6 +1911,28 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: d2b5515b-b47e-4217-b3cf-6e6aad55ab51
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: f2c9caba-3aec-4464-b904-f99556fe2910
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 8caf2d65-ebad-4bab-8df8-29f567200b1d
+        date: '2026-12-02T02:02:48.806Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d2b5515b-b47e-4217-b3cf-6e6aad55ab51
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P37
     name: Language-neutral contracts
     statement: Formats, schemas and expression languages that cross a component boundary are language-neutral and have more than one implementation, rather than being defined by one programming language's library.
@@ -1525,7 +1969,6 @@ principles:
       - travel-app:R11
       - travel-app:R12
       - travel-app:P15
-      - travel-app:X3
       - travel-app:C17
     tags:
       - claude-call
@@ -1539,6 +1982,22 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: d3d6e179-bb42-4b2a-822a-2e9aa3bef232
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: e32215b9-bf44-45b2-acfa-1742671e73dd
+        date: '2026-12-02T02:02:50.013Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d3d6e179-bb42-4b2a-822a-2e9aa3bef232
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P39
     name: Every shortcut has a manual path that is always there
     statement: 'Any automatic, shortcut, optional or one-time path (detection, a tab bar, a first-run page, a subscribed feed, a relay) has an equivalent manual path the user can always reach. Turning off, losing or skipping the shortcut never strands a feature, a page or a setting. The check: with each shortcut turned off, lost or skipped, the same feature, page or setting is reachable through Settings or the app''s ordinary navigation.'
@@ -1582,8 +2041,8 @@ principles:
     maps_to:
       - travel-app:G11
       - travel-app:G12
-      - travel-app:P1
-      - travel-app:P2
+      - travel-app:R22
+      - travel-app:R23
       - travel-app:V3
     tags:
       - claude-call
@@ -1596,6 +2055,29 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: e3f2cdbe-281d-4764-a1ad-b95aa305639c
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: dd62fffc-0b46-4889-9fd0-e5276b8c311c
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: e81d67ba-98a8-41cd-b16e-d0df86d93735
+        date: '2026-12-02T02:02:51.214Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e3f2cdbe-281d-4764-a1ad-b95aa305639c
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P41
     name: Catch mistakes before run time
     statement: Prefer the form a machine can check before anything runs (static types, typed structures, compile-time or build-time checks, lints) over a form whose mistakes only show while running. Prefer typed structures over conventions encoded in strings.
@@ -1632,8 +2114,8 @@ principles:
     maps_to:
       - travel-app:V3
       - travel-app:P3
-      - travel-app:H4
-      - travel-app:G3
+      - travel-app:P47
+      - travel-app:U1
       - travel-app:G1
     tags:
       - claude-call
@@ -1647,6 +2129,29 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 5e496301-fe1a-4830-bd4b-befd3efa7548
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 85faea81-5d9f-4935-a3bb-8fbefb32ff01
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 5e13fd2a-c93e-4881-9028-f81b47808f2f
+        date: '2026-12-02T02:02:52.368Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5e496301-fe1a-4830-bd4b-befd3efa7548
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P43
     name: Readers get whole, validated snapshots
     statement: When many readers need a consistent view of shared state, publish it as one versioned, validated snapshot that a reader fetches, caches and swaps as a unit, plus what is needed to lay newer local changes on top. Prefer that over readers assembling state from many separately fetched pieces.
@@ -1654,7 +2159,7 @@ principles:
     maps_to:
       - travel-app:P36
       - travel-app:P24
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:P32
       - travel-app:V5
     tags:
@@ -1682,6 +2187,19 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 0823b0ca-2eed-4451-b7fb-c1e2cdb9eaca
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 84791b6d-2e86-4a57-a80f-270b1404bc67
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: 3779b927-5722-4899-b075-40df768dc290
         date: '2026-12-01T03:31:29.112Z'
@@ -1691,6 +2209,14 @@ principles:
         updates_reviewed:
           - 7348ef21-69e9-4153-a7da-a7059e3f581b
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: d87c6fc5-f092-46bf-811c-15c7a28af166
+        date: '2026-12-02T02:02:53.414Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0823b0ca-2eed-4451-b7fb-c1e2cdb9eaca
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: P44
     name: Prove the whole loop thinly before widening any part
     statement: The first build after the spikes is a thin slice through every layer (data, core, tooling, CI, sync and UI) that completes the core loop end to end for one narrow case, with only the minimum seams. Later phases widen features on top of a working loop. Prefer that over finishing one layer fully before the next exists.
@@ -1719,10 +2245,123 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+  - id: P45
+    name: No privileged classification
+    statement: No single way of organizing things is privileged. Hierarchies, tags, kits, placements and categories are equal lenses, and the user can group by any of them.
+    tags:
+      - data
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:V3
+    origin:
+      - id: efba439a-d12f-41c6-8162-809d50030972
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P46
+    name: You might get to need it
+    statement: Buy cheap flexibility for plausible needs. Measure the cost in effort, not in what kind of artifact it is; a registry that is about one Map is cheap.
+    tags:
+      - extensions
+    maps_to:
+      - travel-app:P4
+      - travel-app:G12
+      - travel-app:V7
+    origin:
+      - id: a3a4e4cb-f7ad-49cb-9a40-57d2cf0acb0a
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P47
+    name: Hints, not gates, for declared relationships
+    statement: Treat declared relationships (alternatives, pairings) as light hints, and compute what actually holds from capabilities and requirements.
+    tags:
+      - gear
+    maps_to:
+      - travel-app:P3
+      - travel-app:R22
+      - travel-app:G1
+      - travel-app:V3
+    origin:
+      - id: e718bad7-b7d0-40f6-bb58-4641fb904fde
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: a801dfc9-01e7-4f9e-a890-bd10064945c5
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+  - id: P48
+    name: Prefer what can be reversed cheaply
+    statement: When proof is expensive and reversal is cheap, choose the reversible option and keep the evidence that would change the choice.
+    tags:
+      - process
+    maps_to:
+      - travel-app:P4
+      - travel-app:P10
+      - travel-app:G1
+      - travel-app:V7
+    origin:
+      - id: 7d53a056-1035-4738-89b9-ebbdcf22c923
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P49
+    name: Lazy-load what first render doesn't need
+    statement: Load large optional code only after first render or on first use.
+    tags:
+      - architecture
+    maps_to:
+      - travel-app:P14
+      - travel-app:C20
+    origin:
+      - id: 9d098833-8c12-4817-80f8-7bbb7b36cfda
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: P50
+    name: Offline-friendly third parties only
+    statement: Prefer third-party sources that need no key or token and whose results can be stored for offline use.
+    tags:
+      - places
+    maps_to:
+      - travel-app:P17
+      - travel-app:U4
+      - travel-app:V10
+    origin:
+      - id: 2203d5f3-0562-43ff-a7a1-f205fb53a555
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 058d1c3a-f985-468b-ba70-e302fe8baf69
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
 rules:
   - id: R1
-    name: Every question to the owner becomes a setting
-    statement: Any default the design had to ask the owner about is a setting, with the owner's answer as its default.
+    name: 'Retired: reclassified as U7'
+    statement: 'RETIRED -- reclassified as a user requirement, U7, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
     rationale: see travel-data docs/design/DESIGN-v20.md §15.5
     maps_to:
       - travel-app:G11
@@ -1734,6 +2373,14 @@ rules:
       - id: 01370457-1010-4705-8942-273052465488
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: d1a26862-b8e9-458e-9b4f-3c0178b221c6
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -1771,8 +2418,8 @@ rules:
           name: maintainer
           email: maintainer@example.com
   - id: R4
-    name: Tasks are trip-scoped, and recurrence never outlives the trip
-    statement: Every Task belongs to a trip, and no recurring Task can produce an occurrence outside its trip's dates, by any path.
+    name: 'Retired: reclassified as U8'
+    statement: 'RETIRED -- reclassified as a user requirement, U8, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
     rationale: see travel-data docs/design/DESIGN-v20.md §5.2; DECISIONS-v15.md, section "calendar direction (v12)"
     maps_to:
       - travel-app:G1
@@ -1784,6 +2431,14 @@ rules:
       - id: 52168889-4252-4584-8575-713224160014
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: f20cd5ac-397b-41ae-aaed-8b237dea1fdc
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -1809,7 +2464,7 @@ rules:
     maps_to:
       - travel-app:G9
       - travel-app:V5
-      - travel-app:X4
+      - travel-app:U11
     tags:
       - edits
     origin:
@@ -1819,6 +2474,29 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 8c976650-bd49-4e98-b16f-e83c74bc3d3c
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 65272502-ae7b-44e2-801e-0c0c11ac969e
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 2bf5f681-7408-4105-b069-728717fd66b2
+        date: '2026-12-02T02:02:56.418Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8c976650-bd49-4e98-b16f-e83c74bc3d3c
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: R7
     name: Components use only semantic or component tokens
     statement: Component CSS uses only semantic or component design tokens, never raw colors, sizes or font names.
@@ -1961,8 +2639,8 @@ rules:
           name: maintainer
           email: maintainer@example.com
   - id: R15
-    name: The app-level location setting is authoritative
-    statement: When the app's own location setting is off, the app never reads location, whatever the browser permission says.
+    name: 'Retired: reclassified as U9'
+    statement: 'RETIRED -- reclassified as a user requirement, U9, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
     rationale: see travel-data docs/design/DESIGN-v20.md §16.1
     maps_to:
       - travel-app:C3
@@ -1975,6 +2653,14 @@ rules:
       - id: 38788512-4226-4880-8910-185477817087
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 6d4a8b2c-4751-43ad-858c-c18fca5d62d3
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -2010,8 +2696,8 @@ rules:
           name: maintainer
           email: maintainer@example.com
   - id: R18
-    name: Nothing changes the owner's servers without their OK
-    statement: Agents make no change on a server the owner runs without the owner's explicit OK, and an unattended unit never needs one partway through.
+    name: 'Retired: reclassified as U10'
+    statement: 'RETIRED -- reclassified as a user requirement, U10, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
     rationale: see travel-data docs/design/DECISIONS-v15.md, section "Headless units get no new external authority; spikes get named, pre-allowed routes" (reported there, not quoted)
     maps_to:
       - travel-app:V12
@@ -2023,6 +2709,14 @@ rules:
       - id: 65351190-7177-4735-8160-725042717716
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 0a7776a7-c0e3-4556-b25b-0294a7a9ccc5
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a user requirement per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Decreed by the owner and not derivable from any value, so it is a user requirement, not a value-derived rule.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -2071,7 +2765,7 @@ rules:
     maps_to:
       - travel-app:V4
       - travel-app:V5
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:G9
     tags:
       - claude-call
@@ -2092,6 +2786,19 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 325a57e7-a81f-4b9c-80ac-3bd9aaf2f7a0
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: eb464a28-438a-4ba3-8bd8-e50655fcb316
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: 0ab92ee1-4e44-4093-9ba1-6b6fd4a018a9
         date: '2026-12-01T03:32:27.219Z'
@@ -2101,10 +2808,93 @@ rules:
         updates_reviewed:
           - 1900ae37-c452-42df-97b9-1fcdcf103149
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: ae8499f7-c345-416c-a1b6-1eb0541ff1ca
+        date: '2026-12-02T02:02:55.459Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 325a57e7-a81f-4b9c-80ac-3bd9aaf2f7a0
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+  - id: R22
+    name: Kinds of things are registered data, not code branches
+    statement: Entity types, vocabularies, relation types, behaviors and lookup tables are declared as data or registrations. Core code has no per-type branches, so a new kind of thing is a registration or a data entry, never a code change in the core.
+    tags:
+      - extensions
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:V7
+    origin:
+      - id: a6adbe7b-79a0-4024-a060-29a99c584b9a
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R23
+    name: Built-ins use the same path as extensions
+    statement: 'Built-in sources, widgets, settings, relation effects, defaults and collections register through exactly the same entry points a plugin or fork would use. Nothing built in has affordances an extension lacks. The check: each built-in is registered by the same call a plugin makes, and core code has no branch that names a built-in.'
+    tags:
+      - extensions
+    maps_to:
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:V7
+    origin:
+      - id: d2393c53-ed95-4571-bbb9-dfc0e2336fca
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R24
+    name: No silent failures or data loss
+    statement: Anything that fails or is rejected is surfaced where the user or operator will see it (diagnostics, banners, warnings, quarantine lists), and the data involved is kept. Nothing is dropped quietly.
+    tags:
+      - validation
+      - sync
+    maps_to:
+      - travel-app:U4
+      - travel-app:V5
+      - travel-app:V2
+    origin:
+      - id: b68cf3cd-7dc6-4f28-bcc9-d141ffc067db
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 6e648b3a-78c1-4dd7-8f84-cc129ad39a56
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+  - id: R25
+    name: Unknown data survives every hop
+    statement: Fields a component doesn't understand are preserved through loading, editing, sync and formatting. Unknown things warn rather than fail, with an explicit way to silence the warning.
+    tags:
+      - data
+    maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - travel-app:V7
+    origin:
+      - id: 007de21c-a74c-4505-9d0e-c322b8737602
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
 heuristics:
   - id: H1
-    name: You might get to need it
-    statement: Buy cheap flexibility for plausible needs. Measure the cost in effort, not in what kind of artifact it is; a registry that is about one Map is cheap.
+    name: 'Retired: reclassified as P46'
+    statement: 'RETIRED -- reclassified as a principle, P46, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
     maps_to:
       - travel-app:P4
     tags:
@@ -2113,6 +2903,14 @@ heuristics:
       - id: 62565975-8998-4439-8511-816520712541
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 795b4e77-cc4d-4258-af09-f9b0fd7638ae
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -2147,8 +2945,8 @@ heuristics:
           name: maintainer
           email: maintainer@example.com
   - id: H4
-    name: Hints, not gates, for declared relationships
-    statement: Treat declared relationships (alternatives, pairings) as light hints, and compute what actually holds from capabilities and requirements.
+    name: 'Retired: reclassified as P47'
+    statement: 'RETIRED -- reclassified as a principle, P47, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
     maps_to:
       - travel-app:P3
       - travel-app:P1
@@ -2161,11 +2959,19 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: ad0b94f8-405f-4ef4-a2df-f3cee514ab77
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: H5
     name: Stay well under hard limits
     statement: When a platform has a hard limit, set the app's own threshold well below it, so normal growth never meets the limit.
     maps_to:
-      - travel-app:P7
+      - travel-app:R24
       - travel-app:C6
     tags:
       - sync
@@ -2176,6 +2982,29 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 71562959-0829-48ed-ba02-bf0f64446d4f
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 6f36f5a8-bd8a-47f8-be73-8b7cfa0dd158
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: d555eb94-210c-4bee-809f-e86856be7d90
+        date: '2026-12-02T02:02:35.192Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 71562959-0829-48ed-ba02-bf0f64446d4f
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: H6
     name: Pin dependencies at least two weeks old
     statement: Pin every library to an exact version released at least two weeks earlier, skipping releases too new to have been tested in the wild.
@@ -2207,8 +3036,8 @@ heuristics:
           name: maintainer
           email: maintainer@example.com
   - id: H8
-    name: Prefer what can be reversed cheaply
-    statement: When proof is expensive and reversal is cheap, choose the reversible option and keep the evidence that would change the choice.
+    name: 'Retired: reclassified as P48'
+    statement: 'RETIRED -- reclassified as a principle, P48, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
     maps_to:
       - travel-app:P4
       - travel-app:P10
@@ -2221,9 +3050,17 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: d2992220-df7f-495c-a5bd-06543452e5c4
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: H9
-    name: Lazy-load what first render doesn't need
-    statement: Load large optional code only after first render or on first use.
+    name: 'Retired: reclassified as P49'
+    statement: 'RETIRED -- reclassified as a principle, P49, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
     maps_to:
       - travel-app:P14
       - travel-app:C20
@@ -2236,9 +3073,17 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: d6c8166d-d153-40a4-aa86-34b9b8aabca1
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: H10
-    name: Offline-friendly third parties only
-    statement: Prefer third-party sources that need no key or token and whose results can be stored for offline use.
+    name: 'Retired: reclassified as P50'
+    statement: 'RETIRED -- reclassified as a principle, P50, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
     maps_to:
       - travel-app:P17
       - travel-app:G6
@@ -2249,6 +3094,14 @@ heuristics:
       - id: 63854958-5106-4801-8761-759444977163
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
+    updated_by:
+      - id: 39e8a96c-2c56-4765-b73e-284f37c9176a
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: 'Reclassified as a principle per the GVP category tests (owner review 2026-12-01, sheet item 10: use GVP fully). Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -2293,7 +3146,7 @@ heuristics:
     statement: If invalid input has a person who can fix it at write time (an authored file, a config being built), fail hard where they see it. If it arrives asynchronously from many writers (ops, relay messages, imports), quarantine it, keep it, show it and retry it, so one bad item never blocks the rest.
     rationale: Comparator (loop 1). D106 ('authored mistakes must be seen, and one bad op never blocks everyone's bundle'), D123 (quarantined ops listed and retried on every fold). Resolves the tension between P22 ('a failure is dropped and shown') and V5/P7 (set aside and kept) that the fresh-eyes reading flagged.
     maps_to:
-      - travel-app:P7
+      - travel-app:R24
       - travel-app:V5
       - travel-app:P22
       - travel-app:G9
@@ -2308,6 +3161,29 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 9d68fda0-f443-4b9d-86bf-571a34f76d88
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: f61b7313-90db-4ce6-8b94-923d61795e7a
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: b8a02601-8bb7-4426-9c09-3dfe53355f76
+        date: '2026-12-02T02:02:30.715Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9d68fda0-f443-4b9d-86bf-571a34f76d88
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: H14
     name: Dependency fitness checks
     statement: Before adopting a dependency, check that it runs under the strict CSP with no runtime code generation, is small for what it does, is maintained with no open critical advisories, and keeps its inputs readable. Small for what it does means its compressed size is close to the smallest candidate that meets the same needs; a larger one is chosen only for a capability the smaller lacks, and the decision names that capability. Prefer one that implements a spec with a second implementation available as a fallback behind the same seam, and count a fallback only if it passes these same checks. A candidate failing a check is rejected, however capable.
@@ -2370,7 +3246,7 @@ heuristics:
       - travel-app:P17
       - travel-app:X5
       - travel-app:C11
-      - travel-app:R1
+      - travel-app:U7
       - travel-app:V10
     tags:
       - claude-call
@@ -2390,6 +3266,19 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 711ffda3-0952-442e-bf48-40c0a63c207c
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: a0b8f44f-a1c1-4717-bdb6-0eb60028b378
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: 3532807a-a4bd-4051-8c04-e65f28d4e286
         date: '2026-12-01T03:31:31.776Z'
@@ -2399,6 +3288,14 @@ heuristics:
         updates_reviewed:
           - f6136726-a2ea-40bb-b593-c100158f6cf8
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: 5278e969-3097-4ebe-afa1-cf3d4274f285
+        date: '2026-12-02T02:02:31.827Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 711ffda3-0952-442e-bf48-40c0a63c207c
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: H17
     name: Move long machine strings by scan or file, not by typing
     statement: If a value is long and machine-generated (a token, a key, a join code, an exported theme or config), move it between devices by QR scan, file or share sheet, with paste as the fallback. Never require the user to type it.
@@ -2426,7 +3323,7 @@ heuristics:
       - travel-app:P6
       - travel-app:P5
       - travel-app:C8
-      - travel-app:G6
+      - travel-app:U4
       - travel-app:C22
     tags:
       - claude-call
@@ -2438,6 +3335,29 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: d3c287da-296e-4b7e-ac6d-5350d451fcf3
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 7bf01bc9-5f9f-4eac-8a9c-1c6d8a691ac3
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 822ad00e-fe75-425c-930f-39a2ca345f27
+        date: '2026-12-02T02:02:32.939Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d3c287da-296e-4b7e-ac6d-5350d451fcf3
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: H19
     name: One collision rule for every registry
     status: active
@@ -2447,7 +3367,7 @@ heuristics:
       - validation
     maps_to:
       - travel-app:H13
-      - travel-app:P2
+      - travel-app:R23
       - travel-app:V2
       - travel-app:P5
     statement: 'If two registrations claim the same ID in one registry, resolve it by one rule. Default records contributed at the built-in level, by built-ins or plugins, follow the plugin list: the later one wins and the validator warns, naming both. Any other duplicate (a source path, a parser, an entry in a code registry) is an error that names both claimants, unless the later registration declares that it overrides the earlier one, and a declared override is reported too. No registry keeps a policy of its own, and order alone never decides silently which entry runs.'
@@ -2465,6 +3385,19 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: f409fd7e-7930-4bd1-a0e1-c0c683fd956c
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: a94aa2ea-180e-49bd-b863-33ed217f8018
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: 4be167f5-cecf-424d-8824-d662cedd94e3
         date: '2026-12-01T03:33:22.743Z'
@@ -2474,3 +3407,211 @@ heuristics:
         updates_reviewed:
           - fd9abbb1-a22e-492f-90bb-ee5931beee88
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: 6eacd919-95b1-425d-8e4b-939076c6725b
+        date: '2026-12-02T02:02:34.065Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - f409fd7e-7930-4bd1-a0e1-c0c683fd956c
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+  - id: H20
+    name: Write small things yourself
+    statement: When a needed capability is small (roughly a couple of hundred lines) and its spec is stable, implement or vendor it instead of adopting a dependency.
+    tags:
+      - architecture
+    maps_to:
+      - travel-app:V1
+      - travel-app:C20
+    origin:
+      - id: dcd2c49a-7297-4c80-b98b-6923a2ac4435
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+user_requirements:
+  - id: U1
+    name: Fully expressive conditions, or none
+    statement: Wherever data is conditional, the condition language is fully expressive (boolean logic, grouping, list operations, typed functions). A small hardcoded vocabulary of condition strings is worse than having no conditions at all.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG3
+    tags:
+      - owner-rationale
+      - expressions
+    maps_to: []
+    origin:
+      - id: 50d6818e-bad1-4d88-9754-2fd196424c5e
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U2
+    name: Presets can define anything a trip can
+    statement: Presets are partial trips that can set any field a trip can set. They deep-merge under a trip and stack in order, with explicit control over replacing, appending and removing list entries.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG4; §8
+    tags:
+      - owner-rationale
+      - data
+    maps_to: []
+    origin:
+      - id: 6db5ab79-c00b-4c88-8e6e-42c0795a1f50
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U3
+    name: A static web app on any static host
+    statement: The app is a static web app (a PWA that installs on the device) for phone and desktop. It runs on a public static host or on a self-run server, and moving between them is a redeploy, not a rework.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG5
+    tags:
+      - owner-rationale
+      - architecture
+      - deployment
+    maps_to: []
+    origin:
+      - id: 5f8ee677-03cc-475c-ba8b-27e6eeeb8bbe
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U4
+    name: Offline, always
+    statement: The app works offline, always. Nothing in the render path needs the network; edits made offline are kept and sync later.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG6
+    tags:
+      - owner-rationale
+      - architecture
+      - sync
+    maps_to: []
+    origin:
+      - id: 51590189-7166-4045-b641-02e28a06200b
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U5
+    name: Updates reach the phone without re-sending files
+    statement: An AI assistant or the CLI can push data updates that reach the user's phone across NATs, including when the phone was offline at push time. No more re-sending, saving and replacing a file per update.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Origin and §1 Goals, TG8
+    tags:
+      - owner-rationale
+      - sync
+    maps_to: []
+    origin:
+      - id: 13cb728e-4a13-4cd2-b12c-479472afee1e
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U6
+    name: Usage and importance ratings per role, model and trip
+    statement: Gear usage and importance are recorded as two rating tables, each entry unique on the role, the model and the trip, so packing choices can be judged across trips.
+    rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10; §4.1
+    tags:
+      - owner-rationale
+      - gear
+    maps_to: []
+    origin:
+      - id: d1b79c9e-9078-4787-97ab-52b7a79acd1d
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U7
+    name: Every question to the owner becomes a setting
+    statement: Any default the design had to ask the owner about is a setting, with the owner's answer as its default.
+    rationale: see travel-data docs/design/DESIGN-v20.md §15.5
+    tags:
+      - owner-rationale
+      - settings
+    maps_to:
+      - travel-app:G11
+      - travel-app:V4
+    origin:
+      - id: a002eaab-f220-4ad9-b8ab-9b8e82b3bba6
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U8
+    name: Tasks are trip-scoped, and recurrence never outlives the trip
+    statement: Every Task belongs to a trip, and no recurring Task can produce an occurrence outside its trip's dates, by any path.
+    rationale: see travel-data docs/design/DESIGN-v20.md §5.2; DECISIONS-v15.md, section "calendar direction (v12)"
+    tags:
+      - owner-rationale
+      - tasks
+    maps_to:
+      - travel-app:G1
+      - travel-app:V5
+    origin:
+      - id: 00ed3e37-de87-47cd-87a7-03940e2e5115
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U9
+    name: The app-level location setting is authoritative
+    statement: When the app's own location setting is off, the app never reads location, whatever the browser permission says.
+    rationale: see travel-data docs/design/DESIGN-v20.md §16.1
+    tags:
+      - owner-rationale
+      - location
+    maps_to:
+      - travel-app:C3
+      - travel-app:V4
+      - travel-app:V11
+    origin:
+      - id: db218bfd-b94b-4c66-a478-712178e0fa7f
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: U10
+    name: Nothing changes the owner's servers without their OK
+    statement: Agents make no change on a server the owner runs without the owner's explicit OK, and an unattended unit never needs one partway through.
+    rationale: see travel-data docs/design/DECISIONS-v15.md, section "Headless units get no new external authority; spikes get named, pre-allowed routes" (reported there, not quoted)
+    tags:
+      - owner-rationale
+      - process
+    maps_to:
+      - travel-app:C24
+      - travel-app:C18
+    origin:
+      - id: 60817c43-49f1-48a2-beba-3919cac9a8cd
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 63bf3055-a8ff-408e-931b-e3aad5e4df08
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+  - id: U11
+    name: No backwards compatibility within v0
+    statement: In v0 backwards compatibility is actively avoided. No v0 version is expected to read another v0 version's data, ops, settings or layout; compatibility machinery is v1 scope.
+    rationale: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope"
+    tags:
+      - owner-rationale
+      - phasing
+    maps_to: []
+    origin:
+      - id: b78cb2b9-cbde-49eb-b144-cc51e74bf1ce
+        date: '2026-12-02T02:00:09.841Z'
+        note: Imported from 2026-12-01-reclassify.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
