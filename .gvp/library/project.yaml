@@ -5309,12 +5309,14 @@ user_requirements:
         skip_review: true
   - id: U11
     name: No backwards compatibility within v0
-    statement: In v0 backwards compatibility is actively avoided. No v0 version is expected to read another v0 version's data, ops, settings or layout; compatibility machinery is v1 scope.
-    rationale: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope"
+    statement: In v0 backwards compatibility is actively avoided. No v0 version is expected to read another v0 version's data, ops, settings or layout, and no compatibility machinery is used within v0. (When that machinery is built is U13.)
+    rationale: 'see travel-data docs/design/DECISIONS-v16.md, section "The owner''s stated requirements on git and process (collected 2026-12-01)", "Versioning" (the owner''s words), shortened in travel-data docs/design/DESIGN-v20.md, the status block "v0 scope". Corrected (second fix round, B1): the earlier closing clause "compatibility machinery is v1 scope" is not in the owner''s versioning words and contradicted his later answer (U13, travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 3), so it now says only that the machinery is not used in v0.'
     tags:
       - owner-rationale
       - phasing
-    maps_to: []
+    maps_to:
+      - travel-app:V1
+      - travel-app:U13
     origin:
       - id: b78cb2b9-cbde-49eb-b144-cc51e74bf1ce
         date: '2026-12-02T02:00:09.841Z'
@@ -5322,6 +5324,22 @@ user_requirements:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: ab025c85-5fee-48ed-8f8c-20600365c42b
+        date: '2026-12-02T02:38:44.009Z'
+        rationale: 'Corrected to the owner''s words (second fix round, B1): the closing clause "compatibility machinery is v1 scope" was the design document''s summary, not in his versioning words, and it contradicted his later answer recorded as U13. What he required is unchanged.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 62ee3dbd-cb08-40d6-8eb6-679561519f63
+        date: '2026-12-02T02:39:11.156Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ab025c85-5fee-48ed-8f8c-20600365c42b
+        note: 'Second fix round, B1: checked against U13 and D77; U11 now says only what the owner''s words support.'
   - id: U12
     name: A reminder can carry a time, a location, or both
     statement: A reminder can carry a time, a location, or both. With only a time, it fires at that wall-clock time in the zone the device currently reports. With only a location, it fires the next time the user is at that location. With both, it fires at that time if the user is also at that location.

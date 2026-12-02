@@ -268,7 +268,7 @@ decisions:
           email: maintainer@example.com
   - id: D9
     name: Renames go through trip mv-id; a v0 rebase is a one-off script inside a breaking version
-    summary: 'trip mv-id rewrites authored references. If a rename (or any breaking change) needs the op log rebased, that happens only as part of a breaking v0 version bump: a one-off script, which Claude runs, folds the log into the tables and starts fresh op files; the result is validated and merged locally like any change (hooks run, as for every merge); git history is never rewritten, so the pre-rebase history stays in git. The renames.json alias map is not built in v0.'
+    summary: 'trip mv-id rewrites authored references. If a rename (or any breaking change) needs the op log rebased, that happens only as part of a breaking v0 version bump: a one-off script, which Claude runs, folds the log into the tables and starts fresh op files; the result is validated and merged locally like any change (hooks run, as for every merge); git history is never rewritten, so the pre-rebase history stays in git. The renames.json alias map is not used in v0; it is built and validated before v1 (U13).'
     rationale: 'Owner''s requirements: see travel-data docs/design/DECISIONS-v16.md, section "The owner''s stated requirements on git and process (collected 2026-12-01)" - v0 has no backwards compatibility, a breaking change may rebase the edit log with a one-off script with the pre-rebase history kept only in git, and changes land by local merges plus hooks. Claude''s call within those (L0): who runs the script and how it lands, since the owner left the rest to agents (sheet item 6 of the same document''s owner review).'
     tags:
       - owner-rationale
@@ -281,6 +281,7 @@ decisions:
       - travel-app:R6
       - travel-app:R12
       - travel-app:U11
+      - travel-app:U13
     origin:
       - id: 32578166-3121-4727-8319-464769304272
         date: '2026-12-01T02:53:14.794Z'
@@ -308,6 +309,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 8525bfd3-fc2c-4ad3-9ffb-05adc8cb53c6
+        date: '2026-12-02T02:38:44.009Z'
+        rationale: 'Second fix round, B1: the alias map is not used in v0 but is built and validated before v1 (U13), matching D77.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 152950f3-2717-4ac3-af4d-8cd6a3ac5e12
         date: '2026-12-02T02:02:24.003Z'
@@ -325,6 +332,14 @@ decisions:
         updates_reviewed:
           - e5a914d8-2fcb-4979-8738-57e945946a6b
         note: 'Owner review 2026-12-01, sheet item 6 applied: the owner''s git requirements and L0''s call within them.'
+      - id: ec7872ca-4243-4a68-8848-c294be2c5a20
+        date: '2026-12-02T02:39:12.687Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8525bfd3-fc2c-4ad3-9ffb-05adc8cb53c6
+        note: 'Second fix round, B1: checked against U13 and D77; U11 now says only what the owner''s words support.'
     considered:
       mv-id commits a rebase marker and CI does the fold:
         description: The review sheet's proposal - the rename commits a marker, the data repo's CI folds and starts fresh op files.
@@ -335,7 +350,7 @@ decisions:
           - travel-app:V1
       An alias map instead of a rebase:
         description: renames.json maps old ids to new ones, applied by the fold to every reference.
-        rationale: Not in v0 - it is compatibility machinery, and v0 has none (U11). It is part of the mechanism U13 asks to build and validate before v1.
+        rationale: Not used in v0 - v0 has no backwards compatibility (U11). The alias map is part of the mechanism U13 asks to build and validate before v1, so it is built then, not used to carry a v0 rename.
         would_have_served:
           - travel-app:V5
         conflicts_with:
@@ -2578,7 +2593,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D77
-    name: In v0, breaking changes ship a one-shot transform; migration machinery is v1
+    name: In v0, breaking changes ship a one-shot transform; migration machinery is built before v1 but not used in v0
     summary: 'Kept in v0: the schema-version stamps, the app refusing newer schemas, and stale-change reporting. Not used during v0: op upcasters, renames.json alias folding, the settings and layout read-time migration runner, and trip migrate as an engine. They are built and validated before backwards compatibility starts to matter, before v1 (U13), so they are proven before they have to work.'
     rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope" (no backwards compatibility in v0). The op-log rebase was confirmed without a stated reason (option pick), same place. Building the mechanism before v1: the owner, see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 3. Claude''s call: upcasters and the alias map themselves were design reviewers'' proposals, not the owner''s (same document, "The owner''s stated requirements on git and process", the "Not the owner''s" entry).'
     tags:
@@ -2626,6 +2641,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 63b16356-cc29-475e-9a57-3f8f83396ac5
+        date: '2026-12-02T02:38:44.009Z'
+        rationale: 'Second fix round, B1: the name said the machinery is v1; it is built and validated before v1 and only not used in v0, as the summary already said.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: e819f0bb-d167-42fa-a424-c57916f61eaa
         date: '2026-12-02T02:02:11.122Z'
@@ -2643,6 +2664,14 @@ decisions:
         updates_reviewed:
           - d06fff69-c0a8-4d81-a64a-1c4e5194929d
         note: 'Owner review 2026-12-01, chat reply 3 applied: the compatibility mechanism is proven before v1.'
+      - id: 2283fef9-b9c9-4e4e-b2c3-f428c9176de4
+        date: '2026-12-02T02:39:14.258Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 63b16356-cc29-475e-9a57-3f8f83396ac5
+        note: 'Second fix round, B1: checked against U13 and D77; U11 now says only what the owner''s words support.'
     considered:
       Compatibility machinery in use during v0:
         rationale: Rejected. v0 actively avoids backwards compatibility (U11); a breaking change ships a one-off transform instead.
@@ -5711,8 +5740,8 @@ decisions:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D161
     name: Settings and layout migrations are pure read-time transforms that never emit ops
-    summary: An old key maps to a new key only when the new key is unset; every stored change carries its schema version; stale changes show under "what I changed"; the runner is v1 scope.
-    rationale: 'Claude''s call (review round 3): no migration loops, no CI churn, no stale device overwriting a newer edit. Deferral of the runner: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope".'
+    summary: An old key maps to a new key only when the new key is unset; every stored change carries its schema version; stale changes show under "what I changed"; the runner is not used in v0; it is built and validated before v1 (U13).
+    rationale: 'Claude''s call (review round 3): no migration loops, no CI churn, no stale device overwriting a newer edit. Not used in v0: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope". Built and validated before v1: the owner, see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 3.'
     tags:
       - claude-call
       - owner-rationale
@@ -5723,6 +5752,7 @@ decisions:
       - travel-app:U11
       - travel-app:G11
       - travel-app:R21
+      - travel-app:U13
     origin:
       - id: 55572033-4129-4301-8187-787246852441
         date: '2026-12-01T02:53:14.794Z'
@@ -5751,6 +5781,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 3ff45bc8-f284-4d99-97a9-130619ebb0f8
+        date: '2026-12-02T02:38:44.009Z'
+        rationale: 'Second fix round, B1: the runner is not used in v0 but is built and validated before v1 (U13), matching D77; records the rejected "build it at v1" alternative.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 511d5430-04a6-470f-8bb7-9649497e60f6
         date: '2026-12-02T02:00:58.186Z'
@@ -5760,6 +5796,23 @@ decisions:
         updates_reviewed:
           - 0e50e5cd-da87-48d3-89fa-3b14d0ba4dc1
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 7d550184-8105-4da7-a1d2-59a6a5dafe96
+        date: '2026-12-02T02:39:15.816Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3ff45bc8-f284-4d99-97a9-130619ebb0f8
+        note: 'Second fix round, B1: checked against U13 and D77; U11 now says only what the owner''s words support.'
+    considered:
+      Build the runner only when v1 first needs it:
+        description: Write the read-time migration runner at the first release that must read older settings.
+        rationale: 'Rejected by the owner''s requirement (U13): the runner would be first tried exactly when it has to work.'
+        would_have_served:
+          - travel-app:P4
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:U13
   - id: D162
     name: Tools for staying in control of a lot of config
     summary: Settings search, a modified-only filter, reset per setting, section and all, export and import of settings and layouts, trip settings list|get|set|reset|diff in the CLI, validator warnings for unknown keys, and a generated settings reference.
