@@ -1,0 +1,234 @@
+# Second fix round, B3 (third-party sends recorded against V11 and P51), M1 (relay and push metadata), M2 and m1 (declined decisions mapped to what declined them).
+meta:
+  multi_document: true
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D183
+      summary: 'Photon search for type-ahead, Nominatim for one-shot geocoding and reverse lookups, a map pin on OSM tiles,
+        current location, or a pasted Plus Code or maps link; everything resolves to {lat, lon, plus_code, osm?}. What leaves
+        the device (P51''s list): Photon reads each search''s text as it is typed, and a location bias if one is sent; Nominatim
+        reads a geocoding query''s text, or for a reverse lookup the exact coordinates looked up (a pin, or the current location);
+        the tile server reads the tile coordinates of every map view, so the area and zoom being looked at; each also sees
+        the device''s IP address and the time. Current location comes from the browser''s own location service; Plus Codes
+        and pasted links resolve on the device.'
+      rationale: 'Owner, for OpenStreetMap: see travel-data docs/design/DESIGN-v20.md §17.2. Claude''s call (the services,
+        by their terms and CORS). The sends listed in the summary are the privacy cost of free services that need no key (P50)
+        against minimal trust (V11, P51). Pending owner (value trade-off): whether these sends are opt-in or stay on by default
+        as a named limit (P51). Until he answers, they are recorded here as a named limit.'
+      maps_to:
+      - travel-app:C16
+      - travel-app:P50
+      - travel-app:G12
+      - travel-app:V11
+      - travel-app:P51
+      considered:
+        Geocoding and tile servers the deployment runs itself:
+          description: Self-host or proxy Photon, Nominatim and tiles, so no third party sees a query.
+          rationale: Not the default. It needs a server beyond the static baseline and an operator to run it; a deployment
+            can still point the config at one (D90).
+          would_have_served:
+          - travel-app:V11
+          - travel-app:P51
+          conflicts_with:
+          - travel-app:P31
+          - travel-app:V10
+          - travel-app:V1
+        Bundled offline geodata and map tiles:
+          description: Ship place names and tiles with the app, so nothing is sent.
+          rationale: Not built. World geodata and tiles are far too large to cache on a phone.
+          would_have_served:
+          - travel-app:V11
+          - travel-app:U4
+          conflicts_with:
+          - travel-app:C20
+      update_rationale: 'Second fix round, B3: records what each outside service can read, maps V11 and P51, and logs the
+        privacy trade; opt-in versus named limit is pending the owner.'
+    - id: D185
+      summary: 'Photon or Nominatim for names, hierarchy and geo; computed plus code; offline tz lookup; bundled CLDR data;
+        Open-Meteo for climate; a static plugs table; not-seedable attributes are optional wizard questions. What leaves the
+        device when a location is seeded (P51''s list): Photon or Nominatim read the place''s name or coordinates, and Open-Meteo
+        reads its coordinates and the period asked for, so together they see the trip''s destinations, close to when the trip
+        is planned; each also sees the IP address and the time. The time zone, plus code, CLDR data and plugs table are worked
+        out on the device.'
+      rationale: 'Claude''s call: seeding fills the facts a person would otherwise look up, from services that need no key
+        (P50), and seeded values never displace a person''s edit (R21). The sends listed in the summary are its privacy cost
+        (V11, P51); seeding runs automatically when a location is created, which makes it the clearest case for the owner.
+        Pending owner (value trade-off): whether these sends are opt-in or stay on by default as a named limit (P51). Until
+        he answers, they are recorded here as a named limit.'
+      maps_to:
+      - travel-app:G12
+      - travel-app:V5
+      - travel-app:R23
+      - travel-app:R21
+      - travel-app:V11
+      - travel-app:P51
+      considered:
+        Seed only when the user asks, per location:
+          description: No lookup runs until the user taps a seed button on a location.
+          rationale: 'Pending owner (value trade-off): it sends nothing a user did not ask for, at the cost of an extra step
+            on every new place.'
+          would_have_served:
+          - travel-app:V11
+          - travel-app:P51
+          conflicts_with:
+          - travel-app:G12
+          - travel-app:V1
+      update_rationale: 'Second fix round, B3: records what the seeders send automatically, maps V11 and P51, and logs the
+        trade; opt-in versus named limit is pending the owner.'
+    - id: D186
+      summary: 'Open-Meteo''s free climate API seeds a location''s climate. What leaves the device (P51''s list): the coordinates
+        of each seeded location and the period asked for, so the trip''s destinations, plus the IP address and the time.'
+      rationale: 'Owner accepted its non-commercial terms without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md
+        §17.3; a paid service would swap it. Pending owner (value trade-off): whether these sends are opt-in or stay on by
+        default as a named limit (P51). Until he answers, they are recorded here as a named limit.'
+      maps_to:
+      - travel-app:C16
+      - travel-app:P50
+      - travel-app:P30
+      - travel-app:P48
+      - travel-app:V11
+      - travel-app:P51
+      update_rationale: 'Second fix round, B3: records what the climate service can read and maps V11 and P51.'
+    - id: D90
+      summary: Validated against schema/deploy-config.json; every block optional (an empty config gives a clean working setup);
+        only public values (URLs, the VAPID public key); public third-party services have schema defaults. Because those defaults
+        are on in an empty config, the outside sends listed in D183, D185 and D186 happen out of the box; a deployment can
+        point each service elsewhere or leave it unset.
+      rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Generic
+        app (§10.1). Claude''s call on the defaults: a clean working setup needs place search and maps, and the free services
+        need no key. Pending owner (value trade-off): whether these sends are opt-in or stay on by default as a named limit
+        (P51). Until he answers, they are recorded here as a named limit.'
+      maps_to:
+      - travel-app:V8
+      - travel-app:G12
+      - travel-app:R2
+      - travel-app:R8
+      - travel-app:V11
+      - travel-app:P51
+      update_rationale: 'Second fix round, B3: the public services'' schema defaults turn on the outside sends listed in D183,
+        D185 and D186; recorded against V11 and P51.'
+    - id: D87
+      summary: Allowlist = the config schema's public defaults + hosts named in config.json + config.extraHosts; overrides
+        naming another host are rejected with a clear message; policy default-src 'self', script-src 'self' plus the boot-script
+        hash, style-src 'self', worker-src 'self' blob:, img-src with allowlisted tile hosts, connect-src with allowlisted
+        hosts. The allowlist is also the enforced list of outside hosts any data can reach, so P51's list is checked against
+        it.
+      maps_to:
+      - travel-app:C8
+      - travel-app:R9
+      - travel-app:V11
+      - travel-app:P51
+      update_rationale: 'Second fix round, B3: the CSP allowlist is the enforced list of hosts data can reach, so the P51
+        check can be run against it.'
+    - id: D113
+      summary: 'An MQTT broker over wss with per-user ACLs (one topic root per user), persistence, deliberate queue limits
+        and session expiry, and retained messages; the CLI subscriber and phone use a fixed client ID, clean false and QoS
+        1; verified in the seam spike. Named limit (P51): the broker''s operator sees which topic roots are active, when,
+        from which address, and the size of each bundle and op; content is ciphertext (D117). Mitigations: topics derived
+        from the room rather than the user (D117) and the retained bundle padded to size steps. Direction to remove the trust:
+        a peer link (phase 4) or a broker the user runs.'
+      maps_to:
+      - travel-app:C21
+      - travel-app:P6
+      - travel-app:P33
+      - travel-app:V11
+      - travel-app:P51
+      update_rationale: 'Second fix round, M1: names the broker''s metadata leak as a limit, with mitigations and a direction
+        to remove the trust.'
+    - id: D115
+      summary: 'Web Push rings the doorbell behind a Doorbell interface; ntfy is an alternative adapter. Named limit (P51):
+        the push service (the browser vendor''s, or the ntfy host) sees when and how often a device is pinged, so roughly
+        when the data changes; payloads are encrypted (RFC 8291) or empty. Mitigation: data-updated pushes are coalesced (D133).'
+      maps_to:
+      - travel-app:U5
+      - travel-app:V10
+      - travel-app:P4
+      - travel-app:P30
+      - travel-app:P32
+      - travel-app:V11
+      - travel-app:P51
+      update_rationale: 'Second fix round, M1: names the push service''s metadata leak as a limit.'
+    - id: D117
+      rationale: 'Claude''s call: no server of ours holds plaintext content. What a relay can still see (activity, timing,
+        sizes) is a named limit, in D113.'
+      maps_to:
+      - travel-app:V11
+      - travel-app:C4
+      - travel-app:R8
+      - travel-app:R20
+      - travel-app:P51
+      update_rationale: 'Second fix round, M1: the plaintext claim covers content; metadata a relay still sees is a named
+        limit (D113).'
+    - id: D112
+      rationale: 'Claude''s call: literal peer-to-peer to an offline phone across NATs is impossible, while no server holding
+        plaintext content is achievable with end-to-end encryption over a relay; the relay''s and push service''s metadata
+        are named limits (D113, D115). Owner''s input on a relay: see travel-data docs/design/DECISIONS-v15.md, section "Quotes
+        referenced from DESIGN-v9", Fallback relay.'
+      maps_to:
+      - travel-app:U5
+      - travel-app:C4
+      - travel-app:V11
+      - travel-app:P31
+      - travel-app:P32
+      - travel-app:R20
+      - travel-app:P51
+      update_rationale: 'Second fix round, M1: the plaintext claim covers content; the relay''s and push service''s metadata
+        are named limits.'
+    - id: D133
+      rationale: 'Claude''s call (review round 2): browsers forbid silent pushes. Coalescing data-updated pushes also limits
+        what the push service learns about when the data changes (D115).'
+      maps_to:
+      - travel-app:C5
+      - travel-app:V2
+      - travel-app:P51
+      update_rationale: 'Second fix round, M1: coalescing also limits what the push service learns about when data changes.'
+    - id: D131
+      rationale: 'Dropped on owner review: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1
+        GVP library (2026-12-01)", sheet item 1 and chat reply 6. It needed a read credential for the private store and plaintext
+        trip data on a server, which the minimal-trust principle rules out. Superseded by the device-computed reminder decision,
+        in which the sender holds only ciphertext. Originally Claude''s call: generic code whose location is a deployment
+        choice, sharing the in-app scheduler. Declined under V11 and P51; its other mapped elements are what it would have
+        served.'
+      maps_to:
+      - travel-app:V11
+      - travel-app:P51
+      - travel-app:P24
+      - travel-app:V8
+      - travel-app:G12
+      - travel-app:P31
+      update_rationale: 'Second fix round, M2: maps V11 and P51, the elements that forced the decline; the other mapped elements
+        are what it would have served.'
+    - id: D136
+      rationale: 'Dropped on owner review: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1
+        GVP library (2026-12-01)", sheet item 2 and chat reply 5. A subscribed calendar feed is an .ics file at a URL (the
+        iCalendar subscription protocol); the calendar app fetches and renders it itself and holds no key to it, so the feed
+        can''t be encrypted server-side, and anyone holding the URL reads every title and time. Superseded by the export-first
+        calendar decision with an opt-in shareable feed. Originally Claude''s proposal, accepted as an option pick (DESIGN-v20.md
+        §14.2), so that the phone''s token stays single-repo. Declined under V11 and P51; its other mapped elements are what
+        it would have served.'
+      maps_to:
+      - travel-app:V11
+      - travel-app:P51
+      - travel-app:C11
+      - travel-app:P4
+      - travel-app:P30
+      - travel-app:P31
+      update_rationale: 'Second fix round, M2 and R2: maps V11 and P51, the elements that forced the decline; drops P33, whose
+        relocation clause existed only to defend it.'
+    - id: D130
+      name: No push from hosted CI
+      rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Push. Claude''s
+        call, recorded later: a push computed in hosted CI would need a data credential there and plaintext trip data to compute
+        it, which V11 and P51 rule out; reminders are computed on the device instead (D207), and the server-based sender that
+        once replaced CI was declined (D131).'
+      maps_to:
+      - travel-app:U5
+      - travel-app:C5
+      - travel-app:P31
+      - travel-app:V11
+      - travel-app:P51
+      - design:D207
+      update_rationale: 'Second fix round, m1: records why hosted CI does not push, maps V11 and P51 via D207, and drops the
+        reference to the server-based sender, which was declined (D131).'

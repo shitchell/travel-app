@@ -3165,7 +3165,7 @@ decisions:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D87
     name: The CSP is built from the host allowlist
-    summary: Allowlist = the config schema's public defaults + hosts named in config.json + config.extraHosts; overrides naming another host are rejected with a clear message; policy default-src 'self', script-src 'self' plus the boot-script hash, style-src 'self', worker-src 'self' blob:, img-src with allowlisted tile hosts, connect-src with allowlisted hosts.
+    summary: Allowlist = the config schema's public defaults + hosts named in config.json + config.extraHosts; overrides naming another host are rejected with a clear message; policy default-src 'self', script-src 'self' plus the boot-script hash, style-src 'self', worker-src 'self' blob:, img-src with allowlisted tile hosts, connect-src with allowlisted hosts. The allowlist is also the enforced list of outside hosts any data can reach, so P51's list is checked against it.
     rationale: 'Claude''s call (review round 2): a fixed CSP and runtime overrides would otherwise contradict each other.'
     tags:
       - claude-call
@@ -3175,6 +3175,7 @@ decisions:
       - travel-app:C8
       - travel-app:R9
       - travel-app:V11
+      - travel-app:P51
     origin:
       - id: 21960234-2291-4171-8460-341129821873
         date: '2026-12-01T02:53:14.794Z'
@@ -3182,6 +3183,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: fc4f7316-c5ed-4a14-a352-67370ab112d1
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, B3: the CSP allowlist is the enforced list of hosts data can reach, so the P51 check can be run against it.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: ca24f6ea-89e5-42c3-ace9-d8339c08863c
+        date: '2026-12-02T02:42:54.939Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - fc4f7316-c5ed-4a14-a352-67370ab112d1
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
   - id: D88
     name: Meta-CSP mitigations
     summary: Pairing and PAT screens refuse to render when framed; self-hosted deploys send the full policy as headers from the same build step.
@@ -3242,8 +3259,8 @@ decisions:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D90
     name: Deployment specifics come only through a build-time config.json
-    summary: Validated against schema/deploy-config.json; every block optional (an empty config gives a clean working setup); only public values (URLs, the VAPID public key); public third-party services have schema defaults.
-    rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Generic app (§10.1).'
+    summary: Validated against schema/deploy-config.json; every block optional (an empty config gives a clean working setup); only public values (URLs, the VAPID public key); public third-party services have schema defaults. Because those defaults are on in an empty config, the outside sends listed in D183, D185 and D186 happen out of the box; a deployment can point each service elsewhere or leave it unset.
+    rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Generic app (§10.1). Claude''s call on the defaults: a clean working setup needs place search and maps, and the free services need no key. Pending owner (value trade-off): whether these sends are opt-in or stay on by default as a named limit (P51). Until he answers, they are recorded here as a named limit.'
     tags:
       - owner-rationale
       - deployment
@@ -3252,6 +3269,8 @@ decisions:
       - travel-app:G12
       - travel-app:R2
       - travel-app:R8
+      - travel-app:V11
+      - travel-app:P51
     origin:
       - id: 03445346-3820-4890-8133-456354275353
         date: '2026-12-01T02:53:14.794Z'
@@ -3259,6 +3278,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 4a9f9c1b-9eb8-49c1-96e4-b60b62bc3cae
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, B3: the public services'' schema defaults turn on the outside sends listed in D183, D185 and D186; recorded against V11 and P51.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 45798d1b-0564-4171-b042-8c22e8c51c8f
+        date: '2026-12-02T02:42:56.477Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 4a9f9c1b-9eb8-49c1-96e4-b60b62bc3cae
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
   - id: D91
     name: config.json is assembled from repository variables
     summary: One JSON variable or per-block variables; validated before deploy; a fork sets its own or none.
@@ -3996,7 +4031,7 @@ decisions:
   - id: D112
     name: Layered sync - git as source of truth, an MQTT relay for live, Web Push as doorbell
     summary: Git works alone if everything else is down; an operator-run MQTT broker carries an encrypted retained bundle and QoS 1 ops; Web Push rings the doorbell; browser peer-to-peer is optional (phase 4).
-    rationale: 'Claude''s call: literal peer-to-peer to an offline phone across NATs is impossible, while no server holding plaintext is achievable with end-to-end encryption over a relay. Owner''s input on a relay: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Fallback relay.'
+    rationale: 'Claude''s call: literal peer-to-peer to an offline phone across NATs is impossible, while no server holding plaintext content is achievable with end-to-end encryption over a relay; the relay''s and push service''s metadata are named limits (D113, D115). Owner''s input on a relay: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Fallback relay.'
     tags:
       - claude-call
       - owner-rationale
@@ -4008,6 +4043,7 @@ decisions:
       - travel-app:P31
       - travel-app:P32
       - travel-app:R20
+      - travel-app:P51
     considered:
       WebRTC peer-to-peer:
         rationale: Needs TURN for many networks and fails when the phone is offline at push time; phase 4 only.
@@ -4050,6 +4086,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: eeb26a7f-6c8e-456e-9bb2-870ed30dda1b
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, M1: the plaintext claim covers content; the relay''s and push service''s metadata are named limits.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: b0a7287c-3c5f-4404-b2e1-48191bfd2449
         date: '2026-12-02T02:00:25.333Z'
@@ -4067,9 +4109,17 @@ decisions:
         updates_reviewed:
           - e7acd82d-9a7a-4371-ac4a-68d0ec578616
         note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+      - id: e7dd944a-6e88-41d3-baa3-2d4ccfcf8bae
+        date: '2026-12-02T02:42:58.061Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - eeb26a7f-6c8e-456e-9bb2-870ed30dda1b
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
   - id: D113
     name: Relay requirements for any deployment
-    summary: An MQTT broker over wss with per-user ACLs (one topic root per user), persistence, deliberate queue limits and session expiry, and retained messages; the CLI subscriber and phone use a fixed client ID, clean false and QoS 1; verified in the seam spike.
+    summary: 'An MQTT broker over wss with per-user ACLs (one topic root per user), persistence, deliberate queue limits and session expiry, and retained messages; the CLI subscriber and phone use a fixed client ID, clean false and QoS 1; verified in the seam spike. Named limit (P51): the broker''s operator sees which topic roots are active, when, from which address, and the size of each bundle and op; content is ciphertext (D117). Mitigations: topics derived from the room rather than the user (D117) and the retained bundle padded to size steps. Direction to remove the trust: a peer link (phase 4) or a broker the user runs.'
     rationale: Claude's call (review round 1).
     tags:
       - claude-call
@@ -4078,6 +4128,8 @@ decisions:
       - travel-app:C21
       - travel-app:P6
       - travel-app:P33
+      - travel-app:V11
+      - travel-app:P51
     origin:
       - id: 47240019-8701-4565-8432-102283575758
         date: '2026-12-01T02:53:14.794Z'
@@ -4093,6 +4145,21 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 15a762df-5c96-428b-a250-a95f62c6424a
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, M1: names the broker''s metadata leak as a limit, with mitigations and a direction to remove the trust.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: b6df566b-9745-4fee-ab72-07b9014b8560
+        date: '2026-12-02T02:42:59.638Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 15a762df-5c96-428b-a250-a95f62c6424a
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
   - id: D114
     name: One browsing context holds the MQTT connection
     summary: Web Locks; the visible context takes the lock with steal.
@@ -4123,6 +4190,8 @@ decisions:
       - travel-app:P4
       - travel-app:P30
       - travel-app:P32
+      - travel-app:V11
+      - travel-app:P51
     origin:
       - id: 36887936-3319-4371-8882-594345662012
         date: '2026-12-01T02:53:14.794Z'
@@ -4151,6 +4220,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 9aaa7449-f868-4dbc-8873-f877f5ad9d76
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, M1: names the push service''s metadata leak as a limit.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 27de46cb-937c-44ab-afa3-a9fa6d5a1825
         date: '2026-12-02T02:00:26.926Z'
@@ -4160,6 +4235,15 @@ decisions:
         updates_reviewed:
           - a489360f-17d7-4f0f-b9ea-5224a8df4f8a
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 0fdbec5a-c174-4b1f-af92-1c2bec52cd52
+        date: '2026-12-02T02:43:01.181Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9aaa7449-f868-4dbc-8873-f877f5ad9d76
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
+    summary: 'Web Push rings the doorbell behind a Doorbell interface; ntfy is an alternative adapter. Named limit (P51): the push service (the browser vendor''s, or the ntfy host) sees when and how often a device is pinged, so roughly when the data changes; payloads are encrypted (RFC 8291) or empty. Mitigation: data-updated pushes are coalesced (D133).'
   - id: D116
     name: Versioned join codes in QR byte mode
     summary: 'trip1: + raw JSON {v, relay?, room, key, source?, push?}; byte mode with ECC L; the CLI checks terminal width and falls back to PNG/SVG or a local HTML page; the phone scans with BarcodeDetector, jsQR as fallback, then paste; the PAT QR is always separate; trip pair registers the push sender token.'
@@ -4205,7 +4289,7 @@ decisions:
   - id: D117
     name: End-to-end encrypted payloads with topic-bound associated data
     summary: Topics derive from the room; payloads are AES-GCM; broker credentials protect the broker, not the data; re-pairing rotates room and key.
-    rationale: 'Claude''s call: no server of ours holds plaintext.'
+    rationale: 'Claude''s call: no server of ours holds plaintext content. What a relay can still see (activity, timing, sizes) is a named limit, in D113.'
     tags:
       - claude-call
       - sync
@@ -4214,6 +4298,7 @@ decisions:
       - travel-app:C4
       - travel-app:R8
       - travel-app:R20
+      - travel-app:P51
     origin:
       - id: 72167477-5838-4995-8216-981062193081
         date: '2026-12-01T02:53:14.794Z'
@@ -4235,6 +4320,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 30896dc0-286c-4065-af48-9035e5415456
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, M1: the plaintext claim covers content; metadata a relay still sees is a named limit (D113).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: be4c0491-e747-4852-a3a6-93744617741f
         date: '2026-12-02T02:09:12.445Z'
@@ -4244,6 +4335,14 @@ decisions:
         updates_reviewed:
           - 341603e5-8257-4906-9443-fbf150bbbe11
         note: 'Owner review 2026-12-01, sheet item 7 applied: join codes and credentials.'
+      - id: 0ed016d4-72a8-47aa-9263-dbf275c204cc
+        date: '2026-12-02T02:43:02.749Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 30896dc0-286c-4065-af48-9035e5415456
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
   - id: D118
     name: A Transport interface; the MQTT client is lazy-loaded
     summary: connect, publish, on, onPresence?, disconnect; modeled on a relay seam proven in a prior project.
@@ -4776,8 +4875,8 @@ decisions:
           - 228eee3b-6223-4943-9c0f-3437ca8ef767
         note: 'Second fix round, B2/F3/F4/F7: checked against U12, X5, D55 and D56.'
   - id: D130
-    name: No push from hosted CI; a server-based push sender plus .ics
-    rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Push. Rationale beyond the directive: none recorded.'
+    name: No push from hosted CI
+    rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Push. Claude''s call, recorded later: a push computed in hosted CI would need a data credential there and plaintext trip data to compute it, which V11 and P51 rule out; reminders are computed on the device instead (D207), and the server-based sender that once replaced CI was declined (D131).'
     tags:
       - owner-rationale
       - reminders
@@ -4785,6 +4884,9 @@ decisions:
       - travel-app:U5
       - travel-app:C5
       - travel-app:P31
+      - travel-app:V11
+      - travel-app:P51
+      - design:D207
     considered:
       Scheduled CI push:
         rationale: Dropped by the owner; scheduled-run cost and precision were also poor (review round 1).
@@ -4825,6 +4927,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: c305b2e7-5175-4ecb-8b2a-55809b7c6654
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, m1: records why hosted CI does not push, maps V11 and P51 via D207, and drops the reference to the server-based sender, which was declined (D131).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: fdf9802c-44ae-4551-94df-8b0a23ad4541
         date: '2026-12-02T02:00:40.009Z'
@@ -4842,14 +4950,24 @@ decisions:
         updates_reviewed:
           - 6c281402-47c2-4443-bc37-6c737f3a4df9
         note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+      - id: 1f58d1f2-35d7-4be6-8087-fb60b0e09386
+        date: '2026-12-02T02:43:04.266Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c305b2e7-5175-4ecb-8b2a-55809b7c6654
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
   - id: D131
     name: The push sender reads the user's data and computes reminders server-side (dropped)
     summary: trip reminders serve reads the user's data, computes dueOccurrences(user, now) with core, sends Web Push with the VAPID private key from its own environment, and keeps its sent log locally.
-    rationale: 'Dropped on owner review: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 1 and chat reply 6. It needed a read credential for the private store and plaintext trip data on a server, which the minimal-trust principle rules out. Superseded by the device-computed reminder decision, in which the sender holds only ciphertext. Originally Claude''s call: generic code whose location is a deployment choice, sharing the in-app scheduler.'
+    rationale: 'Dropped on owner review: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 1 and chat reply 6. It needed a read credential for the private store and plaintext trip data on a server, which the minimal-trust principle rules out. Superseded by the device-computed reminder decision, in which the sender holds only ciphertext. Originally Claude''s call: generic code whose location is a deployment choice, sharing the in-app scheduler. Declined under V11 and P51; its other mapped elements are what it would have served.'
     tags:
       - claude-call
       - reminders
     maps_to:
+      - travel-app:V11
+      - travel-app:P51
       - travel-app:P24
       - travel-app:V8
       - travel-app:G12
@@ -4875,6 +4993,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 4b25fdb2-3238-4228-bbdf-99d677b96cbd
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, M2: maps V11 and P51, the elements that forced the decline; the other mapped elements are what it would have served.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     disposition: declined
     reviewed_by:
       - id: d1abb16b-8414-4084-88f4-61634906a94e
@@ -4885,6 +5009,14 @@ decisions:
         updates_reviewed:
           - 144fcbf0-7460-4b8d-899f-88e080f12193
         note: 'Owner review 2026-12-01, sheet items 1 and 2 and chat replies 5 to 7 applied: privacy and trust.'
+      - id: b8966156-f226-433d-b5a1-f8846d0e44fc
+        date: '2026-12-02T02:43:05.849Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 4b25fdb2-3238-4228-bbdf-99d677b96cbd
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
   - id: D132
     name: Push subscriptions go to the sender's one subscribe endpoint
     summary: 'The endpoint accepts a device''s push subscription and, for the opt-in sealed queue, the device''s encrypted queue items (each an opaque occurrence id, a delivery time - exact, or a slot if the user opted into rounding - and ciphertext). Rate-limited, authenticated by the push sender token, CORS for the allowlisted origin; re-POST on pushsubscriptionchange. The sender learns no zone and no content: the device computes every instant (D56, D207).'
@@ -4947,13 +5079,14 @@ decisions:
         note: 'Second fix round, B2/F3/F4/F7: checked against U12, X5, D55 and D56.'
   - id: D133
     name: Every push shows a notification; data-updated pushes are coalesced
-    rationale: 'Claude''s call (review round 2): browsers forbid silent pushes.'
+    rationale: 'Claude''s call (review round 2): browsers forbid silent pushes. Coalescing data-updated pushes also limits what the push service learns about when the data changes (D115).'
     tags:
       - claude-call
       - reminders
     maps_to:
       - travel-app:C5
       - travel-app:V2
+      - travel-app:P51
     origin:
       - id: 96602242-0228-4589-8151-547200189601
         date: '2026-12-01T02:53:14.794Z'
@@ -4961,6 +5094,22 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: b680916a-85c4-4612-aa17-ef4f471bca38
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, M1: coalescing also limits what the push service learns about when data changes.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: b62bfcaa-947d-404e-98ee-d41fb5c06444
+        date: '2026-12-02T02:43:07.432Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - b680916a-85c4-4612-aa17-ef4f471bca38
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
   - id: D134
     name: Emit standard iCalendar and nothing provider-specific
     rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §14.2.'
@@ -5031,17 +5180,18 @@ decisions:
   - id: D136
     name: A subscribed feed of every item, written by data-repo CI to a secret gist (dropped)
     summary: One .ics per user (optionally per trip) behind a FeedPublisher interface; the app shows the URL and a webcal link; the URL is the secret and can be rotated.
-    rationale: 'Dropped on owner review: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 2 and chat reply 5. A subscribed calendar feed is an .ics file at a URL (the iCalendar subscription protocol); the calendar app fetches and renders it itself and holds no key to it, so the feed can''t be encrypted server-side, and anyone holding the URL reads every title and time. Superseded by the export-first calendar decision with an opt-in shareable feed. Originally Claude''s proposal, accepted as an option pick (DESIGN-v20.md §14.2), so that the phone''s token stays single-repo.'
+    rationale: 'Dropped on owner review: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 2 and chat reply 5. A subscribed calendar feed is an .ics file at a URL (the iCalendar subscription protocol); the calendar app fetches and renders it itself and holds no key to it, so the feed can''t be encrypted server-side, and anyone holding the URL reads every title and time. Superseded by the export-first calendar decision with an opt-in shareable feed. Originally Claude''s proposal, accepted as an option pick (DESIGN-v20.md §14.2), so that the phone''s token stays single-repo. Declined under V11 and P51; its other mapped elements are what it would have served.'
     tags:
       - option-pick
       - claude-call
       - reminders
     maps_to:
+      - travel-app:V11
+      - travel-app:P51
       - travel-app:C11
       - travel-app:P4
       - travel-app:P30
       - travel-app:P31
-      - travel-app:P33
     origin:
       - id: 47038536-8078-4734-8043-540139594344
         date: '2026-12-01T02:53:14.794Z'
@@ -5063,6 +5213,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 1614a80e-a42e-4561-8431-a61c9558fb72
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, M2 and R2: maps V11 and P51, the elements that forced the decline; drops P33, whose relocation clause existed only to defend it.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     disposition: declined
     reviewed_by:
       - id: eb02136b-b288-4e30-8d65-c88097ef7e65
@@ -5073,6 +5229,14 @@ decisions:
         updates_reviewed:
           - eeead6f6-921f-4446-bbc0-fd68b0d242ec
         note: 'Owner review 2026-12-01, sheet items 1 and 2 and chat replies 5 to 7 applied: privacy and trust.'
+      - id: 5d0a4d41-4e5c-4cc7-b004-54d22526ef5b
+        date: '2026-12-02T02:43:09.035Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1614a80e-a42e-4561-8431-a61c9558fb72
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
   - id: D137
     name: Calendar mapping for events and Tasks
     summary: Scheduled and dated Activities become VEVENTs with VALARM; Tasks become VEVENTs (timed, all-day with an alarm at calendar.allday_alarm_time, or one bounded series); a Task is skipped only with neither due nor repeat; relative dues re-evaluate on every rebuild; one-off timed items are UTC, all-day items VALUE=DATE; stable UID and incrementing SEQUENCE.
@@ -6509,8 +6673,8 @@ decisions:
         skip_review: true
   - id: D183
     name: The place picker
-    summary: Photon search for type-ahead, Nominatim for one-shot geocoding and reverse lookups, a map pin on OSM tiles, current location, or a pasted Plus Code or maps link; everything resolves to {lat, lon, plus_code, osm?}.
-    rationale: 'Owner, for OpenStreetMap: see travel-data docs/design/DESIGN-v20.md §17.2. Claude''s call (the services, by their terms and CORS).'
+    summary: 'Photon search for type-ahead, Nominatim for one-shot geocoding and reverse lookups, a map pin on OSM tiles, current location, or a pasted Plus Code or maps link; everything resolves to {lat, lon, plus_code, osm?}. What leaves the device (P51''s list): Photon reads each search''s text as it is typed, and a location bias if one is sent; Nominatim reads a geocoding query''s text, or for a reverse lookup the exact coordinates looked up (a pin, or the current location); the tile server reads the tile coordinates of every map view, so the area and zoom being looked at; each also sees the device''s IP address and the time. Current location comes from the browser''s own location service; Plus Codes and pasted links resolve on the device.'
+    rationale: 'Owner, for OpenStreetMap: see travel-data docs/design/DESIGN-v20.md §17.2. Claude''s call (the services, by their terms and CORS). The sends listed in the summary are the privacy cost of free services that need no key (P50) against minimal trust (V11, P51). Pending owner (value trade-off): whether these sends are opt-in or stay on by default as a named limit (P51). Until he answers, they are recorded here as a named limit.'
     tags:
       - owner-rationale
       - claude-call
@@ -6520,6 +6684,8 @@ decisions:
       - travel-app:C16
       - travel-app:P50
       - travel-app:G12
+      - travel-app:V11
+      - travel-app:P51
     origin:
       - id: 67048266-9353-4837-8532-888532940723
         date: '2026-12-01T02:53:14.794Z'
@@ -6541,6 +6707,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 3b6c4fe8-a4ce-40cd-b8a4-c0eb04099505
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, B3: records what each outside service can read, maps V11 and P51, and logs the privacy trade; opt-in versus named limit is pending the owner.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 6013cd95-86b3-4bcf-92bf-64770c141780
         date: '2026-12-02T02:01:06.867Z'
@@ -6550,6 +6722,33 @@ decisions:
         updates_reviewed:
           - 788cf8ad-ee95-40f3-80e3-5bba7c0ca86a
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 5adf34c4-5fc9-49ac-b9a2-fcdba7f2a771
+        date: '2026-12-02T02:43:10.580Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3b6c4fe8-a4ce-40cd-b8a4-c0eb04099505
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
+    considered:
+      Geocoding and tile servers the deployment runs itself:
+        description: Self-host or proxy Photon, Nominatim and tiles, so no third party sees a query.
+        rationale: Not the default. It needs a server beyond the static baseline and an operator to run it; a deployment can still point the config at one (D90).
+        would_have_served:
+          - travel-app:V11
+          - travel-app:P51
+        conflicts_with:
+          - travel-app:P31
+          - travel-app:V10
+          - travel-app:V1
+      Bundled offline geodata and map tiles:
+        description: Ship place names and tiles with the app, so nothing is sent.
+        rationale: Not built. World geodata and tiles are far too large to cache on a phone.
+        would_have_served:
+          - travel-app:V11
+          - travel-app:U4
+        conflicts_with:
+          - travel-app:C20
   - id: D184
     name: Plus Codes for places without addresses, vendored
     rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §17.2. Claude''s call (vendoring; the reference code is small).'
@@ -6615,8 +6814,8 @@ decisions:
         note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D185
     name: Seeders are plugins; seeded values record their source and never overwrite user edits
-    summary: Photon or Nominatim for names, hierarchy and geo; computed plus code; offline tz lookup; bundled CLDR data; Open-Meteo for climate; a static plugs table; not-seedable attributes are optional wizard questions.
-    rationale: Claude's call.
+    summary: 'Photon or Nominatim for names, hierarchy and geo; computed plus code; offline tz lookup; bundled CLDR data; Open-Meteo for climate; a static plugs table; not-seedable attributes are optional wizard questions. What leaves the device when a location is seeded (P51''s list): Photon or Nominatim read the place''s name or coordinates, and Open-Meteo reads its coordinates and the period asked for, so together they see the trip''s destinations, close to when the trip is planned; each also sees the IP address and the time. The time zone, plus code, CLDR data and plugs table are worked out on the device.'
+    rationale: 'Claude''s call: seeding fills the facts a person would otherwise look up, from services that need no key (P50), and seeded values never displace a person''s edit (R21). The sends listed in the summary are its privacy cost (V11, P51); seeding runs automatically when a location is created, which makes it the clearest case for the owner. Pending owner (value trade-off): whether these sends are opt-in or stay on by default as a named limit (P51). Until he answers, they are recorded here as a named limit.'
     tags:
       - claude-call
       - places
@@ -6626,6 +6825,8 @@ decisions:
       - travel-app:V5
       - travel-app:R23
       - travel-app:R21
+      - travel-app:V11
+      - travel-app:P51
     origin:
       - id: 17782469-0744-4568-8129-229543720986
         date: '2026-12-01T02:53:14.794Z'
@@ -6654,6 +6855,12 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 8ddc796d-e1fb-4f1b-b9d8-2490c2ef1c3b
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, B3: records what the seeders send automatically, maps V11 and P51, and logs the trade; opt-in versus named limit is pending the owner.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 89672e65-d5d6-4d2b-8343-c66a96a82548
         date: '2026-12-02T02:01:09.783Z'
@@ -6663,9 +6870,27 @@ decisions:
         updates_reviewed:
           - e6646767-9973-4301-b026-ffe820e4d45c
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 0ddee331-2850-4ec9-82f9-5579c9f58143
+        date: '2026-12-02T02:43:12.155Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8ddc796d-e1fb-4f1b-b9d8-2490c2ef1c3b
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
+    considered:
+      Seed only when the user asks, per location:
+        description: No lookup runs until the user taps a seed button on a location.
+        rationale: 'Pending owner (value trade-off): it sends nothing a user did not ask for, at the cost of an extra step on every new place.'
+        would_have_served:
+          - travel-app:V11
+          - travel-app:P51
+        conflicts_with:
+          - travel-app:G12
+          - travel-app:V1
   - id: D186
     name: Open-Meteo's climate API for now
-    rationale: 'Owner accepted its non-commercial terms without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §17.3; a paid service would swap it.'
+    rationale: 'Owner accepted its non-commercial terms without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §17.3; a paid service would swap it. Pending owner (value trade-off): whether these sends are opt-in or stay on by default as a named limit (P51). Until he answers, they are recorded here as a named limit.'
     tags:
       - option-pick
       - places
@@ -6674,6 +6899,8 @@ decisions:
       - travel-app:P50
       - travel-app:P30
       - travel-app:P48
+      - travel-app:V11
+      - travel-app:P51
     origin:
       - id: 96402206-0018-4946-8066-548491050305
         date: '2026-12-01T02:53:14.794Z'
@@ -6708,6 +6935,12 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: bab21f53-13e3-401f-b6b2-ef0256d3444a
+        date: '2026-12-02T02:42:44.347Z'
+        rationale: 'Second fix round, B3: records what the climate service can read and maps V11 and P51.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: bd65a6cd-5a33-4379-98b4-3a5c0fc18bc4
         date: '2026-12-02T02:01:11.291Z'
@@ -6725,6 +6958,14 @@ decisions:
         updates_reviewed:
           - 28879127-b972-4e9a-acd3-af028dc135d1
         note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+      - id: a05425ac-1b28-40d4-a2fa-c6068484baf3
+        date: '2026-12-02T02:43:13.669Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - bab21f53-13e3-401f-b6b2-ef0256d3444a
+        note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
     considered:
       A paid climate service:
         description: A commercial climate API with terms that allow commercial use.
@@ -6733,6 +6974,7 @@ decisions:
           - travel-app:C16
         conflicts_with:
           - travel-app:V1
+    summary: 'Open-Meteo''s free climate API seeds a location''s climate. What leaves the device (P51''s list): the coordinates of each seeded location and the period asked for, so the trip''s destinations, plus the IP address and the time.'
   - id: D187
     name: One relative-path build per deployment, on any static host
     summary: base ./, relative manifest and service-worker scope, hash routes; public static hosting through an Actions deploy, or self-hosted with headers; no data baked in; switching hosts is a redeploy plus re-pairing; no placeholder host is created early.
