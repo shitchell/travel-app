@@ -8,44 +8,34 @@
 #     warning, and still pass or fail on their own merits.
 #   - Timed: prints the run's wall time and the slowest files (sum of their tests' times, from
 #     bats' junit report), so a file that turns slow is easy to spot.
-#   - Budget: a run longer than TEST_BATS_BUDGET seconds (default 200 at 12 jobs, scaled by
+#   - Budget: a run longer than TEST_BATS_BUDGET seconds (default 310 at 12 jobs, scaled by
 #     12/jobs below that) ends with a loud "OVER BUDGET" line, the last line ci-checks' summary
 #     shows. It warns rather than fails by default, since a run that shares the
 #     machine with other work is slow without anything being wrong; TEST_BATS_BUDGET_STRICT=1
 #     turns the overrun into a failure (exit 1).
 #
-# git: a machine's `git` on PATH may be a wrapper script with per-call plugins (the owner's sets
-# commit authorship and signing: ~190 ms a call, ~29 ms even with its GIT_PASSTHROUGH switch,
-# against ~3 ms for git itself). The suites' git runs only in throwaway repos with their own HOME
-# and config, where such a wrapper does nothing useful and multiplied the run time ~4x. So the
-# suites run with a scratch bin dir first on PATH whose `git` is the first real (ELF) git binary
-# on PATH, and GIT_PASSTHROUGH=true for anything that still reaches a wrapper. Only the test run
-# sees this; where git on PATH is already the binary (CI) it changes nothing.
+# GIT_PASSTHROUGH=true: a machine's `git` on PATH may be a wrapper script with per-call plugins
+# (the owner's sets commit authorship and signing: ~190 ms a call). The suites' git runs only in
+# throwaway repos with their own HOME and config, so the run exports the wrapper's own sanctioned
+# switch to pass straight through (~29 ms a call). PATH is left as it is; where git isn't such a
+# wrapper (CI) the variable is ignored.
 #
 # Exit: bats' exit code (0 all passed), or 1 when TEST_BATS_BUDGET_STRICT=1 and over budget.
 set -uo pipefail
 
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
-scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' EXIT
-report=$scratch/report
-mkdir -p "$report" "$scratch/bin"
+report=$(mktemp -d)
+trap 'rm -rf "$report"' EXIT
 
-# The suites' git: the first real git binary on PATH, ahead of any wrapper (see above).
 export GIT_PASSTHROUGH=true
-IFS=: read -ra path_dirs <<<"$PATH"
-for d in "${path_dirs[@]}"; do
-    if [[ -f $d/git && -x $d/git && $(head -c 4 "$d/git" 2>/dev/null | od -An -c | tr -d ' ') == '177ELF' ]]; then
-        ln -s "$d/git" "$scratch/bin/git"
-        break
-    fi
-done
-export PATH="$scratch/bin:$PWD/node_modules/.bin:$PATH"
+# bats itself, when run outside pnpm (which puts node_modules/.bin on PATH already).
+command -v bats >/dev/null || export PATH="$PATH:$PWD/node_modules/.bin"
 
 if (($# == 0)); then
-    # Slowest suites first, so the long tests start early instead of trailing the run.
-    set -- tests/approval tests/device tests/driver tests/hooks tests/scripts
+    # Slowest first, so long tests start early instead of trailing the run; the hook suites
+    # (two of them run their tests in order) right after the approval ones.
+    set -- tests/approval tests/hooks tests/device tests/driver tests/scripts
 fi
 
 max_jobs=${TEST_BATS_MAX_JOBS:-12}
@@ -63,9 +53,9 @@ if ((jobs > 1)); then
     fi
 fi
 
-# The budget: 200 s at 12 jobs, set from this suite's measured 134-142 s on a 12-core machine
-# with nothing else running (stage 1 ci-speed chunk), scaled up for fewer jobs (CI's runners).
-budget=${TEST_BATS_BUDGET:-$((200 * 12 / (jobs < 12 ? jobs : 12)))}
+# The budget: 310 s at 12 jobs, ~25% over this suite's measured 248 s on a 12-core machine with
+# nothing else running (stage 1 ci-speed chunk), scaled up for fewer jobs (CI's runners).
+budget=${TEST_BATS_BUDGET:-$((310 * 12 / (jobs < 12 ? jobs : 12)))}
 
 start=$(date +%s%N)
 bats --timing "${par[@]}" --report-formatter junit --output "$report" "$@"

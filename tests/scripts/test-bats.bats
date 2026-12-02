@@ -14,7 +14,7 @@ setup() {
     run scripts/test-bats "$FIX/pass.bats"
     [ "$status" -eq 0 ]
     [[ $output == *"slowest files"*"pass.bats"* ]]
-    [[ ${lines[-1]} == "test-bats: "*"s wall, 2 job(s), exit 0; budget 1200s" ]]
+    [[ ${lines[-1]} == "test-bats: "*"s wall, 2 job(s), exit 0; budget 1860s" ]]
 }
 
 @test "a failing test fails the run" {
@@ -39,13 +39,15 @@ setup() {
     [[ ${lines[-1]} == *"1 job(s), exit 0"* ]]
 }
 
-@test "the suites' git is the real binary, ahead of a git wrapper script on PATH" {
+@test "the suites run with GIT_PASSTHROUGH=true and the git on PATH left as it is" {
     mkdir -p "$BATS_TEST_TMPDIR/wrap"
     export FAKE_GIT_LOG="$BATS_TEST_TMPDIR/wrapper-called"
-    printf '#!/usr/bin/env bash\n[[ -z ${IN_FIXTURE:-} ]] || : >"$FAKE_GIT_LOG"\nexec %q "$@"\n' "$(command -v git)" \
-        >"$BATS_TEST_TMPDIR/wrap/git"
+    printf '#!/usr/bin/env bash\n[[ -z ${IN_FIXTURE:-} ]] || echo "$GIT_PASSTHROUGH" >"$FAKE_GIT_LOG"\nexec %q "$@"\n' \
+        "$(command -v git)" >"$BATS_TEST_TMPDIR/wrap/git"
     chmod +x "$BATS_TEST_TMPDIR/wrap/git"
+    unset GIT_PASSTHROUGH
     PATH="$BATS_TEST_TMPDIR/wrap:$PATH" run scripts/test-bats "$FIX/git.bats"
     [ "$status" -eq 0 ]
-    [ ! -e "$FAKE_GIT_LOG" ]
+    # the wrapper first on PATH was the git the fixture ran, and it saw the switch
+    [ "$(cat "$FAKE_GIT_LOG")" = true ]
 }
