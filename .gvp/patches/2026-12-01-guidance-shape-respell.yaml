@@ -1,0 +1,133 @@
+# Second fix round, m14 and the P44 fold: retires P26, P28, P33 and P44 as tombstones and points their references at what replaced them.
+meta:
+  multi_document: true
+travel_app:
+  document: travel-app
+  patch:
+    principles:
+    - id: P26
+      name: 'Retired: merged into U15'
+      status: deprecated
+      statement: RETIRED -- merged into U15, which states the same scope of owner review at full strength. This entry is a
+        tombstone, not guidance; its id is never reused.
+      update_rationale: 'Second fix round, m14: P26 restated U15 at a lower strength, so it is retired into U15 (as P21 was
+        merged into R8).'
+    - id: P28
+      name: 'Retired: reclassified as R26'
+      status: deprecated
+      statement: 'RETIRED -- reclassified as a rule, R26, which carries the text unchanged. This entry is a tombstone, not
+        guidance; its id is never reused. Why: it is unconditional practice that can be checked, so a rule.'
+      update_rationale: 'Second fix round, m14: reclassified as rule R26.'
+    - id: P33
+      name: 'Retired: reclassified as R27'
+      status: deprecated
+      statement: RETIRED -- reclassified as a rule, R27, which carries its first sentence; the relocation clause was dropped
+        (it defended the declined D136). This entry is a tombstone, not guidance; its id is never reused.
+      update_rationale: 'Second fix round, m14 and R2: reclassified as rule R27, without the relocation clause.'
+    - id: P44
+      name: 'Retired: folded into P10'
+      status: deprecated
+      statement: 'RETIRED -- folded into P10, which now carries the thin-slice sentence. This entry is a tombstone, not guidance;
+        its id is never reused. Why: it only restated D193 as guidance.'
+      update_rationale: 'Second fix round: P44 restated D193 as guidance, so it is folded into P10.'
+    heuristics:
+    - id: H21
+      maps_to:
+      - travel-app:U15
+      - travel-app:P18
+      skip_review: true
+    - id: H3
+      maps_to:
+      - travel-app:U15
+      - travel-app:P20
+      skip_review: true
+build:
+  document: build
+  patch:
+    decisions:
+    - id: D1
+      maps_to:
+      - travel-app:C17
+      - travel-app:V1
+      - travel-app:C24
+      - travel-app:R26
+      - travel-app:U15
+      - travel-app:H3
+      skip_review: true
+    - id: D7
+      maps_to:
+      - travel-app:U15
+      - travel-app:U16
+      - travel-app:C24
+      - travel-app:H23
+      skip_review: true
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D102
+      maps_to:
+      - travel-app:G9
+      - travel-app:V11
+      - travel-app:C7
+      - travel-app:P31
+      - travel-app:R27
+      - travel-app:R19
+      - travel-app:P48
+      skip_review: true
+    - id: D113
+      maps_to:
+      - travel-app:C21
+      - travel-app:P6
+      - travel-app:R27
+      - travel-app:V11
+      - travel-app:P51
+      skip_review: true
+    - id: D132
+      considered:
+        Subscriptions as ops in the data repo:
+          rationale: 'Claude''s call: the sender would need repo read access just to learn subscriptions, coupling push to
+            git.'
+          would_have_served:
+          - travel-app:P32
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:V11
+          - travel-app:P51
+          - travel-app:R27
+      skip_review: true
+    - id: D192
+      maps_to:
+      - travel-app:P6
+      - travel-app:P10
+      - travel-app:U3
+      - travel-app:V2
+      - travel-app:H18
+      skip_review: true
+    - id: D193
+      maps_to:
+      - travel-app:U4
+      - travel-app:G9
+      - travel-app:P10
+      - travel-app:P11
+      - travel-app:V1
+      skip_review: true
+    - id: D195
+      maps_to:
+      - travel-app:P10
+      - travel-app:V1
+      - travel-app:G1
+      skip_review: true
+    - id: D208
+      considered:
+        Encrypt the private store at rest in v0:
+          rationale: Deferred, not rejected. It touches every reader (CI fold, bundle build, the app) and the owner accepts
+            the host's trust for now.
+          description: Store ops and tables encrypted, so the host never sees plaintext.
+          would_have_served:
+          - travel-app:G13
+          - travel-app:V11
+          conflicts_with:
+          - travel-app:V1
+          - travel-app:P10
+      skip_review: true

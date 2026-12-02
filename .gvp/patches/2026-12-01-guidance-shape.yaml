@@ -1,0 +1,419 @@
+# Second fix round: retrofits R2-R9, M8-M10, M12, m12, m14 (new rules), m16, and P33/P44 tidy-up.
+meta:
+  multi_document: true
+travel_app:
+  document: travel-app
+  patch:
+    meta:
+      definitions:
+        tags:
+          owner-rationale:
+            description: 'PROVENANCE: the rationale field points at verbatim owner words in the private design log (a fixed
+              revision). The words are not copied here, and are never paraphrased.'
+          claude-call:
+            description: 'PROVENANCE: the design agent''s own judgment; its rationale is written inline.'
+          option-pick:
+            description: 'PROVENANCE (F-09b): the owner picked among offered options, or accepted a proposal, without stating
+              a reason. The element rests on that pick, not on owner rationale.'
+          no-rationale:
+            description: 'PROVENANCE: no rationale was recorded for this choice.'
+          upstream:
+            description: 'PROVENANCE: restates, in this project''s terms, an element of the owner''s own guidance library
+              (inherited only as local configuration, so a fork doesn''t get it). The rationale names the upstream element
+              as the design cites it; the project wording is the design agent''s.'
+          external-fact:
+            description: 'PROVENANCE: a fact about the world (a standard, a platform, a service, a measurement), not anyone''s
+              choice. The rationale says where it is documented or verified.'
+          derived-from-decisions:
+            description: 'PROVENANCE: generalized from decisions already made, not from a value trade-off the owner stated.
+              A review does not count it as independent support for the decisions it was built from.'
+          data:
+            description: 'DOMAIN: data model, IDs, collections, repo layout, merge.'
+          gear:
+            description: 'DOMAIN: roles, models, units, kits, relations, requirements, candidates, ratings.'
+          tasks:
+            description: 'DOMAIN: activities, Tasks, the calendar collection, visits.'
+          time:
+            description: 'DOMAIN: time types, zones, recurrence.'
+          places:
+            description: 'DOMAIN: locations, language, place picking, seeding.'
+          expressions:
+            description: 'DOMAIN: the expression language, views and scorers.'
+          validation:
+            description: 'DOMAIN: schemas, the validator, checks and tests.'
+          architecture:
+            description: 'DOMAIN: stack, bundle, service worker, CSP, plugins.'
+          deployment:
+            description: 'DOMAIN: genericness, deployment config, builds and hosting.'
+          sync:
+            description: 'DOMAIN: sources, auth, writes, CI, relay, encryption.'
+          edits:
+            description: 'DOMAIN: ops, folding, conflicts.'
+          reminders:
+            description: 'DOMAIN: reminder layers, push, calendar output.'
+          ui:
+            description: 'DOMAIN: widgets, pages, layout, navigation, Stuff To Do.'
+          theming:
+            description: 'DOMAIN: tokens, schemes, densities, fonts.'
+          settings:
+            description: 'DOMAIN: settings, the layer stack, profiles.'
+          location:
+            description: 'DOMAIN: the location service and check-ins.'
+          authoring:
+            description: 'DOMAIN: creating and editing data without an AI assistant.'
+          multi-user:
+            description: 'DOMAIN: multi-user direction, sharing, privacy classes.'
+          extensions:
+            description: 'DOMAIN: registries, plugins, flex points.'
+          phasing:
+            description: 'DOMAIN: phases, spikes, version scope.'
+          process:
+            description: 'DOMAIN: how the app is built (agents, review, merges, devices).'
+    principles:
+    - id: P30
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - architecture
+      - extensions
+      rationale: 'Comparator (loop 1). Reconciles P17 with the real use of one git host''s API: D101 (built-in adapters github,
+        url and file), D100 (Source and Parser interfaces), D67 (CEL through cel-js behind an Evaluator seam), D115 (Doorbell
+        interface, ntfy as alternative), D118 (Transport interface), D206 (FeedPublisher interface), D186 (''a paid service
+        would swap it'').'
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them. Drops the citation of the declined D136.'
+    - id: P32
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - sync
+      - edits
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: P34
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - edits
+      - data
+      - settings
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: P36
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - architecture
+      - sync
+      statement: 'A new state (a bundle, a fold, a cache, an imported file, a delivered op) replaces the old one only after
+        it validates, and in one step; until then the last good state stays in use. A partial or failed transition leaves
+        the previous state intact. The check: a transition interrupted at any step, or fed input that fails validation, leaves
+        the previous state in use.'
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them. m14: gains a stated check; it stays a principle
+        because it describes what the product does, which the category tests keep out of rules.'
+    - id: P37
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - architecture
+      - validation
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: P38
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - option-pick
+      - data
+      - sync
+      - edits
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: P39
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - ui
+      rationale: Comparator (loop 2). D150 ('turning tabs off never strands anything'), D178 ('detection is foreground-only,
+        so manual entry must always exist'), D164 (first-run page, 'everything on it repeated in Settings'), D135 alongside
+        D206 (offline .ics alongside the opt-in feed). V5 covers stranded data and P25 covers failures; neither covers stranding
+        the user's access to a feature. The closing check (consistency review M18) turns "can always reach" into something
+        a review can test.
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them. Drops the citation of the declined D136.'
+    - id: P40
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - ui
+      - settings
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: P41
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - architecture
+      - validation
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: P42
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - gear
+      - tasks
+      - data
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: P43
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - architecture
+      - sync
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: P31
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - architecture
+      - deployment
+      - sync
+      statement: The core loop works with only the least capable supported environment (a static host serving files and the
+        private data store), with no server of the deployment's own. A feature that needs more (custom headers, path rewrites,
+        a proxy, a relay, a push sender) is an optional layer above that baseline, and the app works, honestly degraded, without
+        it. A choice made only because the baseline lacks a server is provisional, and is revisited when an optional layer
+        can carry the richer mechanism. Where the private store has CI, that CI folds and builds the data (R12); where it
+        has none, each device folds the log itself with the same core fold, so a source without CI gives up only the bundle
+        built ahead, not the core loop.
+      rationale: 'Comparator (loop 1). Rejected alternatives show it: D102 picks a scoped token over OAuth device flow because
+        device flow ''would need a proxy''; D83 hash routing ''works on any static host with relative paths''; D187 one relative-path
+        build on any static host; D112 ''Git works alone if everything else is down''; D130/D131 push sender is an optional
+        server-based piece; D135 offline .ics with no server. Revised (consistency review M16): the closing "prefer no extra
+        server" sentence hardened a choice its source records as provisional, so a baseline-forced choice is now marked provisional
+        instead; the CI assumption is stated because the core loop depends on it (R12, D105). Generalized (second fix round,
+        R3): a source without CI is folded on each device rather than called a limit, so the principle no longer narrows pluggable
+        sources to hosts with CI.'
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them. R3: a source without CI is folded on each device
+        instead of being a stated limit; drops the citation of the declined D136.'
+    - id: P35
+      statement: Data a person authors or reviews (stored records, ops, IDs) stays readable in a text editor and meaningful
+        in a line-based git diff. Prefer plain text formats a person can write and review by hand over opaque, binary or machine-only
+        encodings. Privacy (V11) ranks above legibility, so encrypting data does not break this principle.
+      rationale: 'Claude''s call: G2 asks for JSON with markdown for long-form text, and clarity (V9) asks that what a person
+        reads be unambiguous; data a person can read and diff is data they can check and fix by hand. Examples, not sources:
+        D7 (readable IDs), ops as JSON lines (DESIGN-v20 §11), D128 and D67 (opaque or unreadable alternatives rejected).
+        Scoped (consistency review item 3) to what a person authors or reviews, with privacy ranked above legibility, so it
+        no longer argues against encryption.'
+      update_rationale: 'Second fix round, R6: grounded again on G2 and V9 instead of the decisions it was cited for, and
+        drops the clause shaped to D128''s rejection of replicated types.'
+    - id: P48
+      rationale: Restates the owner's guidance library heuristic H8 (buy reversibility), as cited in travel-data docs/design/DESIGN-v20.md,
+        Appendix D. The project wording is the design agent's.
+      update_rationale: 'Second fix round, R9: grounded only in the owner''s upstream heuristic, not in the decisions that
+        rest on it.'
+    - id: P50
+      name: Prefer offline-friendly third parties
+      update_rationale: 'Second fix round, m16: the name said "only" while the statement says "prefer".'
+    - id: P25
+      statement: 'A bad configuration, unknown widget, missing host or failed network never leaves the app unusable. It falls
+        back to defaults or the last good state, says so, and keeps working. The check: with each config block malformed,
+        each widget id unknown, each optional host unreachable and the network off, the app still renders from defaults or
+        the last good state and says what fell back.'
+      update_rationale: 'Second fix round, m16: gains a stated check, since several decisions cite it.'
+    - id: P10
+      statement: Only the next phases are detailed; later phases are planned once earlier ones teach what is needed. De-risking
+        spikes come first and are thrown away, keeping only their findings. The first phase after the spikes is a thin slice
+        through every layer (data, core, tooling, CI, sync and UI) that completes the core loop end to end for one narrow
+        case, with only the minimum seams; later phases widen it.
+      rationale: 'Restates the owner''s guidance library principle P5 (plan phase N+1 after phase N teaches you), as cited
+        in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s. The thin-slice sentence
+        folds in the retired P44 (second fix round), Claude''s call: a loop proven end to end teaches the next phase more
+        than one finished layer does.'
+      update_rationale: 'Second fix round: folds in P44 (thin slice first), which only restated D193 as guidance; P44 is retired.'
+    rules:
+    - id: R19
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - architecture
+      - extensions
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: R21
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - edits
+      - settings
+      - sync
+      rationale: 'Comparator (loop 2). Derived from V4 and V5. D84 (''a reinstalled or lagging device never loses or regresses
+        a tick''; the app folds the bundle with its local outbox), D161 (migrations map an old key only ''when the new key
+        is unset''; ''no stale device overwriting a newer edit''), D164 (home zone ''prefilled from the device; its only writer,
+        and only while unset''), D185 (seeded values ''never overwrite user edits''). The v0 transform exemption (consistency
+        review M18) keeps the rule from catching the one-shot transforms that U11 and D77 call for. Claude''s call (second
+        fix round, F2): who chose the value decides whether it is a person''s, not which program wrote it, and a change that
+        never saw the current value can''t claim to be newer than it.'
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them. Fixes a stale reference (X4 is now U11; the
+        transform is not owner-run).'
+    - id: R12
+      statement: 'Outside a v0 log rebase (D9), where the private store has CI, only that CI commits folded tables and folded
+        authored files, and local folds are previews. A store without CI has no committed folded output: each device folds
+        the log itself (P31).'
+      update_rationale: 'Second fix round, R3: scoped to stores that have CI; a store without CI has no committed folded output,
+        each device folds the log (P31).'
+    - id: R11
+      name: Each device writes only its own op stream
+      statement: A device appends only to op streams keyed by its own install-unique device ID, and never adopts another device's
+        stream. How a stream is laid out in a source (files, part files, sizes) is that source adapter's decision.
+      rationale: 'Claude''s call: offline devices share no counter (C13), so the only writer that can order a stream''s lines
+        is the device that owns it - P38''s one writer per machine-written namespace, applied to ops. Generalized (second
+        fix round, R5): one git host''s contents API (C6) now shapes only the git adapter''s file layout (D103, D104, D108).'
+      maps_to:
+      - travel-app:C13
+      - travel-app:V5
+      update_rationale: 'Second fix round, R5: generalized from one git host''s contents API to per-device op streams; the
+        file layout is the source adapter''s decision.'
+    - id: ?r_local_checks
+      name: Local checks equal CI checks
+      statement: The checks run before a merge are the same check set CI runs, so problems surface locally first and CI confirms.
+      rationale: 'Owner: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)",
+        "On process and approvals", and travel-data docs/design/DECISIONS-v16.md, section "The owner''s stated requirements
+        on git and process (collected 2026-12-01)", "Pull requests and local merges". Claude''s call: running CI''s own check
+        set locally is how both hold at once. Reclassified from P28 (second fix round, m14): it is unconditional practice
+        that can be checked, so a rule.'
+      tags:
+      - owner-rationale
+      - claude-call
+      - process
+      maps_to:
+      - travel-app:C24
+      - travel-app:V1
+    - id: ?r_narrow_credential
+      name: Grant the narrowest credential
+      statement: Every credential is scoped to the least it needs (one repository, one topic root, the minimum permissions)
+        and expires or can be rotated.
+      rationale: 'Claude''s call: a credential that can do less leaks less when lost (V11), and expiry bounds how long a lost
+        one works. Seen in D102 (a token for the data repository only, expiring), D113 (one topic root per user) and D116
+        (no data credential in a join code). Reclassified from P33 (second fix round, m14), with its relocation clause dropped
+        (R2): that clause was written to defend D136, which was declined, and moving work between places must now pass P51''s
+        check instead.'
+      tags:
+      - claude-call
+      - sync
+      maps_to:
+      - travel-app:V11
+      - travel-app:G7
+    heuristics:
+    - id: H11
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - data
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: H12
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - edits
+      - sync
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: H13
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - validation
+      - edits
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: H14
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - architecture
+      rationale: 'Comparator (loop 1). D67 rejections: @bufbuild/cel ''larger, and hits eval-style code'', JEXL ''stale, and
+        hits eval'', filtrex ''compiles to JS'', expr-eval ''critical security advisories'', JSONLogic ''unreadable inline''.
+        D82: FlexSearch ''bigger''. Revised (consistency review M15, M18): a fallback that fails the CSP or size checks cannot
+        stand in for the chosen implementation, so it no longer counts; ''small for what it does'' gets a comparison against
+        the alternatives so a review can apply it.'
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them. M12: drops the Fuse.js reason that D82 disowned.'
+    - id: H15
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - time
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: H16
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - reminders
+      - architecture
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: H17
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - sync
+      - ui
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: H18
+      tags:
+      - claude-call
+      - derived-from-decisions
+      - validation
+      update_rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions
+        it cites; reviews no longer count it as independent support for them.'
+    - id: H5
+      rationale: 'Claude''s call: at half the limit, the measured value can double between two checks (a trip twice the size,
+        a burst of offline ops) before it meets the hard limit, and the warning comes earlier still; each decision picks its
+        own figure at or under half. D85 fails the bundle at 8 MB against a 100 MB raw limit and warns at 2 MB; D103 rolls
+        an op file over at 512 KB against a 1 MB limit.'
+      update_rationale: 'Second fix round, R7: gives the reason for "half" instead of resting on the two decisions that meet
+        it.'
+    - id: H3
+      statement: If the owner's stated goals, values and requirements decide a technical question, the agent decides it from
+        them and records the rationale. If they leave more than one reasonable answer, the agent picks one, records it as
+        its own call, and puts the value trade-off that separates the answers to the owner (U15 a); a guiding element that
+        settles that trade-off is written from his answer, not from the pick. A guiding element generalized from decisions
+        instead is tagged derived-from-decisions and is not counted as support for the decisions it came from.
+      rationale: 'see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)",
+        "On process and approvals", and DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues
+        stay". Tightened (second fix round, R4), Claude''s call: an element written to make a pick follow can''t then be cited
+        as the reason for that pick.'
+      update_rationale: 'Second fix round, R4: a guiding element now follows from a value trade-off the owner answers, not
+        from the agent''s pick; one generalized from decisions is tagged and not counted as support for them.'
+    values:
+    - id: V10
+      statement: The app is easy for anyone to set up and use, not only for a technical operator or the customer of one provider.
+      update_rationale: 'Second fix round, m12: reworded from a direction ("prefer the option ...") to the value itself; preferring
+        the easier option is how decisions apply it.'
+    - id: V5
+      statement: Data is never silently discarded or stranded.
+      update_rationale: 'Second fix round, m12: trimmed to the value; the specifics (unknown fields survive, invalid input
+        is set aside and shown) are R24''s and R25''s.'
+    - id: V8
+      statement: The app knows nothing about any one deployment, and anyone can fork it into a clean setup with no link to
+        another deployment's people or infrastructure.
+      update_rationale: 'Second fix round, m12: trimmed to the value; how deployment specifics arrive (build-time configuration)
+        is R2''s and D90''s.'
+    - id: V11
+      statement: Private data stays private, and no server is trusted with more than it must hold. What an outside party could
+        learn from timing or correlation is part of what stays private.
+      update_rationale: 'Second fix round, m12: trimmed to the value; the parts that can be checked (credentials stay put,
+        nothing leaves as plaintext unless opted in) are R8''s and P51''s.'
+    goals:
+    - id: G14
+      name: Any work can be tried in a test environment, always
+      update_rationale: 'Second fix round, m16: the name states the outcome; the statement keeps the owner''s mechanism.'

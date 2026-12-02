@@ -15,6 +15,8 @@ meta:
         description: 'PROVENANCE: restates, in this project''s terms, an element of the owner''s own guidance library (inherited only as local configuration, so a fork doesn''t get it). The rationale names the upstream element as the design cites it; the project wording is the design agent''s.'
       external-fact:
         description: 'PROVENANCE: a fact about the world (a standard, a platform, a service, a measurement), not anyone''s choice. The rationale says where it is documented or verified.'
+      derived-from-decisions:
+        description: 'PROVENANCE: generalized from decisions already made, not from a value trade-off the owner stated. A review does not count it as independent support for the decisions it was built from.'
       data:
         description: 'DOMAIN: data model, IDs, collections, repo layout, merge.'
       gear:
@@ -298,7 +300,7 @@ goals:
           name: maintainer
           email: maintainer@example.com
   - id: G14
-    name: A test branch that always takes pushes and deploys to a test environment
+    name: Any work can be tried in a test environment, always
     statement: Besides main, a dev or test branch accepts every push, always, and deploys to a test environment.
     rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 4
     tags:
@@ -314,6 +316,22 @@ goals:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: af61222a-ad90-4721-bd47-22f4ba5858eb
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, m16: the name states the outcome; the statement keeps the owner''s mechanism.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 35148b63-df53-4391-97bd-8d13baabbc15
+        date: '2026-12-02T02:49:18.927Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - af61222a-ad90-4721-bd47-22f4ba5858eb
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
 exclusions:
   - id: X1
     name: 'Retired: reclassified as D203'
@@ -543,7 +561,7 @@ values:
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: V5
     name: Data preservation
-    statement: Never silently discard or strand data. Unknown fields survive, invalid input is set aside and shown, and stale changes are listed rather than dropped.
+    statement: Data is never silently discarded or stranded.
     tags:
       - upstream
       - data
@@ -562,6 +580,12 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 92328da3-764d-46da-9151-752409149df6
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, m12: trimmed to the value; the specifics (unknown fields survive, invalid input is set aside and shown) are R24''s and R25''s.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 2020a82d-b34b-4cb3-b50c-4a3304fb9ce8
         date: '2026-12-02T02:18:18.018Z'
@@ -571,6 +595,14 @@ values:
         updates_reviewed:
           - 86ac7842-2b1f-4171-b99e-91f3b269cae2
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+      - id: 0cc601c3-d6fd-428d-952f-f158ac34e0a7
+        date: '2026-12-02T02:49:20.465Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 92328da3-764d-46da-9151-752409149df6
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: V6
     name: 'Retired: reclassified as P45'
     statement: 'RETIRED -- reclassified as a principle, P45, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: It gives direction for one area (how things are grouped and classified) rather than naming a broad sentiment, so it is a principle; the sentiments it serves are user autonomy and composability.'
@@ -623,7 +655,7 @@ values:
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: V8
     name: Genericness
-    statement: The app is fully generic and knows nothing about any one deployment. Anything deployment-specific arrives through build-time configuration, and anyone can fork the app and get a clean setup with no link to another deployment's people or infrastructure.
+    statement: The app knows nothing about any one deployment, and anyone can fork it into a clean setup with no link to another deployment's people or infrastructure.
     rationale: see travel-data docs/design/DECISIONS-v15.md, section "Quotes referenced from DESIGN-v9", Generic app (§10.1)
     tags:
       - owner-rationale
@@ -635,6 +667,22 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 8d7610a1-7bd5-4018-b70b-ae3ebd2717f2
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, m12: trimmed to the value; how deployment specifics arrive (build-time configuration) is R2''s and D90''s.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: a98b7fb5-9ddc-4e89-bdda-230e0619e792
+        date: '2026-12-02T02:49:22.030Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8d7610a1-7bd5-4018-b70b-ae3ebd2717f2
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: V9
     name: Clarity and resilience to extension
     statement: Names, shapes and structures are specific and unambiguous, and stay correct as things are added. Prefer a precise name over a generic one, and a shape that leaves room for growth.
@@ -651,7 +699,7 @@ values:
           email: maintainer@example.com
   - id: V10
     name: Easy for anyone to use
-    statement: Prefer the option that is easiest for anyone to set up and use, over one that suits only a technical operator or one provider.
+    statement: The app is easy for anyone to set up and use, not only for a technical operator or the customer of one provider.
     rationale: see travel-data docs/design/DESIGN-v20.md §12.3
     tags:
       - owner-rationale
@@ -663,9 +711,25 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: c4e62c65-cc8b-4dee-9fbd-a6110529296e
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, m12: reworded from a direction ("prefer the option ...") to the value itself; preferring the easier option is how decisions apply it.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 24be932f-9f23-473b-ad9f-52a0393be836
+        date: '2026-12-02T02:49:23.590Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c4e62c65-cc8b-4dee-9fbd-a6110529296e
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: V11
     name: Privacy and minimal trust
-    statement: Private data stays private, and no server is trusted with more than it must hold. Credentials and personal data never leave the places meant to hold them, nothing leaves the private store as plaintext except what a user opts in to sharing, and what a server could learn from timing or correlation counts as a leak too.
+    statement: Private data stays private, and no server is trusted with more than it must hold. What an outside party could learn from timing or correlation is part of what stays private.
     tags:
       - owner-rationale
       - multi-user
@@ -685,6 +749,12 @@ values:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: be04907f-9055-4e45-8bb5-7db6066e4fb0
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, m12: trimmed to the value; the parts that can be checked (credentials stay put, nothing leaves as plaintext unless opted in) are R8''s and P51''s.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 3c8c0dd9-0ff2-4a69-bf27-880e8745bcc8
         date: '2026-12-02T02:04:13.495Z'
@@ -694,6 +764,14 @@ values:
         updates_reviewed:
           - bb1ae834-d5f3-4b9e-a3cd-62d082ab8d0d
         note: 'Owner review 2026-12-01, sheet items 1 and 2 and chat replies 5 to 7 applied: privacy and trust.'
+      - id: bfeedd36-bb5f-433c-8f05-4aeffe28fa7e
+        date: '2026-12-02T02:49:25.150Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - be04907f-9055-4e45-8bb5-7db6066e4fb0
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: V12
     name: 'Retired: reclassified as C24'
     statement: 'RETIRED -- reclassified as a constraint, C24, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: It states a fact about the world the build runs in (one owner, with limited time), not a sentiment that guides trade-offs, so it is a constraint.'
@@ -1785,7 +1863,7 @@ principles:
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P10
     name: Plan each phase after the previous one lands
-    statement: Only the next phases are detailed; later phases are planned once earlier ones teach what is needed. De-risking spikes come first and are thrown away, keeping only their findings.
+    statement: Only the next phases are detailed; later phases are planned once earlier ones teach what is needed. De-risking spikes come first and are thrown away, keeping only their findings. The first phase after the spikes is a thin slice through every layer (data, core, tooling, CI, sync and UI) that completes the core loop end to end for one narrow case, with only the minimum seams; later phases widen it.
     maps_to:
       - travel-app:G1
       - travel-app:V1
@@ -1800,11 +1878,17 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
-    rationale: Restates the owner's guidance library principle P5 (plan phase N+1 after phase N teaches you), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+    rationale: 'Restates the owner''s guidance library principle P5 (plan phase N+1 after phase N teaches you), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s. The thin-slice sentence folds in the retired P44 (second fix round), Claude''s call: a loop proven end to end teaches the next phase more than one finished layer does.'
     updated_by:
       - id: ffea40ac-d223-47bb-90f9-6080c67276e6
         date: '2026-12-02T02:16:22.662Z'
         rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 20ab9589-5a23-4549-b0e5-a1a0987ef72d
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round: folds in P44 (thin slice first), which only restated D193 as guidance; P44 is retired.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -1817,6 +1901,14 @@ principles:
         updates_reviewed:
           - ffea40ac-d223-47bb-90f9-6080c67276e6
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+      - id: 31bc3790-e6e5-4152-95eb-1af8ff2204b4
+        date: '2026-12-02T02:49:26.766Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 20ab9589-5a23-4549-b0e5-a1a0987ef72d
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P11
     name: Rigor scales with what depends on it
     statement: Foundations that everything else builds on (the data model, expression language, merge semantics, source, sync and edit interfaces, repo layout, UI structure) are made firm enough that they are unlikely to need a restart. Things that depend on little (visual design) stay open.
@@ -2385,7 +2477,7 @@ principles:
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P25
     name: Graceful degradation
-    statement: A bad configuration, unknown widget, missing host or failed network never leaves the app unusable. It falls back to defaults or the last good state, says so, and keeps working.
+    statement: 'A bad configuration, unknown widget, missing host or failed network never leaves the app unusable. It falls back to defaults or the last good state, says so, and keeps working. The check: with each config block malformed, each widget id unknown, each optional host unreachable and the network off, the app still renders from defaults or the last good state and says what fell back.'
     maps_to:
       - travel-app:U4
       - travel-app:G11
@@ -2421,6 +2513,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 5b5cad11-fce6-407d-884f-48dcaaf9def3
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, m16: gains a stated check, since several decisions cite it.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 7e73587a-2dc4-438d-9494-312ee7dcc21c
         date: '2026-12-02T02:02:40.951Z'
@@ -2438,10 +2536,18 @@ principles:
         updates_reviewed:
           - a18c932e-aa8e-44dd-8c3b-d4b1f6fbd1c5
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+      - id: 3ca0dc7b-49a1-4d8a-9ac0-b66b3af8397a
+        date: '2026-12-02T02:49:28.320Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5b5cad11-fce6-407d-884f-48dcaaf9def3
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
     rationale: 'Claude''s call (review round 1): configuration can never break the app. Generalizes D81, D99 and D142.'
   - id: P26
-    name: Humans review guiding elements, not decisions
-    statement: The owner reviews guidance - changes to goals, values, principles, heuristics, rules, constraints, user requirements and exclusions - and anything that affects a user requirement he stated. A decision that follows from guidance needs no owner review; agents record decisions and their refs freely.
+    name: 'Retired: merged into U15'
+    statement: RETIRED -- merged into U15, which states the same scope of owner review at full strength. This entry is a tombstone, not guidance; its id is never reused.
     maps_to:
       - travel-app:C24
       - travel-app:U15
@@ -2490,6 +2596,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: bee885f3-1dde-4d38-91b6-da620abc8792
+        date: '2026-12-02T02:49:00.739Z'
+        rationale: 'Second fix round, m14: P26 restated U15 at a lower strength, so it is retired into U15 (as P21 was merged into R8).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: f261446c-ccdc-4481-ae9a-fa4bf9eded2a
         date: '2026-12-02T02:02:42.054Z'
@@ -2516,6 +2628,7 @@ principles:
           - 723694bf-fc8c-4044-8ebf-dd943b2c6fea
         note: 'Owner review 2026-12-01, sheet items D and 13, chat reply 4 and the process answer applied: the owner''s role.'
     rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals"; it restates, for this project, the owner's guidance library's rule that humans review guiding elements, not decisions
+    status: deprecated
   - id: P27
     name: Size limits to accidents
     statement: Process limits, locks and permissions are sized to the accidents a cooperative agent or a human is likely to make, not to an adversary.
@@ -2550,8 +2663,8 @@ principles:
           - 5ad143da-eed9-42c2-917e-6853b4910e39
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P28
-    name: Local checks equal CI checks
-    statement: The checks run before a merge are the same check set CI runs, so problems surface locally first and CI confirms.
+    name: 'Retired: reclassified as R26'
+    statement: 'RETIRED -- reclassified as a rule, R26, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: it is unconditional practice that can be checked, so a rule.'
     maps_to:
       - travel-app:C17
       - travel-app:V1
@@ -2587,6 +2700,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 8752d8cc-ec74-4777-9ef1-8e00512de9c9
+        date: '2026-12-02T02:49:00.739Z'
+        rationale: 'Second fix round, m14: reclassified as rule R26.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 3b5a50fe-447a-41b5-979d-63a1043b1c2c
         date: '2026-12-02T02:02:43.123Z'
@@ -2605,6 +2724,7 @@ principles:
           - 2c961702-df77-422e-874c-053497e268a6
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
     rationale: 'Owner, for checks run locally through hooks: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals", and travel-data docs/design/DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay". Claude''s call: running the CI check set before each merge recovers the one thing pull requests added, fidelity at the source of truth.'
+    status: deprecated
   - id: P29
     name: Specify by properties and tests, not prose algorithms
     statement: A mechanism with subtle edge cases is specified by the properties that must hold and mandatory test cases, and built in a tested unit, rather than described as an algorithm in prose.
@@ -2642,7 +2762,7 @@ principles:
   - id: P30
     name: Provider specifics live only in adapters
     statement: Anything tied to one provider or product (a git host, a push service, a relay, an expression library, a geodata or climate service, a feed host) sits behind a generic interface as one adapter among possible others. Core code and data formats name only the interface, so a provider is swapped by adding an adapter, never by editing the core.
-    rationale: 'Comparator (loop 1). Reconciles P17 with the real use of one git host''s API: D101 (built-in adapters github, url and file), D100 (Source and Parser interfaces), D67 (CEL through cel-js behind an Evaluator seam), D115 (Doorbell interface, ntfy as alternative), D118 (Transport interface), D136 (FeedPublisher interface), D186 (''a paid service would swap it'').'
+    rationale: 'Comparator (loop 1). Reconciles P17 with the real use of one git host''s API: D101 (built-in adapters github, url and file), D100 (Source and Parser interfaces), D67 (CEL through cel-js behind an Evaluator seam), D115 (Doorbell interface, ntfy as alternative), D118 (Transport interface), D206 (FeedPublisher interface), D186 (''a paid service would swap it'').'
     maps_to:
       - travel-app:P17
       - travel-app:P4
@@ -2650,6 +2770,7 @@ principles:
       - travel-app:G7
     tags:
       - claude-call
+      - derived-from-decisions
       - architecture
       - extensions
     origin:
@@ -2659,10 +2780,26 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 3dbef9b1-dca0-4eab-8bfa-f79634f6602d
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them. Drops the citation of the declined D136.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 9564beee-8571-4533-beeb-7afc7c0ebc86
+        date: '2026-12-02T02:49:29.881Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3dbef9b1-dca0-4eab-8bfa-f79634f6602d
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P31
     name: Baseline on the least capable environment; richer infrastructure is an optional layer
-    statement: The core loop works with only the least capable supported environment (a static host serving files and the private data store), with no server of the deployment's own. A feature that needs more (custom headers, path rewrites, a proxy, a relay, a push sender) is an optional layer above that baseline, and the app works, honestly degraded, without it. A choice made only because the baseline lacks a server is provisional, and is revisited when an optional layer can carry the richer mechanism. The baseline assumes the private store has CI that folds and builds the data (R12); a source without CI is a stated limit of pluggable sources.
-    rationale: 'Comparator (loop 1). Rejected alternatives show it: D102 picks a scoped token over OAuth device flow because device flow ''would need a proxy''; D83 hash routing ''works on any static host with relative paths''; D187 one relative-path build on any static host; D112 ''Git works alone if everything else is down''; D130/D131 push sender is an optional server-based piece; D135 offline .ics alongside D136''s feed written by CI, not a server. Revised (consistency review M16): the closing "prefer no extra server" sentence hardened a choice its source records as provisional, so a baseline-forced choice is now marked provisional instead; the CI assumption is stated because the core loop depends on it (R12, D105).'
+    statement: The core loop works with only the least capable supported environment (a static host serving files and the private data store), with no server of the deployment's own. A feature that needs more (custom headers, path rewrites, a proxy, a relay, a push sender) is an optional layer above that baseline, and the app works, honestly degraded, without it. A choice made only because the baseline lacks a server is provisional, and is revisited when an optional layer can carry the richer mechanism. Where the private store has CI, that CI folds and builds the data (R12); where it has none, each device folds the log itself with the same core fold, so a source without CI gives up only the bundle built ahead, not the core loop.
+    rationale: 'Comparator (loop 1). Rejected alternatives show it: D102 picks a scoped token over OAuth device flow because device flow ''would need a proxy''; D83 hash routing ''works on any static host with relative paths''; D187 one relative-path build on any static host; D112 ''Git works alone if everything else is down''; D130/D131 push sender is an optional server-based piece; D135 offline .ics with no server. Revised (consistency review M16): the closing "prefer no extra server" sentence hardened a choice its source records as provisional, so a baseline-forced choice is now marked provisional instead; the CI assumption is stated because the core loop depends on it (R12, D105). Generalized (second fix round, R3): a source without CI is folded on each device rather than called a limit, so the principle no longer narrows pluggable sources to hosts with CI.'
     maps_to:
       - travel-app:U3
       - travel-app:U4
@@ -2672,6 +2809,7 @@ principles:
       - travel-app:P25
     tags:
       - claude-call
+      - derived-from-decisions
       - architecture
       - deployment
       - sync
@@ -2702,6 +2840,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 3495758c-56c4-4976-96bd-88c22b84c974
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them. R3: a source without CI is folded on each device instead of being a stated limit; drops the citation of the declined D136.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 8cf44b0f-ddcc-4a61-a1e8-007212fafff4
         date: '2026-12-01T03:31:26.467Z'
@@ -2719,6 +2863,14 @@ principles:
         updates_reviewed:
           - f761b45f-2e07-4f7a-83ca-eb17583286d6
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 5b39249d-951e-46fe-96eb-105cf9c7ff49
+        date: '2026-12-02T02:49:31.415Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3495758c-56c4-4976-96bd-88c22b84c974
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P32
     name: One durable source of truth; faster channels only accelerate
     statement: Exactly one durable store is the source of truth. Every faster channel (live relay, push, peer link, cache) is an accelerator that carries a signal or a copy, never authority. Losing an accelerator costs only latency, and nothing is considered done, delivered or retired until the source of truth has it.
@@ -2730,6 +2882,7 @@ principles:
       - travel-app:G9
     tags:
       - claude-call
+      - derived-from-decisions
       - sync
       - edits
     origin:
@@ -2753,6 +2906,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 0dacaf2f-bfa2-4b4c-9a26-12635374a911
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: a7a44487-93db-4764-9cb2-623b2b93d5e7
         date: '2026-12-02T02:02:45.381Z'
@@ -2762,9 +2921,17 @@ principles:
         updates_reviewed:
           - a1e630ce-0067-4ad9-ad6e-5f4d2a2e8f8b
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: f97d33ff-3adb-42d9-b8aa-0e8e72c69b48
+        date: '2026-12-02T02:49:32.982Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 0dacaf2f-bfa2-4b4c-9a26-12635374a911
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P33
-    name: Grant the narrowest credential
-    statement: Every credential is scoped to the least it needs (one repository, one topic root, the minimum permissions) and expires or can be rotated. When a feature would widen a device's credential, move that work to a place that already holds the wider one instead.
+    name: 'Retired: reclassified as R27'
+    statement: RETIRED -- reclassified as a rule, R27, which carries its first sentence; the relocation clause was dropped (it defended the declined D136). This entry is a tombstone, not guidance; its id is never reused.
     rationale: Comparator (loop 1). D102 (PAT scoped to the data repo, contents and metadata only, expiring within a year), D136 ('the phone's PAT stays single-repo', so the feed is written by data-repo CI), D113 (per-user broker ACLs, one topic root per user), D131 (VAPID key only in the sender's own environment).
     maps_to:
       - travel-app:V11
@@ -2801,6 +2968,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: e06a6c48-1dcc-4cfc-aa38-7dd235c32949
+        date: '2026-12-02T02:49:00.739Z'
+        rationale: 'Second fix round, m14 and R2: reclassified as rule R27, without the relocation clause.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: e2991a0f-3d63-422f-a9fc-aaa28586a1f3
         date: '2026-12-01T03:31:27.327Z'
@@ -2818,6 +2991,7 @@ principles:
         updates_reviewed:
           - 154fa180-4f62-4218-aa63-91bce82abfea
         note: 'Owner review 2026-12-01, sheet item 7 applied: join codes and credentials.'
+    status: deprecated
   - id: P34
     name: Merge at the finest independent granularity
     statement: Record and reconcile changes at the smallest unit a user edits independently (a field, a list item with a declared identity, a setting key), so unrelated edits never collide and a conflict only ever concerns the same unit. Keep what a smarter policy would later need.
@@ -2828,6 +3002,7 @@ principles:
       - travel-app:V1
     tags:
       - claude-call
+      - derived-from-decisions
       - edits
       - data
       - settings
@@ -2845,6 +3020,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: e44d8de1-65a5-46cd-b88b-0c01ebce05ea
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: a5ecc677-ad56-4669-95b6-a112295a2382
         date: '2026-12-02T02:02:46.586Z'
@@ -2854,10 +3035,18 @@ principles:
         updates_reviewed:
           - ed4f59c3-654a-4de5-8b66-f073fd2e85e9
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 6eb8149d-9c70-4b96-84c3-cbc159e4a689
+        date: '2026-12-02T02:49:34.582Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - e44d8de1-65a5-46cd-b88b-0c01ebce05ea
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P35
     name: Data stays legible to a person and to git
-    statement: Data a person authors or reviews (stored records, ops, IDs) stays readable in a text editor and meaningful in a line-based git diff. Prefer plain text formats a person can write and review by hand over opaque, binary or machine-only encodings, even when the opaque one is more powerful. Privacy (V11) ranks above legibility, so encrypting data does not break this principle.
-    rationale: 'Comparator (loop 1). D128 rejects CRDTs: ''Heavy, and their documents are opaque in git''; D7 IDs are ''readable, stable, typed references that a person can write by hand''; DESIGN-v20 §11 ops are newline-terminated JSON lines; G2 markdown for long-form text. Scoped (consistency review item 3) to what a person authors or reviews, with privacy ranked above legibility, so it no longer argues against encryption.'
+    statement: Data a person authors or reviews (stored records, ops, IDs) stays readable in a text editor and meaningful in a line-based git diff. Prefer plain text formats a person can write and review by hand over opaque, binary or machine-only encodings. Privacy (V11) ranks above legibility, so encrypting data does not break this principle.
+    rationale: 'Claude''s call: G2 asks for JSON with markdown for long-form text, and clarity (V9) asks that what a person reads be unambiguous; data a person can read and diff is data they can check and fix by hand. Examples, not sources: D7 (readable IDs), ops as JSON lines (DESIGN-v20 §11), D128 and D67 (opaque or unreadable alternatives rejected). Scoped (consistency review item 3) to what a person authors or reviews, with privacy ranked above legibility, so it no longer argues against encryption.'
     maps_to:
       - travel-app:G2
       - travel-app:V9
@@ -2886,6 +3075,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 8559a6aa-c954-45fa-980a-1b91ceb7c723
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R6: grounded again on G2 and V9 instead of the decisions it was cited for, and drops the clause shaped to D128''s rejection of replicated types.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 3851f7bf-489a-4609-aa72-02ac18c77967
         date: '2026-12-01T03:31:28.232Z'
@@ -2903,9 +3098,17 @@ principles:
         updates_reviewed:
           - b8ca86c8-d7b8-4e23-9ee7-82ebd4a6d143
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 3cbc1b2a-1e47-4e44-b50d-2d175bc50505
+        date: '2026-12-02T02:49:36.183Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8559a6aa-c954-45fa-980a-1b91ceb7c723
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P36
     name: Transitions are atomic and happen only after validation
-    statement: A new state (a bundle, a fold, a cache, an imported file, a delivered op) replaces the old one only after it validates, and in one step; until then the last good state stays in use. A partial or failed transition leaves the previous state intact.
+    statement: 'A new state (a bundle, a fold, a cache, an imported file, a delivered op) replaces the old one only after it validates, and in one step; until then the last good state stays in use. A partial or failed transition leaves the previous state intact. The check: a transition interrupted at any step, or fed input that fails validation, leaves the previous state in use.'
     rationale: 'Comparator (loop 1). D81 (''validates any fetched bundle and swaps it in atomically''; ''a bad bundle never replaces a good one''), D105 (atomic two-branch push: ''main never advances without its bundle''), D124 (an op retires only after this device''s own write succeeded).'
     maps_to:
       - travel-app:P25
@@ -2914,6 +3117,7 @@ principles:
       - travel-app:U4
     tags:
       - claude-call
+      - derived-from-decisions
       - architecture
       - sync
     origin:
@@ -2944,6 +3148,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 4200bf30-76fc-4abe-9b88-e80c0a1a9e54
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them. m14: gains a stated check; it stays a principle because it describes what the product does, which the category tests keep out of rules.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 8caf2d65-ebad-4bab-8df8-29f567200b1d
         date: '2026-12-02T02:02:48.806Z'
@@ -2953,6 +3163,14 @@ principles:
         updates_reviewed:
           - d2b5515b-b47e-4217-b3cf-6e6aad55ab51
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: ed37d80b-f4bb-43b0-8c65-9a5603c52fc9
+        date: '2026-12-02T02:49:37.766Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 4200bf30-76fc-4abe-9b88-e80c0a1a9e54
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P37
     name: Language-neutral contracts
     statement: Formats, schemas and expression languages that cross a component boundary are language-neutral and have more than one implementation, rather than being defined by one programming language's library.
@@ -2964,6 +3182,7 @@ principles:
       - travel-app:G2
     tags:
       - claude-call
+      - derived-from-decisions
       - architecture
       - validation
     origin:
@@ -2981,6 +3200,21 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 3be4c390-0641-4256-9863-d7b0d93366d5
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 45b16549-702d-4a4a-acbc-9a68bd297052
+        date: '2026-12-02T02:49:39.378Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 3be4c390-0641-4256-9863-d7b0d93366d5
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P38
     name: One writer per machine-written namespace
     statement: Every file, folder or namespace that a machine writes (a device's op files, the CLI's relayed file, CI's folded tables and bundle, one user's overlay) has exactly one writer, and other writers add their own namespace instead of writing into it. Shared things change only through the single writer or an explicit promotion. The named exception is authored files (trips, kits, roles, relations and the like) - a person or an AI assistant may edit them directly, and CI also folds authoring ops into them; the validator runs either way.
@@ -2992,6 +3226,7 @@ principles:
       - travel-app:C17
     tags:
       - claude-call
+      - derived-from-decisions
       - option-pick
       - data
       - sync
@@ -3016,6 +3251,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 5c7100ee-cf74-4c72-bbc6-ba5465468e10
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: e32215b9-bf44-45b2-acfa-1742671e73dd
         date: '2026-12-02T02:02:50.013Z'
@@ -3033,10 +3274,18 @@ principles:
         updates_reviewed:
           - 490dcceb-aefb-4b4c-a279-95a85a09c8b2
         note: 'Owner review 2026-12-01, sheet item 8 applied: direct edits to authored files.'
+      - id: dd065cbb-9363-4e83-8d9f-19e7db67837c
+        date: '2026-12-02T02:49:40.943Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5c7100ee-cf74-4c72-bbc6-ba5465468e10
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P39
     name: Every shortcut has a manual path that is always there
     statement: 'Any automatic, shortcut, optional or one-time path (detection, a tab bar, a first-run page, a subscribed feed, a relay) has an equivalent manual path the user can always reach. Turning off, losing or skipping the shortcut never strands a feature, a page or a setting. The check: with each shortcut turned off, lost or skipped, the same feature, page or setting is reachable through Settings or the app''s ordinary navigation.'
-    rationale: Comparator (loop 2). D150 ('turning tabs off never strands anything'), D178 ('detection is foreground-only, so manual entry must always exist'), D164 (first-run page, 'everything on it repeated in Settings'), D135 alongside D136 (offline .ics alongside a subscribed feed). V5 covers stranded data and P25 covers failures; neither covers stranding the user's access to a feature. The closing check (consistency review M18) turns "can always reach" into something a review can test.
+    rationale: Comparator (loop 2). D150 ('turning tabs off never strands anything'), D178 ('detection is foreground-only, so manual entry must always exist'), D164 (first-run page, 'everything on it repeated in Settings'), D135 alongside D206 (offline .ics alongside the opt-in feed). V5 covers stranded data and P25 covers failures; neither covers stranding the user's access to a feature. The closing check (consistency review M18) turns "can always reach" into something a review can test.
     maps_to:
       - travel-app:V4
       - travel-app:V5
@@ -3045,6 +3294,7 @@ principles:
       - travel-app:G12
     tags:
       - claude-call
+      - derived-from-decisions
       - ui
     origin:
       - id: c77cc701-809d-4337-a069-db4424d8b78f
@@ -3060,6 +3310,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: c51e58b4-4921-4d48-8c83-8e00550002f5
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them. Drops the citation of the declined D136.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 2a9f77b5-cf75-4aa0-87ef-2a9c536d6a61
         date: '2026-12-01T03:32:26.396Z'
@@ -3069,6 +3325,14 @@ principles:
         updates_reviewed:
           - fd68e4b4-1255-442e-b7d8-7a2005724666
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: 73cb8c00-2f09-4a59-b421-5064162b1fee
+        date: '2026-12-02T02:49:42.473Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c51e58b4-4921-4d48-8c83-8e00550002f5
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P40
     name: Declare once, generate the interface
     statement: A user-tunable thing (a setting, a parameter, a collection, a widget prop) declares its type, default and description once, and the UI for it is generated from that declaration. Prefer generated, typed controls over hand-built screens per item and over asking the user to edit expressions or raw text; keep a raw view as an escape hatch.
@@ -3081,6 +3345,7 @@ principles:
       - travel-app:V3
     tags:
       - claude-call
+      - derived-from-decisions
       - ui
       - settings
     origin:
@@ -3104,6 +3369,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 6cd3782a-6bc3-4811-8d0b-a1657f484a7b
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: e81d67ba-98a8-41cd-b16e-d0df86d93735
         date: '2026-12-02T02:02:51.214Z'
@@ -3113,6 +3384,14 @@ principles:
         updates_reviewed:
           - e3f2cdbe-281d-4764-a1ad-b95aa305639c
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: dfcf1d9f-a438-4146-8cf1-834e05c235ba
+        date: '2026-12-02T02:49:44.052Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 6cd3782a-6bc3-4811-8d0b-a1657f484a7b
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P41
     name: Catch mistakes before run time
     statement: Prefer the form a machine can check before anything runs (static types, typed structures, compile-time or build-time checks, lints) over a form whose mistakes only show while running. Prefer typed structures over conventions encoded in strings.
@@ -3125,6 +3404,7 @@ principles:
       - travel-app:G2
     tags:
       - claude-call
+      - derived-from-decisions
       - architecture
       - validation
     origin:
@@ -3142,6 +3422,21 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 701a0f7d-6c84-4978-ae6b-327b36777f1d
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 83619a63-855c-4461-8b88-8f3003380cde
+        date: '2026-12-02T02:49:45.631Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 701a0f7d-6c84-4978-ae6b-327b36777f1d
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P42
     name: Declare facts at their source; let applicability fall out
     statement: State a need, effect or consequence once, on the thing that has it, and compute what applies from what is present. Prefer that over writing conditions at each place that consumes it. A hand-written condition is an escape hatch for what declared facts can't express, and one that repeats what the declarations already decide is flagged.
@@ -3154,6 +3449,7 @@ principles:
       - travel-app:G1
     tags:
       - claude-call
+      - derived-from-decisions
       - gear
       - tasks
       - data
@@ -3178,6 +3474,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 8dd72d28-bc02-473d-8f37-f986db59b463
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 5e13fd2a-c93e-4881-9028-f81b47808f2f
         date: '2026-12-02T02:02:52.368Z'
@@ -3187,6 +3489,14 @@ principles:
         updates_reviewed:
           - 5e496301-fe1a-4830-bd4b-befd3efa7548
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: b1c34792-1983-44dd-acd4-b5e1b74bee9b
+        date: '2026-12-02T02:49:47.206Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8dd72d28-bc02-473d-8f37-f986db59b463
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P43
     name: Readers get whole, validated snapshots
     statement: When many readers need a consistent view of shared state, publish it as one versioned, validated snapshot that a reader fetches, caches and swaps as a unit, plus what is needed to lay newer local changes on top. Prefer that over readers assembling state from many separately fetched pieces.
@@ -3199,6 +3509,7 @@ principles:
       - travel-app:V5
     tags:
       - claude-call
+      - derived-from-decisions
       - architecture
       - sync
     origin:
@@ -3235,6 +3546,12 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: b8aa2600-1f89-4698-b6c3-8b0b1d2e3596
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 3779b927-5722-4899-b075-40df768dc290
         date: '2026-12-01T03:31:29.112Z'
@@ -3252,9 +3569,17 @@ principles:
         updates_reviewed:
           - 0823b0ca-2eed-4451-b7fb-c1e2cdb9eaca
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 4f0d0840-8ef6-42b8-b2d7-65443099f7e8
+        date: '2026-12-02T02:49:48.788Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - b8aa2600-1f89-4698-b6c3-8b0b1d2e3596
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P44
-    name: Prove the whole loop thinly before widening any part
-    statement: The first build after the spikes is a thin slice through every layer (data, core, tooling, CI, sync and UI) that completes the core loop end to end for one narrow case, with only the minimum seams. Later phases widen features on top of a working loop. Prefer that over finishing one layer fully before the next exists.
+    name: 'Retired: folded into P10'
+    statement: 'RETIRED -- folded into P10, which now carries the thin-slice sentence. This entry is a tombstone, not guidance; its id is never reused. Why: it only restated D193 as guidance.'
     rationale: 'Comparator (loop 3). The fresh-eyes reading listed ''v0 scope and phase order are not listed''. D193 (''Phase 1 is one trip, offline, with ticks and ratings round-tripping through git'': core, CLI subset, data CI, app with github source, service worker, outbox, ''UI foundations (the minimum seam set)'', one trip page; DESIGN-v20 §21 ''Done when: in airplane mode, the trips render ... back online, the ops reach travel-data; CI folds them, and the bundle updates''), D195 (phases 2 to 4 widen live push, things to do, authoring), D192 (spikes cover each risky layer first).'
     maps_to:
       - travel-app:P10
@@ -3280,6 +3605,13 @@ principles:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 01b5b31d-ed8f-42d0-8c99-ed3e63c03f8a
+        date: '2026-12-02T02:49:00.739Z'
+        rationale: 'Second fix round: P44 restated D193 as guidance, so it is folded into P10.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    status: deprecated
   - id: P45
     name: No privileged classification
     statement: No single way of organizing things is privileged. Hierarchies, tags, kits, placements and categories are equal lenses, and the user can group by any of them.
@@ -3408,11 +3740,17 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
-    rationale: 'Restates the owner''s guidance library heuristic H8 (buy reversibility), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s. Kept because two decisions rest on it: D102 (a device token now, OAuth rejected only for now) and D186 (a free climate service now, swappable for a paid one).'
+    rationale: Restates the owner's guidance library heuristic H8 (buy reversibility), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
     updated_by:
       - id: 47806c07-f251-4e2b-94a8-ad303f29d670
         date: '2026-12-02T02:16:22.662Z'
         rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 92f62bbd-4714-4131-a24f-35a095fc14f0
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R9: grounded only in the owner''s upstream heuristic, not in the decisions that rest on it.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -3425,6 +3763,14 @@ principles:
         updates_reviewed:
           - 47806c07-f251-4e2b-94a8-ad303f29d670
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+      - id: e5e92391-c8e2-4b84-8421-84def17a0d1a
+        date: '2026-12-02T02:49:50.361Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 92f62bbd-4714-4131-a24f-35a095fc14f0
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P49
     name: Lazy-load what first render doesn't need
     statement: Load large optional code only after first render or on first use.
@@ -3459,7 +3805,7 @@ principles:
           - 5edf0de9-253b-422a-ac62-56d5e2497acb
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: P50
-    name: Offline-friendly third parties only
+    name: Prefer offline-friendly third parties
     statement: Prefer third-party sources that need no key or token and whose results can be stored for offline use.
     tags:
       - claude-call
@@ -3489,6 +3835,12 @@ principles:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: ad64f3d9-d054-41e6-ad00-60a419167e26
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, m16: the name said "only" while the statement says "prefer".'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     rationale: 'Claude''s call: a source that needs no key and can be cached keeps working offline (U4) and needs no secret. Generalizes D183, D184 and D186.'
     reviewed_by:
       - id: f0914ebd-96bc-4aa9-bc0b-bc1d8f1dfb85
@@ -3499,6 +3851,14 @@ principles:
         updates_reviewed:
           - 611c0989-c454-4f3e-b10f-2029b231ccc9
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+      - id: 14a44c7d-cf32-4929-be6f-84d5125fc656
+        date: '2026-12-02T02:49:51.936Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - ad64f3d9-d054-41e6-ad00-60a419167e26
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: P51
     name: Encrypt everything that can be encrypted; trust servers as little as possible
     statement: Encrypt as much as possible, dates and times included, and design so that no server needs to be trusted with what it carries. Nothing leaves the private store as plaintext except what a user opts in to sharing. Timing and correlation (when something is sent, how big it is, where it goes) count as leaks, and are reduced (fixed time slots, padding) where they can't be removed. A server that must still be trusted is named as a stated limit, with a direction to remove that trust. The check, so a review can end - every place data leaves the device or the private store is listed with what an outside party can read there, and every readable item on that list is either opted in by the user or a named limit.
@@ -3884,10 +4244,9 @@ rules:
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
     rationale: 'Claude''s call: the strict CSP forbids runtime code generation (C8), and an app that never generates code can''t be made to run injected code. D74 and D98 follow it.'
   - id: R11
-    name: Each device writes only its own files
-    statement: A device writes only its own op files, keyed by an install-unique device ID, and never adopts another device's file.
+    name: Each device writes only its own op stream
+    statement: A device appends only to op streams keyed by its own install-unique device ID, and never adopts another device's stream. How a stream is laid out in a source (files, part files, sizes) is that source adapter's decision.
     maps_to:
-      - travel-app:C6
       - travel-app:C13
       - travel-app:V5
     tags:
@@ -3900,11 +4259,17 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
-    rationale: 'Claude''s call (review rounds 1-5): the contents API conflicts on parallel writes to one file (C6) and offline devices share no counter (C13), so each device owns its own files. D103, D104 and D108 follow it.'
+    rationale: 'Claude''s call: offline devices share no counter (C13), so the only writer that can order a stream''s lines is the device that owns it - P38''s one writer per machine-written namespace, applied to ops. Generalized (second fix round, R5): one git host''s contents API (C6) now shapes only the git adapter''s file layout (D103, D104, D108).'
     updated_by:
       - id: 29f3d72d-0873-41bf-b134-ab7ffdea6891
         date: '2026-12-02T02:16:22.662Z'
         rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10: every element carries a provenance tag).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 69630f97-4302-49e8-9460-86837b9cb767
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R5: generalized from one git host''s contents API to per-device op streams; the file layout is the source adapter''s decision.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -3917,9 +4282,17 @@ rules:
         updates_reviewed:
           - 29f3d72d-0873-41bf-b134-ab7ffdea6891
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+      - id: 2d47cd47-abe2-49ff-be21-e4341bb360eb
+        date: '2026-12-02T02:49:53.481Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 69630f97-4302-49e8-9460-86837b9cb767
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: R12
     name: Only CI commits folded data
-    statement: Outside a v0 log rebase (D9), only the data repository's CI commits folded tables and folded authored files; local folds are previews.
+    statement: 'Outside a v0 log rebase (D9), where the private store has CI, only that CI commits folded tables and folded authored files, and local folds are previews. A store without CI has no committed folded output: each device folds the log itself (P31).'
     maps_to:
       - travel-app:G9
       - travel-app:V3
@@ -3942,6 +4315,12 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 009f592e-820b-4bda-91ba-fa6d2beee6df
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R3: scoped to stores that have CI; a store without CI has no committed folded output, each device folds the log (P31).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: a4dbbd40-328a-4630-99db-5cda8abf87e1
         date: '2026-12-02T02:08:34.893Z'
@@ -3951,6 +4330,14 @@ rules:
         updates_reviewed:
           - affc96d7-53cc-441f-9fe7-72289e3cbf82
         note: 'Owner review 2026-12-01, sheet item 6 applied: the owner''s git requirements and L0''s call within them.'
+      - id: ae9cac00-a32f-4b2f-9ca3-762b253bd7b6
+        date: '2026-12-02T02:49:55.039Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 009f592e-820b-4bda-91ba-fa6d2beee6df
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: R13
     name: Stored data carries its schema version
     statement: Persisted data, ops and stored changes carry a schema version, and the app refuses data newer than it understands, saying why.
@@ -4146,6 +4533,7 @@ rules:
       - travel-app:V11
     tags:
       - claude-call
+      - derived-from-decisions
       - architecture
       - extensions
     origin:
@@ -4155,6 +4543,22 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 4f24f98e-883a-4917-955e-7b473ce561d0
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 89dd9161-7234-4ef3-9445-693174111bcd
+        date: '2026-12-02T02:49:56.609Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 4f24f98e-883a-4917-955e-7b473ce561d0
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: R20
     name: Sync traffic through an intermediary is end-to-end encrypted
     statement: Sync traffic that crosses a relay, a push service or a peer link is end-to-end encrypted and bound to its destination, so the intermediary carries only ciphertext. Service credentials protect the service, not the data.
@@ -4215,7 +4619,7 @@ rules:
   - id: R21
     name: Nothing older or machine-made overwrites a person's newer edit
     statement: 'A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall) or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill only what is unset, and the person''s own pending edits are always shown on top of synced state. A person''s edit includes one made through a tool on their behalf (an AI assistant, a text editor, the CLI); a machine-produced value is one no person chose. A change that was made without seeing a person''s edit (the value it was made against differs from the current one), and can''t be shown to be newer than that edit, is held for the person, not applied over it. Exempt: a one-shot transform or log rebase that ships with a breaking v0 version (U11, D77, D9) changes the data''s shape and is reviewed as a change to the data, so it is not a machine-produced value in this sense.'
-    rationale: 'Comparator (loop 2). Derived from V4 and V5. D84 (''a reinstalled or lagging device never loses or regresses a tick''; the app folds the bundle with its local outbox), D161 (migrations map an old key only ''when the new key is unset''; ''no stale device overwriting a newer edit''), D164 (home zone ''prefilled from the device; its only writer, and only while unset''), D185 (seeded values ''never overwrite user edits''). The v0 transform exemption (consistency review M18) keeps the rule from catching the owner-run one-shot transforms that X4 and D77 call for. Claude''s call (second fix round, F2): who chose the value decides whether it is a person''s, not which program wrote it, and a change that never saw the current value can''t claim to be newer than it.'
+    rationale: 'Comparator (loop 2). Derived from V4 and V5. D84 (''a reinstalled or lagging device never loses or regresses a tick''; the app folds the bundle with its local outbox), D161 (migrations map an old key only ''when the new key is unset''; ''no stale device overwriting a newer edit''), D164 (home zone ''prefilled from the device; its only writer, and only while unset''), D185 (seeded values ''never overwrite user edits''). The v0 transform exemption (consistency review M18) keeps the rule from catching the one-shot transforms that U11 and D77 call for. Claude''s call (second fix round, F2): who chose the value decides whether it is a person''s, not which program wrote it, and a change that never saw the current value can''t claim to be newer than it.'
     maps_to:
       - travel-app:V4
       - travel-app:V5
@@ -4223,6 +4627,7 @@ rules:
       - travel-app:G9
     tags:
       - claude-call
+      - derived-from-decisions
       - edits
       - settings
       - sync
@@ -4265,6 +4670,12 @@ rules:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 9b3d7be2-b83c-4b90-9ddf-0d0508dac170
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them. Fixes a stale reference (X4 is now U11; the transform is not owner-run).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 0ab92ee1-4e44-4093-9ba1-6b6fd4a018a9
         date: '2026-12-01T03:32:27.219Z'
@@ -4298,6 +4709,14 @@ rules:
         updates_reviewed:
           - be6072e5-82e8-41e6-b896-639260596a7e
         note: 'Second fix round, M3/M4/F1/F2/R1: checked against H13, D121-D124 and R21.'
+      - id: 6bf3456f-0357-4d88-b527-0c0a4f9f7231
+        date: '2026-12-02T02:49:58.249Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 9b3d7be2-b83c-4b90-9ddf-0d0508dac170
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: R22
     name: Kinds of things are registered data, not code branches
     statement: Entity types, vocabularies, relation types, behaviors and lookup tables are declared as data or registrations. Core code has no per-type branches, so a new kind of thing is a registration or a data entry, never a code change in the core.
@@ -4444,6 +4863,41 @@ rules:
         updates_reviewed:
           - 999bc629-b34c-4cd1-aadb-afb254be2ccb
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
+  - id: R26
+    name: Local checks equal CI checks
+    statement: The checks run before a merge are the same check set CI runs, so problems surface locally first and CI confirms.
+    rationale: 'Owner: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals", and travel-data docs/design/DECISIONS-v16.md, section "The owner''s stated requirements on git and process (collected 2026-12-01)", "Pull requests and local merges". Claude''s call: running CI''s own check set locally is how both hold at once. Reclassified from P28 (second fix round, m14): it is unconditional practice that can be checked, so a rule.'
+    tags:
+      - owner-rationale
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C24
+      - travel-app:V1
+    origin:
+      - id: ab2972af-6b33-4728-8759-ebad0bf5836d
+        date: '2026-12-02T02:48:43.088Z'
+        note: Imported from 2026-12-01-guidance-shape.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: R27
+    name: Grant the narrowest credential
+    statement: Every credential is scoped to the least it needs (one repository, one topic root, the minimum permissions) and expires or can be rotated.
+    rationale: 'Claude''s call: a credential that can do less leaks less when lost (V11), and expiry bounds how long a lost one works. Seen in D102 (a token for the data repository only, expiring), D113 (one topic root per user) and D116 (no data credential in a join code). Reclassified from P33 (second fix round, m14), with its relocation clause dropped (R2): that clause was written to defend D136, which was declined, and moving work between places must now pass P51''s check instead.'
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:V11
+      - travel-app:G7
+    origin:
+      - id: d7355d13-0b09-4b91-bdb8-146ff324e94b
+        date: '2026-12-02T02:48:43.088Z'
+        note: Imported from 2026-12-01-guidance-shape.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
 heuristics:
   - id: H1
     name: 'Retired: reclassified as P46'
@@ -4502,11 +4956,10 @@ heuristics:
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
   - id: H3
     name: Make technical calls from stated values
-    statement: If the owner's stated goals, values and requirements decide a technical question, the agent decides it from them and records the rationale. If they leave more than one reasonable answer, the agent picks one, writes the guiding-element change that would make the pick follow, and puts that change to the owner as the value trade-off it settles, never the architecture behind it.
+    statement: If the owner's stated goals, values and requirements decide a technical question, the agent decides it from them and records the rationale. If they leave more than one reasonable answer, the agent picks one, records it as its own call, and puts the value trade-off that separates the answers to the owner (U15 a); a guiding element that settles that trade-off is written from his answer, not from the pick. A guiding element generalized from decisions instead is tagged derived-from-decisions and is not counted as support for the decisions it came from.
     maps_to:
-      - travel-app:P26
-      - travel-app:P20
       - travel-app:U15
+      - travel-app:P20
     tags:
       - owner-rationale
       - process
@@ -4517,7 +4970,7 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
-    rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals", and DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay"
+    rationale: 'see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals", and DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay". Tightened (second fix round, R4), Claude''s call: an element written to make a pick follow can''t then be cited as the reason for that pick.'
     updated_by:
       - id: e1bd38b9-b0ed-4aa1-90e4-9b8502140c3f
         date: '2026-12-02T02:13:47.628Z'
@@ -4532,6 +4985,19 @@ heuristics:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: d8ea2ae0-8c4d-485f-af04-727a2066c605
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: a guiding element now follows from a value trade-off the owner answers, not from the agent''s pick; one generalized from decisions is tagged and not counted as support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 19647e29-0564-494f-8be4-887c2e0d9889
+        date: '2026-12-02T02:49:00.739Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: c647c042-747c-425b-9121-5a32c8d2fbae
         date: '2026-12-02T02:13:53.262Z'
@@ -4541,6 +5007,14 @@ heuristics:
         updates_reviewed:
           - e1bd38b9-b0ed-4aa1-90e4-9b8502140c3f
         note: 'Owner review 2026-12-01, sheet items D and 13, chat reply 4 and the process answer applied: the owner''s role.'
+      - id: e7d78afe-402e-4a96-9f35-762db295c3ac
+        date: '2026-12-02T02:49:59.858Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - d8ea2ae0-8c4d-485f-af04-727a2066c605
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: H4
     name: 'Retired: reclassified as P47'
     statement: 'RETIRED -- reclassified as a principle, P47, which carries the text unchanged. This entry is a tombstone, not guidance; its id is never reused. Why: Choosing still weighs soft preferences (what is plausible, cheap, large or preferable), so it fails the hard/soft test a heuristic must pass and is a principle.'
@@ -4600,6 +5074,12 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 647ee402-4287-4bba-bbb7-2611ae456048
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R7: gives the reason for "half" instead of resting on the two decisions that meet it.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: d555eb94-210c-4bee-809f-e86856be7d90
         date: '2026-12-02T02:02:35.192Z'
@@ -4617,7 +5097,15 @@ heuristics:
         updates_reviewed:
           - 1c649939-5aa7-4874-aee3-593c13fe0ee2
         note: 'Owner review 2026-12-01, sheet item 10 applied: every element carries a provenance tag taken from the design documents.'
-    rationale: 'Claude''s call: thresholds well inside a hard limit leave room for normal growth. D85 fails the bundle at 8 MB against a 100 MB raw limit and warns at 2 MB; D103 rolls an op file over at 512 KB against a 1 MB limit.'
+      - id: bfe5036a-62c4-4d26-a712-461e20d7ad82
+        date: '2026-12-02T02:50:01.447Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 647ee402-4287-4bba-bbb7-2611ae456048
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
+    rationale: 'Claude''s call: at half the limit, the measured value can double between two checks (a trip twice the size, a burst of offline ops) before it meets the hard limit, and the warning comes earlier still; each decision picks its own figure at or under half. D85 fails the bundle at 8 MB against a 100 MB raw limit and warns at 2 MB; D103 rolls an op file over at 512 KB against a 1 MB limit.'
   - id: H6
     name: Pin dependencies at least two weeks old
     statement: Pin every library to an exact version released at least two weeks earlier, skipping releases too new to have been tested in the wild.
@@ -4764,6 +5252,7 @@ heuristics:
       - travel-app:V9
     tags:
       - claude-call
+      - derived-from-decisions
       - data
     origin:
       - id: 403f19ff-4bf9-4174-b028-99c1e3eadf97
@@ -4772,6 +5261,22 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 7b80bb8e-7295-44e6-92aa-3cfd20d5e724
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 070743fe-ac6f-4b1b-a76e-9f59a0ac1b27
+        date: '2026-12-02T02:50:02.933Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 7b80bb8e-7295-44e6-92aa-3cfd20d5e724
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: H12
     name: Separate identity from ordering
     statement: If records from several devices must be identified, use the ID only for identity and dedupe. If they must be ordered or compared for recency, use a logical or hybrid clock that survives a wrong device clock, never the device's wall clock alone, and bound how far ahead of the receiving clock a stamp may be, since a hybrid clock alone does not stop a clock that runs fast.
@@ -4781,6 +5286,7 @@ heuristics:
       - travel-app:V5
     tags:
       - claude-call
+      - derived-from-decisions
       - edits
       - sync
     origin:
@@ -4797,6 +5303,12 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 2374e2f3-a041-41d7-a9e0-89a32ca85e04
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: c765a8e2-aa9c-4a4f-a644-d52aa8fa18aa
         date: '2026-12-02T02:06:55.243Z'
@@ -4806,6 +5318,14 @@ heuristics:
         updates_reviewed:
           - 0946394d-2fad-4356-94ee-19a1d7d5c8de
         note: 'Owner review 2026-12-01, sheet items 3 and 4 applied: machine-made values and the home zone.'
+      - id: 83d499e9-2f33-4781-a99e-d0cbdd4b4cad
+        date: '2026-12-02T02:50:04.363Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 2374e2f3-a041-41d7-a9e0-89a32ca85e04
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: H13
     name: Authored mistakes fail loudly; streamed ones are quarantined
     statement: If invalid input has a person who can fix it at write time (an authored file, a config being built), fail hard where they see it. If it arrives asynchronously from many writers (ops, relay messages, imports), quarantine it, keep it, show it and retry it, so one bad item never blocks the rest.
@@ -4817,6 +5337,7 @@ heuristics:
       - travel-app:G9
     tags:
       - claude-call
+      - derived-from-decisions
       - validation
       - edits
     origin:
@@ -4840,6 +5361,12 @@ heuristics:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: c1a68b7d-2666-4b6d-ae58-34d9e5911e1d
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: b8a02601-8bb7-4426-9c09-3dfe53355f76
         date: '2026-12-02T02:02:30.715Z'
@@ -4849,10 +5376,18 @@ heuristics:
         updates_reviewed:
           - 9d68fda0-f443-4b9d-86bf-571a34f76d88
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: c0f3a8cc-1d31-4e0f-a6db-8230b99a4fae
+        date: '2026-12-02T02:50:05.803Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c1a68b7d-2666-4b6d-ae58-34d9e5911e1d
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: H14
     name: Dependency fitness checks
     statement: Before adopting a dependency, check that it runs under the strict CSP with no runtime code generation, is small for what it does, is maintained with no open critical advisories, and keeps its inputs readable. Small for what it does means its compressed size is close to the smallest candidate that meets the same needs; a larger one is chosen only for a capability the smaller lacks, and the decision names that capability. Prefer one that implements a spec with a second implementation available as a fallback behind the same seam, and count a fallback only if it passes these same checks. A candidate failing a check is rejected, however capable.
-    rationale: 'Comparator (loop 1). D67 rejections: @bufbuild/cel ''larger, and hits eval-style code'', JEXL ''stale, and hits eval'', filtrex ''compiles to JS'', expr-eval ''critical security advisories'', JSONLogic ''unreadable inline''. D82: FlexSearch ''bigger'', Fuse.js ''too new to pin''. Revised (consistency review M15, M18): a fallback that fails the CSP or size checks cannot stand in for the chosen implementation, so it no longer counts; ''small for what it does'' gets a comparison against the alternatives so a review can apply it.'
+    rationale: 'Comparator (loop 1). D67 rejections: @bufbuild/cel ''larger, and hits eval-style code'', JEXL ''stale, and hits eval'', filtrex ''compiles to JS'', expr-eval ''critical security advisories'', JSONLogic ''unreadable inline''. D82: FlexSearch ''bigger''. Revised (consistency review M15, M18): a fallback that fails the CSP or size checks cannot stand in for the chosen implementation, so it no longer counts; ''small for what it does'' gets a comparison against the alternatives so a review can apply it.'
     maps_to:
       - travel-app:C8
       - travel-app:H6
@@ -4861,6 +5396,7 @@ heuristics:
       - travel-app:C20
     tags:
       - claude-call
+      - derived-from-decisions
       - architecture
     origin:
       - id: ea9f938f-a885-4d3c-bbdb-253cb2c520a1
@@ -4876,6 +5412,12 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 87a9f50d-6983-422a-86b4-d69978e94f42
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them. M12: drops the Fuse.js reason that D82 disowned.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 434be673-5c34-431e-8544-b1910418a875
         date: '2026-12-01T03:31:30.889Z'
@@ -4885,6 +5427,14 @@ heuristics:
         updates_reviewed:
           - 16d55e01-d4eb-4571-b8a9-be8fae4459f8
         note: Agent check against the consistency review remedy; owner review of guidance still applies.
+      - id: abf458af-8425-4ce1-b4b9-5ac7b932b745
+        date: '2026-12-02T02:50:07.183Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 87a9f50d-6983-422a-86b4-d69978e94f42
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: H15
     name: Place times follow the place; personal routines follow the person
     statement: If a time is tied to a place or a scheduled event (a flight, an opening hour, a booking), resolve it in that place's zone. If it is tied to the person rather than a place (a time-only reminder, a daily routine, today, now), resolve it in the zone the device currently reports.
@@ -4896,6 +5446,7 @@ heuristics:
       - travel-app:U12
     tags:
       - claude-call
+      - derived-from-decisions
       - time
     origin:
       - id: 5d62127f-94a7-41ed-a408-13a6fe8ae60f
@@ -4918,6 +5469,12 @@ heuristics:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 07f5addb-c426-4eb4-8f4f-0d78500bf82a
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 407298b3-8339-4a4e-bc20-642813b7fe0a
         date: '2026-12-02T02:06:22.700Z'
@@ -4927,6 +5484,14 @@ heuristics:
         updates_reviewed:
           - 0cffccfb-d3d8-4fc0-87df-6abe5b902b65
         note: 'Owner review 2026-12-01, chat reply 1 and sheet item 5 applied: reminder semantics.'
+      - id: cb8cb177-1c45-4506-92b4-664266ec585d
+        date: '2026-12-02T02:50:08.592Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 07f5addb-c426-4eb4-8f4f-0d78500bf82a
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: H16
     name: Default to the most widely supported form
     statement: If a standard offers several valid forms and consumers differ in which they handle, default to the form the most consumers handle, and offer the richer forms as a setting. Treat a behavior common across consumers as the compatibility default, and do not shape the default around one consumer's quirks.
@@ -4939,6 +5504,7 @@ heuristics:
       - travel-app:V10
     tags:
       - claude-call
+      - derived-from-decisions
       - reminders
       - architecture
     origin:
@@ -4968,6 +5534,12 @@ heuristics:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: b49728b6-ae5d-4577-82ee-028439f827c1
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 3532807a-a4bd-4051-8c04-e65f28d4e286
         date: '2026-12-01T03:31:31.776Z'
@@ -4985,6 +5557,14 @@ heuristics:
         updates_reviewed:
           - 711ffda3-0952-442e-bf48-40c0a63c207c
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: ddd981e2-6b86-4779-b72e-b0348cea738c
+        date: '2026-12-02T02:50:09.996Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - b49728b6-ae5d-4577-82ee-028439f827c1
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: H17
     name: Move long machine strings by scan or file, not by typing
     statement: If a value is long and machine-generated (a token, a key, a join code, an exported theme or config), move it between devices by QR scan, file or share sheet, with paste as the fallback. Never require the user to type it.
@@ -4995,6 +5575,7 @@ heuristics:
       - travel-app:R8
     tags:
       - claude-call
+      - derived-from-decisions
       - sync
       - ui
     origin:
@@ -5004,6 +5585,22 @@ heuristics:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 1e1309ba-9857-416b-9afe-a01af671b568
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 0472b90f-7379-484d-a8c8-9b3d93274c03
+        date: '2026-12-02T02:50:11.380Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1e1309ba-9857-416b-9afe-a01af671b568
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: H18
     name: Test a guarantee in the environment that imposes it
     statement: If a guarantee depends on a real environment (a browser's CSP, being offline, an empty configuration, a calendar app's import, a phone), prove it with a test or spike that runs in that environment, not only with a unit test or a simulation. If an available stand-in can't prove it, the check stays with the real thing.
@@ -5016,6 +5613,7 @@ heuristics:
       - travel-app:C22
     tags:
       - claude-call
+      - derived-from-decisions
       - validation
     origin:
       - id: b786f39b-145c-40a1-9a80-155a3791517f
@@ -5038,6 +5636,12 @@ heuristics:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: c425db50-fbd0-46d2-bb6b-ba7bbf7e3b33
+        date: '2026-12-02T02:48:43.088Z'
+        rationale: 'Second fix round, R4: tagged derived-from-decisions, since its rationale generalizes the decisions it cites; reviews no longer count it as independent support for them.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: 822ad00e-fe75-425c-930f-39a2ca345f27
         date: '2026-12-02T02:02:32.939Z'
@@ -5047,6 +5651,14 @@ heuristics:
         updates_reviewed:
           - d3c287da-296e-4b7e-ac6d-5350d451fcf3
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: ddb460ff-a35f-4c69-9185-911e49cead30
+        date: '2026-12-02T02:50:12.890Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c425db50-fbd0-46d2-bb6b-ba7bbf7e3b33
+        note: 'Second fix round, retrofits R2-R9 and m12/m14/m16: each element checked to stand on its own or carry its provenance tag.'
   - id: H19
     name: One collision rule for every registry
     status: active
@@ -5145,9 +5757,8 @@ heuristics:
       - claude-call
       - process
     maps_to:
-      - travel-app:P26
-      - travel-app:P18
       - travel-app:U15
+      - travel-app:P18
     origin:
       - id: 11ba47fd-f755-4781-bc2d-a62a12eea11b
         date: '2026-12-02T02:13:47.628Z'
@@ -5158,6 +5769,13 @@ heuristics:
     updated_by:
       - id: b272532c-1b77-4903-aa54-1de71ce49cdb
         date: '2026-12-02T02:13:49.425Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: d1bb5096-ab44-4e2c-983d-65fd32b8f6c1
+        date: '2026-12-02T02:49:00.739Z'
         rationale: skip-review update
         by:
           name: maintainer

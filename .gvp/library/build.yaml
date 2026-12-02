@@ -15,8 +15,8 @@ decisions:
       - travel-app:C17
       - travel-app:V1
       - travel-app:C24
-      - travel-app:P28
-      - travel-app:P26
+      - travel-app:R26
+      - travel-app:U15
       - travel-app:H3
     considered:
       One PR per chunk:
@@ -60,6 +60,13 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 6699e4b1-13bb-4519-a1fa-8dd85f4d7385
+        date: '2026-12-02T02:49:00.739Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
     reviewed_by:
       - id: 8df6dedb-4456-4181-8423-9c45163d1d71
         date: '2026-12-02T02:00:14.331Z'
@@ -326,7 +333,6 @@ decisions:
       - travel-app:U15
       - travel-app:U16
       - travel-app:C24
-      - travel-app:P26
       - travel-app:H23
     considered:
       Owner approval for protected paths and vocabulary as well:
@@ -362,6 +368,13 @@ decisions:
           email: maintainer@example.com
       - id: 654b8c2a-5085-46ca-afba-3447179195c7
         date: '2026-12-02T02:46:05.526Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: e85cc459-4c61-41ff-b4ed-465dfd0c0e67
+        date: '2026-12-02T02:49:00.739Z'
         rationale: skip-review update
         by:
           name: maintainer
