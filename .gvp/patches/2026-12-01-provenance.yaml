@@ -1,0 +1,662 @@
+# Tag definitions for upstream and external-fact are added by 2026-12-01-provenance-tags.yaml.
+meta:
+  multi_document: true
+provenance_tags:
+  document: travel-app
+  patch:
+    values:
+    - id: V1
+      tags:
+      - upstream
+      - process
+      rationale: 'Restates the owner''s guidance library value V1 (Simplicity: complexity must earn its place),
+        as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: V2
+      tags:
+      - upstream
+      - ui
+      rationale: 'Restates the owner''s guidance library value V2 (Transparency: be honest about trade-offs and
+        limits), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design
+        agent''s.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: V3
+      tags:
+      - upstream
+      - data
+      rationale: Restates the owner's guidance library value V3 (Composability and DRY), as cited in travel-data
+        docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: V4
+      tags:
+      - upstream
+      - settings
+      rationale: 'Restates the owner''s guidance library value V4 (User autonomy: options and defaults; the user
+        decides), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design
+        agent''s.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: V5
+      tags:
+      - upstream
+      - data
+      rationale: 'Restates the owner''s guidance library value V5 (Data preservation: never silently discard or
+        strand data), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the
+        design agent''s.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: V7
+      tags:
+      - upstream
+      - extensions
+      rationale: Restates the owner's guidance library value V7 (Flexibility and optionality), as cited in travel-data
+        docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    principles:
+    - id: P45
+      tags:
+      - upstream
+      - data
+      rationale: Restates the owner's guidance library value V6 (no privileged interpretive frame; swappable lenses),
+        as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+        Applied to classification in travel-data docs/design/DESIGN-v20.md §2.1.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P3
+      tags:
+      - upstream
+      - data
+      rationale: Restates the owner's guidance library principle RTP3 (single source of truth), as cited in travel-data
+        docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's. Applied in travel-data
+        docs/design/DESIGN-v20.md §13.2.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P4
+      tags:
+      - upstream
+      - extensions
+      - phasing
+      rationale: Restates the owner's guidance library principles P1, P17 and P21 and heuristic H10 (design around
+        cheap flex points; build uncertain, costly seams early), as cited in travel-data docs/design/DESIGN-v20.md,
+        Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P5
+      tags:
+      - upstream
+      - validation
+      rationale: Restates the owner's guidance library principle P7 and CP10 (every process needs an enforcement
+        mechanism; hooks and CI over convention), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D.
+        The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P6
+      tags:
+      - upstream
+      - phasing
+      rationale: Restates the owner's guidance library principle P2 (validate empirically before committing), as
+        cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P9
+      tags:
+      - claude-call
+      - settings
+      - ui
+      rationale: 'Claude''s call: storing customizations as changes over the defaults below them lets new defaults
+        still arrive and makes reset a delete. Generalizes D156, D169 and D17.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P10
+      tags:
+      - upstream
+      - phasing
+      rationale: Restates the owner's guidance library principle P5 (plan phase N+1 after phase N teaches you),
+        as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P12
+      tags:
+      - claude-call
+      - data
+      - validation
+      rationale: 'Claude''s call: a shape that can''t express a mistake beats a check that catches it later. Generalizes
+        D2 (keyed by ID), D23 (direction in field names) and D34 (one leaf shape).'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P13
+      tags:
+      - claude-call
+      - expressions
+      rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §7): one sandboxed, typed expression language
+        serves U1 (fully expressive conditions) without runtime code. Generalizes D58, D59 and D67.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P14
+      tags:
+      - owner-rationale
+      - ui
+      rationale: see travel-data docs/design/DESIGN-v20.md §1 Origin and §15.1
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P15
+      tags:
+      - claude-call
+      - data
+      - multi-user
+      rationale: 'Claude''s call (review round 1): ownership stored twice can disagree, so it is derived from where
+        data lives. Generalizes D15, D16 and D26.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P16
+      tags:
+      - claude-call
+      - time
+      rationale: Claude's call (travel-data docs/design/DESIGN-v20.md §5.5, added after the viability review found
+        relative dues failing on date-only data); scoped for U12, the owner's reminder requirement.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P17
+      tags:
+      - claude-call
+      - architecture
+      rationale: 'Claude''s call: open standards let any compliant client, host or service take part (travel-data
+        docs/design/DESIGN-v20.md §12.3, §14.2), in line with the owner''s provider-agnostic calendar stance (X5)
+        and V10.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P18
+      tags:
+      - upstream
+      - process
+      - validation
+      rationale: Restates the owner's guidance library principle P18 (gates must earn their friction), as cited
+        in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P19
+      tags:
+      - upstream
+      - ui
+      rationale: Restates the owner's guidance library principle P19 (favor cheap, high-information signals), as
+        cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P20
+      tags:
+      - claude-call
+      - process
+      rationale: 'Claude''s call: review rounds drifted terms and owner decisions when nothing named their source
+        (travel-data docs/design/DECISIONS-v15.md, review triage); D198 makes the glossary that source for terms.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P22
+      tags:
+      - upstream
+      - validation
+      - sync
+      rationale: Restates the owner's guidance library web rules WP2 and WR2 (validate at trust boundaries; validate
+        network messages), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is
+        the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P24
+      tags:
+      - claude-call
+      - architecture
+      rationale: 'Claude''s call: one core for app, CLI, CI and server means they can never disagree. Generalizes
+        D68, D79 and D84.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P25
+      tags:
+      - claude-call
+      - ui
+      - architecture
+      rationale: 'Claude''s call (review round 1): configuration can never break the app. Generalizes D81, D99 and
+        D142.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P27
+      tags:
+      - upstream
+      - process
+      rationale: Restates the owner's agent-practice library principle P5 (limits sized to accidents), as cited
+        in travel-data docs/design/DECISIONS-v15.md, section "One L0 at a time by structure; the session lock removed".
+        The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P28
+      tags:
+      - owner-rationale
+      - claude-call
+      - process
+      rationale: 'Owner, for checks run locally through hooks: see travel-data docs/design/DECISIONS-v16.md, section
+        "Owner review of the stage-1 GVP library (2026-12-01)", "On process and approvals", and travel-data docs/design/DECISIONS-v15.md,
+        section "Drop pull requests; chunks merge locally; GitHub issues stay". Claude''s call: running the CI check
+        set before each merge recovers the one thing pull requests added, fidelity at the source of truth.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P29
+      tags:
+      - claude-call
+      - process
+      rationale: 'Claude''s call: an algorithm written as prose kept drawing review findings; properties plus mandatory
+        tests bound it (travel-data docs/design/DECISIONS-v15.md, section "Emulator owner specified as properties
+        and mandatory test cases").'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P46
+      tags:
+      - upstream
+      - extensions
+      rationale: 'Restates the owner''s guidance library heuristic H10 (you might get to need it: buy cheap flexibility
+        for plausible needs, measured in effort), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D.
+        The project wording is the design agent''s. travel-data docs/design/DESIGN-v20.md''s status block names
+        it the standing stance.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P47
+      tags:
+      - claude-call
+      - gear
+      rationale: 'Claude''s call (travel-data docs/design/DESIGN-v20.md §3.5): declared alternatives are hints that
+        boost a candidate''s score, while capabilities and requirements decide what holds. Generalizes D29 and D31.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P48
+      tags:
+      - upstream
+      - process
+      rationale: 'Restates the owner''s guidance library heuristic H8 (buy reversibility), as cited in travel-data
+        docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent''s. Kept because two decisions
+        rest on it: D102 (a device token now, OAuth rejected only for now) and D186 (a free climate service now,
+        swappable for a paid one).'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P49
+      tags:
+      - claude-call
+      - architecture
+      rationale: 'Claude''s call: first render and offline storage are the scarce resources (C20). Generalizes D118
+        (the relay client is lazy-loaded) and D171.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: P50
+      tags:
+      - claude-call
+      - places
+      rationale: 'Claude''s call: a source that needs no key and can be cached keeps working offline (U4) and needs
+        no secret. Generalizes D183, D184 and D186.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    constraints:
+    - id: C1
+      tags:
+      - external-fact
+      - deployment
+      - architecture
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §10 and §10.1.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C2
+      tags:
+      - external-fact
+      - deployment
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §2.5.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C3
+      tags:
+      - external-fact
+      - location
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §16.1 and §16.4.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C4
+      tags:
+      - external-fact
+      - sync
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §12.2.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C5
+      tags:
+      - external-fact
+      - reminders
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §14.1.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C6
+      tags:
+      - external-fact
+      - sync
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §11.4 (spike 1 measures it).
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C7
+      tags:
+      - external-fact
+      - sync
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §11.3 and §11.4 (verified).
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C8
+      tags:
+      - external-fact
+      - architecture
+      - validation
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §9 and §10.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C9
+      tags:
+      - external-fact
+      - validation
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §9 (verified).
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C10
+      tags:
+      - external-fact
+      - reminders
+      - time
+      rationale: A fact about the world, not a choice. Documented or verified in RFC 5545; travel-data docs/design/DESIGN-v20.md
+        §5.5 and §14.2.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C11
+      tags:
+      - external-fact
+      - reminders
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §14.1 and §14.2 (community reports; spike 2 tests it).
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C12
+      tags:
+      - external-fact
+      - time
+      - expressions
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §5.5 (spiked).
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C13
+      tags:
+      - external-fact
+      - sync
+      - edits
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §2.2 and §13.1.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C14
+      tags:
+      - external-fact
+      - sync
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §11.4 (verified).
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C15
+      tags:
+      - external-fact
+      - sync
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §10.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C16
+      tags:
+      - external-fact
+      - places
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §17.2 and §17.3.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C17
+      tags:
+      - owner-rationale
+      - process
+      - edits
+      rationale: 'see travel-data docs/design/DECISIONS-v15.md, section "Drop pull requests; chunks merge locally;
+        GitHub issues stay" (one contributor); one user: travel-data docs/design/DESIGN-v20.md §13.3'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C18
+      tags:
+      - upstream
+      - process
+      rationale: Restates the owner's agent-practice library constraint C5 (limits are designed against likely accidents),
+        as cited in travel-data docs/design/DECISIONS-v15.md, section "One L0 at a time by structure; the session
+        lock removed". The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C20
+      tags:
+      - external-fact
+      - ui
+      - architecture
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §12.5 and §15.8.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C21
+      tags:
+      - external-fact
+      - sync
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DESIGN-v20.md
+        §12.3 (the relay spike verifies it).
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C22
+      tags:
+      - external-fact
+      - process
+      rationale: A fact about the world, not a choice. Documented or verified in travel-data docs/design/DECISIONS-v15.md,
+        section "Android emulator is the primary device tier; the real phone is occasional".
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: C23
+      tags:
+      - external-fact
+      - process
+      rationale: 'A fact about the world, not a choice. Documented or verified in travel-data docs/design/DECISIONS-v15.md,
+        section "Emulator Google account: a dedicated test account on one persistent AVD".'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    rules:
+    - id: R3
+      tags:
+      - claude-call
+      - data
+      rationale: 'Claude''s call: a reference that silently breaks loses data. Renames go through one tool that
+        rewrites every reference together (D9; D7''s ids are hand-written, so they must stay stable).'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R7
+      tags:
+      - claude-call
+      - theming
+      rationale: 'Claude''s call: tokens are what keep everything themeable as the app grows (D165, D166), which
+        the owner''s theme requirements in travel-data docs/design/DESIGN-v20.md §15.8 need.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R9
+      tags:
+      - claude-call
+      - deployment
+      - architecture
+      rationale: 'Claude''s call (review round 2): a fixed CSP and runtime overrides would otherwise contradict
+        each other (D87); it follows the CSP practice WP4 as cited in travel-data docs/design/DESIGN-v20.md, Appendix
+        D.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R10
+      tags:
+      - claude-call
+      - architecture
+      rationale: 'Claude''s call: the strict CSP forbids runtime code generation (C8), and an app that never generates
+        code can''t be made to run injected code. D74 and D98 follow it.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R11
+      tags:
+      - claude-call
+      - sync
+      rationale: 'Claude''s call (review rounds 1-5): the contents API conflicts on parallel writes to one file
+        (C6) and offline devices share no counter (C13), so each device owns its own files. D103, D104 and D108
+        follow it.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R13
+      tags:
+      - claude-call
+      - data
+      rationale: 'Claude''s call: the version stamp is nearly free and is what any later compatibility will key
+        on (travel-data docs/design/DESIGN-v20.md, the status block "v0 scope", kept in v0). D77 and D161 follow
+        it.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R14
+      tags:
+      - claude-call
+      - ui
+      rationale: 'Claude''s call (review round 2): changes that target a stable id survive concurrent edits and
+        reorders (D144).'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R16
+      tags:
+      - claude-call
+      - validation
+      rationale: 'Claude''s call: the public app repository holds no personal data (R2, V8), so its tests run on
+        a synthetic dataset (D196).'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R17
+      tags:
+      - option-pick
+      - process
+      rationale: 'Accepted by the owner without a stated reason of his own (option pick): see travel-data docs/design/DECISIONS-v15.md,
+        section "Emulator Google account: a dedicated test account on one persistent AVD".'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R22
+      tags:
+      - upstream
+      - extensions
+      - data
+      rationale: Restates the owner's guidance library principle P4 and CP14 (generic mechanisms over special cases;
+        equal affordances for plugins), as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project
+        wording is the design agent's. Applied in travel-data docs/design/DESIGN-v20.md §2.1.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R23
+      tags:
+      - upstream
+      - extensions
+      rationale: Restates the owner's guidance library principle CP14 (equal affordances for plugins), as cited
+        in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R24
+      tags:
+      - upstream
+      - validation
+      - sync
+      rationale: Restates the owner's guidance library rule R2 (no silent failures or data loss), as cited in travel-data
+        docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: R25
+      tags:
+      - upstream
+      - data
+      rationale: Restates the owner's guidance library rule RTR2 (never drop unknown fields in sync), as cited in
+        travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    heuristics:
+    - id: H2
+      tags:
+      - upstream
+      - process
+      rationale: Restates the owner's agent-practice guidance that findings rising on one mechanism mean the property
+        under review is unbounded, as cited in travel-data docs/design/DECISIONS-v15.md, section "One L0 at a time
+        by structure; the session lock removed".
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: H5
+      tags:
+      - claude-call
+      - sync
+      rationale: 'Claude''s call: thresholds well inside a hard limit leave room for normal growth. D85 fails the
+        bundle at 8 MB against a 100 MB raw limit and warns at 2 MB; D103 rolls an op file over at 512 KB against
+        a 1 MB limit.'
+      statement: When a platform has a hard limit, set the app's own failing threshold at no more than half of it,
+        with a warning before that, so normal growth never meets the limit.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag). Threshold made testable: at most half the hard limit.'
+    - id: H6
+      tags:
+      - claude-call
+      - architecture
+      rationale: 'Claude''s call: a release too new to have been tested in the wild is the likeliest to be withdrawn
+        or broken (D197). The rule pins an older release; it never rejects a library.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: H7
+      tags:
+      - claude-call
+      - reminders
+      rationale: 'Claude''s call: a parallel scheme duplicates what a standard already carries and drifts from it.
+        D60 and D62 use iCalendar''s own overrides and exceptions.'
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: H20
+      tags:
+      - upstream
+      - architecture
+      rationale: Restates the owner's guidance library heuristic CH1 (write it yourself under about 200 lines),
+        as cited in travel-data docs/design/DESIGN-v20.md, Appendix D. The project wording is the design agent's.
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D203
+      tags:
+      - claude-call
+      - multi-user
+      - phasing
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: D204
+      tags:
+      - claude-call
+      - architecture
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'
+    - id: D205
+      tags:
+      - claude-call
+      - edits
+      - sync
+      update_rationale: 'Provenance recorded from the design documents (owner review 2026-12-01, sheet item 10:
+        every element carries a provenance tag).'

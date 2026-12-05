@@ -1,0 +1,73 @@
+meta:
+  multi_document: true
+provenance_tags:
+  document: travel-app
+  patch:
+    meta:
+      definitions:
+        tags:
+          owner-rationale:
+            description: 'PROVENANCE: the rationale field points at verbatim owner words in the private design log
+              (a fixed revision). The words are not copied here, and are never paraphrased.'
+          claude-call:
+            description: 'PROVENANCE: the design agent''s own judgment; its rationale is written inline.'
+          option-pick:
+            description: 'PROVENANCE (F-09b): the owner picked among offered options, or accepted a proposal, without
+              stating a reason. The element rests on that pick, not on owner rationale.'
+          no-rationale:
+            description: 'PROVENANCE: no rationale was recorded for this choice.'
+          upstream:
+            description: 'PROVENANCE: restates, in this project''s terms, an element of the owner''s own guidance
+              library (inherited only as local configuration, so a fork doesn''t get it). The rationale names the
+              upstream element as the design cites it; the project wording is the design agent''s.'
+          external-fact:
+            description: 'PROVENANCE: a fact about the world (a standard, a platform, a service, a measurement),
+              not anyone''s choice. The rationale says where it is documented or verified.'
+          data:
+            description: 'DOMAIN: data model, IDs, collections, repo layout, merge.'
+          gear:
+            description: 'DOMAIN: roles, models, units, kits, relations, requirements, candidates, ratings.'
+          tasks:
+            description: 'DOMAIN: activities, Tasks, the calendar collection, visits.'
+          time:
+            description: 'DOMAIN: time types, zones, recurrence.'
+          places:
+            description: 'DOMAIN: locations, language, place picking, seeding.'
+          expressions:
+            description: 'DOMAIN: the expression language, views and scorers.'
+          validation:
+            description: 'DOMAIN: schemas, the validator, checks and tests.'
+          architecture:
+            description: 'DOMAIN: stack, bundle, service worker, CSP, plugins.'
+          deployment:
+            description: 'DOMAIN: genericness, deployment config, builds and hosting.'
+          sync:
+            description: 'DOMAIN: sources, auth, writes, CI, relay, encryption.'
+          edits:
+            description: 'DOMAIN: ops, folding, conflicts.'
+          reminders:
+            description: 'DOMAIN: reminder layers, push, calendar output.'
+          ui:
+            description: 'DOMAIN: widgets, pages, layout, navigation, Stuff To Do.'
+          theming:
+            description: 'DOMAIN: tokens, schemes, densities, fonts.'
+          settings:
+            description: 'DOMAIN: settings, the layer stack, profiles.'
+          location:
+            description: 'DOMAIN: the location service and check-ins.'
+          authoring:
+            description: 'DOMAIN: creating and editing data without an AI assistant.'
+          multi-user:
+            description: 'DOMAIN: multi-user direction, sharing, privacy classes.'
+          extensions:
+            description: 'DOMAIN: registries, plugins, flex points.'
+          phasing:
+            description: 'DOMAIN: phases, spikes, version scope.'
+          process:
+            description: 'DOMAIN: how the app is built (agents, review, merges, devices).'
+    values:
+    - id: V1
+      tags:
+      - upstream
+      - process
+      skip_review: true

@@ -1,0 +1,114 @@
+# Second fix round, M3/F1 (clock-skew clamp goes to quarantine), M4/F2 (direct edits ordered against pending ops; AI-assistant edits classified), R1/M7 (C17 split), m16 (R5 name).
+meta:
+  multi_document: true
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D128
+      summary: 'base is kept so a smarter policy can be added later. The fold tells machine-made ops apart (a seeder''s seeded_from
+        mark, D185, or an importer''s device id, D194) and lets them set only fields that are unset, so a later seeder or
+        import never replaces a person''s edit (R21). Clock-skew clamp: an op stamped further ahead of the folding clock than
+        a configured bound is quarantined (D123), not applied. It goes into state/quarantine.json and the watermark moves
+        past it like any quarantined op, so it never blocks the rest of its file (H13); it is retried on every fold and applies
+        once the folding clock is within the bound; it is never retired while quarantined (D124). The app''s local fold applies
+        the same bound against its own clock, and an op CI holds back that the app applied (its clock runs fast too) shows
+        as quarantined once the bundle reports it (D124).'
+      rationale: 'Claude''s call: with one user (C17), a same-field conflict between devices means the user changed their
+        mind on another device, and per-field granularity keeps fields independent. Owner''s input on LWW: see travel-data
+        docs/design/DESIGN-v20.md §13.3. Amended on the owner''s acceptance (option pick): see travel-data docs/design/DECISIONS-v16.md,
+        section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 3 - plain LWW let a later seeder or import
+        overwrite a person''s edit, and a hybrid clock alone does not stop a clock running ahead. Revisit when C17 stops holding
+        (D205).'
+      maps_to:
+      - travel-app:C17
+      - travel-app:V1
+      - travel-app:P34
+      - travel-app:P35
+      - travel-app:R21
+      - travel-app:H12
+      - travel-app:C13
+      - design:D205
+      - travel-app:H13
+      - design:D123
+      - design:D124
+      update_rationale: 'Second fix round, M3/F1: a held-back op is quarantined and retried per H13, so it neither blocks
+        its file nor is retired before it applies; states what the app''s own fold does. The one-user argument moves here
+        from C17 (R1).'
+    - id: D210
+      summary: 'Authored data (trips, kits, roles, relations) is authoritative in files (D127). Besides authoring ops folded
+        in by CI, a person or an AI assistant may edit those files directly and commit them; the pre-commit validator and
+        the data repo''s CI check the result exactly as they check a fold. Editable fields (ticks, ratings, visits, settings,
+        layout) still change only through ops. A direct edit is a commit like any other, and the fold applies pending authoring
+        ops on top of the committed file, per field. Where a field''s value in the file differs from what its last folded
+        op set (a direct edit changed it), an op whose base (D128) doesn''t match the file''s value was made without seeing
+        that edit: it is quarantined and shown for the person to pick, not applied (R21, H13). Otherwise last write wins per
+        field as usual. An AI assistant''s edit is the person''s edit made through a tool (R21).'
+      maps_to:
+      - travel-app:G2
+      - travel-app:V1
+      - travel-app:P38
+      - travel-app:R5
+      - design:D127
+      - design:D76
+      - travel-app:R21
+      - travel-app:H13
+      - design:D128
+      considered:
+        Every change is an op, AI edits included:
+          description: The AI assistant edits authored data only through op-emitting commands, never the files.
+          rationale: Rejected. It adds a path for every kind of edit while the validator already guards direct edits, and
+            authored files are edited by hand in practice.
+          would_have_served:
+          - travel-app:P38
+          - travel-app:V2
+          conflicts_with:
+          - travel-app:V1
+        A commit hook stamps a clock for each directly edited field:
+          description: The pre-commit hook diffs authored files and writes an HLC per changed field to state/clock.json, so
+            direct edits join last-write-wins.
+          rationale: Rejected. A second clock path for hand edits, while the base check catches the same stale ops with what
+            an op already carries.
+          would_have_served:
+          - travel-app:R21
+          - travel-app:V5
+          conflicts_with:
+          - travel-app:V1
+      update_rationale: 'Second fix round, M4/F2: says how a direct edit is ordered against pending ops (the base check),
+        so a stale op can''t overwrite a newer edit (R21), and that an AI assistant''s edit is a person''s edit.'
+travel_app:
+  document: travel-app
+  patch:
+    rules:
+    - id: R21
+      statement: 'A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall)
+        or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill
+        only what is unset, and the person''s own pending edits are always shown on top of synced state. A person''s edit
+        includes one made through a tool on their behalf (an AI assistant, a text editor, the CLI); a machine-produced value
+        is one no person chose. A change that was made without seeing a person''s edit (the value it was made against differs
+        from the current one), and can''t be shown to be newer than that edit, is held for the person, not applied over it.
+        Exempt: a one-shot transform or log rebase that ships with a breaking v0 version (U11, D77, D9) changes the data''s
+        shape and is reviewed as a change to the data, so it is not a machine-produced value in this sense.'
+      rationale: 'Comparator (loop 2). Derived from V4 and V5. D84 (''a reinstalled or lagging device never loses or regresses
+        a tick''; the app folds the bundle with its local outbox), D161 (migrations map an old key only ''when the new key
+        is unset''; ''no stale device overwriting a newer edit''), D164 (home zone ''prefilled from the device; its only writer,
+        and only while unset''), D185 (seeded values ''never overwrite user edits''). The v0 transform exemption (consistency
+        review M18) keeps the rule from catching the owner-run one-shot transforms that X4 and D77 call for. Claude''s call
+        (second fix round, F2): who chose the value decides whether it is a person''s, not which program wrote it, and a change
+        that never saw the current value can''t claim to be newer than it.'
+      update_rationale: 'Second fix round, F2: classifies edits made through a tool (an AI assistant included) as the person''s,
+        and says how a change that never saw a newer edit is handled.'
+    - id: R5
+      name: Every edit made through the app or the CLI is an op
+      update_rationale: 'Second fix round, m16: the name claimed every edit is an op while the statement allows direct edits
+        to authored files.'
+    constraints:
+    - id: C17
+      impact: Today there is one human user of the data and one human contributor to the code. This is a present condition,
+        not a permanent one (G12 aims past it), so a decision that rests on it names a revisit trigger for when it stops holding.
+      rationale: 'see travel-data docs/design/DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub
+        issues stay" (one contributor); one user: travel-data docs/design/DESIGN-v20.md §13.3. Split (second fix round, R1):
+        the sentence reading a same-field conflict as a change of mind was a design argument, so it now lives in D128''s rationale
+        as Claude''s call.'
+      update_rationale: 'Second fix round, R1/M7: the second sentence was D128''s argument, not a fact about the world, so
+        it moved into D128''s rationale; the first is marked as a present condition with a revisit trigger.'

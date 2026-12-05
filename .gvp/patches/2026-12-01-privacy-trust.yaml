@@ -1,0 +1,108 @@
+# Owner review 2026-12-01, sheet items 1 and 2, chat replies 5, 6 and 7: privacy and trust.
+meta:
+  multi_document: true
+project:
+  document: travel-app
+  patch:
+    values:
+      - id: V11
+        name: Privacy and minimal trust
+        statement: Private data stays private, and no server is trusted with more than it must hold. Credentials and personal data never leave the places meant to hold them, nothing leaves the private store as plaintext except what a user opts in to sharing, and what a server could learn from timing or correlation counts as a leak too.
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet items 1 and 2 and chat replies 5 and 7
+        tags: [owner-rationale, multi-user, sync]
+        update_rationale: Strengthened to the owner's stated stance on encryption and trust (owner review 2026-12-01, sheet items 1 and 2, chat replies 5 and 7). The value now also covers keeping trust in any server to a minimum and leaks through timing and correlation.
+    goals:
+      - id: "?g_host_trust"
+        name: The data host needs no trust
+        statement: Trip data is encrypted at rest, so the host of the private store holds only ciphertext and needs no trust. Until then the host is trusted, as a stated limit.
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 7
+        tags: [owner-rationale, sync, multi-user]
+        maps_to: [travel-app:V11]
+    principles:
+      - id: "?p_min_trust"
+        name: Encrypt everything that can be encrypted; trust servers as little as possible
+        statement: Encrypt as much as possible, dates and times included, and design so that no server needs to be trusted with what it carries. Nothing leaves the private store as plaintext except what a user opts in to sharing. Timing and correlation (when something is sent, how big it is, where it goes) count as leaks, and are reduced (fixed time slots, padding) where they can't be removed. A server that must still be trusted is named as a stated limit, with a direction to remove that trust. The check, so a review can end - every place data leaves the device or the private store is listed with what an outside party can read there, and every readable item on that list is either opted in by the user or a named limit.
+        rationale: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet items 1 and 2 and chat replies 5, 6 and 7
+        tags: [owner-rationale, sync, multi-user, reminders]
+        maps_to: [travel-app:V11, travel-app:G7, "?g_host_trust"]
+    rules:
+      - id: R20
+        name: Sync traffic through an intermediary is end-to-end encrypted
+        statement: Sync traffic that crosses a relay, a push service or a peer link is end-to-end encrypted and bound to its destination, so the intermediary carries only ciphertext. Service credentials protect the service, not the data.
+        rationale: "Narrowed on the owner's pick of option A: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item 1. Claude's call before that (comparator, loop 1): D117 and D112 support exactly this relay property; the earlier 'no server ever holds plaintext' form outlawed decisions it was never checked against. Wider privacy (what may leave the store at all) is the job of V11 and the minimal-trust principle, not of this rule."
+        tags: [claude-call, option-pick, sync]
+        maps_to: [travel-app:V11, travel-app:P21, travel-app:C4, "?p_min_trust"]
+        update_rationale: Narrowed to sync traffic crossing a relay, push service or peer link, on the owner's pick of option A (owner review 2026-12-01, sheet item 1). The broader stance moved into V11 and a new minimal-trust principle.
+design:
+  document: design
+  patch:
+    decisions:
+      - id: D136
+        name: A subscribed feed of every item, written by data-repo CI to a secret gist (dropped)
+        disposition: declined
+        rationale: "Dropped on owner review: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item 2 and chat reply 5. A subscribed calendar feed is an .ics file at a URL (the iCalendar subscription protocol); the calendar app fetches and renders it itself and holds no key to it, so the feed can't be encrypted server-side, and anyone holding the URL reads every title and time. Superseded by the export-first calendar decision with an opt-in shareable feed. Originally Claude's proposal, accepted as an option pick (DESIGN-v20.md §14.2), so that the phone's token stays single-repo."
+        tags: [option-pick, claude-call, reminders]
+        maps_to: [travel-app:C11, travel-app:P4, travel-app:P30, travel-app:P31, travel-app:P33]
+        update_rationale: Declined. The owner rejected the plaintext feed (owner review 2026-12-01, sheet item 2, chat reply 5). V11 removed from maps_to, since the feed cost privacy rather than serving it.
+      - id: "?d_cal_export"
+        name: Calendar output is on-demand export to a device-only calendar; a feed is opt-in and carries only shareable items
+        summary: The default is on-demand .ics export (D135) into a calendar kept only on the device; nothing about a trip is published by default. A user may opt in to a subscribed feed that carries only items they marked shareable (x-visibility, D6), published through the FeedPublisher interface. Which publisher is built, and the credential it needs, is decided when the feed is built; the data repository's CI holds no feed credential.
+        rationale: "Owner direction: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item 2 and chat reply 5. Claude's call within it: export works offline and leaks nothing, so it is the default; a feed is useful only for items a user is content to publish, so it is opt-in and limited to them."
+        tags: [owner-rationale, claude-call, reminders]
+        maps_to: [travel-app:V11, "?p_min_trust", travel-app:C11, travel-app:X5, design:D135, design:D6]
+        considered:
+          Subscribed feed of every item at a secret URL:
+            description: The dropped D136 - CI writes one .ics per user to an unlisted gist; the URL is the only secret.
+            rationale: Rejected by the owner. Plaintext titles and times at a bearer URL are far too public for trip details.
+            would_have_served: [travel-app:C11, travel-app:P39]
+            conflicts_with: [travel-app:V11, "?p_min_trust"]
+          Encrypted subscribed feed:
+            description: Encrypt the feed and have it unlocked on its way into the calendar.
+            rationale: Not possible. Calendar apps fetch and render a subscribed .ics themselves and hold no key, so a feed they can read is plaintext to whoever holds the URL; any layer that unlocks it would have to be our own app, which is what export already is.
+            would_have_served: [travel-app:V11]
+            conflicts_with: [travel-app:C11, travel-app:X5]
+      - id: D139
+        summary: calendar.mode (export, feed, both; default export, and the feed is opt-in and carries only shareable items), alarm offsets, and whether Add to calendar appears on every item; the app notes the first time an item would land in two calendars.
+        update_rationale: Default changed from both to export, and the feed limited to shareable items, following the export-first calendar decision (owner review 2026-12-01, sheet item 2).
+      - id: D105
+        summary: "On push to main: validate, apply-ops and build; commit folded tables to main and the bundle as one orphan commit on bundle, pushed atomically with a lease read from ls-remote (empty on first run); permissions contents write; retry up to 5 only on non-fast-forward; no PR or required-check branch rules. No feed step and no feed credential: the feed is opt-in and not written by this workflow."
+        update_rationale: Removed the .ics feed step and its credential from the data-repo workflow, since the plaintext feed is dropped (owner review 2026-12-01, sheet item 2).
+      - id: D131
+        name: The push sender reads the user's data and computes reminders server-side (dropped)
+        disposition: declined
+        rationale: "Dropped on owner review: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item 1 and chat reply 6. It needed a read credential for the private store and plaintext trip data on a server, which the minimal-trust principle rules out. Superseded by the device-computed reminder decision, in which the sender holds only ciphertext. Originally Claude's call: generic code whose location is a deployment choice, sharing the in-app scheduler."
+        tags: [claude-call, reminders]
+        maps_to: [travel-app:P24, travel-app:V8, travel-app:G12, travel-app:P31]
+        update_rationale: Declined and superseded by device-computed reminders with a sealed queue (owner review 2026-12-01, chat reply 6). The sender's read credential for the data repo goes away with it.
+      - id: "?d_reminders"
+        name: Reminders are computed on the device; a server sees at most a content-free ping or sealed ciphertext
+        summary: "Baseline, device only: calendar alarms from the .ics export, the in-app reminder layer, and periodic background sync where the browser offers it. Optional: a content-free daily digest - a push at fixed times that says only 'open the app'; the app then shows the day's items from its own data. Opt-in: a sealed queue for exact reminders while the app is closed - the device computes upcoming reminders and encrypts each to its push subscription's keys (Web Push message encryption, RFC 8291), so the sender holds only ciphertext, an opaque occurrence id and a delivery time, with no access to the data and no read credential. The device replaces queued items by occurrence id when a reminder or the device's zone changes. Remaining leak: delivery timing (when a user has something due); mitigations are rounding delivery to fixed slots and padding the queue with dummy items."
+        rationale: "Owner: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", chat reply 6 (accepting this design) and sheet item 1 (encrypt as much as possible, dates included). Claude's call on the mechanism: the web can't schedule an exact local notification (C5), so exact closed-app timing needs a push; encrypting each push to the subscription's own keys is the standard Web Push mechanism, so the sender can deliver without reading anything."
+        tags: [owner-rationale, claude-call, reminders]
+        maps_to: [travel-app:V11, "?p_min_trust", travel-app:C5, travel-app:R20, design:D129, design:D130]
+        considered:
+          Server-side sender that reads the data:
+            description: The dropped D131 - the sender holds a read credential, reads trip data and computes due occurrences itself.
+            rationale: Rejected. It puts plaintext trip data and a data credential on a server.
+            would_have_served: [travel-app:P24, travel-app:P31]
+            conflicts_with: [travel-app:V11, "?p_min_trust"]
+          Device only, no push of any kind:
+            description: Only calendar alarms, the in-app layer and background sync.
+            rationale: Kept as the baseline, but alone it gives no exact reminder while the app is closed on calendars that ignore alarms, so the digest and the sealed queue are offered as options.
+            would_have_served: [travel-app:V11, travel-app:V1]
+            conflicts_with: [travel-app:C5, travel-app:C11]
+      - id: D129
+        summary: "In-app (exact), calendar alarms from the export (exact where VALARM is honored), periodic background sync (best-effort), and optionally a content-free daily digest and an opt-in sealed queue of device-computed, encrypted reminders."
+        update_rationale: The server push layer is now a content-free digest or a sealed queue the device fills, after the owner rejected a sender that reads the data (owner review 2026-12-01, chat reply 6).
+      - id: "?d_host_trust"
+        name: Encrypting the private store at rest is deferred past v0
+        disposition: deferred
+        rationale: "Owner: see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", chat reply 7 (trusting the host with private repositories is fine for now; reducing that trust would be good). Claude's call: it is not v0 work. Revisit trigger: after v0, or as soon as a second user's data or a central service is planned."
+        tags: [owner-rationale, claude-call, sync]
+        maps_to: ["?g_host_trust", travel-app:V11, "?p_min_trust"]
+        considered:
+          Encrypt the private store at rest in v0:
+            description: Store ops and tables encrypted, so the host never sees plaintext.
+            rationale: Deferred, not rejected. It touches every reader (CI fold, bundle build, the app) and the owner accepts the host's trust for now.
+            would_have_served: ["?g_host_trust", travel-app:V11]
+            conflicts_with: [travel-app:V1, travel-app:P44]

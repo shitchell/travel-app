@@ -253,19 +253,25 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
 @test "--stop during a wait ends it within one interval" {
     state
     echo hang >"$STUB_DIR/wait-ci.$APP"
-    export NEXT_UNIT_INTERVAL=1
+    export NEXT_UNIT_INTERVAL=3
     driver_bg
     wait_for 10 bash -c "[ -s '$STUB_DIR/wait-ci.calls' ]"
-    # From the request being written to the driver's exit: within one interval (plus one
-    # l0-running scan, which may run when the interval ends).
+    # From launching --stop to the driver's exit: within one interval (the driver looks at the
+    # request between wait cycles), plus --stop's start and an l0-running scan on each side, which
+    # slow down on a loaded machine (the suites run in parallel). Timed from the launch, as the
+    # approval-poll case is, so the measure doesn't hinge on the test catching the request file
+    # (under load it once didn't within 10 s). A driver that let the first interval end pass
+    # would take two intervals (6000ms) or more.
+    start=$(date +%s%N)
     ("$ROOT/scripts/next-unit" --stop >"$BATS_TEST_TMPDIR/stop.out" 2>&1; echo "$?" >"$BATS_TEST_TMPDIR/stop.rc") 3>&- &
     PIDS+=($!)
-    wait_for 10 test -e "$REPO/.ai/driver-stop"
-    start=$(date +%s%N)
-    wait_for 10 driver_done
+    wait_for 15 driver_done || {
+        cat "$BATS_TEST_TMPDIR/stop.out" "$BATS_TEST_TMPDIR/driver.out"
+        return 1
+    }
     took=$((($(date +%s%N) - start) / 1000000))
-    echo "driver exited ${took}ms after the request (interval 1000ms)"
-    ((took < 1000 + 1000))
+    echo "driver exited ${took}ms after --stop was launched (interval 3000ms)"
+    ((took < 3000 + 2000))
     wait_for 10 test -e "$BATS_TEST_TMPDIR/stop.rc"
     [ "$(cat "$BATS_TEST_TMPDIR/stop.rc")" -eq 0 ]
     [ "$(pushes)" = "driver stopped" ]

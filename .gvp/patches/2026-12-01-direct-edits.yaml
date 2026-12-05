@@ -1,0 +1,35 @@
+# Owner review 2026-12-01, sheet item 8 (option A, "sure"): authored files may be edited directly.
+meta:
+  multi_document: true
+project:
+  document: travel-app
+  patch:
+    principles:
+      - id: P38
+        name: One writer per machine-written namespace
+        statement: Every file, folder or namespace that a machine writes (a device's op files, the CLI's relayed file, CI's folded tables and bundle, one user's overlay) has exactly one writer, and other writers add their own namespace instead of writing into it. Shared things change only through the single writer or an explicit promotion. The named exception is authored files (trips, kits, roles, relations and the like) - a person or an AI assistant may edit them directly, and CI also folds authoring ops into them; the validator runs either way.
+        rationale: "Comparator (loop 1), Claude's call. Generalizes R11 and R12: D108 (the CLI 'never writes into a phone's file'), D182 (the browser writes only the user's overlay; additions stay there until promoted), D17 (personal facts go in the user's overlay, not the shared record), D104 (a fresh install never adopts an old device's file). Scoped to machine writers and op streams, with authored files as the named exception, on the owner's pick (option pick): see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item 8."
+        tags: [claude-call, option-pick, data, sync, edits]
+        update_rationale: Scoped to machine writers and op streams, with authored files as the named exception, on the owner's pick of option A (owner review 2026-12-01, sheet item 8).
+    rules:
+      - id: R5
+        statement: Every change to editable data (ticks, ratings, visits, settings, layout) and every authoring change made through the app or the CLI is recorded as an op in the append-only log. Authored files may also be edited directly by a person or an AI assistant; the validator runs either way.
+        rationale: "Claude's call (travel-data docs/design/DESIGN-v20.md §13.1): one record of change per datum keeps sync and folding uniform across devices. Scoped on the owner's pick (option pick): see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item 8 - direct edits to authored files stay allowed."
+        tags: [claude-call, option-pick, edits]
+        update_rationale: Scoped so direct edits to authored files are allowed alongside ops, on the owner's pick of option A (owner review 2026-12-01, sheet item 8).
+design:
+  document: design
+  patch:
+    decisions:
+      - id: "?d_direct_edit"
+        name: Authored files may be edited directly, by a person or an AI assistant; the validator runs either way
+        summary: Authored data (trips, kits, roles, relations) is authoritative in files (D127). Besides authoring ops folded in by CI, a person or an AI assistant may edit those files directly and commit them; the pre-commit validator and the data repo's CI check the result exactly as they check a fold. Editable fields (ticks, ratings, visits, settings, layout) still change only through ops.
+        rationale: "On the owner's pick of option A (option pick): see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item 8. Claude's call: authored files are hand-edited in practice, and the validator guards both paths, so forcing every edit through ops adds machinery for no extra safety."
+        tags: [option-pick, claude-call, edits, authoring]
+        maps_to: [travel-app:G2, travel-app:V1, travel-app:P38, travel-app:R5, design:D127, design:D76]
+        considered:
+          Every change is an op, AI edits included:
+            description: The AI assistant edits authored data only through op-emitting commands, never the files.
+            rationale: Rejected. It adds a path for every kind of edit while the validator already guards direct edits, and authored files are edited by hand in practice.
+            would_have_served: [travel-app:P38, travel-app:V2]
+            conflicts_with: [travel-app:V1]

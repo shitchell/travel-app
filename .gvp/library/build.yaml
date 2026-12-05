@@ -1,0 +1,440 @@
+meta:
+  name: build
+  scope: implementation
+  inherits: travel-app
+decisions:
+  - id: D1
+    name: No pull requests; chunks merge locally through one merger; GitHub issues stay
+    summary: Every chunk lands through a local --no-ff merge by the main session into main, with a Closes trailer, then a push; each chunk has an issue, a branch and a worktree; check parity runs the CI check set before each merge, and a red main is reverted first.
+    rationale: 'Claude''s call, made at the owner''s direction to decide it. Owner''s input: see travel-data docs/design/DECISIONS-v15.md, section "Drop pull requests; chunks merge locally; GitHub issues stay". Claude''s reasoning: the owner''s review surface, tracing, isolation of parallel chunks and checks before merge are each met more cheaply without PRs (approval records, issue and branch per chunk with merge trailers, worktrees, local check parity); the one thing PRs add, fidelity at the source of truth, is recovered by running CI''s check set before each merge, with host-only differences found after the push as accepted residue.'
+    tags:
+      - claude-call
+      - owner-rationale
+      - process
+    maps_to:
+      - travel-app:C17
+      - travel-app:V1
+      - travel-app:C24
+      - travel-app:R26
+      - travel-app:U15
+      - travel-app:H3
+    considered:
+      One PR per chunk:
+        rationale: Its GitHub-dependent approval gate drew most build-review findings, and every value it served is met more cheaply without it.
+        would_have_served:
+          - travel-app:G12
+        conflicts_with:
+          - travel-app:V1
+          - travel-app:C24
+    origin:
+      - id: 73482975-8825-4502-8192-476405109481
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 61c19771-c7d5-4069-8d97-7153f0c26f86
+        date: '2026-12-01T03:26:49.421Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 26f9d22c-205e-40f6-987a-47a771ce2cfc
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: c6fec80f-bb6a-4f98-9847-18a0f962e179
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 47c6c436-3eed-40d1-a0fc-80858b9ecd9d
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 6699e4b1-13bb-4519-a1fa-8dd85f4d7385
+        date: '2026-12-02T02:49:00.739Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 8df6dedb-4456-4181-8423-9c45163d1d71
+        date: '2026-12-02T02:00:14.331Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 26f9d22c-205e-40f6-987a-47a771ce2cfc
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: 3c226a6a-b4d4-4be1-802f-cd18d360f972
+        date: '2026-12-02T02:20:22.705Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 47c6c436-3eed-40d1-a0fc-80858b9ecd9d
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+  - id: D2
+    name: An Android emulator is the primary device tier; the real phone is occasional
+    summary: Agent-run device tests use an emulator installed in stage 0; the real phone is for an occasional interactive check and for what an emulator can't prove.
+    rationale: 'Owner: see travel-data docs/design/DECISIONS-v15.md, section "Android emulator is the primary device tier; the real phone is occasional".'
+    tags:
+      - owner-rationale
+      - process
+    maps_to:
+      - travel-app:C24
+      - travel-app:C22
+      - travel-app:U3
+      - travel-app:H18
+    origin:
+      - id: 11500284-0193-4476-8940-562067262144
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 09d1b930-7dce-4e7f-af09-852e4aea5a9c
+        date: '2026-12-01T03:26:49.853Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 5e335770-c8b6-43f1-8ef0-b5ec82024974
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 68778419-20e2-4730-b362-fe1fa23eb093
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 79e4ae8f-210e-4f85-a838-836ff6b74f70
+        date: '2026-12-02T02:00:15.675Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 5e335770-c8b6-43f1-8ef0-b5ec82024974
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+  - id: D3
+    name: A dedicated test account on one persistent emulator profile
+    summary: Agent-driven devices never carry the owner's real account; the owner signs the persistent profile in once, by hand; it is never wiped; a re-login request becomes a needs-owner issue; throwaway profiles serve wipe and reset tests.
+    rationale: 'Accepted by the owner without a stated reason of their own (option pick): see travel-data docs/design/DECISIONS-v15.md, section "Emulator Google account: a dedicated test account on one persistent AVD". No rationale of the owner''s own is recorded beyond that acceptance; the proposing session''s reasoning is recorded there.'
+    tags:
+      - option-pick
+      - no-rationale
+      - process
+    maps_to:
+      - travel-app:C23
+      - travel-app:R17
+      - travel-app:V11
+    origin:
+      - id: 16031028-3028-4962-8854-267507900371
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D4
+    name: One main session at a time by structure, not by lock
+    summary: Only the driver starts headless main sessions, one at a time, in the foreground; an interactive one starts only after the driver exits; a process-scan helper catches accidents.
+    rationale: 'Claude''s call: the only concurrency to prevent is two mergers and two state writers, and the driver already sequences its children, so the remaining risk is a human starting a session at the wrong moment; under cooperative agents that needs an accident catcher, not mutual exclusion, and the lock drew four rounds of defects.'
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:P27
+      - travel-app:P18
+      - travel-app:H2
+    considered:
+      Patching the session lock again:
+        rationale: Rising findings on one mechanism mean it's unbounded.
+        would_have_served:
+          - travel-app:P5
+        conflicts_with:
+          - travel-app:P18
+          - travel-app:P27
+          - travel-app:H2
+      A lock around state writes only:
+        rationale: It ordered writes, not sessions.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:P27
+    origin:
+      - id: 04457810-2827-4385-8291-756065038872
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 93187ad2-99be-4db9-b4c3-3f14736dedd0
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 6a9eef7f-dc5f-488e-9f0a-b7f71f151050
+        date: '2026-12-02T02:20:24.132Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 93187ad2-99be-4db9-b4c3-3f14736dedd0
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+  - id: D5
+    name: The emulator's owner is specified as properties and mandatory test cases
+    summary: The device owner (run wrapper, device lock, sign-in helper) states properties and makes every reviewer scenario a test, built in its own tested chunk.
+    rationale: 'Claude''s call: device-ownership findings rose across review rounds, the same class as the session lock; properties fix what must hold and the chunk''s tests prove it, sized to accidents.'
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:P29
+      - travel-app:H2
+    considered:
+      Patching the prose again:
+        rationale: Rising findings.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:P29
+          - travel-app:H2
+      Structurally serial device use:
+        rationale: Spikes and device testers need the device during chunk work.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:C24
+    origin:
+      - id: 95636359-8838-4368-8592-853598302772
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 886d830c-977c-4c2b-b54d-18b3f4bbb1c9
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 56cd1579-be51-46ae-8d79-b2d2a0915275
+        date: '2026-12-02T02:20:25.656Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 886d830c-977c-4c2b-b54d-18b3f4bbb1c9
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+  - id: D6
+    name: Unattended units get no new external authority; spikes get named, pre-allowed routes
+    summary: Writes outside the two repos go only through routes allowed and bite-tested from stage 0 (a sandbox repo with spike branches, adb reverse, a secret gist, the existing broker user with local broker tests, allowlisted sibling directories); no spike starts in the stage-0/1 sitting; device spikes run one at a time.
+    rationale: 'Claude''s call: review rounds kept finding unattended units asked to do what only the owner or an interactive session could; one rule, one route per need, one bite test per form. Owner''s standing direction as reported there: see travel-data docs/design/DECISIONS-v15.md, section "Headless units get no new external authority; spikes get named, pre-allowed routes".'
+    tags:
+      - claude-call
+      - owner-rationale
+      - process
+    maps_to:
+      - travel-app:C24
+      - travel-app:C18
+      - travel-app:U10
+      - travel-app:P18
+    considered:
+      Adding allowances case by case:
+        rationale: Repeats the pattern of patching instances.
+        would_have_served:
+          - travel-app:V1
+        conflicts_with:
+          - travel-app:H2
+      A broker account or hosting on the owner's server:
+        rationale: A server change needs the owner's OK and would stop an unattended stage.
+        would_have_served:
+          - travel-app:U5
+        conflicts_with:
+          - travel-app:U10
+          - travel-app:C24
+    origin:
+      - id: 83070334-6024-4937-8845-350187465160
+        date: '2026-12-01T02:53:14.794Z'
+        note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 1c9a03c1-e98e-48b3-b360-c972e4f8a57a
+        date: '2026-12-02T02:00:09.841Z'
+        rationale: Re-pointed maps_to at the reclassified elements (owner review 2026-12-01, sheet item 10); meaning unchanged.
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: f8550f1c-d9ea-4ea9-9746-77ed534d975f
+        date: '2026-12-02T02:00:12.016Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: c8afff8c-afe0-4a6d-8405-15c5e39e5028
+        date: '2026-12-02T02:20:18.301Z'
+        rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner review 2026-12-01, sheet item 10: use would_have_served always).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: 4fa85d52-8f01-4d17-b316-b340d37cfc4a
+        date: '2026-12-02T02:00:17.011Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 1c9a03c1-e98e-48b3-b360-c972e4f8a57a
+        note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
+      - id: a88325f9-ceaf-451a-8912-9490ed186f4e
+        date: '2026-12-02T02:20:27.155Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - c8afff8c-afe0-4a6d-8405-15c5e39e5028
+        note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
+  - id: D7
+    name: The approval gate covers only guiding-element changes; merges to main need no approval in v0
+    summary: The owner's approval is asked only for changes to guiding elements (and for anything that affects a user requirement he stated). Chunk merges, protected-path changes and vocabulary additions that pass the checks merge without it during v0. The gate itself is changed in its own chunk; this records the guidance that chunk follows. A change that removes or weakens a check enforcing one of his stated requirements affects that requirement, so it goes to him under U15 (b) (H23); every other gate, hook or protected-path change merges once the checks pass.
+    rationale: 'Owner: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item D, chat reply 4 and "On process and approvals" (he never asked to approve merges, and does not want to). Claude''s call (L0): the gate shrinks to the one thing the owner asked to review.'
+    tags:
+      - owner-rationale
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:U15
+      - travel-app:U16
+      - travel-app:C24
+      - travel-app:H23
+    considered:
+      Owner approval for protected paths and vocabulary as well:
+        rationale: Rejected by the owner. It asked him to approve work that was ready, which he did not ask for.
+        description: The earlier gate - a protected-path change or a new vocabulary word waited for the owner.
+        would_have_served:
+          - travel-app:P20
+          - travel-app:P5
+        conflicts_with:
+          - travel-app:U15
+          - travel-app:U16
+          - travel-app:C24
+    origin:
+      - id: ec8f396a-29fb-4cc6-ae13-d9873b6c8a0a
+        date: '2026-12-02T02:13:47.628Z'
+        note: Imported from 2026-12-01-owner-role.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: a05a5770-eeed-407e-966a-b283c7148993
+        date: '2026-12-02T02:13:49.425Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 95735715-e194-4952-9623-da59f968c9b9
+        date: '2026-12-02T02:45:54.530Z'
+        rationale: 'Second fix round, m2: says which gate or hook change still goes to the owner, under U15 (b).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 654b8c2a-5085-46ca-afba-3447179195c7
+        date: '2026-12-02T02:46:05.526Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: e85cc459-4c61-41ff-b4ed-465dfd0c0e67
+        date: '2026-12-02T02:49:00.739Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+    reviewed_by:
+      - id: 371ead35-22a3-40a0-ac0c-5aad946950fa
+        date: '2026-12-02T02:46:15.625Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 95735715-e194-4952-9623-da59f968c9b9
+        note: 'Second fix round, M6/M11/m2-m7: checked against U6, U14, U8, U15 and D195.'
+  - id: D8
+    name: A test branch that always takes pushes and deploys to a test environment is deferred
+    disposition: deferred
+    rationale: 'Owner direction: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 4 (a desired addition, not a v0 requirement). Claude''s call: there is no test environment to deploy to yet. Revisit trigger: once the core loop runs end to end and a test deployment target exists.'
+    tags:
+      - owner-rationale
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:G14
+      - travel-app:C24
+      - travel-app:V1
+    considered:
+      Build the test branch and deployment now:
+        rationale: Deferred. Nothing deploys yet, so the branch would have nothing to deploy.
+        would_have_served:
+          - travel-app:G14
+        conflicts_with:
+          - travel-app:V1
+    origin:
+      - id: 4b69d872-f96c-4b87-9549-9b9c3656e94f
+        date: '2026-12-02T02:13:47.628Z'
+        note: Imported from 2026-12-01-owner-role.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 420b0e30-26a0-4b21-aa17-9ceaed5666d3
+        date: '2026-12-02T02:13:49.425Z'
+        rationale: skip-review update
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        skip_review: true
+      - id: 8e457eec-6d0c-431e-b7b4-8393cd43dec3
+        date: '2026-12-02T02:14:04.057Z'
+        rationale: 'Value anchor: deferring until there is something to deploy is the simplicity value (V1).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    reviewed_by:
+      - id: ef8f79a9-18ad-4073-b0a9-7f8af7f1ad46
+        date: '2026-12-02T02:14:06.476Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+        updates_reviewed:
+          - 8e457eec-6d0c-431e-b7b4-8393cd43dec3
+        note: 'Owner review 2026-12-01, chat reply 4: value anchor for the deferred test branch.'

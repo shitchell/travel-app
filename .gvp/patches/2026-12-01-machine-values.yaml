@@ -1,0 +1,45 @@
+# Owner review 2026-12-01, sheet items 3 and 4: machine-made values never overwrite a person's edit; home zone wording.
+meta:
+  multi_document: true
+project:
+  document: travel-app
+  patch:
+    heuristics:
+      - id: H12
+        statement: If records from several devices must be identified, use the ID only for identity and dedupe. If they must be ordered or compared for recency, use a logical or hybrid clock that survives a wrong device clock, never the device's wall clock alone, and bound how far ahead of the receiving clock a stamp may be, since a hybrid clock alone does not stop a clock that runs fast.
+        update_rationale: Names the limit the consistency review found (a hybrid clock does not protect against a clock running ahead) and the clamp that covers it, accepted by the owner (owner review 2026-12-01, sheet item 3).
+    rules:
+      - id: R21
+        statement: "A value a person set is never replaced by an older state (a lagging bundle, a stale device, a reinstall) or by a machine-produced value (a seeder, a migration, a prefilled default, an import). Machine-produced values fill only what is unset, and the person's own pending edits are always shown on top of synced state. Exempt: a one-shot transform or log rebase that ships with a breaking v0 version (U11, D77, D9) changes the data's shape and is reviewed as a change to the data, so it is not a machine-produced value in this sense."
+        update_rationale: The exemption now names U11 (was X4) and covers the v0 log rebase as well as the one-shot transform, matching D9's mechanics (owner review 2026-12-01, sheet items 3 and 6).
+design:
+  document: design
+  patch:
+    decisions:
+      - id: D128
+        summary: "base is kept so a smarter policy can be added later. The fold tells machine-made ops apart (a seeder's seeded_from mark, D185, or an importer's device id, D194) and lets them set only fields that are unset, so a later seeder or import never replaces a person's edit (R21). Clock-skew clamp: an op stamped further ahead of the folding clock than a configured bound is held back and flagged, not applied."
+        rationale: "Claude's call: one user means a same-field conflict is a change of mind, and per-field granularity keeps fields independent. Owner's input on LWW: see travel-data docs/design/DESIGN-v20.md §13.3. Amended on the owner's acceptance (option pick): see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item 3 - plain LWW let a later seeder or import overwrite a person's edit, and a hybrid clock alone does not stop a clock running ahead."
+        tags: [claude-call, owner-rationale, option-pick, edits]
+        maps_to: [travel-app:C17, travel-app:V1, travel-app:P34, travel-app:P35, travel-app:R21, travel-app:H12, travel-app:C13, design:D205]
+        considered:
+          Conflict-free replicated data types:
+            rationale: Heavy, and their documents are opaque in git.
+            would_have_served: [travel-app:V5]
+            conflicts_with: [travel-app:P35, travel-app:V1, travel-app:C17]
+          Plain last write wins, machine ops included:
+            description: The earlier form of this decision.
+            rationale: A seeder or import run after a person's edit carries a later clock and would win.
+            would_have_served: [travel-app:V1]
+            conflicts_with: [travel-app:R21, travel-app:V4]
+        update_rationale: Machine-made ops fill only unset fields, and a clock-skew clamp holds back far-future stamps, on the owner's acceptance (owner review 2026-12-01, sheet item 3). Records what the rejected alternatives would have served.
+      - id: D126
+        summary: "{collection, field, type, policy: lww}; under lww a machine-made op sets a field only while it is unset (D128); growing toward full editing means adding registrations."
+        update_rationale: The policy now carries the machine-op rule from D128 (owner review 2026-12-01, sheet item 3).
+      - id: D120
+        summary: "{v, id, dev, actor, hlc, target {collection, key}, field, op (set, unset, add, remove), value, base}; targets use registered collection names; the user is the op file's mount root. A machine-made op can be told apart by the fold - a seeder's op carries seeded_from (D185), and an importer writes under its own device id, which the fold treats as machine-made (D194)."
+        update_rationale: Says how the fold tells a machine-made op from a person's, for D128's machine-op rule (owner review 2026-12-01, sheet item 3).
+      - id: D164
+        summary: "Pairing or sources, location, notifications, rating steppers, and the home time zone (prefilled from the device; first run is the only time a machine fills it in, and the user can change it anywhere settings are written)."
+        rationale: "Claude's call (review rounds 9-11): a first pairing abroad can't save the travel zone by accident. Reworded on the owner's acceptance (option pick): see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item 4 - the old 'its only writer' would have stopped the user correcting the zone after a move."
+        tags: [claude-call, option-pick, ui, settings]
+        update_rationale: First run is the only time a machine fills in the home zone, not its only writer (owner review 2026-12-01, sheet item 4).

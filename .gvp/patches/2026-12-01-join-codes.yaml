@@ -1,0 +1,36 @@
+# Owner review 2026-12-01, sheet item 7 (option A, "sure"): join codes and credentials; P21 merged into R8.
+meta:
+  multi_document: true
+project:
+  document: travel-app
+  patch:
+    rules:
+      - id: R8
+        name: Data credentials never leave the places that use them; join codes are for your own devices
+        statement: Credentials live only on the devices, servers or secret stores that use them. No data-access credential (one that can read or write the private data, such as the device's repository token) is committed, placed in the deployment config served to browsers, or carried in a join code. Service credentials (relay and push tokens) may ride in a join code, since they protect the service, not the data. A join code also carries the room key, so sharing one hands over the room - join codes are for a user's own devices. Data containing secret patterns is refused.
+        rationale: "On the owner's pick of option A (option pick): see travel-data docs/design/DECISIONS-v16.md, section \"Owner review of the stage-1 GVP library (2026-12-01)\", sheet item 7. Claude's call before that: secrets out of version control and build config is standard practice, and the join code already carried service credentials and the room key (D116), which the old wording forbade."
+        tags: [option-pick, claude-call, sync, deployment]
+        maps_to: [travel-app:G7, travel-app:V11]
+        update_rationale: Separates data-access credentials (never in a code) from service credentials (allowed), says that sharing a join code hands over the room key, and absorbs P21 (owner review 2026-12-01, sheet item 7).
+      - id: R20
+        maps_to: [travel-app:V11, travel-app:R8, travel-app:C4, travel-app:P51]
+        update_rationale: Re-pointed from P21, which merged into R8 (owner review 2026-12-01, sheet item 7).
+    principles:
+      - id: P21
+        name: "Retired: merged into R8"
+        status: deprecated
+        statement: RETIRED -- merged into rule R8, which now carries "credentials live only where they are used" together with the join-code wording. This entry is a tombstone, not guidance; its id is never reused. Why - the two said the same thing at two strengths, and the owner's answer on join codes settled R8's wording.
+        update_rationale: Merged into R8 (owner review 2026-12-01, sheet item 7).
+      - id: P33
+        maps_to: [travel-app:V11, travel-app:R8, travel-app:P27, travel-app:G7]
+        update_rationale: Re-pointed from P21, which merged into R8 (owner review 2026-12-01, sheet item 7).
+design:
+  document: design
+  patch:
+    decisions:
+      - id: D116
+        rationale: "Claude's call (review rounds 3-5, measured): a realistic payload fits a terminal QR. The code carries service credentials and the room key but never a data-access credential (the repository token's QR is always separate), which R8 allows; a join code is for the user's own devices, since sharing it shares the room."
+        update_rationale: Rationale restated against the revised R8 (owner review 2026-12-01, sheet item 7).
+      - id: D117
+        maps_to: [travel-app:V11, travel-app:C4, travel-app:R8, travel-app:R20]
+        update_rationale: Re-pointed from P21, which merged into R8 (owner review 2026-12-01, sheet item 7).

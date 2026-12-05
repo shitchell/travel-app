@@ -3,6 +3,9 @@
 # synthetic PreToolUse stdin against a scratch tree of the three repos.
 
 setup_file() {
+    # The tests share one scratch tree built here, so they run in order (the file still runs
+    # beside the other suites under scripts/test-bats' --jobs).
+    export BATS_NO_PARALLELIZE_WITHIN_FILE=true
     load helpers
     export T="$BATS_FILE_TMPDIR"
     build_tree "$T"
@@ -15,6 +18,13 @@ setup_file() {
     done
     mkdir -p "$T/travel-app/.claude/hooks" "$T/travel-app/scripts/gates"
     echo x >"$T/travel-app/lefthook.yml"
+    # guard-protected reads each target repo's own scripts/gates/protected-paths. The live list is
+    # empty for v0, so the mechanics cases run on a fixture: the machinery list (the approval
+    # suites' fixture). travel-data-e2e gets it too, to show that repo stays unguarded.
+    for g in "$T/travel-app" "$T/travel-app/.claude/worktrees/c1" "$T/travel-data" \
+        "$T/travel-data/.claude/worktrees/c2" "$T/travel-data-e2e" "$T/travel-data-e2e/.claude/worktrees/s1"; do
+        put_list "$g" "$(cat "$ROOT/tests/approval/fixtures/protected-paths")"
+    done
 }
 
 setup() {
@@ -141,6 +151,106 @@ write_input() { # write_input <file> <content> <cwd> [agent_type]
     denied protected "malformed"
 }
 
+# ---------------------------------------------------------------- guard-protected, the v0 lists
+
+# own_tree <list content | --none>: a fresh travel-app and travel-data, each on main with a
+# worktree, whose scripts/gates/protected-paths holds <list content> (or is absent with --none).
+# Sets OWN_APP and OWN_DATA.
+own_tree() {
+    local o=$BATS_TEST_TMPDIR/own g
+    make_repo "$o/travel-app"
+    make_repo "$o/travel-data"
+    make_worktree "$o/travel-app" c1 chunk/1-demo
+    make_worktree "$o/travel-data" c2 chunk/2-demo
+    OWN_APP=$o/travel-app OWN_DATA=$o/travel-data
+    for g in "$OWN_APP" "$OWN_APP/.claude/worktrees/c1" "$OWN_DATA" "$OWN_DATA/.claude/worktrees/c2"; do
+        mkdir -p "$g/scripts/gates"
+        if [[ $1 != --none ]]; then put_list "$g" "$1"; fi
+    done
+}
+
+V0_LIST='# Protected paths (BUILD 6.1): one glob per line over repo-relative paths.
+# v0: only guiding .gvp/ elements need an approval; machinery merges to main freely.
+'
+
+# machinery_allowed <repo top>: Edit, Write and a Bash write of each machinery path on main pass.
+machinery_allowed() {
+    local p
+    for p in lefthook.yml .claude/hooks/x.sh scripts/gates/ci-checks scripts/approve; do
+        run_hook guard-protected.sh "$(edit_input "$1/$p" "$1")"
+        allowed || { echo "Edit of: $p"; return 1; }
+        run_hook guard-protected.sh "$(write_input "$1/$p" "x" "$1")"
+        allowed || { echo "Write of: $p"; return 1; }
+        run_hook guard-protected.sh "$(bash_input "echo x > $p" "$1")"
+        allowed || { echo "Bash write of: $p"; return 1; }
+    done
+}
+
+@test "protected (v0): with a comments-only list, machinery edits on main are allowed" {
+    own_tree "$V0_LIST"
+    machinery_allowed "$OWN_APP"
+    machinery_allowed "$OWN_DATA"
+}
+
+@test "protected (v0): with a comments-only list, a target it can't evaluate naming machinery is allowed" {
+    own_tree "$V0_LIST"
+    run_hook guard-protected.sh "$(bash_input 'echo x > "$PWD/lefthook.yml"' "$OWN_APP")"
+    allowed
+    run_hook guard-protected.sh "$(bash_input 'echo x > "$PWD/scripts/gates/ci-checks"' "$OWN_DATA")"
+    allowed
+}
+
+@test "protected (v0): with no list file, machinery edits on main are allowed" {
+    own_tree --none
+    machinery_allowed "$OWN_APP"
+    machinery_allowed "$OWN_DATA"
+}
+
+@test "protected (v0): a pattern added to the target repo's own list is denied on main" {
+    own_tree "$V0_LIST"$'docs/guard/**\n'
+    run_hook guard-protected.sh "$(edit_input "$OWN_APP/docs/guard/rule.md" "$OWN_APP")"
+    denied protected "docs/guard/rule.md"
+    run_hook guard-protected.sh "$(edit_input "$OWN_APP/lefthook.yml" "$OWN_APP")"
+    allowed
+    # travel-data's own (comments-only) list decides for travel-data.
+    put_list "$OWN_DATA" "$V0_LIST"
+    run_hook guard-protected.sh "$(edit_input "$OWN_DATA/docs/guard/rule.md" "$OWN_APP")"
+    allowed
+}
+
+@test "protected (v0, A12): with a comments-only list, refs/approvals and packed-refs writes are still denied" {
+    own_tree "$V0_LIST"
+    local p
+    for p in "$OWN_APP/.git/refs/approvals/chunk/1-demo" "$OWN_APP/.git/packed-refs" "$OWN_DATA/.git/refs/approvals/x"; do
+        run_hook guard-protected.sh "$(write_input "$p" "0000" "$OWN_APP")"
+        denied protected "A12" || { echo "Write of: $p"; return 1; }
+        run_hook guard-protected.sh "$(edit_input "$p" "$OWN_APP")"
+        denied protected "A12" || { echo "Edit of: $p"; return 1; }
+    done
+    run_hook guard-protected.sh "$(bash_input "echo 0000 > $OWN_APP/.git/refs/approvals/x" "$OWN_APP/.claude/worktrees/c1" implementer)"
+    denied protected "A12"
+    run_hook guard-protected.sh "$(bash_input "cp /dev/null $OWN_DATA/.git/packed-refs" "$OWN_DATA")"
+    denied protected "A12"
+}
+
+@test "protected (v0, A12): with a comments-only list, a target it can't evaluate naming refs/approvals or packed-refs is denied" {
+    own_tree "$V0_LIST"
+    run_hook guard-protected.sh "$(bash_input 'echo x > "$(git rev-parse --git-dir)/refs/approvals/x"' "$OWN_APP")"
+    denied protected "evaluate"
+    run_hook guard-protected.sh "$(bash_input 'echo x > "$(git rev-parse --git-dir)/packed-refs"' "$OWN_APP/.claude/worktrees/c1")"
+    denied protected "evaluate"
+}
+
+@test "protected (v0, A12): with no list file, refs/approvals and packed-refs writes are still denied" {
+    own_tree --none
+    run_hook guard-protected.sh "$(write_input "$OWN_APP/.git/refs/approvals/x" "0000" "$OWN_APP")"
+    denied protected "A12"
+    run_hook guard-protected.sh "$(write_input "$OWN_DATA/.git/packed-refs" "0000" "$OWN_DATA")"
+    denied protected "A12"
+    run_hook guard-protected.sh "$(bash_input 'echo x > "$(git rev-parse --git-dir)/refs/approvals/x"' "$OWN_APP")"
+    denied protected "evaluate"
+}
+
 # ---------------------------------------------------------------- guard-state
 
 @test "state: a subagent's Edit or Write of STATE.md is denied" {
@@ -258,7 +368,9 @@ planted() { cat "$ROOT/tests/fixtures/genericness/planted/$1"; }
 @test "generic: generic text is allowed" {
     run_hook guard-generic.sh "$(write_input "$WT/notes.md" 'The trip plan lists every stop.' "$WT")"
     allowed
-    run_hook guard-generic.sh "$(hook_input Edit "$(jq -nc --arg f "$WT/plan.md" \
+    # Its own file: the Edit must apply (old_string present) for the result to be scanned.
+    echo 'The trip plan lists one stop.' >"$WT/plan-generic.md"
+    run_hook guard-generic.sh "$(hook_input Edit "$(jq -nc --arg f "$WT/plan-generic.md" \
         '{file_path: $f, old_string: "one", new_string: "every", replace_all: true}')" "$WT")"
     allowed
 }

@@ -1,0 +1,91 @@
+# Second fix round, B1/F6: the compatibility machinery is not used in v0 and is built and validated before v1 (U13).
+meta:
+  multi_document: true
+travel_app:
+  document: travel-app
+  patch:
+    user_requirements:
+    - id: U11
+      statement: In v0 backwards compatibility is actively avoided. No v0 version is expected to read another v0 version's
+        data, ops, settings or layout, and no compatibility machinery is used within v0. (When that machinery is built is
+        U13.)
+      rationale: 'see travel-data docs/design/DECISIONS-v16.md, section "The owner''s stated requirements on git and process
+        (collected 2026-12-01)", "Versioning" (the owner''s words), shortened in travel-data docs/design/DESIGN-v20.md, the
+        status block "v0 scope". Corrected (second fix round, B1): the earlier closing clause "compatibility machinery is
+        v1 scope" is not in the owner''s versioning words and contradicted his later answer (U13, travel-data docs/design/DECISIONS-v16.md,
+        section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 3), so it now says only that the machinery
+        is not used in v0.'
+      maps_to:
+      - travel-app:V1
+      - travel-app:U13
+      update_rationale: 'Corrected to the owner''s words (second fix round, B1): the closing clause "compatibility machinery
+        is v1 scope" was the design document''s summary, not in his versioning words, and it contradicted his later answer
+        recorded as U13. What he required is unchanged.'
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D9
+      summary: 'trip mv-id rewrites authored references. If a rename (or any breaking change) needs the op log rebased, that
+        happens only as part of a breaking v0 version bump: a one-off script, which Claude runs, folds the log into the tables
+        and starts fresh op files; the result is validated and merged locally like any change (hooks run, as for every merge);
+        git history is never rewritten, so the pre-rebase history stays in git. The renames.json alias map is not used in
+        v0; it is built and validated before v1 (U13).'
+      maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - travel-app:R3
+      - travel-app:R6
+      - travel-app:R12
+      - travel-app:U11
+      - travel-app:U13
+      considered:
+        mv-id commits a rebase marker and CI does the fold:
+          description: The review sheet's proposal - the rename commits a marker, the data repo's CI folds and starts fresh
+            op files.
+          rationale: Rejected. It splits one breaking change across two writers and two runs; a one-off script reviewed and
+            merged as one change is simpler and keeps the rebase inside a version bump.
+          would_have_served:
+          - travel-app:R12
+          conflicts_with:
+          - travel-app:V1
+        An alias map instead of a rebase:
+          description: renames.json maps old ids to new ones, applied by the fold to every reference.
+          rationale: Not used in v0 - v0 has no backwards compatibility (U11). The alias map is part of the mechanism U13
+            asks to build and validate before v1, so it is built then, not used to carry a v0 rename.
+          would_have_served:
+          - travel-app:V5
+          conflicts_with:
+          - travel-app:U11
+          - travel-app:V1
+      update_rationale: 'Second fix round, B1: the alias map is not used in v0 but is built and validated before v1 (U13),
+        matching D77.'
+    - id: D161
+      summary: An old key maps to a new key only when the new key is unset; every stored change carries its schema version;
+        stale changes show under "what I changed"; the runner is not used in v0; it is built and validated before v1 (U13).
+      rationale: 'Claude''s call (review round 3): no migration loops, no CI churn, no stale device overwriting a newer edit.
+        Not used in v0: see travel-data docs/design/DESIGN-v20.md, the status block "v0 scope". Built and validated before
+        v1: the owner, see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)",
+        chat reply 3.'
+      maps_to:
+      - travel-app:V5
+      - travel-app:R13
+      - travel-app:U11
+      - travel-app:G11
+      - travel-app:R21
+      - travel-app:U13
+      considered:
+        Build the runner only when v1 first needs it:
+          description: Write the read-time migration runner at the first release that must read older settings.
+          rationale: 'Rejected by the owner''s requirement (U13): the runner would be first tried exactly when it has to work.'
+          would_have_served:
+          - travel-app:P4
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:U13
+      update_rationale: 'Second fix round, B1: the runner is not used in v0 but is built and validated before v1 (U13), matching
+        D77; records the rejected "build it at v1" alternative.'
+    - id: D77
+      name: In v0, breaking changes ship a one-shot transform; migration machinery is built before v1 but not used in v0
+      update_rationale: 'Second fix round, B1: the name said the machinery is v1; it is built and validated before v1 and
+        only not used in v0, as the summary already said.'

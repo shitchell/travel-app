@@ -1,0 +1,158 @@
+# Second fix round: M6 (rating key reasons), M11 (U8 check), m2 (gate changes that weaken a requirement), m3, m4, m5 (D67), m6/F5 (overlay contents), m7 (D191 split).
+meta:
+  multi_document: true
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D35
+      rationale: 'Claude''s call: the owner''s key names the model, not the owned unit (U6), so a rating follows the model
+        from trip to trip and survives replacing a unit with an identical one. Two copies of one model rated separately on
+        one trip (U14) are told apart by D33''s instance label, not by unit.'
+      maps_to:
+      - travel-app:U6
+      - travel-app:U14
+      - travel-app:V1
+      - design:D33
+      update_rationale: 'Second fix round, M6: the old reason ("identical units are interchangeable") contradicted U14; the
+        decision now rests on U6, which names the model, and leaves copies to D33.'
+    - id: D147
+      maps_to:
+      - travel-app:G11
+      - travel-app:V4
+      - travel-app:U7
+      update_rationale: 'Second fix round, m3: the default is a setting with the owner''s answer as its default, which is
+        U7.'
+    - id: D182
+      rationale: 'The shared catalog is read-only in the browser (Claude''s call): the catalog is shared with other people
+        (G12), so a browser edit would change their data with no review step, and until the promote flow exists (phase 4,
+        D195) a user''s additions stay usable in their own overlay. Cost: a user without an AI assistant can''t correct a
+        shared record from the browser, only shadow it in their overlay (G12, V4). That additions stay until promoted was
+        the owner''s pick, without a stated reason (option pick): see travel-data docs/design/DESIGN-v20.md §19 and DECISIONS-v15.md,
+        "Decision summary (through v8)".'
+      maps_to:
+      - travel-app:G12
+      - travel-app:V11
+      - travel-app:P15
+      - travel-app:P38
+      - design:D195
+      considered:
+        Edit the shared catalog in the browser:
+          description: The browser writes shared records directly.
+          rationale: Rejected for now. Shared data would change for everyone with no review step; promotion (phase 4) is the
+            reviewed path.
+          would_have_served:
+          - travel-app:G12
+          - travel-app:V4
+          conflicts_with:
+          - travel-app:P38
+          - travel-app:P15
+      update_rationale: 'Second fix round, m4: records the reason the shared catalog is read-only in the browser, its cost
+        against G12 and V4, and the rejected alternative.'
+    - id: D67
+      rationale: 'Claude''s call: C-like syntax, list macros, typed functions, a pre-evaluation type checker, guaranteed termination,
+        no eval (so a strict CSP works), and a spec with several implementations (in other languages too), so tools outside
+        the browser are not tied to one library. Owner''s input on syntax: see travel-data docs/design/DESIGN-v20.md §7. Corrected:
+        @bufbuild/cel can''t be a browser fallback, since it fails the CSP. Cost: H14 prefers a second implementation usable
+        as a fallback; none passes the CSP, so the browser has no fallback, and @bufbuild/cel serves only the CLI and CI.'
+      update_rationale: 'Second fix round, m5: records the cost against H14''s browser-fallback preference.'
+    - id: D15
+      summary: catalog/ is the shared layer; ~<user>/ is a personal overlay that may hold the user's additions to any catalog
+        collection (places, roles, models and the rest; D180, D182), and also holds annotations, owned units, kits, presets,
+        relations, task templates, views, scorers, activities, trips, calendar, visits, ratings, settings, layouts, profiles,
+        templates, state (ticks, clock, watermark, quarantine) and ops; every JSON file declares $schema.
+      maps_to:
+      - travel-app:G1
+      - travel-app:G12
+      - travel-app:V3
+      - travel-app:P15
+      - design:D182
+      update_rationale: 'Second fix round, m6/F5: the overlay may hold a user''s additions to any catalog collection, so browser
+        authoring of new places, roles and models (D182, D180) has somewhere to write.'
+    - id: D191
+      name: No flex point for conflict-free replicated types
+      rationale: 'Claude''s call: D205 declines replicated types for the first builds, and a seam with no caller is cost;
+        this is revisited with D205, when C17 stops holding.'
+      considered:
+        A flex point for replicated types now:
+          description: Build a seam for conflict-free replicated types ahead of need.
+          rationale: Rejected. No caller until D205 is revisited, so even a seam is cost without use.
+          would_have_served:
+          - travel-app:P4
+          conflicts_with:
+          - travel-app:V1
+      update_rationale: 'Second fix round, m7: split; this decision keeps only replicated types, and the permissions UI becomes
+        its own deferred decision tied to phase 4''s sharing.'
+    - id: ?d_permissions_ui
+      name: A permissions UI is deferred to the sharing phase
+      disposition: deferred
+      summary: No permissions UI is built before sharing exists. It is built with phase 4's sharing (D195), when a second
+        person can see a user's data.
+      rationale: 'Claude''s call: a permissions UI has nothing to govern until data is shared with another person, and phase
+        4 plans sharing (D195), so it is deferred to that phase, not ruled out. Revisit trigger: when sharing or a second
+        user is planned (D203).'
+      tags:
+      - claude-call
+      - multi-user
+      - phasing
+      maps_to:
+      - travel-app:G12
+      - travel-app:V1
+      - design:D195
+      - design:D203
+      considered:
+        Build the permissions UI now:
+          description: Ship sharing controls before anything can be shared.
+          rationale: Rejected. It would govern nothing until sharing exists.
+          would_have_served:
+          - travel-app:G12
+          conflicts_with:
+          - travel-app:V1
+travel_app:
+  document: travel-app
+  patch:
+    user_requirements:
+    - id: U6
+      statement: Gear importance and usage are recorded as two rating tables, each entry unique on the item category, the
+        model and the trip, with a label for the copy where two copies of one model on one trip are rated separately (U14).
+        (The design calls an item category a Role.)
+      rationale: see travel-data docs/design/DESIGN-v20.md §1 Goals, TG10 (the owner's original words); travel-data docs/design/DECISIONS-v16.md,
+        section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 12. The copy clause reconciles the key
+        with the owner's later answer (U14; travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1
+        GVP library (2026-12-01)", chat reply 2); it adds a dimension only where two copies are rated apart.
+      update_rationale: 'Second fix round, M6: reconciled with the owner''s later answer U14 (two copies of one model rated
+        separately), which the key as written did not allow. The item category, model and trip key is unchanged.'
+    - id: U8
+      statement: 'Every Task belongs to a trip, and no recurring Task can produce an occurrence outside its trip''s dates,
+        by any path. The check: every occurrence core''s recurrence expander produces, and every occurrence a reference iCalendar
+        (RFC 5545) expander produces from the exported rules and overrides, falls within the trip''s dates.'
+      rationale: see travel-data docs/design/DESIGN-v20.md §5.2; DECISIONS-v15.md, section "calendar direction (v12)". The
+        closing check is Claude's, added so a review can end (H21); the requirement's words are unchanged.
+      update_rationale: 'Second fix round, M11: adds a check so a review of "by any path" can end (H21). The owner''s requirement
+        is unchanged.'
+    heuristics:
+    - id: ?h_weakens_check
+      name: Weakening what enforces a user requirement affects that requirement
+      statement: If a change removes or weakens a check that enforces a stated user requirement (a gate, a hook, a test, a
+        permission rule), treat it as affecting that requirement and put it to the requirement's owner; any other change to
+        checks merges once the checks pass.
+      rationale: 'Claude''s call: a requirement is only as strong as what enforces it (P5), so loosening the enforcement changes
+        what the requirement delivers, which is the kind of change the owner asked to see (U15 b); tightening or reshuffling
+        checks is not.'
+      tags:
+      - claude-call
+      - process
+      maps_to:
+      - travel-app:U15
+      - travel-app:P5
+build:
+  document: build
+  patch:
+    decisions:
+    - id: D7
+      summary: The owner's approval is asked only for changes to guiding elements (and for anything that affects a user requirement
+        he stated). Chunk merges, protected-path changes and vocabulary additions that pass the checks merge without it during
+        v0. The gate itself is changed in its own chunk; this records the guidance that chunk follows. A change that removes
+        or weakens a check enforcing one of his stated requirements affects that requirement, so it goes to him under U15
+        (b) (the weakening heuristic); every other gate, hook or protected-path change merges once the checks pass.
+      update_rationale: 'Second fix round, m2: says which gate or hook change still goes to the owner, under U15 (b).'

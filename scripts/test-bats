@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# test-bats [bats file or dir...]: runs the bats suites (default: every suite under tests/ that
+# `pnpm test` covers) in parallel, timed, and holds them to a duration budget.
+#
+#   - Parallel: `bats --jobs N` across and within files, N = TEST_BATS_JOBS, else nproc capped at
+#     TEST_BATS_MAX_JOBS (default 12). Without GNU parallel (bats needs it for --jobs;
+#     TEST_BATS_PARALLEL names the binary looked for, for tests) the suites run serially, with a
+#     warning, and still pass or fail on their own merits.
+#   - Timed: prints the run's wall time and the slowest files (sum of their tests' times, from
+#     bats' junit report), so a file that turns slow is easy to spot.
+#   - Budget: a run longer than TEST_BATS_BUDGET seconds (default 310 at 12 jobs, scaled by
+#     12/jobs below that) ends with a loud "OVER BUDGET" line, the last line ci-checks' summary
+#     shows. It warns rather than fails by default, since a run that shares the
+#     machine with other work is slow without anything being wrong; TEST_BATS_BUDGET_STRICT=1
+#     turns the overrun into a failure (exit 1).
+#
+# GIT_PASSTHROUGH=true: a machine's `git` on PATH may be a wrapper script with per-call plugins
+# (the owner's sets commit authorship and signing: ~190 ms a call). The suites' git runs only in
+# throwaway repos with their own HOME and config, so the run exports the wrapper's own sanctioned
+# switch to pass straight through (~29 ms a call). PATH is left as it is; where git isn't such a
+# wrapper (CI) the variable is ignored.
+#
+# Exit: bats' exit code (0 all passed), or 1 when TEST_BATS_BUDGET_STRICT=1 and over budget.
+set -uo pipefail
+
+cd "$(git rev-parse --show-toplevel)" || exit 2
+
+report=$(mktemp -d)
+trap 'rm -rf "$report"' EXIT
+
+export GIT_PASSTHROUGH=true
+# bats itself, when run outside pnpm (which puts node_modules/.bin on PATH already).
+command -v bats >/dev/null || export PATH="$PATH:$PWD/node_modules/.bin"
+
+if (($# == 0)); then
+    # Slowest first, so long tests start early instead of trailing the run; the hook suites
+    # (two of them run their tests in order) right after the approval ones.
+    set -- tests/approval tests/hooks tests/device tests/driver tests/scripts
+fi
+
+max_jobs=${TEST_BATS_MAX_JOBS:-12}
+jobs=${TEST_BATS_JOBS:-$(nproc 2>/dev/null || echo 2)}
+((jobs > max_jobs)) && jobs=$max_jobs
+((jobs < 1)) && jobs=1
+
+par=()
+if ((jobs > 1)); then
+    if command -v "${TEST_BATS_PARALLEL:-parallel}" >/dev/null; then
+        par=(--jobs "$jobs")
+    else
+        echo "test-bats: WARNING: GNU parallel isn't installed, so the suites run serially (slow)" >&2
+        jobs=1
+    fi
+fi
+
+# The budget: 310 s at 12 jobs, ~25% over this suite's measured 248 s on a 12-core machine with
+# nothing else running (stage 1 ci-speed chunk), scaled up for fewer jobs (CI's runners).
+budget=${TEST_BATS_BUDGET:-$((310 * 12 / (jobs < 12 ? jobs : 12)))}
+
+start=$(date +%s%N)
+bats --timing "${par[@]}" --report-formatter junit --output "$report" "$@"
+rc=$?
+secs=$((($(date +%s%N) - start) / 1000000000))
+
+# bats writes the report from a process substitution it doesn't wait for: give it a moment.
+for _ in $(seq 50); do
+    grep -qs '</testsuites>' "$report/report.xml" && break
+    sleep 0.1
+done
+echo
+grep -qs '</testsuites>' "$report/report.xml" ||
+    echo "test-bats: WARNING: bats' junit report is missing or incomplete; the slowest-files list may be short"
+echo "test-bats: slowest files (sum of their tests' times):"
+# Each <testsuite> line carries its file name and total time.
+sed -n 's/.*<testsuite name="\([^"]*\)".* time="\([0-9.]*\)".*/\2 \1/p' "$report/report.xml" 2>/dev/null |
+    sed 's|[^ ]*/||' | sort -rn | head -n 5 | awk '{ printf "  %7.1fs  %s\n", $1, $2 }'
+
+summary="test-bats: ${secs}s wall, ${jobs} job(s), exit ${rc}"
+if ((secs > budget)); then
+    echo "test-bats: OVER BUDGET: ${secs}s > ${budget}s (TEST_BATS_BUDGET). Find the slow file above; don't raise the budget to fit."
+    if [[ ${TEST_BATS_BUDGET_STRICT:-} == 1 ]]; then
+        ((rc == 0)) && rc=1
+    fi
+    echo "$summary; OVER BUDGET (${budget}s)"
+else
+    echo "$summary; budget ${budget}s"
+fi
+exit "$rc"

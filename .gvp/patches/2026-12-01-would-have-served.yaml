@@ -1,0 +1,333 @@
+meta:
+  multi_document: true
+build:
+  document: build
+  patch:
+    decisions:
+    - id: D1
+      considered:
+        One PR per chunk:
+          rationale: Its GitHub-dependent approval gate drew most build-review findings, and every value it served
+            is met more cheaply without it.
+          would_have_served:
+          - travel-app:G12
+          conflicts_with:
+          - travel-app:V1
+          - travel-app:C24
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always).'
+    - id: D4
+      considered:
+        Patching the session lock again:
+          rationale: Rising findings on one mechanism mean it's unbounded.
+          would_have_served:
+          - travel-app:P5
+          conflicts_with:
+          - travel-app:P18
+          - travel-app:P27
+          - travel-app:H2
+        A lock around state writes only:
+          rationale: It ordered writes, not sessions.
+          would_have_served:
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:P27
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always).'
+    - id: D5
+      considered:
+        Patching the prose again:
+          rationale: Rising findings.
+          would_have_served:
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:P29
+          - travel-app:H2
+        Structurally serial device use:
+          rationale: Spikes and device testers need the device during chunk work.
+          would_have_served:
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:C24
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always).'
+    - id: D6
+      considered:
+        Adding allowances case by case:
+          rationale: Repeats the pattern of patching instances.
+          would_have_served:
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:H2
+        A broker account or hosting on the owner's server:
+          rationale: A server change needs the owner's OK and would stop an unattended stage.
+          would_have_served:
+          - travel-app:U5
+          conflicts_with:
+          - travel-app:U10
+          - travel-app:C24
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always).'
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D40
+      considered:
+        trip.bucket:
+          rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §5.1.'
+          would_have_served:
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:V9
+        trip.ideas:
+          rationale: 'Claude''s call: doesn''t match the chosen term exactly.'
+          would_have_served:
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:V9
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always).'
+    - id: D60
+      considered:
+        Segmented series:
+          rationale: Outside-trip segments with their own UIDs renumbered on edits and double-fired; dropped once
+            one series with overrides was shown to work.
+          would_have_served:
+          - travel-app:P16
+          conflicts_with:
+          - travel-app:H7
+          - travel-app:V5
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always).'
+    - id: D67
+      considered:
+        '@bufbuild/cel':
+          rationale: Larger, and hits eval-style code under the CSP, so it can't run in the browser at all; usable
+            as a fallback only outside the browser (CLI, CI), where no CSP applies.
+          would_have_served:
+          - travel-app:P37
+          conflicts_with:
+          - travel-app:C8
+          - travel-app:R10
+        JEXL:
+          rationale: No macros or typed functions, stale, and hits eval.
+          would_have_served:
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:U1
+          - travel-app:C8
+        filtrex:
+          rationale: Compiles to JS, so fails the strict CSP; no list macros.
+          would_have_served:
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:C8
+          - travel-app:U1
+        expr-eval:
+          rationale: Critical security advisories, and hits eval.
+          would_have_served:
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:C8
+          - travel-app:V11
+        JSONLogic:
+          rationale: Safe, but unreadable inline.
+          would_have_served:
+          - travel-app:C8
+          - travel-app:R10
+          conflicts_with:
+          - travel-app:P35
+          - travel-app:V9
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always). Rationale corrected: the claimed browser
+        fallback fails the CSP.'
+      rationale: 'Claude''s call: C-like syntax, list macros, typed functions, a pre-evaluation type checker, guaranteed
+        termination, no eval (so a strict CSP works), and a spec with several implementations (in other languages
+        too), so tools outside the browser are not tied to one library. Owner''s input on syntax: see travel-data
+        docs/design/DESIGN-v20.md §7. Corrected: @bufbuild/cel can''t be a browser fallback, since it fails the
+        CSP.'
+    - id: D74
+      considered:
+        Zod:
+          rationale: TypeScript-only; not language-neutral.
+          would_have_served:
+          - travel-app:P41
+          conflicts_with:
+          - travel-app:P37
+        Pydantic:
+          rationale: Python-only.
+          would_have_served:
+          - travel-app:P41
+          conflicts_with:
+          - travel-app:P37
+        CUE:
+          rationale: Doesn't run in the browser app and CI alike as simply.
+          would_have_served:
+          - travel-app:P12
+          conflicts_with:
+          - travel-app:P24
+          - travel-app:V1
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always).'
+    - id: D82
+      considered:
+        FlexSearch:
+          rationale: Bigger.
+          would_have_served:
+          - travel-app:G11
+          conflicts_with:
+          - travel-app:C20
+        Fuse.js:
+          rationale: 'The recorded reason, ''its latest release was too new to pin'', misreads H6: H6 pins an older
+            release, it never rejects a library. No other reason is recorded; MiniSearch stands on its small size
+            and on indexing every collection, phrase language and markdown section.'
+          would_have_served:
+          - travel-app:G11
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always).'
+    - id: D102
+      considered:
+        OAuth device flow:
+          rationale: 'Rejected for now: the git host''s token endpoints send no CORS headers, so a browser-only
+            device flow needs a proxy (C7). An optional proxy layer (P31) could carry it later; until then a scoped
+            token is the easier path that works on a static host.'
+          would_have_served:
+          - travel-app:V10
+          - travel-app:G12
+          conflicts_with:
+          - travel-app:C7
+          - travel-app:P31
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always). Maps P48 (buy reversibility): the device
+        token is the reversible choice while OAuth waits on a proxy.'
+      maps_to:
+      - travel-app:G9
+      - travel-app:V11
+      - travel-app:C7
+      - travel-app:P31
+      - travel-app:P33
+      - travel-app:R19
+      - travel-app:P48
+    - id: D112
+      considered:
+        WebRTC peer-to-peer:
+          rationale: Needs TURN for many networks and fails when the phone is offline at push time; phase 4 only.
+          would_have_served:
+          - travel-app:V11
+          conflicts_with:
+          - travel-app:C4
+          - travel-app:U5
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always).'
+    - id: D130
+      considered:
+        Scheduled CI push:
+          rationale: Dropped by the owner; scheduled-run cost and precision were also poor (review round 1).
+          would_have_served:
+          - travel-app:V10
+          - travel-app:P31
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always). V10 removed from maps_to: the chosen server
+        push costs ease of setup, which the rejected scheduled CI push would have served; it is recorded there instead.'
+      maps_to:
+      - travel-app:U5
+      - travel-app:C5
+      - travel-app:P31
+    - id: D184
+      considered:
+        what3words:
+          rationale: Proprietary and keyed.
+          would_have_served:
+          - travel-app:V10
+          conflicts_with:
+          - travel-app:P17
+          - travel-app:P50
+      update_rationale: 'Records what each rejected alternative would have served and what it conflicts with (owner
+        review 2026-12-01, sheet item 10: use would_have_served always).'
+    - id: D98
+      considered:
+        Compiled validators for data-declared schemas too:
+          description: Compile every schema at build time with the same validator the app uses for built-ins.
+          rationale: Rejected. Data-declared schemas arrive with the data, after the build, and runtime compilation
+            is forbidden by the CSP; CI runs both validators over the data to keep them in step.
+          would_have_served:
+          - travel-app:P24
+          conflicts_with:
+          - travel-app:C8
+          - travel-app:R10
+      update_rationale: Gives the alternative its rationale names a considered entry, with what it would have served
+        (owner review 2026-12-01, sheet item 10).
+    - id: D107
+      considered:
+        Rebase onto the new main:
+          description: On a rejected push, rebase the fold commit onto the new main.
+          rationale: Rejected. A rebase is not conflict-free once authoring ops fold into files that are also edited
+            directly; resetting and folding again always converges.
+          would_have_served:
+          - travel-app:V1
+          conflicts_with:
+          - travel-app:V5
+      update_rationale: Gives the alternative its rationale names a considered entry, with what it would have served
+        (owner review 2026-12-01, sheet item 10).
+    - id: D119
+      considered:
+        A thin native shell:
+          description: Wrap the web app in a native shell for background geolocation.
+          rationale: 'Rejected for now (D204): a web app meets every v0 need, and the provider seam keeps the shell
+            possible.'
+          would_have_served:
+          - travel-app:U12
+          conflicts_with:
+          - travel-app:U3
+          - travel-app:V1
+      update_rationale: Gives the alternative its rationale names a considered entry, with what it would have served
+        (owner review 2026-12-01, sheet item 10).
+    - id: D171
+      considered:
+        Uploaded and web fonts:
+          description: Let a user upload a font or pick a web font.
+          rationale: Rejected. Large fonts cost offline storage and first render, and a web font would add hosts
+            to the CSP; a choices list is the flex point.
+          would_have_served:
+          - travel-app:V4
+          conflicts_with:
+          - travel-app:C20
+          - travel-app:R9
+      update_rationale: Gives the alternative its rationale names a considered entry, with what it would have served
+        (owner review 2026-12-01, sheet item 10).
+    - id: D186
+      considered:
+        A paid climate service:
+          description: A commercial climate API with terms that allow commercial use.
+          rationale: Not now. The free service fits a non-commercial deployment; a paid one is a swap behind the
+            same seam when needed.
+          would_have_served:
+          - travel-app:C16
+          conflicts_with:
+          - travel-app:V1
+      update_rationale: 'Gives the alternative its rationale names a considered entry, with what it would have served
+        (owner review 2026-12-01, sheet item 10). Maps P48 (buy reversibility): a free service now, swappable for
+        a paid one.'
+      maps_to:
+      - travel-app:C16
+      - travel-app:P50
+      - travel-app:P30
+      - travel-app:P48
+    - id: D191
+      considered:
+        A flex point for replicated types now:
+          description: Build a seam for conflict-free replicated types and a permissions UI ahead of need.
+          rationale: Rejected. No plausible near need, so even a seam is cost without a caller.
+          would_have_served:
+          - travel-app:P4
+          conflicts_with:
+          - travel-app:V1
+      update_rationale: Gives the alternative its rationale names a considered entry, with what it would have served
+        (owner review 2026-12-01, sheet item 10).
+    - id: D197
+      summary: cel-js 8.0.0 (bufbuild 0.6.1 only outside the browser, where no CSP applies), ajv 8.20.0, vite-plugin-pwa
+        2.0.0 and workbox 7.4.1, minisearch 7.2.0, mqtt 5.16.x, trystero 0.26.0, tz-lookup 11.x, open-location-code
+        1.0.3 vendored, forms candidates JSON Forms 3.7.x and rjsf 6.x.
+      update_rationale: The bufbuild pin is not a browser fallback, since it fails the CSP (consistency review,
+        corrected with D67).

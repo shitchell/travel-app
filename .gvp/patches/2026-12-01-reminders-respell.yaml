@@ -1,0 +1,60 @@
+meta:
+  multi_document: true
+travel_app:
+  document: travel-app
+  patch:
+    heuristics:
+    - id: H15
+      maps_to:
+      - travel-app:P16
+      - travel-app:V4
+      - travel-app:C12
+      - travel-app:U12
+      skip_review: true
+design:
+  document: design
+  patch:
+    decisions:
+    - id: D56
+      maps_to:
+      - travel-app:G1
+      - travel-app:V4
+      - travel-app:P16
+      - travel-app:H15
+      - travel-app:U12
+      considered:
+        Resolve routines in the itinerary's zone (the Leg covering the day):
+          rationale: Rejected. It disagrees with the device whenever plans change, and the owner's requirement names
+            the device's zone.
+          description: The zone chain's current-location step, from the trip's Legs.
+          would_have_served:
+          - travel-app:P3
+          conflicts_with:
+          - travel-app:U12
+          - travel-app:V4
+      skip_review: true
+    - id: D209
+      maps_to:
+      - travel-app:U12
+      - travel-app:C3
+      - travel-app:U9
+      - design:D176
+      - design:D179
+      considered:
+        Background geofencing through a native shell:
+          rationale: Not built (D204). It is the one route to the closed-app half of the requirement, and stays
+            open through the LocationProvider seam.
+          description: A thin native shell watches geofences and fires location reminders while the app is closed.
+          would_have_served:
+          - travel-app:U12
+          conflicts_with:
+          - travel-app:U3
+          - travel-app:V1
+        Push a time-and-location reminder without checking location:
+          rationale: Rejected. It would fire when the user is elsewhere, which the requirement rules out.
+          description: Deliver it at its time through the sealed queue whatever the location.
+          would_have_served:
+          - travel-app:C5
+          conflicts_with:
+          - travel-app:U12
+      skip_review: true

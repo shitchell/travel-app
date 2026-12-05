@@ -1,0 +1,19 @@
+meta:
+  multi_document: true
+d:
+  document: design
+  patch:
+    decisions:
+      - id: D5
+        maps_to: [travel-app:G11, travel-app:P45, travel-app:V4, travel-app:V3]
+        update_rationale: V6 became principle P45, so the decision names the values P45 serves (user autonomy, composability) as its value anchor.
+      - id: D202
+        maps_to: [travel-app:G1, travel-app:P45, travel-app:P10, travel-app:V1]
+        update_rationale: V6 became principle P45; simplicity (V1) is the value the phase-3 deferral serves. Interim anchor; item 9 of the owner review reworks this decision.
+p:
+  document: travel-app
+  patch:
+    principles:
+      - id: P26
+        maps_to: [travel-app:C24, travel-app:G1, travel-app:V1]
+        update_rationale: V12 became constraint C24, so P26 needs a value anchor; spending review on guidance rather than every decision is the simplicity value (V1).

@@ -378,6 +378,7 @@ usb
 usr
 utc
 utf
+uuid
 valarm
 validator
 validators
@@ -479,6 +480,7 @@ cwd
 desc
 dlx
 enoent
+enotdir
 enum
 execdir
 filename
@@ -609,3 +611,18 @@ vulkan
 gles
 gpu
 swiftshader
+
+# Stage 1 GVP library (the convergence workflow's patch)
+comparator
+geodata
+javascript
+recency
+tunable
+
+# The parallel test runner (stage 1 ci-speed chunk: scripts/test-bats)
+formatter
+junit
+nproc
+parallelize
+passthrough
+testsuite
