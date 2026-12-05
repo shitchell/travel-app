@@ -1086,16 +1086,18 @@ add_worktree() {
     mkdir -p "$WT/.ai"
 }
 
-@test "worktree: the graphics record is read from the script's own checkout; lock and state stay in the main checkout" {
+host_record='{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan"], "evidence": "test"}}'
+
+@test "worktree: by default the worktree's script reads the main checkout's record; lock and state stay there too" {
     add_worktree
-    printf '%s\n' '{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan"], "evidence": "test"}}' \
-        >"$WT/.ai/avd.json"
+    avd_json "$host_record"
     cd "$WT"
     run "$WT/scripts/avd-run" trip-main -- device-cmd
     [ "$status" -eq 0 ]
     args=$(emulator_args 1)
     has_flag "$args" "-gpu host"
     has_flag "$args" "-feature -Vulkan"
+    [[ $output != *"using record"* ]]
     [ -e "$REPO/.ai/.avd.lock" ]
     [ ! -e "$WT/.ai/.avd.lock" ]
     [ "$(boot_record)" = "last=cold clean=yes" ]
@@ -1103,14 +1105,54 @@ add_worktree() {
     assert_clean_stop
 }
 
-@test "worktree: a graphics record only in the main checkout's avd.json is not used by the worktree's script" {
+@test "worktree: by default a record only in the worktree's avd.json is not used" {
     add_worktree
-    avd_json '{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan"], "evidence": "test"}}'
+    printf '%s\n' "$host_record" >"$WT/.ai/avd.json"
     cd "$WT"
     run "$WT/scripts/avd-run" trip-main -- device-cmd
     [ "$status" -eq 0 ]
     no_graphics "$(emulator_args 1)"
     [ -e "$REPO/.ai/.avd.lock" ]
+}
+
+@test "--record <path> is used and announced (a worktree's record, for testing a new mode)" {
+    add_worktree
+    printf '%s\n' "$host_record" >"$WT/.ai/avd.json"
+    cd "$WT"
+    run "$WT/scripts/avd-run" trip-main --record "$WT/.ai/avd.json" -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    has_flag "$args" "-gpu host"
+    has_flag "$args" "-feature -Vulkan"
+    [[ $output == *"using record $WT/.ai/avd.json, not the main checkout's"* ]]
+    [ -e "$REPO/.ai/.avd.lock" ]
+    [ ! -e "$WT/.ai/.avd.lock" ]
+}
+
+@test "--record overrides the main checkout's record, its boot mode included" {
+    avd_json '{"trip-main": {"boot": "cold", "evidence": "test"}}'
+    printf '%s\n' '{"trip-main": {"boot": "saved", "gpu": "host", "evidence": "test"}}' >"$TMP/other.json"
+    run avd_run trip-main --record "$TMP/other.json" -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    has_flag "$args" "-gpu host"
+    not has_flag "$args" "-no-snapshot"
+}
+
+@test "--record naming a missing or unparseable file refuses (exit 2) for trip-main: nothing started" {
+    run avd_run trip-main --record "$TMP/no-such.json" -- device-cmd
+    [ "$status" -eq 2 ]
+    [[ $output == *"--record $TMP/no-such.json: no such file"* ]]
+    printf '{"trip-main": {"gpu": "host",\n' >"$TMP/broken.json"
+    run avd_run trip-main --record "$TMP/broken.json" -- device-cmd
+    [ "$status" -eq 2 ]
+    [[ $output == *"can't read $TMP/broken.json"* ]]
+    run avd_run trip-main --record "$TMP/broken.json" --boot cold -- device-cmd
+    [ "$status" -eq 2 ]
+    run avd_run trip-main --record "" -- device-cmd
+    [ "$status" -eq 2 ]
+    [ ! -s "$AVD_STUB_LOG" ]
+    [ ! -e "$HOLDER" ]
 }
 
 # ---------------------------------------------------------------- S3: every boot is normalized

@@ -6,6 +6,9 @@
 # also run in the graphics mode trip-main's record names (gpu, features; none when it has none):
 # avd-run's `booting trip-main (...)` line is checked for it.
 #
+# Both boots pass --record with this checkout's .ai/avd.json (avd-run announces it), so a chunk
+# worktree proves the record it carries before that record reaches the main checkout.
+#
 # It boots the real trip-main through the real scripts/avd-run (the main checkout's lock), so
 # it's not part of `pnpm test`, and it skips unless asked for. Run it by hand, in the
 # background (each boot takes minutes):
@@ -20,6 +23,9 @@ setup() {
     [[ -x $RUN ]] || skip "no scripts/avd-run"
     command -v adb >/dev/null || skip "no adb on PATH"
     MARKER=/data/local/tmp/d6-marker
+    # This checkout's record, named with --record: by default avd-run reads the main checkout's,
+    # and a chunk proving a new mode must boot in the mode its own record names.
+    RECORD="$ROOT/.ai/avd.json"
     HOLD_PID=
 }
 
@@ -86,7 +92,7 @@ assert_renderer() {
 marker_survives() {
     local mode=$1 value rc got
     value="d6-$mode-$(date +%s)-$$"
-    (cd "$MAIN" && exec env --default-signal=INT "$RUN" trip-main --hold --boot "$mode" \
+    (cd "$MAIN" && exec env --default-signal=INT "$RUN" trip-main --record "$RECORD" --hold --boot "$mode" \
         --idle 900 --task "d6 live: $mode") >"$BATS_TEST_TMPDIR/hold.out" 2>&1 3>&- &
     HOLD_PID=$!
     for _ in $(seq 600); do
@@ -105,7 +111,7 @@ marker_survives() {
     HOLD_PID=
     echo "trap-path stop: exit $rc" >&2
     [[ $rc == 143 ]] || return 1
-    got=$(cd "$MAIN" && "$RUN" trip-main --boot "$mode" --timeout 120 --task "d6 live: $mode read" \
+    got=$(cd "$MAIN" && "$RUN" trip-main --record "$RECORD" --boot "$mode" --timeout 120 --task "d6 live: $mode read" \
         -- adb shell cat "$MARKER" 2>"$BATS_TEST_TMPDIR/read.out" | tr -d '\r')
     cat "$BATS_TEST_TMPDIR/read.out" >&2
     show_boot "$BATS_TEST_TMPDIR/read.out"
