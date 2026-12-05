@@ -634,3 +634,15 @@ dec
 rearchitect
 recomputation
 trustlessly
+
+# iCalendar (RFC 5545) components and properties (stage 2 spike 2: the calendar feed and import)
+calname
+calscale
+dtstamp
+gregorian
+prodid
+transp
+tzname
+tzoffsetfrom
+tzoffsetto
+vcalendar
