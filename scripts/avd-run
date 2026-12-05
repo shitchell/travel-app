@@ -422,17 +422,19 @@ want_boot=0 want_graphics=0
 if ((want_boot || want_graphics)) && [[ -f $record ]]; then
     command -v jq >/dev/null || refuse "jq is required to read $record"
     # Lines: the boot mode, `ok` or `bad <reason>` for the graphics, the gpu, then each feature
-    # (printed only once all of them have passed, so a bad value never reaches the argv).
+    # (printed only once all of them have passed, so a bad value never reaches the argv). The
+    # patterns are anchored with \A and \z, not ^ and $: in jq's patterns $ also matches before a
+    # trailing newline, so "host\n" would pass and print as two lines.
     parsed=$(jq -r --arg a "$avd" '
         (.[$a] // {}) as $r
         | ($r.boot // "" | tostring | gsub("[\r\n]"; " ")) as $boot
         | ($r | has("gpu")) as $hg | ($r | has("features")) as $hf
-        | (if $hg and (($r.gpu | type) != "string" or ($r.gpu | test("^[a-z][a-z0-9_]*$") | not))
+        | (if $hg and (($r.gpu | type) != "string" or ($r.gpu | test("\\A[a-z][a-z0-9_]*\\z") | not))
             then "gpu \($r.gpu | @json) is not a mode (^[a-z][a-z0-9_]*$)"
           elif $hf and ($r.features | type) != "array"
             then "features \($r.features | @json) is not an array"
           else [($r.features // [])[]
-                | select(type != "string" or (test("^-?[A-Z][A-Za-z0-9]*$") | not))]
+                | select(type != "string" or (test("\\A-?[A-Z][A-Za-z0-9]*\\z") | not))]
             | if length > 0 then "feature \(.[0] | @json) is not a [-]Name (^-?[A-Z][A-Za-z0-9]*$)"
               else "" end
           end) as $why
@@ -448,7 +450,8 @@ if ((want_boot || want_graphics)) && [[ -f $record ]]; then
     fi
     if ((want_graphics)); then
         why=${lines[1]:-}
-        # The same one-word check as --gpu/--feature, again in bash, before anything is applied.
+        # The same one-word check as --gpu/--feature, again in bash, before anything is applied
+        # (a second guard: jq has already rejected any value that isn't one such word).
         if [[ $why == ok ]]; then
             [[ -z ${lines[2]:-} || ${lines[2]} =~ ^[a-z][a-z0-9_]*$ ]] || why="bad gpu '${lines[2]}' is not a mode"
             for f in "${lines[@]:3}"; do

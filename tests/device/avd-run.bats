@@ -990,6 +990,61 @@ assert_graphics_ignored() {
     assert_graphics_ignored '{"boot": "cold", "gpu": "host", "features": ["-Vulkan", "bad;feature"]}'
 }
 
+@test "invalid graphics record: a gpu with a trailing newline (host\\n) is ignored whole" {
+    assert_graphics_ignored '{"boot": "cold", "gpu": "host\n"}'
+}
+
+@test "invalid graphics record: a feature with a trailing newline (-Vulkan\\n) is ignored whole" {
+    assert_graphics_ignored '{"boot": "cold", "gpu": "host", "features": ["-Vulkan\n"]}'
+}
+
+@test "graphics record: trip-main's graphics apply with --boot saved or --boot cold on the command line" {
+    avd_json '{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan"], "evidence": "test"}}'
+    run avd_run trip-main --boot saved -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    not has_flag "$args" -no-snapshot
+    has_flag "$args" "-gpu host"
+    has_flag "$args" "-feature -Vulkan"
+    avd_json '{"trip-main": {"boot": "saved", "gpu": "host", "features": ["-Vulkan"], "evidence": "test"}}'
+    run avd_run trip-main --boot cold -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 2)
+    has_flag "$args" -no-snapshot
+    has_flag "$args" "-gpu host"
+    has_flag "$args" "-feature -Vulkan"
+}
+
+@test "graphics record: trip-main's graphics apply under --hold" {
+    avd_json '{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan"], "evidence": "test"}}'
+    avd_run_bg hold trip-main --hold --idle 30
+    H=$BG
+    wait_up 15 "$H" held "$H"
+    args=$(emulator_args 1)
+    has_flag "$args" "-avd trip-main"
+    has_flag "$args" "-gpu host"
+    has_flag "$args" "-feature -Vulkan"
+    run avd_run --release
+    [ "$status" -eq 0 ]
+    reap "$H" 10
+    [ "$RC" = 0 ]
+    assert_clean_stop
+}
+
+@test "invalid graphics record with boot saved: the saved boot stays, only the graphics are dropped" {
+    avd_json '{"trip-main": {"boot": "saved", "gpu": "host;x", "features": ["-Vulkan"], "evidence": "test"}}'
+    printf 'last=saved clean=yes\n' >"$REPO/.ai/.avd.trip-main.boot"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    has_flag "$args" "-avd trip-main"
+    not has_flag "$args" -no-snapshot
+    not has_flag "$args" -no-snapshot-load
+    grep -q '^emulator-snapshot-load [0-9]* default_boot$' "$AVD_STUB_LOG"
+    no_graphics "$args"
+    grep -qi 'ignoring the graphics record' <<<"$output"
+}
+
 @test "an unparseable .ai/avd.json keeps today's refusal: exit 2, nothing started" {
     printf '{"trip-main": {"gpu": "host",\n' >"$REPO/.ai/avd.json"
     run avd_run trip-main -- device-cmd
