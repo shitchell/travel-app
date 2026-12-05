@@ -627,3 +627,10 @@ nproc
 parallelize
 passthrough
 testsuite
+
+# The design export (DESIGN-v21), including the owner's verbatim quotes
+behaviour
+dec
+rearchitect
+recomputation
+trustlessly
