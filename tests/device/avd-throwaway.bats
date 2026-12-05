@@ -332,3 +332,28 @@ graphics_case() {
     # Two rounds (the tap, then the cleared screen), each after the settle.
     (($(now_ms) - t0 >= 9000))
 }
+
+# ---------------------------------------------------------------- S3: the clean snapshot is normalized
+
+@test "S3: the first boot's post-boot calls (animations off, display reset) precede snapshot save clean" {
+    run throwaway -- device-cmd
+    [ "$status" -eq 0 ]
+    save=$(line_of '^adb .*emu avd snapshot save clean')
+    start2=$(line_of '^emulator-start ' 2)
+    cmd=$(line_of '^cmd-start ')
+    [[ -n $save && -n $start2 && -n $cmd ]] || { calls >&2; return 1; }
+    for re in '^adb .*shell settings put global window_animation_scale 0$' \
+        '^adb .*shell settings put global transition_animation_scale 0$' \
+        '^adb .*shell settings put global animator_duration_scale 0$' \
+        '^adb .*shell wm size reset$' '^adb .*shell wm density reset$'; do
+        first=$(line_of "$re" 1)
+        again=$(line_of "$re" 2)
+        [[ -n $first ]] && ((first < save)) || { echo "'$re' ($first) not before save ($save)" >&2; calls >&2; return 1; }
+        # The boot from `clean` is normalized too, before <cmd>.
+        [[ -n $again ]] && ((start2 < again && again < cmd)) || {
+            echo "'$re' ($again) not between the second boot ($start2) and <cmd> ($cmd)" >&2
+            calls >&2
+            return 1
+        }
+    done
+}

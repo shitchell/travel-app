@@ -22,11 +22,23 @@
 # line (a dead output reader can't end it while it holds the device); the viewer and adb get it
 # back at its default.
 #
+# Once the hold is up and before the viewer opens, it sets the guest's display to
+# AVD_SIGNIN_DISPLAY (`wm size <W>x<H>`, then `wm density <dpi>`), and on every way out after
+# that, while its avd-run still runs, finish() resets both (`wm size reset`, `wm density reset`)
+# before the release; a hold that has already ended is left to avd-run's post-boot reset on the
+# next boot. A failed set or reset is reported and the sitting goes on. Each adb call is bounded.
+#
 # Settings (environment): AVD_SIGNIN_IDLE (the hold's idle timeout, default 14400),
-# AVD_SIGNIN_VIEWER (default scrcpy). For the viewer it exports ADB ($ANDROID_HOME's adb) and the
-# display session (WAYLAND_DISPLAY=wayland-0, DISPLAY=:0, XDG_RUNTIME_DIR=/run/user/<uid>) when
-# they are unset, so it can be run from a console VT. avd-run's settings (AVD_RUN_WAIT, ...)
-# reach the hold.
+# AVD_SIGNIN_VIEWER (default scrcpy), AVD_SIGNIN_DISPLAY (<W>x<H>@<dpi>, e.g. 540x1200@210, or
+# off, the default: measured, a smaller guest display cut no load under software rendering and
+# about a tenth on a host GPU). A scrcpy viewer (basename scrcpy) gets --max-size
+# AVD_SIGNIN_MAX_SIZE (default 800), --max-fps AVD_SIGNIN_MAX_FPS (default 30) and
+# --video-bit-rate AVD_SIGNIN_BIT_RATE (default 2M; a number with an optional K or M): measured,
+# about half the guest's encoding load of scrcpy's defaults, and still legible; another viewer
+# gets none of them. A malformed setting is a usage error. For the viewer it exports ADB
+# ($ANDROID_HOME's adb) and the display session (WAYLAND_DISPLAY=wayland-0, DISPLAY=:0,
+# XDG_RUNTIME_DIR=/run/user/<uid>) when they are unset, so it can be run from a console VT.
+# avd-run's settings (AVD_RUN_WAIT, ...) reach the hold.
 #
 # Exit: 0 check passed · 1 check failed and the owner stopped · 2 usage · avd-run's code when it
 # ended before the hold was up (75 device-busy, 3 boot failed), or when the hold ended on its own
@@ -47,6 +59,22 @@ say() { echo "avd-signin: $*" >&2; }
 task=$1
 idle=${AVD_SIGNIN_IDLE:-14400}
 viewer=${AVD_SIGNIN_VIEWER:-scrcpy}
+max_size=${AVD_SIGNIN_MAX_SIZE:-800}
+max_fps=${AVD_SIGNIN_MAX_FPS:-30}
+bit_rate=${AVD_SIGNIN_BIT_RATE:-2M}
+display=${AVD_SIGNIN_DISPLAY:-off}
+
+bad_setting() {
+    say "$1='$2' isn't $3"
+    exit 2
+}
+[[ $max_size =~ ^[0-9]+$ ]] || bad_setting AVD_SIGNIN_MAX_SIZE "$max_size" "a number"
+[[ $max_fps =~ ^[0-9]+$ ]] || bad_setting AVD_SIGNIN_MAX_FPS "$max_fps" "a number"
+[[ $bit_rate =~ ^[0-9]+[KM]?$ ]] || bad_setting AVD_SIGNIN_BIT_RATE "$bit_rate" "a number with an optional K or M"
+[[ $display == off || $display =~ ^[0-9]+x[0-9]+@[0-9]+$ ]] ||
+    bad_setting AVD_SIGNIN_DISPLAY "$display" "<W>x<H>@<dpi> or off"
+viewer_flags=()
+[[ ${viewer##*/} == scrcpy ]] && viewer_flags=(--max-size "$max_size" --max-fps "$max_fps" --video-bit-rate "$bit_rate")
 
 common=$(env -u GIT_DIR -u GIT_COMMON_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
     -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_NAMESPACE -u GIT_CEILING_DIRECTORIES \
@@ -70,15 +98,28 @@ alive() {
 }
 field() { sed -n "s/^$1=//p" "$holder" 2>/dev/null | head -n 1; }
 
-run_pid='' viewer_pid='' finished=0
+run_pid='' viewer_pid='' finished=0 display_set=0
 
-# finish: release the hold (or stop a waiting avd-run), stop the viewer, wait for avd-run.
+# guest_wm <args...>: one bounded `adb shell wm` call on the held device; a failure is reported.
+# Backgrounded and waited on, so a signal's trap runs at once (bash defers it until a foreground
+# child exits).
+guest_wm() {
+    timeout -k 2 15 env --default-signal=PIPE adb -s "$serial" shell wm "$@" </dev/null >/dev/null 2>&1 &
+    wait $! || say "the display: adb -s $serial shell wm $* failed"
+}
+
+# finish: reset the display and release the hold (or stop a waiting avd-run), stop the viewer,
+# wait for avd-run.
 finish() {
     ((finished)) && return 0
     finished=1
     trap ':' INT TERM HUP
     if alive "$run_pid"; then
         if [[ $(field pid) == "$run_pid" ]]; then
+            if ((display_set)) && [[ $(field mode) == hold ]]; then
+                guest_wm size reset
+                guest_wm density reset
+            fi
             "$here/avd-run" --release "$run_pid"
         else
             kill -TERM "$run_pid" 2>/dev/null
@@ -117,12 +158,19 @@ until [[ $(field pid) == "$run_pid" && $(field mode) == hold && $(field ready) =
     sleep 0.2
 done
 
+# A smaller guest display for the sitting; finish() resets it.
+if [[ $display != off ]]; then
+    display_set=1
+    guest_wm size "${display%@*}"
+    guest_wm density "${display#*@}"
+fi
+
 viewer_log=$state/.avd.viewer.log
 (
     export ADB=${ADB:-$sdk/platform-tools/adb}
     export WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0} DISPLAY=${DISPLAY:-:0}
     export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-    exec env --default-signal=PIPE "$viewer" -s "$serial" --window-title trip-main
+    exec env --default-signal=PIPE "$viewer" -s "$serial" --window-title trip-main "${viewer_flags[@]}"
 ) </dev/null >>"$viewer_log" 2>&1 9>&- &
 viewer_pid=$!
 
@@ -134,10 +182,11 @@ done
 if ! alive "$viewer_pid"; then
     wait "$viewer_pid" 2>/dev/null
     printf '\nThe viewer didn'"'"'t start (it exited at once); its log: %s\n' "$viewer_log"
+    retry_flags=${viewer_flags[*]}
     printf 'The device stays held. Retry the viewer from another terminal with:\n'
-    printf '  ADB=%q WAYLAND_DISPLAY=%q DISPLAY=%q XDG_RUNTIME_DIR=%q %q -s %s --window-title trip-main\n' \
+    printf '  ADB=%q WAYLAND_DISPLAY=%q DISPLAY=%q XDG_RUNTIME_DIR=%q %q -s %s --window-title trip-main%s\n' \
         "${ADB:-$sdk/platform-tools/adb}" "${WAYLAND_DISPLAY:-wayland-0}" "${DISPLAY:-:0}" \
-        "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" "$viewer" "$serial"
+        "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" "$viewer" "$serial" "${retry_flags:+ $retry_flags}"
     viewer_pid=''
 fi
 
