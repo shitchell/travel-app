@@ -155,6 +155,9 @@ start_hold() {
     avd_run_bg runner trip-main --task "suite run" -- device-cmd --wait-go
     R=$BG
     wait_up 15 "$R" holding "$R"
+    # The runner's <cmd> is running (it starts after avd-run's post-boot step), so the count
+    # below is its start alone: --exec's never ran.
+    wait_up 10 "$R" cmd_started
     run avd_run --exec -- device-cmd --exit 0
     [ "$status" -eq 75 ]
     [[ $output == *device-busy* ]]
