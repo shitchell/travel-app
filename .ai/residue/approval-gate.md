@@ -20,17 +20,15 @@ satisfies; the others are accepted costs of the advisory layer, named so nobody 
 - **Cost:** a file with such a name under a protected path can never reach `main`; rename it.
 - **Detected by:** the refusal names the path; bite test "a non-UTF-8 protected name is mismatch".
 
-## CI's guidance job checks path items only until it installs the pinned cairn
+## CI's guidance job and cairn: closed in travel-app, not yet needed in travel-data
 
-- **What:** neither repo's `guidance` job installs `cairn`, so when a tree has `.gvp/` the `--ci`
-  mode warns ("element states undetermined; checking path items only") and checks path items
-  only. Pre-push and the range check still need the pinned cairn and refuse (`undetermined`)
-  without it.
-- **Cost:** CI can't report a `.gvp/` element change that bypassed pre-push by accident. No repo
-  has `.gvp/` in stage 0, so nothing is lost yet.
-- **Detected by:** the `::warning::` annotation on every run with `.gvp/`. Trigger to close it:
-  the first chunk adding `.gvp/` (stage 1) adds a pinned-cairn install step to both `guidance`
-  jobs (a protected change, approved with that chunk).
+- **What:** travel-app's `ci.yml` installs the pinned cairn (`scripts/gates/cairn-version`) in
+  both jobs since `stage/1-guiding-r1`, so `cairn-coverage` runs and the `guidance` job checks
+  `.gvp/` element states. travel-data has no `.gvp/`, so its `guidance` job checks path items
+  only, which is everything it has.
+- **Found by:** the stage-1 merge's CI run went red on `cairn: command not found` (local runs
+  passed because this machine has cairn); fixed forward the same day.
+- **Trigger to revisit:** travel-data gaining a `.gvp/` library adds the same install step there.
 
 ## travel-data parity is checked locally, not in CI
 

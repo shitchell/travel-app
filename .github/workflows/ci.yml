@@ -40,6 +40,8 @@ jobs:
       - name: Install GNU parallel (bats --jobs, so scripts/test-bats runs every suite in parallel)
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends parallel
       - run: pnpm install --frozen-lockfile
+      - name: Install the pinned cairn (cairn-coverage; .gvp/ element states)
+        run: npm install -g "@principled/cairn@$(cat scripts/gates/cairn-version)"
       - run: scripts/gates/ci-checks
 
   # Advisory counterpart of pre-push's approval-check (BUILD 6): violations-only, so a red run
@@ -52,6 +54,11 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Install the pinned cairn (cairn-coverage; .gvp/ element states)
+        run: npm install -g "@principled/cairn@$(cat scripts/gates/cairn-version)"
       - name: Fetch approval records
         # Never forced (BUILD 6.1): a rewritten record fails loudly instead of replacing one.
         run: git fetch --no-tags origin 'refs/approvals/*:refs/approvals/*'
