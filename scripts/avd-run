@@ -219,8 +219,8 @@ if [[ $action == run ]]; then
     if ((record_given)); then
         [[ -n $record_opt ]] || refuse "--record needs a path"
         [[ -f $record_opt ]] || refuse "--record $record_opt: no such file"
-        record_opt=$(cd "$(dirname "$record_opt")" && pwd -P)/$(basename "$record_opt") ||
-            refuse "--record: can't resolve $record_opt"
+        record_dir=$(cd "$(dirname "$record_opt")" && pwd -P) || refuse "--record: can't resolve $record_opt"
+        record_opt=$record_dir/$(basename "$record_opt")
     fi
     [[ $mode == hold || ${#cmd[@]} -gt 0 ]] || refuse "no <cmd> given (or use --hold)"
 fi
@@ -430,6 +430,10 @@ record=$state/avd.json
 if ((record_given)); then
     record=$record_opt
     say "using record $record, not the main checkout's ($state/avd.json)"
+    # An override must be there and be a JSON object now (an empty file parses to nothing).
+    [[ -f $record ]] || refuse "--record $record: no such file"
+    command -v jq >/dev/null || refuse "jq is required to read $record"
+    jq -e 'type == "object"' "$record" >/dev/null 2>&1 || refuse "--record $record: not a JSON object"
 fi
 want_boot=0 want_graphics=0
 [[ -z $boot_mode && -z $snapshot ]] && want_boot=1

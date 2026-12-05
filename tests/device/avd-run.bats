@@ -1139,17 +1139,27 @@ host_record='{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan
     not has_flag "$args" "-no-snapshot"
 }
 
-@test "--record naming a missing or unparseable file refuses (exit 2) for trip-main: nothing started" {
+@test "--record naming a missing, empty, unparseable or non-object file refuses (exit 2) for trip-main: nothing started" {
     run avd_run trip-main --record "$TMP/no-such.json" -- device-cmd
     [ "$status" -eq 2 ]
     [[ $output == *"--record $TMP/no-such.json: no such file"* ]]
     printf '{"trip-main": {"gpu": "host",\n' >"$TMP/broken.json"
     run avd_run trip-main --record "$TMP/broken.json" -- device-cmd
     [ "$status" -eq 2 ]
-    [[ $output == *"can't read $TMP/broken.json"* ]]
+    [[ $output == *"--record $TMP/broken.json: not a JSON object"* ]]
     run avd_run trip-main --record "$TMP/broken.json" --boot cold -- device-cmd
     [ "$status" -eq 2 ]
     run avd_run trip-main --record "" -- device-cmd
+    [ "$status" -eq 2 ]
+    : >"$TMP/empty.json"
+    run avd_run trip-main --record "$TMP/empty.json" -- device-cmd
+    [ "$status" -eq 2 ]
+    [[ $output == *"not a JSON object"* ]]
+    printf '  \n' >"$TMP/blank.json"
+    run avd_run trip-main --record "$TMP/blank.json" -- device-cmd
+    [ "$status" -eq 2 ]
+    printf '[]\n' >"$TMP/list.json"
+    run avd_run trip-main --record "$TMP/list.json" -- device-cmd
     [ "$status" -eq 2 ]
     [ ! -s "$AVD_STUB_LOG" ]
     [ ! -e "$HOLDER" ]
