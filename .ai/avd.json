@@ -1,6 +1,9 @@
 {
   "trip-main": {
     "boot": "cold",
-    "evidence": "D6 live (tests/device/live, 2026-11-30, at the round-1 fix): both modes kept a /data marker through a SIGTERM stop and the next boot; cold chosen because it never loads a Quick Boot snapshot (a stale one rolled /data back before the boot-record fix)"
+    "gpu": "host",
+    "features": ["-Vulkan"],
+    "evidence": "D6 live in gpu host with -feature -Vulkan (tests/device/live, 2026-12-05, chunk/s1-avd-gpu): both modes kept a /data marker through a SIGTERM stop and the next boot, the saved mode by loading a fresh Quick Boot snapshot (with Vulkan off the save works); the guest renders on the host GPU (GLES: Mesa Intel), not SwiftShader. Cold kept: it never loads a snapshot, so a stale one or one saved under another graphics mode can never roll /data back. Earlier: software rendering, 2026-11-30, both modes kept the marker.",
+    "graphicsEvidence": "2026-12-05 on trip-main: software (SwiftShader) qemu idle 406-525%, Chrome scrolling with ANRs (Chrome and system); gpu host + -Vulkan idle 72-98%, scrolling 244-312%, no ANRs; Google account and Calendar kept."
   }
 }

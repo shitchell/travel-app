@@ -42,3 +42,31 @@ clean` answered `KO: Snapshot save is skipped. Reason: UNSUPPORTED_VK_APP`. It f
   file to be newer than the boot, so the run records `clean=no` with a reason, and the next boot
   is cold. `.ai/avd.json` records **cold** anyway (no snapshot load, no snapshot save).
 - **Detection:** `avd-run` says "saved state not known fresh (...)" on every saved boot.
+- **Update (2026-12-05, `chunk/s1-avd-gpu`):** refuted for `trip-main` as it now boots (`-gpu host
+-feature -Vulkan`, from its `.ai/avd.json` record). In the live D6 run the saved-mode hold
+  cold-booted (the last boot was cold), its SIGTERM stop saved Quick Boot state (about 5 s), and
+  the read-back boot loaded that snapshot (no `-no-snapshot-load`) and kept the marker. With
+  Vulkan off, nothing in the guest blocks the save. `.ai/avd.json` still records **cold**: it
+  never loads a snapshot, so one saved under another graphics mode can't be loaded either.
+
+## R4. `trip-main` renders on the host GPU; the emulator still logs that it can't
+
+- **What:** `trip-main` boots with `-gpu host -feature -Vulkan` from its `.ai/avd.json` record
+  (`gpu`, `features`; `avd-run` reads them from the main checkout's record, or from the file
+  `--record` names for one announced run, as the live D6 test does from a chunk worktree, and
+  still refuses `--gpu` and `--feature` for `trip-main`). The emulator's default (`auto`) stayed on SwiftShader here. Every
+  host-mode boot still logs "Your GPU cannot be used for hardware rendering", while SurfaceFlinger
+  reports the host's Mesa Intel driver as the GLES renderer. Measured on `trip-main` (2026-12-05,
+  no viewer): qemu idle 406-525% in software against 72-98% on the host GPU, and 241-483% against
+  244-312% while Chrome scrolls. The software numbers are low only because Chrome and the system
+  stopped responding (two ANRs, Chrome showed "Application Not Responding"). On the host GPU there
+  were no ANRs.
+- **Why it's safe:** a missing or invalid graphics record drops the whole graphics record with an
+  "ignoring the graphics record" warning, and `trip-main` boots in software, as before. D6 held
+  in both modes in host mode, and the Google account and Calendar were still there after the runs.
+- **Detection:** the live D6 test fails if the renderer during each hold is SwiftShader while the
+  record says `gpu host` (each read-back boot is checked by its flags only). A host driver update
+  that breaks host rendering shows as boot failures, ANRs or a
+  black screen in device runs.
+- **Fallback:** delete `gpu` and `features` from `trip-main`'s record (software rendering, slow but
+  proven), and rerun the live D6 test.
