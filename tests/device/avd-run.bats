@@ -867,12 +867,195 @@ fork_signal_at() {
     [ ! -s "$AVD_STUB_LOG" ]
 }
 
-@test "trip-main's boot flags carry no -gpu or -feature" {
+# ---------------------------------------------------------------- graphics record in .ai/avd.json
+
+# avd_json <json>: writes $REPO/.ai/avd.json (the checkout the script lives in is $REPO).
+avd_json() { printf '%s\n' "$1" >"$REPO/.ai/avd.json"; }
+
+# no_graphics <emulator line>: neither -gpu nor -feature (nor a smuggled -wipe-data) on it.
+no_graphics() {
+    not has_flag "$1" -gpu || { echo "unexpected -gpu in: $1" >&2; return 1; }
+    not has_flag "$1" -feature || { echo "unexpected -feature in: $1" >&2; return 1; }
+    not has_flag "$1" -wipe-data || { echo "unexpected -wipe-data in: $1" >&2; return 1; }
+}
+
+# assert_graphics_ignored <trip-main record json>: the run still boots (exit 0), cold as the record
+# says, with no graphics at all, and stderr says it is ignoring the graphics record.
+assert_graphics_ignored() {
+    avd_json "{\"trip-main\": $1}"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ] || { echo "exit $status: $output" >&2; return 1; }
+    cmd_started
+    args=$(emulator_args 1)
+    has_flag "$args" "-avd trip-main"
+    has_flag "$args" -no-snapshot
+    no_graphics "$args"
+    grep -qi 'ignoring the graphics record' <<<"$output" || {
+        echo "stderr doesn't say it is ignoring the graphics record: $output" >&2
+        return 1
+    }
+}
+
+@test "graphics record: trip-main's gpu and features boot it with -gpu host and -feature -Vulkan" {
+    avd_json '{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan"], "evidence": "test"}}'
     run avd_run trip-main -- device-cmd
     [ "$status" -eq 0 ]
     args=$(emulator_args 1)
-    not has_flag "$args" -gpu
+    has_flag "$args" "-avd trip-main"
+    has_flag "$args" -no-snapshot
+    has_flag "$args" "-gpu host"
+    has_flag "$args" "-feature -Vulkan"
+    assert_clean_stop
+}
+
+@test "graphics record: several features each become -feature <f>" {
+    avd_json '{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan", "-GLESDynamicVersion", "HostComposition"], "evidence": "test"}}'
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    has_flag "$args" "-feature -Vulkan"
+    has_flag "$args" "-feature -GLESDynamicVersion"
+    has_flag "$args" "-feature HostComposition"
+    [ "$(grep -o -- ' -feature ' <<<" $args " | wc -l)" -eq 3 ]
+}
+
+@test "graphics record: gpu alone gives -gpu and no -feature" {
+    avd_json '{"trip-main": {"boot": "cold", "gpu": "swiftshader_indirect", "evidence": "test"}}'
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    has_flag "$args" "-gpu swiftshader_indirect"
     not has_flag "$args" -feature
+}
+
+@test "graphics record: features alone give -feature and no -gpu" {
+    avd_json '{"trip-main": {"boot": "cold", "features": ["-Vulkan"], "evidence": "test"}}'
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    has_flag "$args" "-feature -Vulkan"
+    not has_flag "$args" -gpu
+}
+
+@test "graphics record: --gpu/--feature naming trip-main stay refused (exit 2, nothing started) with a record" {
+    avd_json '{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan"], "evidence": "test"}}'
+    run avd_run trip-main --gpu host -- device-cmd
+    [ "$status" -eq 2 ]
+    run avd_run trip-main --feature -Vulkan -- device-cmd
+    [ "$status" -eq 2 ]
+    [ ! -s "$AVD_STUB_LOG" ]
+    [ ! -e "$HOLDER" ]
+}
+
+@test "no graphics record (no avd.json, AVD not listed, no gpu/features keys): trip-main boots with no -gpu or -feature" {
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    no_graphics "$(emulator_args 1)"
+    avd_json '{"trip-throwaway-1": {"gpu": "host", "features": ["-Vulkan"]}}'
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    no_graphics "$(emulator_args 2)"
+    avd_json '{"trip-main": {"boot": "cold", "evidence": "test"}}'
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    no_graphics "$(emulator_args 3)"
+    [[ $output != *graphics* ]]
+}
+
+@test "invalid graphics record: gpu with a ';' (host;x) is ignored whole, the run boots without it" {
+    assert_graphics_ignored '{"boot": "cold", "gpu": "host;x", "features": ["-Vulkan"]}'
+}
+
+@test "invalid graphics record: gpu with a space and another flag (host -wipe-data) is ignored whole" {
+    assert_graphics_ignored '{"boot": "cold", "gpu": "host -wipe-data"}'
+}
+
+@test "invalid graphics record: gpu as a number (5) is ignored whole" {
+    assert_graphics_ignored '{"boot": "cold", "gpu": 5, "features": ["-Vulkan"]}'
+}
+
+@test "invalid graphics record: gpu as an array ([\"host\"]) is ignored whole" {
+    assert_graphics_ignored '{"boot": "cold", "gpu": ["host"], "features": ["-Vulkan"]}'
+}
+
+@test "invalid graphics record: features as a string, not an array, is ignored whole (no -gpu either)" {
+    assert_graphics_ignored '{"boot": "cold", "gpu": "host", "features": "-Vulkan"}'
+}
+
+@test "invalid graphics record: a feature with a space and another flag (-Vulkan -wipe-data) is ignored whole" {
+    assert_graphics_ignored '{"boot": "cold", "features": ["-Vulkan -wipe-data"]}'
+}
+
+@test "invalid graphics record: a valid gpu with one bad feature drops the gpu too (not partly applied)" {
+    assert_graphics_ignored '{"boot": "cold", "gpu": "host", "features": ["-Vulkan", "bad;feature"]}'
+}
+
+@test "an unparseable .ai/avd.json keeps today's refusal: exit 2, nothing started" {
+    printf '{"trip-main": {"gpu": "host",\n' >"$REPO/.ai/avd.json"
+    run avd_run trip-main -- device-cmd
+    [ "$status" -eq 2 ]
+    [ ! -s "$AVD_STUB_LOG" ]
+}
+
+@test "graphics record on a throwaway AVD applies when no --gpu/--feature is given" {
+    avd_json '{"trip-throwaway-1": {"gpu": "host", "features": ["-Vulkan"]}}'
+    run avd_run trip-throwaway-1 -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    has_flag "$args" "-avd trip-throwaway-1"
+    has_flag "$args" "-gpu host"
+    has_flag "$args" "-feature -Vulkan"
+}
+
+@test "on a throwaway AVD, --gpu or --feature replaces the record's graphics wholesale for that run" {
+    avd_json '{"trip-throwaway-1": {"gpu": "host", "features": ["-Vulkan"]}}'
+    run avd_run trip-throwaway-1 --gpu swiftshader_indirect -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    has_flag "$args" "-gpu swiftshader_indirect"
+    not has_flag "$args" "-gpu host"
+    not has_flag "$args" -feature
+    run avd_run trip-throwaway-1 --feature -GLESDynamicVersion -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 2)
+    has_flag "$args" "-feature -GLESDynamicVersion"
+    not has_flag "$args" "-feature -Vulkan"
+    not has_flag "$args" -gpu
+}
+
+# add_worktree: a second worktree of $REPO at $WT (its scripts/avd-run is the committed copy).
+add_worktree() {
+    WT="$TMP/wt"
+    git -C "$REPO" worktree add -q -b wt "$WT" >/dev/null 2>&1
+    [ -x "$WT/scripts/avd-run" ]
+    mkdir -p "$WT/.ai"
+}
+
+@test "worktree: the graphics record is read from the script's own checkout; lock and state stay in the main checkout" {
+    add_worktree
+    printf '%s\n' '{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan"], "evidence": "test"}}' \
+        >"$WT/.ai/avd.json"
+    cd "$WT"
+    run "$WT/scripts/avd-run" trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    args=$(emulator_args 1)
+    has_flag "$args" "-gpu host"
+    has_flag "$args" "-feature -Vulkan"
+    [ -e "$REPO/.ai/.avd.lock" ]
+    [ ! -e "$WT/.ai/.avd.lock" ]
+    [ "$(boot_record)" = "last=cold clean=yes" ]
+    [ -z "$(find "$WT/.ai" -name '.avd.*')" ]
+    assert_clean_stop
+}
+
+@test "worktree: a graphics record only in the main checkout's avd.json is not used by the worktree's script" {
+    add_worktree
+    avd_json '{"trip-main": {"boot": "cold", "gpu": "host", "features": ["-Vulkan"], "evidence": "test"}}'
+    cd "$WT"
+    run "$WT/scripts/avd-run" trip-main -- device-cmd
+    [ "$status" -eq 0 ]
+    no_graphics "$(emulator_args 1)"
+    [ -e "$REPO/.ai/.avd.lock" ]
 }
 
 # ---------------------------------------------------------------- S3: every boot is normalized
