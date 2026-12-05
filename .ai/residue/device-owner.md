@@ -52,8 +52,9 @@ clean` answered `KO: Snapshot save is skipped. Reason: UNSUPPORTED_VK_APP`. It f
 ## R4. `trip-main` renders on the host GPU; the emulator still logs that it can't
 
 - **What:** `trip-main` boots with `-gpu host -feature -Vulkan` from its `.ai/avd.json` record
-  (`gpu`, `features`; `avd-run` reads them from the record only and still refuses `--gpu` and
-  `--feature` for `trip-main`). The emulator's default (`auto`) stayed on SwiftShader here. Every
+  (`gpu`, `features`; `avd-run` reads them from the main checkout's record, or from the file
+  `--record` names for one announced run, as the live D6 test does from a chunk worktree, and
+  still refuses `--gpu` and `--feature` for `trip-main`). The emulator's default (`auto`) stayed on SwiftShader here. Every
   host-mode boot still logs "Your GPU cannot be used for hardware rendering", while SurfaceFlinger
   reports the host's Mesa Intel driver as the GLES renderer. Measured on `trip-main` (2026-12-05,
   no viewer): qemu idle 406-525% in software against 72-98% on the host GPU, and 241-483% against

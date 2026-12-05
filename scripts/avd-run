@@ -12,8 +12,10 @@
 #
 # Options: --task <text> (who holds it, for device-busy; default the cmd line, or `hold`),
 # --wait <s> (lock deadline), --timeout <s> (cmd timeout), --idle <s> (hold's idle timeout),
-# --boot cold|saved (overrides .ai/avd.json for one run), --snapshot <name> (boot from a named
-# snapshot; refused for trip-main), --wipe-data (refused for trip-main), --gpu <mode> (the
+# --record <path> (read this record instead of the main checkout's .ai/avd.json, announced; a
+# missing or unparseable one refuses), --boot cold|saved (overrides the record's boot mode for
+# one run), --snapshot <name> (boot from a named snapshot; refused for trip-main), --wipe-data
+# (refused for trip-main), --gpu <mode> (the
 # emulator's -gpu, e.g. swiftshader_indirect) and --feature <[-]Name> (repeatable; the emulator's
 # -feature, e.g. -Vulkan): graphics flags for throwaway boots (avd-throwaway passes them), whose
 # snapshot save the emulator refuses while a guest app renders with Vulkan (residue R1); both
@@ -57,8 +59,8 @@
 #       task). A hold whose emulator exits ends: "the emulator exited during the hold", exit 3.
 #       --release with no pid refuses to end the owner's sitting (a holder task starting
 #       `signin:`); with a pid it ends only that holder's hold.
-#   D6  The record is .ai/avd.json in the checkout this script lives in (a chunk worktree reads
-#       its own; the lock, holder and boot record stay in the main checkout's .ai/):
+#   D6  The record is the main checkout's .ai/avd.json (beside the lock, holder and boot record;
+#       a worktree's own copy is not read), or the file --record names, for one run:
 #       `{"<avd>": {"boot": "cold"|"saved", "gpu": "<mode>", "features": ["<[-]Name>", ...]}}`.
 #       An AVD not listed cold-boots with no graphics flags. gpu (a string matching, whole,
 #       \A[a-z][a-z0-9_]*\z) becomes -gpu <mode> and each feature (\A-?[A-Z][A-Za-z0-9]*\z)
@@ -151,6 +153,7 @@ same_leader() {
 # ---------------------------------------------------------------- arguments
 
 action=run avd='' mode=run task='' boot='' snapshot='' wipe=0 cmd=() release_pid='' gpu='' features=()
+record_opt='' record_given=0
 wait_s=${AVD_RUN_WAIT:-600}
 timeout_s=${AVD_RUN_TIMEOUT:-1800}
 idle_s=${AVD_RUN_IDLE:-1800}
@@ -186,6 +189,7 @@ while (($#)); do
         --wipe-data) [[ $action == run ]] || usage; wipe=1; shift ;;
         --gpu) [[ $action == run ]] || usage; need "$@"; gpu=$2; shift 2 ;;
         --feature) [[ $action == run ]] || usage; need "$@"; features+=("$2"); shift 2 ;;
+        --record) [[ $action == run ]] || usage; need "$@"; record_opt=$2 record_given=1; shift 2 ;;
         *) say "unknown argument $1"; usage ;;
     esac
 done
@@ -212,6 +216,12 @@ if [[ $action == run ]]; then
     for f in "${features[@]}"; do
         [[ $f =~ ^-?[A-Z][A-Za-z0-9]*$ ]] || refuse "bad --feature (a feature name, - to turn it off): $f"
     done
+    if ((record_given)); then
+        [[ -n $record_opt ]] || refuse "--record needs a path"
+        [[ -f $record_opt ]] || refuse "--record $record_opt: no such file"
+        record_opt=$(cd "$(dirname "$record_opt")" && pwd -P)/$(basename "$record_opt") ||
+            refuse "--record: can't resolve $record_opt"
+    fi
     [[ $mode == hold || ${#cmd[@]} -gt 0 ]] || refuse "no <cmd> given (or use --hold)"
 fi
 [[ $action != exec || ${#cmd[@]} -gt 0 ]] || refuse "--exec needs -- <cmd>"
@@ -411,14 +421,20 @@ if [[ -n ${TRIP_DRIVER:-} ]]; then
 fi
 
 boot_mode=$boot
-# D6's record ships with this script: the avd.json of the checkout it lives in (a chunk worktree
-# reads its own), not the main checkout's .ai/ where the lock and the boot record live.
-# Graphics from the record apply to trip-main always, to another AVD unless --gpu/--feature
-# replace them for the run.
-record=${here%/*}/.ai/avd.json
+# D6's record is the main checkout's .ai/avd.json, like the lock and the boot record, so a
+# stale or experimental worktree record never decides how the shared trip-main boots. --record
+# <path> names another record for one run (testing a new mode from a chunk worktree); it's
+# announced, and a missing or unparseable one refuses. Graphics from the record apply to
+# trip-main always, to another AVD unless --gpu/--feature replace them for the run.
+record=$state/avd.json
+if ((record_given)); then
+    record=$record_opt
+    say "using record $record, not the main checkout's ($state/avd.json)"
+fi
 want_boot=0 want_graphics=0
 [[ -z $boot_mode && -z $snapshot ]] && want_boot=1
 [[ $avd == "$protected" || (-z $gpu && ${#features[@]} -eq 0) ]] && want_graphics=1
+((record_given)) && want_graphics=1
 if ((want_boot || want_graphics)) && [[ -f $record ]]; then
     command -v jq >/dev/null || refuse "jq is required to read $record"
     # Lines: the boot mode, `ok` or `bad <reason>` for the graphics, the gpu, then each feature
