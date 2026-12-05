@@ -17,7 +17,8 @@
 # emulator's -gpu, e.g. swiftshader_indirect) and --feature <[-]Name> (repeatable; the emulator's
 # -feature, e.g. -Vulkan): graphics flags for throwaway boots (avd-throwaway passes them), whose
 # snapshot save the emulator refuses while a guest app renders with Vulkan (residue R1); both
-# refused for trip-main.
+# refused for trip-main, which takes its graphics from its .ai/avd.json record only (D6). On
+# another AVD, any --gpu/--feature replaces its record's graphics wholesale for that run.
 #
 # Properties it serves (BUILD 5.4.1):
 #   D2  One emulator, only while the holder holds .ai/.avd.lock (fd 9, flock), in the main
@@ -56,9 +57,16 @@
 #       task). A hold whose emulator exits ends: "the emulator exited during the hold", exit 3.
 #       --release with no pid refuses to end the owner's sitting (a holder task starting
 #       `signin:`); with a pid it ends only that holder's hold.
-#   D6  The boot mode is read from .ai/avd.json (`{"<avd>": {"boot": "cold"|"saved"}}`); an AVD
-#       not listed cold-boots. cold is -no-snapshot (no load, no save). saved, for trip-main,
-#       loads its Quick Boot snapshot only when its boot record (.ai/.avd.trip-main.boot) says
+#   D6  The record is .ai/avd.json in the checkout this script lives in (a chunk worktree reads
+#       its own; the lock, holder and boot record stay in the main checkout's .ai/):
+#       `{"<avd>": {"boot": "cold"|"saved", "gpu": "<mode>", "features": ["<[-]Name>", ...]}}`.
+#       An AVD not listed cold-boots with no graphics flags. gpu (a string, ^[a-z][a-z0-9_]*$)
+#       becomes -gpu <mode> and each feature (^-?[A-Z][A-Za-z0-9]*$) -feature <f>. If any
+#       graphics value has the wrong type or fails its pattern, the whole graphics record is
+#       dropped with an "ignoring the graphics record" warning and the boot goes on without
+#       -gpu/-feature (a bad value never reaches the emulator's argv); an unparseable avd.json,
+#       or a bad boot value, is refused (exit 2). cold is -no-snapshot (no load, no save).
+#       saved, for trip-main, loads its Quick Boot snapshot only when its boot record (.ai/.avd.trip-main.boot) says
 #       `last=saved clean=yes`: the record is written `clean=no` right before each boot (and
 #       read back; if that fails it boots nothing, exit 3), and `clean=yes` only after a booted
 #       emulator's sync and emu kill succeeded and it exited on its own within the stop timeout,
@@ -67,7 +75,8 @@
 #       <avd home>/<avd>.ini, avd home $ANDROID_AVD_HOME, else $ANDROID_USER_HOME/avd, else
 #       $HOME/.android/avd). Otherwise it boots -no-snapshot-load (cold, saving fresh state on
 #       the clean stop), so a stale snapshot never rolls /data back.
-#   D7  --wipe-data (and --snapshot, --gpu, --feature) naming trip-main is refused before anything starts.
+#   D7  --wipe-data (and --snapshot, --gpu, --feature) naming trip-main is refused before anything
+#       starts; trip-main's graphics come only from its record (D6).
 #
 # After every boot (any AVD, right after `booted: <serial>`, before <cmd> runs or the hold is
 # up) it sets the device to a known state, each call through adb_t (5s each; D4's driver wait
@@ -402,12 +411,57 @@ if [[ -n ${TRIP_DRIVER:-} ]]; then
 fi
 
 boot_mode=$boot
-if [[ -z $boot_mode && -z $snapshot && -f $state/avd.json ]]; then
-    command -v jq >/dev/null || refuse "jq is required to read $state/avd.json"
-    boot_mode=$(jq -r --arg a "$avd" '.[$a].boot // empty' "$state/avd.json") ||
-        refuse "can't read $state/avd.json"
-    [[ -z $boot_mode || $boot_mode == cold || $boot_mode == saved ]] ||
-        refuse "$state/avd.json: boot for $avd is '$boot_mode', not cold or saved"
+# D6's record ships with this script: the avd.json of the checkout it lives in (a chunk worktree
+# reads its own), not the main checkout's .ai/ where the lock and the boot record live.
+# Graphics from the record apply to trip-main always, to another AVD unless --gpu/--feature
+# replace them for the run.
+record=${here%/*}/.ai/avd.json
+want_boot=0 want_graphics=0
+[[ -z $boot_mode && -z $snapshot ]] && want_boot=1
+[[ $avd == "$protected" || (-z $gpu && ${#features[@]} -eq 0) ]] && want_graphics=1
+if ((want_boot || want_graphics)) && [[ -f $record ]]; then
+    command -v jq >/dev/null || refuse "jq is required to read $record"
+    # Lines: the boot mode, `ok` or `bad <reason>` for the graphics, the gpu, then each feature
+    # (printed only once all of them have passed, so a bad value never reaches the argv).
+    parsed=$(jq -r --arg a "$avd" '
+        (.[$a] // {}) as $r
+        | ($r.boot // "" | tostring | gsub("[\r\n]"; " ")) as $boot
+        | ($r | has("gpu")) as $hg | ($r | has("features")) as $hf
+        | (if $hg and (($r.gpu | type) != "string" or ($r.gpu | test("^[a-z][a-z0-9_]*$") | not))
+            then "gpu \($r.gpu | @json) is not a mode (^[a-z][a-z0-9_]*$)"
+          elif $hf and ($r.features | type) != "array"
+            then "features \($r.features | @json) is not an array"
+          else [($r.features // [])[]
+                | select(type != "string" or (test("^-?[A-Z][A-Za-z0-9]*$") | not))]
+            | if length > 0 then "feature \(.[0] | @json) is not a [-]Name (^-?[A-Z][A-Za-z0-9]*$)"
+              else "" end
+          end) as $why
+        | $boot,
+          (if $why != "" then "bad \($why)" else "ok" end),
+          (if $why == "" then ($r.gpu // ""), ($r.features // [])[] else empty end)
+        ' "$record") || refuse "can't read $record"
+    mapfile -t lines <<<"$parsed"
+    if ((want_boot)); then
+        boot_mode=${lines[0]:-}
+        [[ -z $boot_mode || $boot_mode == cold || $boot_mode == saved ]] ||
+            refuse "$record: boot for $avd is '$boot_mode', not cold or saved"
+    fi
+    if ((want_graphics)); then
+        why=${lines[1]:-}
+        # The same one-word check as --gpu/--feature, again in bash, before anything is applied.
+        if [[ $why == ok ]]; then
+            [[ -z ${lines[2]:-} || ${lines[2]} =~ ^[a-z][a-z0-9_]*$ ]] || why="bad gpu '${lines[2]}' is not a mode"
+            for f in "${lines[@]:3}"; do
+                [[ $f =~ ^-?[A-Z][A-Za-z0-9]*$ ]] || why="bad feature '$f' is not a [-]Name"
+            done
+        fi
+        if [[ $why == ok ]]; then
+            gpu=${lines[2]:-}
+            features=("${lines[@]:3}")
+        else
+            say "$record: ignoring the graphics record for $avd (${why#bad }); booting without -gpu/-feature"
+        fi
+    fi
 fi
 [[ -n $boot_mode ]] || boot_mode=cold
 
