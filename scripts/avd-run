@@ -60,9 +60,9 @@
 #   D6  The record is .ai/avd.json in the checkout this script lives in (a chunk worktree reads
 #       its own; the lock, holder and boot record stay in the main checkout's .ai/):
 #       `{"<avd>": {"boot": "cold"|"saved", "gpu": "<mode>", "features": ["<[-]Name>", ...]}}`.
-#       An AVD not listed cold-boots with no graphics flags. gpu (a string, ^[a-z][a-z0-9_]*$)
-#       becomes -gpu <mode> and each feature (^-?[A-Z][A-Za-z0-9]*$) -feature <f>. If any
-#       graphics value has the wrong type or fails its pattern, the whole graphics record is
+#       An AVD not listed cold-boots with no graphics flags. gpu (a string matching, whole,
+#       \A[a-z][a-z0-9_]*\z) becomes -gpu <mode> and each feature (\A-?[A-Z][A-Za-z0-9]*\z)
+#       -feature <f>. If any graphics value has the wrong type or fails its pattern, the whole graphics record is
 #       dropped with an "ignoring the graphics record" warning and the boot goes on without
 #       -gpu/-feature (a bad value never reaches the emulator's argv); an unparseable avd.json,
 #       or a bad boot value, is refused (exit 2). cold is -no-snapshot (no load, no save).
@@ -430,12 +430,12 @@ if ((want_boot || want_graphics)) && [[ -f $record ]]; then
         | ($r.boot // "" | tostring | gsub("[\r\n]"; " ")) as $boot
         | ($r | has("gpu")) as $hg | ($r | has("features")) as $hf
         | (if $hg and (($r.gpu | type) != "string" or ($r.gpu | test("\\A[a-z][a-z0-9_]*\\z") | not))
-            then "gpu \($r.gpu | @json) is not a mode (^[a-z][a-z0-9_]*$)"
+            then "gpu \($r.gpu | @json) is not one word of a-z, 0-9 and _ (no newline)"
           elif $hf and ($r.features | type) != "array"
             then "features \($r.features | @json) is not an array"
           else [($r.features // [])[]
                 | select(type != "string" or (test("\\A-?[A-Z][A-Za-z0-9]*\\z") | not))]
-            | if length > 0 then "feature \(.[0] | @json) is not a [-]Name (^-?[A-Z][A-Za-z0-9]*$)"
+            | if length > 0 then "feature \(.[0] | @json) is not a [-]Name of letters and digits (no newline)"
               else "" end
           end) as $why
         | $boot,

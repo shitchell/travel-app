@@ -63,8 +63,9 @@ clean` answered `KO: Snapshot save is skipped. Reason: UNSUPPORTED_VK_APP`. It f
 - **Why it's safe:** a missing or invalid graphics record drops the whole graphics record with an
   "ignoring the graphics record" warning, and `trip-main` boots in software, as before. D6 held
   in both modes in host mode, and the Google account and Calendar were still there after the runs.
-- **Detection:** the live D6 test fails if the renderer is SwiftShader while the record says
-  `gpu host`. A host driver update that breaks host rendering shows as boot failures, ANRs or a
+- **Detection:** the live D6 test fails if the renderer during each hold is SwiftShader while the
+  record says `gpu host` (each read-back boot is checked by its flags only). A host driver update
+  that breaks host rendering shows as boot failures, ANRs or a
   black screen in device runs.
 - **Fallback:** delete `gpu` and `features` from `trip-main`'s record (software rendering, slow but
   proven), and rerun the live D6 test.
