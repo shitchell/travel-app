@@ -204,9 +204,36 @@ async function getSession(fetchNew) {
   }
   return cfgGet('session');
 }
+// Spike 4: two windows of one origin sharing the relay id knock each other off every few seconds,
+// and the loser can take messages queued for the other. So only the window holding this lock
+// connects; a newer visible window steals it, and the loser closes its connection for good.
+let lockRelease = null;
+async function takeRelayLock() {
+  if (!navigator.locks || lockRelease) return;
+  await new Promise((acquired) => {
+    navigator.locks
+      .request(
+        'pc-relay',
+        { steal: true },
+        () =>
+          new Promise((release) => {
+            lockRelease = release;
+            acquired();
+          }),
+      )
+      .catch(() => {
+        lockRelease = null;
+        if (client) client.end(true);
+        client = null;
+        $('relay-out').textContent = 'The relay test moved to another window of this app.';
+      });
+  });
+}
 async function forget(text) {
   if (client) client.end(true);
   client = null;
+  if (lockRelease) lockRelease();
+  lockRelease = null;
   await cfgDel('session');
   $('relay-out').textContent = text;
 }
@@ -221,6 +248,7 @@ async function startRelay(fetchNew) {
     $('relay-out').textContent = 'The relay part is off on the laptop.';
     return;
   }
+  await takeRelayLock();
   const mod = await import('/mqtt.esm.js');
   const mqtt = mod.default || mod;
   const key = await crypto.subtle.importKey('raw', hexBytes(s.key), 'AES-GCM', false, [
@@ -557,10 +585,18 @@ async function boot() {
   await storage();
   await showLatest();
   await retry();
+  await resumeRelay();
+}
+// A window that becomes visible resumes the relay test (taking the lock); a hidden one doesn't,
+// so a tab Chrome restores in the background can't take the queued messages.
+async function resumeRelay() {
+  if (client || document.visibilityState !== 'visible') return;
+  const s = await cfgGet('session');
   if (s && Date.parse(s.expiresAt) >= Date.now() && typeof (await cfgGet('lastSeq')) === 'number') {
     await startRelay(false);
   }
 }
+document.addEventListener('visibilitychange', () => void resumeRelay().catch(() => {}));
 boot().catch((err) => {
   $('send-out').textContent = `Something went wrong: ${err && err.message}`;
 });

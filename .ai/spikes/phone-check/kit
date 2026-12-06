@@ -245,20 +245,37 @@ on_signal() {
 # --- stop ------------------------------------------------------------------------------------------
 
 clear_page_data() {
-    local local_port origin=$1
+    local local_port origin=$1 rc=1 try
     local_port=$(adb_s forward tcp:0 localabstract:chrome_devtools_remote 2>/dev/null | tr -d '\r' | head -n 1)
     [[ $local_port =~ ^[0-9]+$ ]] || return 1
-    local rc=0
-    timeout 20 node --input-type=module -e '
-        const [port, origin] = process.argv.slice(1);
-        const v = await (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(5000) })).json();
-        const ws = new WebSocket(v.webSocketDebuggerUrl);
-        const done = (code) => { try { ws.close(); } catch {} process.exit(code); };
-        setTimeout(() => done(1), 10000);
-        ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "Storage.clearDataForOrigin", params: { origin, storageTypes: "all" } }));
-        ws.onmessage = (m) => { const r = JSON.parse(m.data); if (r.id === 1) done(r.error ? 1 : 0); };
-        ws.onerror = () => done(1);
-    ' "$local_port" "$origin" >/dev/null 2>&1 || rc=1
+    # Storage calls go through a page target: on Android the browser target answers them with
+    # "Internal error", and a tab in the background has no live page, so a call to it hangs. So try
+    # the test page's own targets first, then the others, each briefly; if none answers, bring a
+    # blank tab to the front (Chrome can't open one over this link) and try once more.
+    for try in 1 2; do
+        if timeout 40 node --input-type=module -e '
+            const [port, origin] = process.argv.slice(1);
+            const list = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(5000) })).json();
+            const pages = list.filter((t) => t.type === "page" && t.webSocketDebuggerUrl);
+            pages.sort((a, b) => Number(b.url.startsWith(origin)) - Number(a.url.startsWith(origin)));
+            const clear = (t) => new Promise((resolve) => {
+                const ws = new WebSocket(t.webSocketDebuggerUrl);
+                const done = (ok) => { try { ws.close(); } catch {} resolve(ok); };
+                setTimeout(() => done(false), 4000);
+                ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "Storage.clearDataForOrigin", params: { origin, storageTypes: "all" } }));
+                ws.onmessage = (m) => { const r = JSON.parse(m.data); if (r.id === 1) done(!r.error); };
+                ws.onerror = () => done(false);
+            });
+            for (const t of pages.slice(0, 6)) if (await clear(t)) process.exit(0);
+            process.exit(1);
+        ' "$local_port" "$origin" >/dev/null 2>&1; then
+            rc=0
+            break
+        fi
+        [[ $try == 1 ]] || break
+        adb_s shell am start -a android.intent.action.VIEW -d about:blank com.android.chrome >/dev/null 2>&1
+        sleep 3
+    done
     adb_s forward --remove "tcp:$local_port" >/dev/null 2>&1
     return "$rc"
 }

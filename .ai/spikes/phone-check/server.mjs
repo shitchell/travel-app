@@ -153,7 +153,7 @@ function sentenceFor(e) {
     case 'sync-failed':
       return "The phone couldn't send the saved edit yet. It tries again later.";
     case 'notify-permission':
-      return `Notifications on the phone: ${e.state === 'granted' ? 'allowed' : 'not allowed'}.`;
+      return `Notifications on the phone: ${{ granted: 'allowed', denied: 'blocked' }[e.state] || 'not decided yet'}.`;
     case 'push-shown':
       return `The phone showed the ${pushLabel(e.tag)}.`;
     case 'psync-register':
@@ -175,6 +175,7 @@ function phoneEvent(e) {
   );
   event('phone', kind, { ...rest, phoneT }, sentenceFor(e));
   if (kind === 'push-shown') checkSleepDone();
+  if (kind === 'psync-register') setTimeout(() => void readRefreshSchedule(), 5000);
   return e.id;
 }
 
@@ -577,7 +578,7 @@ async function sendPush(urgency) {
       { urgency, sentAt, deep, status: null, error: 'no subscription' },
       "The laptop can't send the messages: the phone never allowed notifications (section 5).",
     );
-    return;
+    return false;
   }
   const tag = urgent ? 'pc-urgent' : 'pc-normal';
   const payload = JSON.stringify({
@@ -614,17 +615,48 @@ async function sendPush(urgency) {
       ? `Sent the ${pushLabel(tag)}.`
       : `The ${pushLabel(tag)} didn't go out (${status ? `answer ${status}` : 'no answer'}).`,
   );
+  return ok;
 }
 async function sendPushes(why) {
   if (sleep.sent) return;
   sleep.sent = true;
   event('laptop', 'push-trigger', why);
-  await sendPush('high');
+  const first = await sendPush('high');
   const t = setTimeout(async () => {
-    await sendPush('normal');
-    feed('Both messages are sent. Pick up the phone when you are ready, then open the app.');
+    const second = await sendPush('normal');
+    if (first && second)
+      feed('Both messages are sent. Pick up the phone when you are ready, then open the app.');
+    else if (first || second)
+      feed('Only one message went out. Pick up the phone when you are ready, then open the app.');
+    else feed('No message went out, so this test needs another try.');
   }, 60000);
   timers.push(t);
+}
+// Chrome turns the page's periodic background sync into an Android job; read when it may first run
+// (spike 3: about a day out). Its job is Chrome's background-task job that needs the network.
+async function readRefreshSchedule() {
+  const r = await adb(['shell', 'dumpsys', 'jobscheduler', 'com.android.chrome']);
+  if (!r.ok) return;
+  const jobs = [];
+  let cur = null;
+  for (const line of r.out.split('\n')) {
+    if (/Service: com\.android\.chrome\/\S*BackgroundTaskJobService/.test(line)) cur = {};
+    else if (cur && /Required constraints:/.test(line)) cur.network = /CONNECTIVITY/.test(line);
+    else if (cur && /Run time: earliest=/.test(line)) {
+      cur.earliest = (/earliest=([^,]+)/.exec(line) || [])[1];
+      jobs.push(cur);
+      cur = null;
+    }
+  }
+  const net = jobs.find((j) => j.network);
+  event(
+    'laptop',
+    'psync-schedule',
+    { jobs },
+    net
+      ? `Chrome plans the background refresh for ${net.earliest.replace(/^\+/, '').replace(/\d+ms$/, '')} from now at the earliest.`
+      : "Chrome's plan for the background refresh couldn't be read.",
+  );
 }
 function checkSleepDone() {
   if (!sleep.started || sleep.done) return;

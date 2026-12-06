@@ -94,7 +94,8 @@ to a different time after a zone change. How a subscribed calendar behaves is no
 
 ## 5. Offline save
 
-1. In section 5, tap **Allow notifications** → **Allow**.
+1. In section 5, tap **Allow notifications** → **Allow**. (If Chrome first asks about its own
+   notifications, tap **Continue**, then **Allow**.)
 2. Turn on Airplane mode.
 3. Tap **Save a test edit**.
 4. Close the app (swipe it away in recent apps).
