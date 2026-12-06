@@ -42,6 +42,8 @@ const time = (t) => {
   const d = new Date(t);
   return Number.isNaN(d.getTime()) ? String(t) : d.toISOString().slice(11, 19);
 };
+// A phone event's own time (it may reach the laptop much later, e.g. one saved offline).
+const at = (e) => e.phoneT || e.t;
 const yesNo = (b) => (b ? 'yes' : 'no');
 const net = (n) =>
   ({ wifi: 'Wi-Fi', cellular: 'mobile data', none: 'offline' })[n] || n || 'unknown';
@@ -157,13 +159,17 @@ out.push('');
 {
   const saved = of('outbox-saved').at(-1);
   const fired = of('sync-fired').at(-1);
-  const flushed = of('flush').at(-1) || of('sync-flushed').at(-1);
+  const flushed = of('flush').at(-1);
+  const failed = of('sync-failed').length;
   let answer = 'not done';
   if (saved) {
-    answer = `Saved at ${time(saved.t)}`;
-    answer += fired ? `; sync fired at ${time(fired.t)}` : '; sync never fired';
+    answer = `Saved at ${time(at(saved))} (phone time)`;
+    answer += fired
+      ? `; sync first fired at ${time(at(of('sync-fired')[0]))}`
+      : '; sync never fired';
+    if (failed) answer += `; ${failed} attempt(s) couldn't reach the laptop`;
     answer += flushed
-      ? `; reached the laptop at ${time(flushed.t)}.`
+      ? `; reached the laptop at ${time(flushed.t)}, ${Math.round((Date.parse(flushed.t) - Date.parse(at(saved))) / 1000)} s after it was saved.`
       : '; never reached the laptop.';
   }
   section(
@@ -219,11 +225,12 @@ out.push('');
   );
 }
 
-// notes, verbatim
+// notes, verbatim (only when something was typed after a `>`)
+const typed = /^>\s*\S/m.test(notes) || (notes.trim() !== '' && !/^>\s*$/m.test(notes));
 section(
   "The owner's notes",
-  notes.trim() ? 'Copied as typed:' : 'not done',
-  notes.trim() ? ['```text', notes.replace(/\s+$/, ''), '```'] : [],
+  typed ? 'Copied as typed:' : 'none typed',
+  typed ? ['```text', notes.replace(/\s+$/, ''), '```'] : [],
 );
 
 // cleanup

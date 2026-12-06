@@ -190,6 +190,12 @@ cmd_start() {
     qrencode -o "$W/qr.png" "$token" || fail 1 "Couldn't make the scan code."
     node "$HERE/lib/ics.mjs" >"$W/phone-check.ics" || fail 1 "Couldn't make the calendar file."
     [[ -e $W/notes.md ]] || notes_template >"$W/notes.md"
+    # Each sitting starts its own log; an earlier one moves aside, so results never mix two.
+    if [[ -s $W/events.jsonl || -s $W/feed.log ]]; then
+        local earlier_dir="$W/earlier/$(date -u +%Y%m%d%H%M%S)"
+        mkdir -p "$earlier_dir"
+        mv -f "$W/events.jsonl" "$W/feed.log" "$earlier_dir/" 2>/dev/null
+    fi
     touch "$W/feed.log" "$W/events.jsonl"
 
     rm -f "$W/server.pid"
@@ -266,6 +272,17 @@ clear_page_data() {
                 ws.onmessage = (m) => { const r = JSON.parse(m.data); if (r.id === 1) done(!r.error); };
                 ws.onerror = () => done(false);
             });
+            // First send the live windows of the test page to a blank page, which ends their relay
+            // connection and drops the password from memory.
+            const away = (t) => new Promise((resolve) => {
+                const ws = new WebSocket(t.webSocketDebuggerUrl);
+                const done = () => { try { ws.close(); } catch {} resolve(); };
+                setTimeout(done, 4000);
+                ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "Page.navigate", params: { url: "about:blank" } }));
+                ws.onmessage = (m) => { if (JSON.parse(m.data).id === 1) done(); };
+                ws.onerror = done;
+            });
+            for (const t of pages.filter((t) => t.url.startsWith(origin))) await away(t);
             for (const t of pages.slice(0, 6)) if (await clear(t)) process.exit(0);
             process.exit(1);
         ' "$local_port" "$origin" >/dev/null 2>&1; then
@@ -305,9 +322,6 @@ cmd_stop() {
     fi
     $ran && say "The test page server is stopped."
 
-    if [[ $PHONE_CHECK_NO_RELAY != 1 ]]; then
-        node "$HERE/cleanup.mjs"
-    fi
 
     SERIAL=$(session_get .serial)
     if [[ -n $SERIAL && $(device_state "$SERIAL") == device ]]; then
@@ -333,6 +347,11 @@ cmd_stop() {
         phone_step "$rc" "Phone: the link to the laptop is removed." "Phone: couldn't remove the link to the laptop."
     else
         phone_step 1 "" "Phone: not connected, so nothing was cleaned up on it."
+    fi
+
+    # After the phone: a test page still open there would reconnect and bring its relay session back.
+    if [[ $PHONE_CHECK_NO_RELAY != 1 ]]; then
+        node "$HERE/cleanup.mjs"
     fi
 
     node "$HERE/collect.mjs" || say "Couldn't write the results."
@@ -413,6 +432,12 @@ cmd_token_test() {
         esac
         exit 1
     fi
+    # The answer is read through this machine's own GitHub login (read only): check it first, so a
+    # missing login can't pass for "no run started".
+    if ! gh repo view "$REPO" --json name >/dev/null 2>&1; then
+        say "Couldn't tell: this laptop's GitHub login (gh) can't see $REPO. Run 'gh auth status' to check."
+        exit 1
+    fi
     local base_sha stamp branch commit
     base_sha=$(gh_api GET "/repos/$REPO/git/ref/heads/$PHONE_CHECK_TOKEN_BASE" | jq -r '.object.sha // empty')
     [[ -n $base_sha ]] || fail 1 "Couldn't find the branch $PHONE_CHECK_TOKEN_BASE in $REPO."
@@ -420,7 +445,7 @@ cmd_token_test() {
     branch="spike/token-test-$stamp"
     jq -n --arg r "refs/heads/$branch" --arg s "$base_sha" '{ref: $r, sha: $s}' >"$TMP/ref.json"
     gh_api POST "/repos/$REPO/git/refs" "$TMP/ref.json" >/dev/null
-    [[ $(status_) == 201 ]] || fail 1 "Couldn't make a test branch (GitHub answered $(status_))."
+    [[ $(status_) == 201 ]] || fail 1 "Couldn't make a test branch (GitHub answered $(status_)). If it's 403 or 422, tell Claude: the token may need more than Contents to make a branch."
     REF=$branch
     jq -n --arg b "$branch" --arg c "$(printf 'token test %s\n' "$stamp" | base64 -w 0)" \
         '{message: "test: fine-grained token save", content: $c, branch: $b}' >"$TMP/put.json"

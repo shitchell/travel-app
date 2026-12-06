@@ -226,7 +226,11 @@ const PAGE = new Set([
   'icon-512.png',
 ]);
 
+// Only the phone (through adb reverse) and this machine's own tools, by name: a web page in the
+// laptop browser cannot reach /session through some other name that resolves to this machine.
+const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 async function handle(req, res) {
+  if (!HOSTS.has(String(req.headers.host))) return send(res, 403, 'forbidden');
   const u = new URL(req.url, 'http://localhost');
   const p = u.pathname;
   if (req.method === 'GET') {
@@ -314,6 +318,10 @@ const server = http.createServer((req, res) => {
     log(`request error: ${err && err.message}`);
     if (!res.headersSent) send(res, 500, 'error');
   });
+});
+server.on('error', (err) => {
+  log(`can't serve on port ${PORT}: ${err && err.message}`);
+  process.exit(1);
 });
 server.listen(PORT, '127.0.0.1', () => {
   fs.writeFileSync(path.join(W, 'server.pid'), `${process.pid}\n`);

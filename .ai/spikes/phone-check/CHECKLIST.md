@@ -101,8 +101,13 @@ to a different time after a zone change. How a subscribed calendar behaves is no
 4. Close the app (swipe it away in recent apps).
 5. Turn Airplane mode off.
 
-What we expect: a notification "Trip check: test edit sent" within a minute or two. On the test
-device it came 2 to 3 seconds after the connection was back.
+What we expect: the phone tries to send the edit within seconds of the connection coming back,
+and the laptop records when. The laptop link itself comes back a little later, so that first try
+often can't reach it, and the notification "Trip check: test edit sent" can take a few minutes.
+You don't need to wait for it: go on to step 6.
+
+If the laptop says it lost the phone and it doesn't come back within a minute: **Settings →
+Developer options → Wireless debugging**, switch it on again.
 
 ## 6. Sleep test
 
