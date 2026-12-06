@@ -634,3 +634,37 @@ dec
 rearchitect
 recomputation
 trustlessly
+
+# iCalendar (RFC 5545) components and properties (stage 2 spike 2: the calendar feed and import)
+calname
+calscale
+dtstamp
+gregorian
+prodid
+transp
+tzname
+tzoffsetfrom
+tzoffsetto
+vcalendar
+
+# Spike 2 findings (stage 2): zone names in its evidence, the CEL timestamp type, its parser and
+# polyfill, and the Android calendar tooling it read
+america
+angeles
+ical
+java
+logcat
+los
+mediastore
+noredact
+polyfill
+protobuf
+pst
+screencap
+sdcard
+syncable
+tokyo
+uri
+util
+wkst
+york
