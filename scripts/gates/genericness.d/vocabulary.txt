@@ -712,3 +712,33 @@ uniq
 unshown
 webapk
 xxd
+
+# Spike 4 findings (stage 2): the MQTT seam. MQTT packet names and flags (CONNACK, SUBACK, PUBACK,
+# QoS, dup, keepalive, in-flight), Mosquitto settings and terms (autosave, conf), AppArmor,
+# toxiproxy (jitter), tcpdump, Web Locks' visibilitychange, padding terms, and the spike's
+# throwaway log labels and field names
+aad
+amkill
+apparmor
+autosave
+closedtab
+conf
+connack
+dup
+dups
+forcestop
+gzipped
+handover
+inflight
+jitter
+keepalive
+pow
+proto
+puback
+qos
+sig
+suback
+tcpdump
+toxiproxy
+unpadded
+visibilitychange
