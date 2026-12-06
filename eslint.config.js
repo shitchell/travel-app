@@ -16,4 +16,9 @@ export default tseslint.config(
     files: ['**/*.js', '**/*.mjs'],
     languageOptions: { globals: globals.node },
   },
+  {
+    // The stage 2 phone-check kit's test page runs in Chrome on the phone, not in node.
+    files: ['.ai/spikes/phone-check/page/**'],
+    languageOptions: { globals: { ...globals.browser, ...globals.serviceworker } },
+  },
 );
