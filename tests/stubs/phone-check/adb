@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# A stub adb for the phone-check kit tests. It never talks to a real adb server or device: it
+# models one connected device, emulator-5554, and logs each call as `adb <argv>` to
+# $PC_ADB_DIR/calls.log. State kept in $PC_ADB_DIR:
+#   reverse.list   the `adb reverse` rules added and not yet removed
+#   packages       extra `pm list packages` lines (default: Chrome only)
+#   deep           the `dumpsys deviceidle get deep` answer (default ACTIVE)
+set -u
+dir=${PC_ADB_DIR:?stub adb: PC_ADB_DIR unset}
+printf 'adb %s\n' "$*" >>"$dir/calls.log"
+
+serial=${ANDROID_SERIAL:-}
+while (($#)); do
+    case $1 in
+        -s) serial=${2:-}; shift 2 ;;
+        -e | -d) serial=emulator-5554; shift ;;
+        *) break ;;
+    esac
+done
+sub=${1:-}
+shift || true
+
+case $sub in
+    start-server | kill-server) exit 0 ;;
+    version) echo "Android Debug Bridge version 0.0.0-stub"; exit 0 ;;
+    devices)
+        echo "List of devices attached"
+        printf 'emulator-5554\tdevice\n'
+        echo
+        exit 0
+        ;;
+    mdns) exit 0 ;;
+    pair | connect) echo "failed to connect" >&2; exit 1 ;;
+esac
+
+if [[ -n $serial && $serial != emulator-5554 ]]; then
+    echo "adb: device '$serial' not found" >&2
+    exit 1
+fi
+
+case $sub in
+    reverse)
+        touch "$dir/reverse.list"
+        case ${1:-} in
+            --list) sed "s/^/emulator-5554 /" "$dir/reverse.list" ;;
+            --remove-all) : >"$dir/reverse.list" ;;
+            --remove) grep -vxF -- "${2:-} ${2:-}" "$dir/reverse.list" >"$dir/reverse.tmp"
+                mv -f "$dir/reverse.tmp" "$dir/reverse.list" ;;
+            tcp:*) printf '%s %s\n' "$1" "${2:-}" >>"$dir/reverse.list" ;;
+        esac
+        exit 0
+        ;;
+    forward) [[ ${1:-} == tcp:0 ]] && echo 45678; exit 0 ;;
+    shell)
+        cmd="$*"
+        case $cmd in
+            *"getprop ro.serialno"*) echo EMULATOR0STUB ;;
+            *"pm list packages"*)
+                echo package:com.android.chrome
+                [[ -f $dir/packages ]] && cat "$dir/packages"
+                ;;
+            *"dumpsys deviceidle get deep"*) cat "$dir/deep" 2>/dev/null || echo ACTIVE ;;
+            *"dumpsys deviceidle get light"*) echo ACTIVE ;;
+            *"dumpsys battery"*) printf 'Current Battery Service state:\n  AC powered: false\n  USB powered: true\n' ;;
+            *"dumpsys power"*) echo "  mWakefulness=Awake" ;;
+            *"am start"*) echo "Starting: Intent { act=android.intent.action.VIEW }" ;;
+        esac
+        exit 0
+        ;;
+    *) exit 0 ;;
+esac

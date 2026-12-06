@@ -742,3 +742,16 @@ tcpdump
 toxiproxy
 unpadded
 visibilitychange
+
+# Stage 2 phone-check kit (the prep unit): kit terms, stub and test names
+concat
+decipheriv
+der
+dsa
+hmac
+href
+ieee
+jwk
+mdns
+serialno
+spki
