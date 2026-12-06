@@ -743,7 +743,8 @@ toxiproxy
 unpadded
 visibilitychange
 
-# Stage 2 phone-check kit (the prep unit): kit terms, stub and test names
+# Stage 2 phone-check kit (the prep unit): kit terms, stub and test names, and the owner checklist's
+# words (phone settings menus, a month, a sample city, a key name)
 concat
 decipheriv
 der
@@ -755,3 +756,7 @@ jwk
 mdns
 serialno
 spki
+ctrl
+december
+london
+samsung

@@ -35,3 +35,6 @@ json-schema.org
 
 # The push service a Chromium browser on Android subscribes to (stage 2 spike 3)
 fcm.googleapis.com
+
+# Google Calendar on the web, where the owner subscribes to a feed by URL (stage 2 phone check)
+calendar.google.com
