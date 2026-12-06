@@ -12,8 +12,8 @@ phone once, then follow the steps. Most results are recorded by themselves. Wher
 asks a question, tap the answer. Anything else you notice, tell Claude, or type it after the
 `>` in the notes file the laptop names when it starts.
 
-It takes about half an hour of your time, plus an hour where the phone sits untouched (step 6).
-Do the three short asks at the end during that hour.
+Step 6 needs the phone to sit untouched until it falls into deep sleep (up to an hour and a half).
+Do the three short asks at the end during that wait.
 
 You need: your Android phone with Chrome and Google Calendar, on the same Wi-Fi as the laptop,
 with mobile data working.
