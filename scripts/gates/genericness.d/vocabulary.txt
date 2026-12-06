@@ -668,3 +668,47 @@ uri
 util
 wkst
 york
+
+# Spike 3 findings (stage 2): installed PWA, CSP and web push. Android and Chrome tooling
+# (WebAPK, CDP, Doze and job scheduler commands), Web Push and RFC 8291/8188 terms (ECDH, HKDF,
+# VAPID JWT claims, TTL), the spike's throwaway endpoint and field names, and hex from a pasted dump
+apk
+aud
+cbe
+cdp
+decrypt
+decrypted
+decrypts
+deviceidle
+devtools
+dyn
+ecdh
+ece
+encryptor
+enqueues
+fcm
+hkdf
+iid
+jobscheduler
+jwt
+len
+localabstract
+localhost
+mailto
+notif
+pidof
+psync
+pushlog
+rec
+relaunch
+res
+roundtrip
+securitypolicyviolation
+tcp
+ttl
+ucs
+unforce
+uniq
+unshown
+webapk
+xxd

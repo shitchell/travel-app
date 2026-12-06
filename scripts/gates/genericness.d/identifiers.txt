@@ -13,6 +13,7 @@ example.net
 *@example.org
 192.0.2.1
 127.0.0.1
+localhost
 0.0.0.0
 
 # The demo dataset's mount root
@@ -31,3 +32,6 @@ photon.komoot.io
 climate-api.open-meteo.com
 registry.npmjs.org
 json-schema.org
+
+# The push service a Chromium browser on Android subscribes to (stage 2 spike 3)
+fcm.googleapis.com
