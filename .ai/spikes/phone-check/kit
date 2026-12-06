@@ -1,0 +1,452 @@
+#!/usr/bin/env bash
+# kit: the stage 2 phone check, laptop side (BUILD 8 stage 2; 5.4 E1-E5). The owner runs it while
+# following CHECKLIST.md on his phone, paired over Wi-Fi adb.
+#
+#   kit start [--background]   pair or pick the phone, start the page server, open the page
+#   kit stop                   stop the server, clean up the relay and the phone, write results
+#   kit status                 running or not, phone or not, counts
+#   kit collect                write the results file only
+#   kit token-test             does a save made with a fine-grained token start the repo's checks?
+#
+# Settings: environment, then the config file (PHONE_CHECK_CONFIG), then defaults; see
+# lib/env.mjs. The relay password is read by the node parts from the environment or
+# TRIP_ENV_FILE; this script never holds, prints or passes it as an argument.
+#
+# Exit: 0 ok, 1 failed, 2 usage or setup error.
+set -uo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+GITHUB_API=https://api.github.com
+
+usage() {
+    cat <<'EOF'
+usage: kit start [--background] | stop | status | collect | token-test
+EOF
+}
+
+say() { printf '%s\n' "$*"; }
+fail() {
+    say "$2" >&2
+    exit "$1"
+}
+
+# --- settings ------------------------------------------------------------------------------------
+
+load_settings() {
+    if [[ -z ${PHONE_CHECK_CONFIG:-} ]]; then
+        local common
+        if common=$(git -C "$HERE" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+            export PHONE_CHECK_CONFIG
+            PHONE_CHECK_CONFIG="$(dirname "$common")/../travel-data/docs/spikes/phone-check.env"
+        fi
+    fi
+    local k v
+    while IFS= read -r -d '' k && IFS= read -r -d '' v; do
+        export "$k=$v"
+    done < <(node "$HERE/lib/env.mjs" shell)
+    W=$PHONE_CHECK_DIR
+    PORT=$PHONE_CHECK_PORT
+}
+
+adb_() { timeout 15 "$ADB" "$@"; }
+adb_s() { timeout 15 "$ADB" -s "$SERIAL" "$@"; }
+
+server_pid() {
+    local p
+    [[ -s $W/server.pid ]] || return 1
+    p=$(<"$W/server.pid")
+    [[ $p =~ ^[0-9]+$ ]] || return 1
+    kill -0 "$p" 2>/dev/null || return 1
+    echo "$p"
+}
+
+# event <kind> <line> [jq args...]: append a laptop event to events.jsonl.
+event() {
+    local kind=$1 line=$2
+    shift 2
+    mkdir -p "$W"
+    jq -nc --arg kind "$kind" --arg line "$line" "$@" \
+        '{t: (now | todate), src: "laptop", kind: $kind, line: $line} + ($ARGS.named | del(.kind, .line))' \
+        >>"$W/events.jsonl" 2>/dev/null || true
+}
+
+session_get() { jq -r "$1 // empty" "$W/session.json" 2>/dev/null; }
+
+device_state() {
+    adb_ devices 2>/dev/null | awk -v s="$1" 'NR > 1 && $1 == s { print $2 }'
+}
+
+# --- start -----------------------------------------------------------------------------------------
+
+pick_phone() {
+    if [[ -n $PHONE_SERIAL ]]; then
+        SERIAL=$PHONE_SERIAL
+        return 0
+    fi
+    local list
+    list=$(adb_ devices 2>/dev/null | awk 'NR > 1 && $2 == "device" && $1 !~ /^emulator-/ { print $1 }')
+    if [[ $(grep -c . <<<"$list") -eq 1 ]]; then
+        SERIAL=$list
+        return 0
+    fi
+    [[ -t 0 ]] || fail 2 "No phone connected."
+    local address code before
+    say "Pair the phone: on its Wireless debugging screen, tap 'Pair device with pairing code'."
+    read -r -p "Pairing address (the one under the code, like 192.0.2.1:37123): " address
+    read -r -p "Six-digit code: " code
+    before=$list
+    if ! adb_ pair "$address" "$code" >/dev/null 2>&1; then
+        fail 1 "Pairing didn't work. Check the address and code, then run kit start again."
+    fi
+    for _ in $(seq 10); do
+        list=$(adb_ devices 2>/dev/null | awk 'NR > 1 && $2 == "device" && $1 !~ /^emulator-/ { print $1 }')
+        list=$(grep -vxF -f <(printf '%s\n' "$before") <<<"$list" || true)
+        if [[ -n $list ]]; then
+            SERIAL=$(head -n 1 <<<"$list")
+            return 0
+        fi
+        sleep 1
+    done
+    read -r -p "Phone address (on the Wireless debugging screen, under 'IP address & Port'): " address
+    if adb_ connect "$address" 2>/dev/null | grep -q '^connected' && [[ $(device_state "$address") == device ]]; then
+        SERIAL=$address
+        return 0
+    fi
+    fail 1 "The laptop couldn't connect to the phone. Check both are on the same Wi-Fi, then try again."
+}
+
+notes_template() {
+    cat <<'EOF'
+# Phone check notes
+
+Type your answer after each `>`. Anything you noticed is useful.
+
+Step 1, storage: anything odd?
+>
+
+Step 2, scan: anything odd?
+>
+
+Step 3, relay: anything odd?
+>
+
+Step 4, calendar: anything the questions missed?
+>
+
+Step 5, offline save: did "Trip check: test edit sent" show, and when?
+>
+
+Step 6, sleep test: were both notifications there when you picked up the phone?
+>
+
+Anything else?
+>
+EOF
+}
+
+cmd_start() {
+    local background=false
+    case ${1:-} in
+        '') ;;
+        --background) background=true ;;
+        *)
+            usage >&2
+            exit 2
+            ;;
+    esac
+    local p
+    if p=$(server_pid); then
+        fail 2 "The phone check is already running (process $p). Run kit stop first."
+    fi
+    if [[ $PHONE_CHECK_NO_RELAY != 1 ]]; then
+        [[ -n $RELAY_URL ]] || fail 2 "RELAY_URL is not set (the relay's address). Set it in the environment or the config file."
+        node "$HERE/lib/env.mjs" has-password ||
+            fail 2 "TRIP_MQTT_PASSWORD is not set, in the environment or in $TRIP_ENV_FILE."
+    fi
+    local tool
+    for tool in node "$ADB" qrencode curl jq setsid; do
+        command -v "$tool" >/dev/null || fail 2 "Missing a tool this needs: $tool."
+    done
+
+    mkdir -p "$W"
+    chmod 700 "$W"
+    if [[ $PHONE_CHECK_NO_NPM != 1 && ! -d $W/deps/node_modules/mqtt ]]; then
+        say "Getting the relay helper (once)..."
+        npm install --prefix "$W/deps" --no-audit --no-fund --ignore-scripts mqtt@5.17.0 >"$W/npm.log" 2>&1 ||
+            fail 1 "Couldn't get the relay helper. Details in $W/npm.log."
+    fi
+
+    SERIAL=''
+    pick_phone
+    local serialno webapks
+    serialno=$(adb_s shell getprop ro.serialno 2>/dev/null | tr -d '\r' | head -n 1)
+    webapks=$(adb_s shell pm list packages 2>/dev/null | tr -d '\r' | sed -n 's/^package:\(org\.chromium\.webapk\..*\)$/\1/p')
+    say "Phone connected."
+
+    PC_SERIAL=$SERIAL PC_SERIALNO=$serialno PC_WEBAPKS=$webapks node "$HERE/server.mjs" init ||
+        fail 1 "Couldn't set up a new session."
+    local token
+    token=$(session_get .token)
+    qrencode -o "$W/qr.png" "$token" || fail 1 "Couldn't make the scan code."
+    node "$HERE/lib/ics.mjs" >"$W/phone-check.ics" || fail 1 "Couldn't make the calendar file."
+    [[ -e $W/notes.md ]] || notes_template >"$W/notes.md"
+    touch "$W/feed.log" "$W/events.jsonl"
+
+    rm -f "$W/server.pid"
+    setsid node "$HERE/server.mjs" </dev/null >>"$W/server.log" 2>&1 &
+    local started=$! ok=false
+    for _ in $(seq 50); do
+        if [[ $(curl -s -o /dev/null -w '%{http_code}' --max-time 1 "http://127.0.0.1:$PORT/health") == 200 ]]; then
+            ok=true
+            break
+        fi
+        kill -0 "$started" 2>/dev/null || break
+        sleep 0.2
+    done
+    if ! $ok; then
+        kill -TERM "$started" 2>/dev/null
+        rm -f "$W/server.pid"
+        fail 1 "The test page server didn't start. Details in $W/server.log."
+    fi
+    [[ -s $W/server.pid ]] || echo "$started" >"$W/server.pid"
+
+    adb_s reverse "tcp:$PORT" "tcp:$PORT" >/dev/null 2>&1
+    adb_s shell am start -a android.intent.action.VIEW -d "http://localhost:$PORT/" com.android.chrome >/dev/null 2>&1
+
+    say "The phone check is running."
+    say "The test page is open on your phone."
+    say ""
+    qrencode -t ansiutf8 "$token"
+    say "This is the code to scan in step 2."
+    [[ -n $PHONE_CHECK_FEED_URL ]] && say "The calendar feed address for step 4: $PHONE_CHECK_FEED_URL"
+    say "You can type notes in $W/notes.md (after each >)."
+    say ""
+    if $background; then
+        return 0
+    fi
+    say "Leave this window open. Press Ctrl-C when you're done; that stops everything."
+    say ""
+    tail -n 0 -F "$W/feed.log" 2>/dev/null &
+    TAIL_PID=$!
+    trap 'on_signal' INT TERM HUP
+    wait "$TAIL_PID"
+    on_signal
+}
+
+on_signal() {
+    trap '' INT TERM HUP
+    [[ -n ${TAIL_PID:-} ]] && kill -TERM "$TAIL_PID" 2>/dev/null
+    say ""
+    say "Stopping..."
+    cmd_stop
+    exit 0
+}
+
+# --- stop ------------------------------------------------------------------------------------------
+
+clear_page_data() {
+    local local_port origin=$1
+    local_port=$(adb_s forward tcp:0 localabstract:chrome_devtools_remote 2>/dev/null | tr -d '\r' | head -n 1)
+    [[ $local_port =~ ^[0-9]+$ ]] || return 1
+    local rc=0
+    timeout 20 node --input-type=module -e '
+        const [port, origin] = process.argv.slice(1);
+        const v = await (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(5000) })).json();
+        const ws = new WebSocket(v.webSocketDebuggerUrl);
+        const done = (code) => { try { ws.close(); } catch {} process.exit(code); };
+        setTimeout(() => done(1), 10000);
+        ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "Storage.clearDataForOrigin", params: { origin, storageTypes: "all" } }));
+        ws.onmessage = (m) => { const r = JSON.parse(m.data); if (r.id === 1) done(r.error ? 1 : 0); };
+        ws.onerror = () => done(1);
+    ' "$local_port" "$origin" >/dev/null 2>&1 || rc=1
+    adb_s forward --remove "tcp:$local_port" >/dev/null 2>&1
+    return "$rc"
+}
+
+phone_step() {
+    local ok=$1 yes=$2 no=$3 line
+    if [[ $ok == 0 ]]; then line=$yes; else line=$no; fi
+    say "$line"
+    event cleanup-phone "$line" --argjson ok "$([[ $ok == 0 ]] && echo true || echo false)"
+}
+
+cmd_stop() {
+    local p ran=false
+    if p=$(server_pid); then
+        ran=true
+        kill -TERM "$p" 2>/dev/null
+        for _ in $(seq 100); do
+            kill -0 "$p" 2>/dev/null || break
+            sleep 0.1
+        done
+        kill -0 "$p" 2>/dev/null && kill -KILL "$p" 2>/dev/null
+    fi
+    rm -f "$W/server.pid"
+    if [[ ! -s $W/session.json ]]; then
+        say "Nothing to stop."
+        return 0
+    fi
+    $ran && say "The test page server is stopped."
+
+    if [[ $PHONE_CHECK_NO_RELAY != 1 ]]; then
+        node "$HERE/cleanup.mjs"
+    fi
+
+    SERIAL=$(session_get .serial)
+    if [[ -n $SERIAL && $(device_state "$SERIAL") == device ]]; then
+        local rc=0 pkg removed=0 failed=0
+        clear_page_data "http://localhost:$PORT" || rc=1
+        phone_step "$rc" "Phone: the test page's data is cleared." "Phone: couldn't clear the test page's data."
+        while IFS= read -r pkg; do
+            [[ -n $pkg ]] || continue
+            if jq -e --arg p "$pkg" '(.webapks // []) | index($p)' "$W/session.json" >/dev/null 2>&1; then
+                continue
+            fi
+            if adb_s shell pm uninstall "$pkg" 2>/dev/null | grep -q Success; then
+                removed=$((removed + 1))
+            else
+                failed=$((failed + 1))
+            fi
+        done < <(adb_s shell pm list packages 2>/dev/null | tr -d '\r' | sed -n 's/^package:\(org\.chromium\.webapk\..*\)$/\1/p')
+        if ((removed + failed)); then
+            phone_step "$failed" "Phone: the test app is removed." "Phone: couldn't remove the test app; remove 'Trip phone check' by hand."
+        fi
+        rc=0
+        adb_s reverse --remove "tcp:$PORT" >/dev/null 2>&1 || rc=1
+        phone_step "$rc" "Phone: the link to the laptop is removed." "Phone: couldn't remove the link to the laptop."
+    else
+        phone_step 1 "" "Phone: not connected, so nothing was cleaned up on it."
+    fi
+
+    node "$HERE/collect.mjs" || say "Couldn't write the results."
+    say "Everything is stopped."
+}
+
+# --- status, collect -------------------------------------------------------------------------------
+
+cmd_status() {
+    local p
+    if p=$(server_pid); then say "Running (process $p) on port $PORT."; else say "Not running."; fi
+    SERIAL=$(session_get .serial)
+    if [[ -n $SERIAL && $(device_state "$SERIAL") == device ]]; then
+        say "Phone connected."
+    else
+        say "Phone not connected."
+    fi
+    local n=0 a=0
+    if [[ -s $W/events.jsonl ]]; then
+        n=$(jq -s '[.[] | select(.src == "phone")] | length' "$W/events.jsonl" 2>/dev/null || echo 0)
+        a=$(jq -s '[.[] | select(.kind == "answer")] | length' "$W/events.jsonl" 2>/dev/null || echo 0)
+    fi
+    say "Phone events: $n. Answers: $a."
+}
+
+cmd_collect() { node "$HERE/collect.mjs"; }
+
+# --- token test ------------------------------------------------------------------------------------
+
+TMP=''
+REF=''
+token_cleanup() {
+    if [[ -n $REF && -n $TMP ]]; then
+        gh_api DELETE "/repos/$REPO/git/refs/heads/$REF" >/dev/null 2>&1 || true
+    fi
+    [[ -n $TMP ]] && rm -rf "$TMP"
+}
+
+# gh_api <method> <path> [json body file]: GitHub REST with the token from $TMP/auth (a curl
+# config file, mode 600, in a 700 temp dir). Prints the body; the status goes to $TMP/status.
+gh_api() {
+    local method=$1 path=$2 body=${3:-}
+    local args=(-s --max-time 30 -K "$TMP/auth" -X "$method" -o "$TMP/body" -w '%{http_code}'
+        -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28')
+    [[ -n $body ]] && args+=(-H 'Content-Type: application/json' --data-binary "@$body")
+    curl "${args[@]}" "$GITHUB_API$path" >"$TMP/status" 2>/dev/null
+    cat "$TMP/body" 2>/dev/null
+}
+status_() { cat "$TMP/status" 2>/dev/null; }
+
+cmd_token_test() {
+    REPO=$PHONE_CHECK_SANDBOX_REPO
+    [[ -n $REPO ]] || fail 2 "PHONE_CHECK_SANDBOX_REPO is not set (the test sandbox, as owner/repo)."
+    local token=${PHONE_CHECK_TOKEN:-}
+    if [[ -z $token ]]; then
+        [[ -t 0 ]] || fail 2 "No token: set PHONE_CHECK_TOKEN or run this in a terminal."
+        read -r -s -p "Paste the token (it won't show): " token
+        say ""
+    fi
+    [[ -n $token ]] || fail 2 "No token given."
+    TMP=$(mktemp -d)
+    chmod 700 "$TMP"
+    trap token_cleanup EXIT
+    (
+        umask 077
+        printf 'header = "Authorization: Bearer %s"\n' "$token" >"$TMP/auth"
+    )
+    token=''
+
+    gh_api GET "/repos/$REPO" >/dev/null
+    local st
+    st=$(status_)
+    if [[ $st != 200 ]]; then
+        case $st in
+            401) say "GitHub didn't accept the token." ;;
+            403 | 404) say "The token can't see $REPO. Check it was given that repository." ;;
+            *) say "GitHub answered $st when asked about $REPO." ;;
+        esac
+        exit 1
+    fi
+    local base_sha stamp branch commit
+    base_sha=$(gh_api GET "/repos/$REPO/git/ref/heads/$PHONE_CHECK_TOKEN_BASE" | jq -r '.object.sha // empty')
+    [[ -n $base_sha ]] || fail 1 "Couldn't find the branch $PHONE_CHECK_TOKEN_BASE in $REPO."
+    stamp=$(date -u +%Y%m%d%H%M%S)
+    branch="spike/token-test-$stamp"
+    jq -n --arg r "refs/heads/$branch" --arg s "$base_sha" '{ref: $r, sha: $s}' >"$TMP/ref.json"
+    gh_api POST "/repos/$REPO/git/refs" "$TMP/ref.json" >/dev/null
+    [[ $(status_) == 201 ]] || fail 1 "Couldn't make a test branch (GitHub answered $(status_))."
+    REF=$branch
+    jq -n --arg b "$branch" --arg c "$(printf 'token test %s\n' "$stamp" | base64 -w 0)" \
+        '{message: "test: fine-grained token save", content: $c, branch: $b}' >"$TMP/put.json"
+    commit=$(gh_api PUT "/repos/$REPO/contents/token-test/$stamp.txt" "$TMP/put.json" | jq -r '.commit.sha // empty')
+    [[ -n $commit ]] || fail 1 "The test save didn't work (GitHub answered $(status_))."
+    say "Saved a test file with the token. Waiting for GitHub to start a run..."
+
+    local root wait_rc=0 answer url=''
+    root=$(git -C "$HERE" rev-parse --show-toplevel)
+    WAIT_CI_DEADLINE=$PHONE_CHECK_TOKEN_WAIT_S "$root/scripts/wait-ci" -R "$REPO" --branch "$branch" "$commit" >/dev/null 2>&1 || wait_rc=$?
+    case $wait_rc in
+        0 | 1)
+            url=$(gh run list -R "$REPO" --branch "$branch" --commit "$commit" --json url --jq '.[0].url' 2>/dev/null || true)
+            answer="Yes: the save started a run."
+            ;;
+        3) answer="No: nothing started within $((PHONE_CHECK_TOKEN_WAIT_S / 60)) minutes." ;;
+        *) answer="Couldn't tell (wait-ci exit $wait_rc)." ;;
+    esac
+    say "$answer${url:+ $url}"
+    event token-test "$answer" --arg answer "$answer" --arg sha "$commit" --arg runUrl "$url" --argjson waitExit "$wait_rc"
+    [[ $wait_rc == 0 || $wait_rc == 1 || $wait_rc == 3 ]]
+}
+
+# --- main ------------------------------------------------------------------------------------------
+
+main() {
+    local cmd=${1:-}
+    shift || true
+    case $cmd in
+        start | stop | status | collect | token-test) ;;
+        *)
+            usage >&2
+            exit 2
+            ;;
+    esac
+    load_settings
+    case $cmd in
+        start) cmd_start "$@" ;;
+        stop) cmd_stop ;;
+        status) cmd_status ;;
+        collect) cmd_collect ;;
+        token-test) cmd_token_test ;;
+    esac
+}
+
+main "$@"

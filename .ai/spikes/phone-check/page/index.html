@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#222255" />
+    <title>Trip phone check</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
+    <style>
+      body {
+        font:
+          17px/1.4 system-ui,
+          sans-serif;
+        margin: 0 auto;
+        max-width: 40em;
+        padding: 0.5em 1em 3em;
+      }
+      #status {
+        background: lavender;
+        border-radius: 6px;
+        font-size: 14px;
+        padding: 0.4em 0.6em;
+        position: sticky;
+        top: 0;
+      }
+      section {
+        border-top: 1px solid silver;
+        margin-top: 1em;
+      }
+      button {
+        font-size: 16px;
+        margin: 0.25em 0.25em 0.25em 0;
+        padding: 0.5em 0.8em;
+      }
+      .q {
+        margin: 0.8em 0 0.2em;
+      }
+      .out {
+        font-weight: bold;
+        min-height: 1.2em;
+      }
+      video {
+        max-width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="status">Laptop: … · Network: … · Opened as: …</p>
+    <h1>Trip phone check</h1>
+
+    <section>
+      <h2>1. Storage</h2>
+      <p class="out" id="storage-out">Checking…</p>
+    </section>
+
+    <section>
+      <h2>2. Scan</h2>
+      <button id="scan">Scan the code</button>
+      <button id="scan-stop">Stop camera</button>
+      <video id="video" playsinline muted hidden></video>
+      <p class="out" id="scan-out"></p>
+    </section>
+
+    <section>
+      <h2>3. Relay on mobile data</h2>
+      <button id="relay">Start relay test</button>
+      <button id="forget">Forget the test password</button>
+      <p class="out" id="relay-out"></p>
+    </section>
+
+    <section>
+      <h2>4. Calendar</h2>
+      <p><a href="/phone-check.ics" download>Add the test events to my calendar</a></p>
+      <div id="questions"></div>
+    </section>
+
+    <section>
+      <h2>5. Offline save</h2>
+      <button id="notify">Allow notifications</button>
+      <p class="out" id="notify-out"></p>
+      <button id="save">Save a test edit</button>
+      <p class="out" id="save-out"></p>
+    </section>
+
+    <section>
+      <h2>6. Sleep test</h2>
+      <button id="sleep">I'm putting the phone down now</button>
+      <p class="out" id="sleep-out"></p>
+      <div id="pushes"></div>
+    </section>
+
+    <section>
+      <button id="send">Send results to the laptop</button>
+      <p class="out" id="send-out"></p>
+    </section>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
