@@ -14,7 +14,7 @@ setup_file() {
     export SHARED="$BATS_FILE_TMPDIR/shared"
     export SHARED_PORT
     SHARED_PORT=$(free_port)
-    mkdir -p "$SHARED"
+    mkdir -p "$SHARED/adb"
     # The shared kit; test 4's first check asserts it started.
     PHONE_CHECK_DIR="$SHARED/work" PHONE_CHECK_PORT=$SHARED_PORT PHONE_CHECK_NO_RELAY=1 \
         PC_ADB_DIR="$SHARED/adb" PHONE_CHECK_RESULTS="$SHARED/results.md" \
@@ -287,11 +287,12 @@ section() {
         run timeout 30 "$KIT" stop </dev/null
     echo "$output"
     [ "$status" -eq 0 ]
+    stop_output=$output
     run ! kill -0 "$pid"
     [ ! -e "$W/server.pid" ]
     calls | grep -qE -- "^adb (-s emulator-5554 )?reverse --remove tcp:$PORT\$"
-    [[ $output == *"Results written to $SHARED/results.md."* ]]
-    [[ $output == *"Everything is stopped."* ]]
+    [[ $stop_output == *"Results written to $SHARED/results.md."* ]]
+    [[ $stop_output == *"Everything is stopped."* ]]
     for h in E3 E5 E1 E2 E4; do
         grep -qE "^#+ .*$h" "$SHARED/results.md"
     done
