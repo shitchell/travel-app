@@ -1916,7 +1916,14 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
-    summary: A reminder with only a time fires at that wall-clock time in the zone the device currently reports, and today and now use the same zone; so do a Task with no where (its due and its occurrences) and its reminders (a daily 21:00 means 21:00 wherever the user is). A recurring Task with a where belongs to that place and follows D55. Each reminder occurrence has its own id, and the device stores and queues the moment it fires as a UTC instant, working it out again when the reminder or the device's zone changes, so working it out again replaces a queued push instead of adding a second one. How a closed app notices a zone change, and the limit while it can't, is D207.
+      - id: 4b7e2c90-1d6a-4f3e-9a85-c03f7d2e6b14
+        date: '2026-12-07T18:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3, pre-flight round 2 (SC2-01): a relative (CEL) due on a Task with no where is read in the device''s zone too, whatever zone its inputs carried (DESIGN-v23 §5.5).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    summary: A reminder with only a time fires at that wall-clock time in the zone the device currently reports, and today and now use the same zone; so do a Task with no where (its due and its occurrences) and its reminders (a daily 21:00 means 21:00 wherever the user is). A relative (CEL) due on such a Task is no exception - its result keeps its wall-clock date and time and is read in the device's zone, whatever zone its inputs (such as the trip's start) carried. A recurring Task with a where belongs to that place and follows D55. Each reminder occurrence has its own id, and the device stores and queues the moment it fires as a UTC instant, working it out again when the reminder or the device's zone changes, so working it out again replaces a queued push instead of adding a second one. How a closed app notices a zone change, and the limit while it can't, is D207.
     considered:
       Resolve routines in the itinerary's zone (the Leg covering the day):
         rationale: Rejected. It disagrees with the device whenever plans change, and the owner's requirement names the device's zone.
@@ -4875,7 +4882,7 @@ decisions:
           email: maintainer@example.com
   - id: D128
     name: Last write wins per field, by HLC
-    summary: 'base is kept so a smarter policy can be added later. The fold tells machine-made ops apart (a seeder''s seeded_from mark, D185, or an importer''s device id, D194) and lets them set only fields that are unset, so a later seeder or import never replaces a person''s edit (R21). A person''s op on an editable field is plain last write wins by HLC whatever its base, since its HLC shows whether it is newer; R21''s hold applies where no HLC orders the two, a direct edit of an authored file against an op with a stale base (D210). Clock-skew clamp: an op stamped further ahead of the folding clock than a bound is quarantined (D123), not applied; the bound is one named constant in core, used by the one fold the CLI (so CI) and the app both run, and tested just inside and just past it. It goes into state/quarantine.json and the watermark moves past it like any quarantined op, so it never blocks the rest of its file (H13); it is retried on every fold and applies once the folding clock is within the bound; it is never retired while quarantined (D124). The app''s local fold applies the same bound against its own clock, and an op CI holds back that the app applied (its clock runs fast too) shows as quarantined once the bundle reports it (D124).'
+    summary: 'base is kept so a smarter policy can be added later. The fold tells machine-made ops apart (a seeder''s seeded_from mark, D185, or an importer''s device id, D194) and lets them set only fields that are unset, so a later seeder or import never replaces a person''s edit (R21). A person''s op on an editable field is plain last write wins by HLC whatever its base, since its HLC shows whether it is newer; R21''s hold applies where no HLC orders the two, a direct edit of an authored file against an op with a stale base (D210). A machine-made op on a field that is already set is skipped, not held or quarantined, since machine values fill only what is unset and so never compete with the person''s value; the fold counts the skips in the bundle''s diagnostics, so a re-run importer never fills the quarantine. Clock-skew clamp: an op stamped further ahead of the folding clock than a bound is quarantined (D123), not applied; the bound is one named constant in core, used by the one fold the CLI (so CI) and the app both run, and tested just inside and just past it. It goes into state/quarantine.json and the watermark moves past it like any quarantined op, so it never blocks the rest of its file (H13); it is retried on every fold and applies once the folding clock is within the bound; it is never retired while quarantined (D124). The app''s local fold applies the same bound against its own clock, and an op CI holds back that the app applied (its clock runs fast too) shows as quarantined once the bundle reports it (D124).'
     rationale: 'Claude''s call: with one user (C17), a same-field conflict between devices means the user changed their mind on another device, and per-field granularity keeps fields independent. Owner''s input on LWW: see travel-data docs/design/DESIGN-v20.md §13.3. Amended on the owner''s acceptance (option pick): see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 3 - plain LWW let a later seeder or import overwrite a person''s edit, and a hybrid clock alone does not stop a clock running ahead. Revisit when C17 stops holding (D205).'
     tags:
       - claude-call
@@ -4948,6 +4955,13 @@ decisions:
         date: '2026-12-07T12:00:00.000Z'
         skip_review: true
         rationale: 'Stage 3, pre-flight round 1: the clamp''s bound is one named core constant shared by app and CLI (SC-06, PR-13); which ops R21''s hold covers, given HLC ordering (SC-05).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 9e3d5a71-6c2b-4e08-b4f9-2a8c1e7d0f56
+        date: '2026-12-07T18:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3, pre-flight round 2 (SC2-02): a machine-made op on an already-set field is skipped and counted in diagnostics, not quarantined, so DESIGN-v23 §13.3, this decision and the glossary''s quarantine list agree. Claude''s call: R21 has machine values fill only what is unset, so such an op never competes with the person''s value and there is nothing to hold; holding it would put every re-run importer op into the quarantine.'
         by:
           name: maintainer
           email: maintainer@example.com
