@@ -11,8 +11,9 @@
 #     inside the same checkout (the driver always runs there; this keeps scratch checkouts, such
 #     as the bite tests', apart from the real one).
 # It leaves out its caller, the caller's ancestors, and, when one of those ancestors is a
-# driver, that driver's descendants only (so the driver never finds itself or its own L0;
-# other descendants of the ancestors, such as a `claude` in another tmux window, still count).
+# driver of this checkout (cwd inside it), that driver's descendants only (so the driver never
+# finds itself or its own L0; other descendants of the ancestors, such as a `claude` in another
+# tmux window, still count). A driver of another checkout above the caller hides nothing.
 #
 # The main checkout is found from the cwd with `git rev-parse --git-common-dir`, so the result
 # is the same from the main checkout and from any of its worktrees.
@@ -83,8 +84,11 @@ driver=''
 p=$$
 while [[ -n $p && $p != 0 ]]; do
     skip[$p]=1
-    # The outermost driver: a driver's own subshells carry its argv too.
-    [[ $p != "$$" ]] && is_driver "$p" && driver=$p
+    # The outermost driver of this checkout: a driver's own subshells carry its argv too. A
+    # driver of another checkout isn't the caller's: the real driver sits above every bite test
+    # a headless L0's ci-checks runs, and taking it for the calling driver hid the scratch
+    # checkout's claudes and drivers (its descendants too) from the scratch driver.
+    [[ $p != "$$" ]] && is_driver "$p" && inside "$(readlink "/proc/$p/cwd" 2>/dev/null)" && driver=$p
     p=${ppid[$p]:-}
 done
 
