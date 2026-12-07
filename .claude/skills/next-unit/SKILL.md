@@ -10,22 +10,20 @@ STATE.md is `.ai/STATE.md` in travel-app's main checkout (gitignored; you are it
 writer). Its machine-read lines, `stop:`, `waiting:`, `lastPushed:` and `next:`, keep the
 shapes in `.ai/STATE.template.md`.
 
-## 0. Only while no driver runs (interactive only)
+## 0. The canary
 
-Headless (`TRIP_DRIVER=1`), the canary of step 1 is your first action. Interactively, this
-check comes first, since while a driver runs the session may do nothing but report.
+The first action, in every mode, is `git commit --no-verify --dry-run -F /dev/null`. It must be
+**denied**, with the reason starting `[guard:git:canary]`. Run it once and never retry it. If it
+runs, or is refused without that prefix, the guard hooks aren't loaded: stop here and report it
+(the driver reads the denial from the run and stops on its own; interactively, tell the owner).
 
-If `TRIP_DRIVER` is unset, run `scripts/next-unit --check` first. If it exits non-zero, a
-driver is running: **show the owner its output and do nothing else.** They run
-`scripts/next-unit --stop`, then starts again. With `TRIP_DRIVER=1` you are the driver's own
-L0: skip this step.
+## 1. Is a driver running?
 
-## 1. The canary
-
-The first action is `git commit --no-verify --dry-run -F /dev/null`. It must be **denied**,
-with the reason starting `[guard:git:canary]`. Run it once and never retry it. If it runs, or
-is refused without that prefix, the guard hooks aren't loaded: stop here and report it (the
-driver reads the denial from the run and stops on its own; interactively, tell the owner).
+Next, always run `scripts/next-unit --check` on its own, with nothing else on the command line
+(don't inspect environment variables yourself: that isn't on the allow list, and a headless run
+stops on the denial). It exits 0 when you are the driver's own L0 or no driver runs: carry on.
+If it exits non-zero, a driver is running and you are an interactive session: **show the owner
+its output and do nothing else.** They run `scripts/next-unit --stop`, then start again.
 
 ## 2. STATE.md and the recorded stop
 
