@@ -1828,8 +1828,8 @@ decisions:
           email: maintainer@example.com
   - id: D55
     name: One zone chain for local values
-    summary: own location or where, then the Leg covering the date, then the trip's first Leg, then calendar.home_tz, then the device; on a shared boundary day, the arriving Leg after the transfer and the departing Leg before it.
-    rationale: Claude's call (review rounds 1-10).
+    summary: 'Applies only to values that belong to a place: dates and times on a Leg, a Scheduled Activity or an Activity, the trip''s own dates, and those on a Task that has a where. Chain: own location or where (a where list uses its first entry), then the Leg covering the date, then the trip''s first Leg, then calendar.home_tz, then the device. A value with no place (a Task with no where, its occurrences, a time-only reminder, today, now) follows the zone the device reports (D56). On a boundary day shared by two Legs, the transfer Event is the earliest Scheduled Activity that day whose location is under the arriving Leg''s location; a local time at or after its at uses the arriving Leg, an earlier one the departing Leg; with no transfer Event, the departing Leg applies all day.'
+    rationale: 'Claude''s call (review rounds 1-10). Narrowed in stage 3 (pre-flight finding SC-01): a Task with no where satisfied both this chain''s Leg step and D56''s "a time with no place", so the chain now names exactly what belongs to a place, following H15 (place times follow the place; personal routines follow the person). The transfer Event and the multi-where rule were undefined (SC-03).'
     tags:
       - claude-call
       - time
@@ -1853,6 +1853,13 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 7c1e4a52-3b9d-4f0e-a8c6-2d5f91e03a71
+        date: '2026-12-07T12:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3, pre-flight round 1 (SC-01, SC-03): the chain applies only to values that belong to a place; the transfer Event and the multi-where rule defined (DESIGN-v22 §5.5).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: D56
     name: Time-only reminders, today and now follow the zone the device reports
     rationale: 'Owner: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 1 (what a reminder''s time means) and sheet item 5 (store and push instants; give each reminder its own id). Claude''s call (the device works it out): the device is the one party that knows its zone, so it computes the instant.'
@@ -1902,7 +1909,14 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
-    summary: A reminder with only a time fires at that wall-clock time in the zone the device currently reports, and today and now use the same zone; a recurring Task's reminders do too (a daily 21:00 means 21:00 wherever the user is). Each reminder occurrence has its own id, and the device stores and queues the moment it fires as a UTC instant, working it out again when the reminder or the device's zone changes, so working it out again replaces a queued push instead of adding a second one. How a closed app notices a zone change, and the limit while it can't, is D207.
+      - id: 2f8b6d13-9e4a-4c75-b0d2-61a7e5c94b38
+        date: '2026-12-07T12:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3, pre-flight round 1 (SC-01): a Task with no where, and its occurrences, follow the device''s zone; a recurring Task with a where belongs to its place (D55, H15).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    summary: A reminder with only a time fires at that wall-clock time in the zone the device currently reports, and today and now use the same zone; so do a Task with no where (its due and its occurrences) and its reminders (a daily 21:00 means 21:00 wherever the user is). A recurring Task with a where belongs to that place and follows D55. Each reminder occurrence has its own id, and the device stores and queues the moment it fires as a UTC instant, working it out again when the reminder or the device's zone changes, so working it out again replaces a queued push instead of adding a second one. How a closed app notices a zone change, and the limit while it can't, is D207.
     considered:
       Resolve routines in the itinerary's zone (the Leg covering the day):
         rationale: Rejected. It disagrees with the device whenever plans change, and the owner's requirement names the device's zone.
@@ -2009,7 +2023,7 @@ decisions:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D60
     name: One calendar series per recurring item, UID from the app identity
-    summary: UID is <trip>.<task> for Tasks and the entity ID for Scheduled Activities; the RRULE is written in floating time; per-occurrence differences are RECURRENCE-ID overrides with the same UID.
+    summary: 'UID is <trip>.<task> for Tasks and the entity ID for Scheduled Activities; the RRULE is written in floating time for a routine (D63) and with a TZID from the place chain for an item that belongs to a place. A series with any skip or override is written expanded instead: one VEVENT per remaining occurrence, UID <series UID>.<occurrence key>, with no RRULE, EXDATE or RECURRENCE-ID (D62), so the keying stays the app identity.'
     rationale: 'Owner: see travel-data docs/design/DESIGN-v20.md §5.5 and DECISIONS-v15.md, section "calendar direction (v12)".'
     tags:
       - owner-rationale
@@ -2041,6 +2055,13 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 9a4c2e71-5d38-4b16-8f0e-c37b2a6d1e94
+        date: '2026-12-07T12:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3 (spike 2 and the phone check, E2; pre-flight SC-16): Google Calendar drops an imported EXDATE and refuses a same-UID RECURRENCE-ID override, in import and feed alike, so a series with skips or overrides is written expanded; places'' series carry a TZID (D63). The owner''s point, app-level UIDs for keying, is kept.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: daf4493e-f959-4636-b7fc-18d4ea467d8e
         date: '2026-12-02T02:20:45.711Z'
@@ -2052,7 +2073,7 @@ decisions:
         note: 'Owner review 2026-12-01, sheet item 10 applied: every recorded alternative names what it would have served.'
   - id: D61
     name: The occurrence key is the local date-time
-    summary: YYYY-MM-DDTHH:MM; used for ticks, reminder dedupe and RECURRENCE-ID; in-app only, never a separate calendar UID.
+    summary: YYYY-MM-DDTHH:MM; used for ticks, reminder dedupe and the UID suffix of an expanded calendar occurrence (D60); never a calendar UID on its own.
     rationale: 'Claude''s call (review round 5): defined once, so every layer agrees on which occurrence is meant.'
     tags:
       - claude-call
@@ -2069,16 +2090,25 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 4b7e1f90-c2a6-4d83-9e15-a8d3f6c20b57
+        date: '2026-12-07T12:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3 (SC-16): RECURRENCE-ID is no longer written; the key names an expanded occurrence''s UID suffix instead (D60).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: D62
-    name: Overrides restate every property; skips are EXDATEs
-    summary: A skip suppresses any override for that occurrence; UNTIL and RECURRENCE-ID follow the series' DTSTART form; the validator checks each.
-    rationale: Claude's call, following RFC 5545 (review rounds 6-11).
+    name: Series with skips or overrides are written expanded; each component restates every property
+    summary: 'A series with any skip or override is exported as one complete VEVENT per remaining occurrence (UID <series UID>.<occurrence key>; D60): a skipped occurrence is absent, an overridden one carries its own values, and no EXDATE or RECURRENCE-ID is written. Each component restates SUMMARY, DUE or DTEND, and VALARM where it carries alarms; UNTIL follows the series'' DTSTART form; the validator checks each.'
+    rationale: 'Claude''s call, following RFC 5545 (review rounds 6-11). Changed in stage 3: spike 2 and the phone check (E2) found Google Calendar drops an imported EXDATE (the skipped occurrence still shows) and refuses a same-UID RECURRENCE-ID override, in floating and TZID form and in the subscribed feed alike. Single VEVENTs are the plainest standard form, so output stays provider-agnostic (X5). Rejected: per-override UIDs on the kept series, and dropping alarms on series with skips, since in both the skipped occurrence still shows.'
     tags:
       - claude-call
       - reminders
     maps_to:
       - travel-app:C10
       - travel-app:P5
+      - travel-app:X5
     origin:
       - id: 23481854-3815-4352-8982-212695646987
         date: '2026-12-01T02:53:14.794Z'
@@ -2086,10 +2116,18 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+    updated_by:
+      - id: 6d2a9c48-1f73-4e05-b8a9-e4c7d05f3b16
+        date: '2026-12-07T12:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3 (spike 2 §6-7, E2; pre-flight SC-16): skips and overrides no longer use EXDATE or RECURRENCE-ID; such a series is written expanded.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
   - id: D63
-    name: If floating time doesn't follow a zone change, routines drop calendar alarms rather than pin a zone
-    summary: 'Floating time stays the calendar form for every series (D60), one UID per series. If spike 2 shows a calendar app keeps a floating time on the old zone after the device''s zone changes: exported routines (recurring Tasks and other reminders tied to the person rather than a place) carry no calendar alarm, and their reminders come only from the in-app layer and the opt-in sealed queue (D207), which follow the zone the device reports (U12); the events stay in the calendar as a plain view. That a calendar app may not move floating times with the device is recorded as a calendar-app limit (X5) and labelled in the export settings (V2). A recurring Scheduled Activity belongs to a place, so under the same result it is written with a TZID from the place chain (D55, H15), with one VTIMEZONE per TZID from a vendored tzdb table.'
-    rationale: 'Claude''s call, within the owner''s reminder requirement (U12, travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 1) and X5: a reminder with only a time follows the device''s zone, so no zone the export could pin is right after plans change; dropping the calendar alarm keeps the one wrong-time firing out, and the layers the app controls still fire on time. Pending spike 2''s result; if floating time does follow the zone, nothing here applies.'
+    name: Floating time doesn't follow a zone change, so routines drop calendar alarms rather than pin a zone
+    summary: 'Decided (spike 2 and the phone check found Google Calendar pins a floating series to the zone in effect at import and keeps that instant, alarm included). A routine is an exported recurring item with no place: a recurring Task with no where, whose occurrences follow the zone the device reports (D55, D56). Routines stay floating (D60) and carry no calendar alarm; their reminders come only from the in-app layer and the opt-in sealed queue (D207), which follow the zone the device reports (U12); the events stay in the calendar as a plain view. That a calendar app may not move floating times with the device is recorded as a calendar-app limit (X5) and labelled in the export settings (V2). A recurring item that belongs to a place (a recurring Scheduled Activity, a recurring Task with a where) is written with a TZID from the place chain (D55, H15), with one VTIMEZONE per TZID from a vendored tzdb table.'
+    rationale: 'Claude''s call, within the owner''s reminder requirement (U12, travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 1) and X5: a reminder with only a time follows the device''s zone, so no zone the export could pin is right after plans change; dropping the calendar alarm keeps the one wrong-time firing out, and the layers the app controls still fire on time. Spike 2 (travel-app .ai/spikes/2-time-cel-ics.md §6) and the phone check (travel-data docs/spikes/phone-check-results.md, E2) showed the condition holds, so it is no longer pending.'
     tags:
       - claude-call
       - reminders
@@ -2142,6 +2180,13 @@ decisions:
       - id: e2e527bf-0718-40cc-8994-b34f1b75a92f
         date: '2026-12-02T02:40:55.233Z'
         rationale: 'Second fix round, B2/F7: the fallback pinned Task series to Leg zones and other series to the home zone, the itinerary-zone model D56 rejects; it breached U12 and the place chain, and changed every consumer''s output for one calendar app''s behavior (X5). Floating time stays; under the fallback, routines lose calendar alarms instead, and the limit is stated.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 1e5f8a27-d4b6-4930-a7c1-58b0e9d26f43
+        date: '2026-12-07T12:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3 (spike 2 §6, phone check E2; pre-flight SC-16): the condition fired, so the fallback is stated as decided; "routine" is defined as an exported recurring item with no place (a recurring Task with no where, D55/D56), and every recurring item that belongs to a place, recurring Tasks with a where included, takes a TZID.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -4187,7 +4232,7 @@ decisions:
         note: 'Second fix round, B3/M1/M2/m1: each outside send listed with what it can read, against V11 and P51; opt-in versus named limit pending the owner.'
   - id: D113
     name: Relay requirements for any deployment
-    summary: 'An MQTT broker over wss with per-user ACLs (one topic root per user), persistence, deliberate queue limits and session expiry, and retained messages; the CLI subscriber and phone use a fixed client ID, clean false and QoS 1; verified in the seam spike. Named limit (P51): the broker''s operator sees which topic roots are active, when, from which address, and the size of each bundle and op; content is ciphertext (D117). Mitigations: topics derived from the room rather than the user (D117) and the retained bundle padded to size steps. Direction to remove the trust: a peer link (phase 4) or a broker the user runs.'
+    summary: 'An MQTT broker over wss with per-user ACLs (one topic root per user), persistence, deliberate values for the queue limit (the default silently drops the newest), the autosave interval (a crash loses acknowledged messages since the last save) and session expiry, and retained messages; the CLI subscriber and phone use a fixed client ID, clean false and QoS 1 both ways, de-duplicate by op id, and attach the message handler before connecting (queued messages arrive with CONNACK); verified in the seam spike. Named limit (P51): the broker''s operator sees which topic roots are active, when, from which address, the client ID and username, connect times, message counts, and the size of each bundle and op; it stores the retained bundle and queued ops as ciphertext at rest; content is ciphertext (D117). Mitigations: topics derived from the room rather than the user (D117) and both the retained bundle and every op padded to size steps. Direction to remove the trust: a peer link (phase 4) or a broker the user runs.'
     rationale: Claude's call (review round 1).
     tags:
       - claude-call
@@ -4226,6 +4271,13 @@ decisions:
           name: maintainer
           email: maintainer@example.com
         skip_review: true
+      - id: 8c3f5b06-a1e7-4d29-9b84-f2d06e7a5c19
+        date: '2026-12-07T12:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3 (spike 4; pre-flight SC-19): the settings risky at their defaults named, QoS 1 both ways, dedupe by op id, handler before connect, what the broker learns, and ops padded as well as the bundle.'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: b6df566b-9745-4fee-ab72-07b9014b8560
         date: '2026-12-02T02:42:59.638Z'
@@ -4823,7 +4875,7 @@ decisions:
           email: maintainer@example.com
   - id: D128
     name: Last write wins per field, by HLC
-    summary: 'base is kept so a smarter policy can be added later. The fold tells machine-made ops apart (a seeder''s seeded_from mark, D185, or an importer''s device id, D194) and lets them set only fields that are unset, so a later seeder or import never replaces a person''s edit (R21). Clock-skew clamp: an op stamped further ahead of the folding clock than a configured bound is quarantined (D123), not applied. It goes into state/quarantine.json and the watermark moves past it like any quarantined op, so it never blocks the rest of its file (H13); it is retried on every fold and applies once the folding clock is within the bound; it is never retired while quarantined (D124). The app''s local fold applies the same bound against its own clock, and an op CI holds back that the app applied (its clock runs fast too) shows as quarantined once the bundle reports it (D124).'
+    summary: 'base is kept so a smarter policy can be added later. The fold tells machine-made ops apart (a seeder''s seeded_from mark, D185, or an importer''s device id, D194) and lets them set only fields that are unset, so a later seeder or import never replaces a person''s edit (R21). A person''s op on an editable field is plain last write wins by HLC whatever its base, since its HLC shows whether it is newer; R21''s hold applies where no HLC orders the two, a direct edit of an authored file against an op with a stale base (D210). Clock-skew clamp: an op stamped further ahead of the folding clock than a bound is quarantined (D123), not applied; the bound is one named constant in core, used by the one fold the CLI (so CI) and the app both run, and tested just inside and just past it. It goes into state/quarantine.json and the watermark moves past it like any quarantined op, so it never blocks the rest of its file (H13); it is retried on every fold and applies once the folding clock is within the bound; it is never retired while quarantined (D124). The app''s local fold applies the same bound against its own clock, and an op CI holds back that the app applied (its clock runs fast too) shows as quarantined once the bundle reports it (D124).'
     rationale: 'Claude''s call: with one user (C17), a same-field conflict between devices means the user changed their mind on another device, and per-field granularity keeps fields independent. Owner''s input on LWW: see travel-data docs/design/DESIGN-v20.md §13.3. Amended on the owner''s acceptance (option pick): see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", sheet item 3 - plain LWW let a later seeder or import overwrite a person''s edit, and a hybrid clock alone does not stop a clock running ahead. Revisit when C17 stops holding (D205).'
     tags:
       - claude-call
@@ -4892,6 +4944,13 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+      - id: 3a9d7e15-b6c2-4f48-8e01-d5c4a2f97b63
+        date: '2026-12-07T12:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3, pre-flight round 1: the clamp''s bound is one named core constant shared by app and CLI (SC-06, PR-13); which ops R21''s hold covers, given HLC ordering (SC-05).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
     reviewed_by:
       - id: f04179ee-c790-45da-9b79-26a23323f0e2
         date: '2026-12-02T02:00:38.549Z'
@@ -4919,7 +4978,7 @@ decisions:
         note: 'Second fix round, M3/M4/F1/F2/R1: checked against H13, D121-D124 and R21.'
   - id: D129
     name: Reminder layers, deduped by UID and occurrence key
-    summary: 'In-app (exact), calendar alarms from the export (exact where VALARM is honored), periodic background sync (best-effort), and optionally a content-free daily digest and an opt-in sealed queue of device-computed, encrypted reminders. One occurrence fires once: notifications are tagged by occurrence id, and exported alarms are left out for what the sealed queue covers (D207).'
+    summary: 'In-app (exact), calendar alarms from the export (exact where VALARM is honored, which Google Calendar''s import does not: it substitutes its default notifications; never on routines, D63), and optionally a content-free daily digest and an opt-in sealed queue of device-computed, encrypted reminders, whose closed-app timing is exact only while the phone is awake (in deep Doze a push may arrive late: an accepted limit). Periodic background sync is not a reminder layer: Chrome runs it about once a day at best, so it is only a background refresh. One occurrence fires once: notifications are tagged by occurrence id, and exported alarms are left out for what the sealed queue covers (D207).'
     rationale: 'Claude''s call: exact timing comes from calendar alarms where honored, and server push is the closed-app nudge.'
     tags:
       - claude-call
@@ -4946,6 +5005,13 @@ decisions:
       - id: 228eee3b-6223-4943-9c0f-3437ca8ef767
         date: '2026-12-02T02:40:55.233Z'
         rationale: 'Second fix round, M5/F3: says how the layers avoid firing twice for one occurrence (D207).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: 5b0c3e86-f9a4-47d1-a6e2-0c8b7d14e5f2
+        date: '2026-12-07T12:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3 (spike 2 §6, spike 3 §9 and §14, phone check E2 and E4; DECISIONS-v18 item C): calendar alarms aren''t exact on Google Calendar; periodic sync is refresh only; the Doze limit on pushed reminders is named.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -8013,7 +8079,7 @@ decisions:
         skip_review: true
   - id: D207
     name: Reminders are computed on the device; a server sees at most a content-free ping or sealed ciphertext
-    summary: 'Baseline, device only: calendar alarms from the .ics export, the in-app reminder layer, and periodic background sync where the browser offers it. Optional: a content-free daily digest - a push at fixed times that says only ''open the app''; the app then shows the day''s items from its own data. Opt-in: a sealed queue for exact reminders while the app is closed - the device computes upcoming reminders and encrypts each to its push subscription''s keys (Web Push message encryption, RFC 8291), so the sender holds only ciphertext, an opaque occurrence id and a delivery time, with no access to the data and no read credential. The device replaces queued items by occurrence id when a reminder changes, and replaces its whole queue when its zone changes; it notices a zone change whenever the app opens, background sync runs, or its service worker handles a push (each sealed item carries, inside the ciphertext, the zone it was computed for). Stated limit (V2): while the app is closed and nothing has run since the zone changed, queued items fire at the old zone''s wall-clock time; the first such item the service worker shows says it was set for the old zone, and the service worker then replaces the queue. With the sealed queue on, exported calendar events for the reminders it covers carry no alarm, so one layer fires per occurrence; every reminder notification uses the occurrence id as its tag, so the in-app layer and a push for the same occurrence replace each other instead of stacking. Remaining leak: delivery timing (when a user has something due). Mitigations: padding the queue with dummy items, and opt-in rounding of delivery to fixed slots whose size the user picks (default 0, exact delivery), so a reminder is never more than one chosen slot from its own time.'
+    summary: 'Baseline, device only: calendar alarms from the .ics export (never on routines, D63) and the in-app reminder layer; periodic background sync serves only as a background refresh (Chrome runs it about once a day at best), never as a reminder layer. Optional: a content-free daily digest - a push at fixed times that says only ''open the app''; the service worker then shows the day''s items from local data, and shows a notification even when nothing is due, since every push must show one. Opt-in: a sealed queue for exact reminders while the app is closed - exact while the phone is awake; in deep Doze a push may arrive late, an accepted limit; the sender always sends with Urgency high - the device computes upcoming reminders and encrypts each to its push subscription''s keys (Web Push message encryption, RFC 8291), so the sender holds only ciphertext, an opaque occurrence id and a delivery time, with no access to the data and no read credential. The device replaces queued items by occurrence id when a reminder changes, and replaces its whole queue when its zone changes; it notices a zone change whenever the app opens, background sync runs, or its service worker handles a push (each sealed item carries, inside the ciphertext, the zone it was computed for). Stated limit (V2): while the app is closed and nothing has run since the zone changed, queued items fire at the old zone''s wall-clock time; the first such item the service worker shows says it was set for the old zone, and the service worker then replaces the queue. With the sealed queue on, exported calendar events for the reminders it covers carry no alarm, so one layer fires per occurrence; every reminder notification uses the occurrence id as its tag, so the in-app layer and a push for the same occurrence replace each other instead of stacking. Remaining leak: delivery timing (when a user has something due). Mitigations: padding the queue with dummy items, and opt-in rounding of delivery to fixed slots whose size the user picks (default 0, exact delivery), so a reminder is never more than one chosen slot from its own time.'
     rationale: 'Owner: see travel-data docs/design/DECISIONS-v16.md, section "Owner review of the stage-1 GVP library (2026-12-01)", chat reply 6 (accepting this design) and sheet item 1 (encrypt as much as possible, dates included). Claude''s call on the mechanism: the web can''t schedule an exact local notification (C5), so exact closed-app timing needs a push; encrypting each push to the subscription''s own keys is the standard Web Push mechanism, so the sender can deliver without reading anything.'
     tags:
       - owner-rationale
@@ -8066,6 +8132,13 @@ decisions:
       - id: 20e14eb4-a9b6-4505-98c7-46c8d6dd530b
         date: '2026-12-02T02:40:55.233Z'
         rationale: 'Second fix round, M5/F3 and F4/m5: states how the queue is replaced on a zone change, the limit while a closed app can''t notice one, which layer fires, and the precision bound of slot rounding (opt-in, user-chosen slot, default exact).'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+      - id: c7e2a1d9-4f56-4b83-9d07-b1f6e8a3c254
+        date: '2026-12-07T12:00:00.000Z'
+        skip_review: true
+        rationale: 'Stage 3 (spike 3 §9, §13-14; phone check E4; the owner accepted the Doze limit, travel-data docs/design/DECISIONS-v18.md, "Owner decisions after the stage-2 phone check", item C): periodic sync is refresh only; every push shows a notification; Urgency high; the Doze limit on exact timing.'
         by:
           name: maintainer
           email: maintainer@example.com
