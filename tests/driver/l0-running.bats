@@ -68,6 +68,28 @@ SCRIPT
     [[ $(cat "$BATS_TEST_TMPDIR/out") != *"$child"* ]]
 }
 
+@test "a driver of another checkout above the caller hides nothing (the bite tests run under the real driver)" {
+    # A headless L0 runs ci-checks, so every bite test runs below the real driver, whose cwd is
+    # the real checkout. Taken for the calling driver, it hid the scratch checkout's claudes and
+    # drivers from the scratch driver, which then never refused or stopped: ci-checks hung.
+    mkdir -p "$BATS_TEST_TMPDIR/other"
+    cat >"$FAKE/next-unit" <<SCRIPT
+#!/bin/bash
+(cd "$REPO" && exec -a claude sleep 600) &
+echo \$! >"$BATS_TEST_TMPDIR/child"
+sleep 0.3
+(cd "$REPO" && "$ROOT/scripts/l0-running") >"$BATS_TEST_TMPDIR/out"
+echo \$? >>"$BATS_TEST_TMPDIR/out"
+kill \$(cat "$BATS_TEST_TMPDIR/child")
+SCRIPT
+    chmod +x "$FAKE/next-unit"
+    (cd "$BATS_TEST_TMPDIR/other" && "$FAKE/next-unit") 3>&-
+    child=$(cat "$BATS_TEST_TMPDIR/child")
+    cat "$BATS_TEST_TMPDIR/out"
+    [[ $(cat "$BATS_TEST_TMPDIR/out") == *"$child claude $REPO"* ]]
+    [ "$(tail -n 1 "$BATS_TEST_TMPDIR/out")" = 0 ]
+}
+
 @test "drivers: next-unit without --stop/--check is listed once; --stop and --check aren't drivers" {
     state
     echo hang >"$STUB_DIR/wait-ci.$APP"

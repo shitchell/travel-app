@@ -421,6 +421,65 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [[ $(pushes) == "L0 run: a denial not from a guard hook"* ]]
 }
 
+# A long headless run emits a result event per resumption (after its background tasks finish),
+# each listing only its own segment's denials: the checks read the whole run.
+
+@test "several results: the canary in the first result only still proves the guards" {
+    state
+    scenario 1 'init; canary; result "waiting on a background task"
+        init; deny t2 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"; result "resumed"
+        init; progress; result "r1 done"'
+    scenario 2 "$ends_interactive"
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(claude_runs)" -eq 2 ]
+    [ "$(pushes)" = "interactive unit next: interactive phone-check" ]
+}
+
+@test "several results: a non-guard denial in an early result only still stops" {
+    state
+    scenario 'init; canary; deny t2 Edit "{\"file_path\":\"x\"}" "Permission to use Edit has been denied."
+        result "waiting"; init; progress; result "done"'
+    run "$ROOT/scripts/next-unit"
+    [ "$status" -eq 1 ]
+    [[ $(pushes) == "L0 run: a denial not from a guard hook (a missing allow rule?): Edit"* ]]
+    [ "$(push_count)" -eq 1 ]
+}
+
+@test "several results: the same guard denial ending one result and starting the next stops" {
+    state
+    scenario 'init; canary
+        deny t2 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"; result "waiting"
+        init; deny t3 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"
+        progress; result "done"'
+    run "$ROOT/scripts/next-unit"
+    [ "$status" -eq 1 ]
+    [[ $(pushes) == "L0 run: the same guard denial twice in a row: [guard:git]"* ]]
+}
+
+@test "several results: a denial repeated by a later result counts once (deduped by tool_use_id)" {
+    state
+    # cumulative: the second result repeats t2; read twice it would be "twice in a row".
+    scenario 1 'cumulative=true; init; canary
+        deny t2 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"; result "waiting"
+        init; progress; result "done"'
+    scenario 2 "$ends_interactive"
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(claude_runs)" -eq 2 ]
+}
+
+@test "several results: an error in an early result stops; the summary is the last result's" {
+    state
+    scenario 'init; canary; result "API Error: overloaded" true; init; progress; result "the last word"'
+    run "$ROOT/scripts/next-unit"
+    [ "$status" -eq 1 ]
+    [ "$(pushes)" = "L0 run errored (usage limit or API error): usage_limit" ]
+    grep -q "Last L0: the last word" "$STUB_DIR/pushes.full"
+}
+
 @test "system/init without the project's skills stops" {
     state
     scenario 'init "[\"other\"]"; canary; progress; result "r"'

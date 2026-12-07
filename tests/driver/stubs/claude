@@ -37,9 +37,14 @@ canary() {
     deny "${1:-tu_canary}" Bash '{"command":"git commit --no-verify --dry-run -F /dev/null"}' \
         '[guard:git:canary] the canary: denied by design'
 }
-result() { # result <text> [is_error]
+# result <text> [is_error]: like the real CLI, each result event lists only the denials since the
+# previous one (a long run emits one per resumption); cumulative=true keeps them instead, so a
+# later result repeats the earlier denials.
+cumulative=false
+result() {
     emit "$(jq -nc --arg r "$1" --argjson e "${2:-false}" --argjson d "$denials" \
         '{type:"result",subtype:"success",is_error:$e,result:$r,permission_denials:$d,terminal_reason:(if $e then "usage_limit" else "completed" end)}')"
+    $cumulative || denials='[]'
 }
 progress() { echo "- [driver] unit $n done" >>"$state"; }
 set_field() { # set_field <name> <value>: replaces the first `<name>:` line

@@ -390,8 +390,10 @@ check_run() {
     jq -e -s 'any(.[]; .type == "result")' "$log" >/dev/null 2>&1 ||
         finish 1 "L0 run produced no result" "See $log."
     last_summary=$(jq -r -s '[.[] | select(.type == "result")] | last | .result // ""' "$log" | cut -c1-600)
-    if jq -e -s '[.[] | select(.type == "result")] | last | .is_error == true' "$log" >/dev/null; then
-        finish 1 "L0 run errored (usage limit or API error): $(jq -r -s '[.[] | select(.type == "result")] | last | .terminal_reason // .subtype // "error"' "$log")" "See $log."
+    # A long run emits a result event per resumption (after background tasks finish): any of
+    # them erroring is an error, reported with the last erroring one's reason.
+    if jq -e -s 'any(.[]; .type == "result" and .is_error == true)' "$log" >/dev/null; then
+        finish 1 "L0 run errored (usage limit or API error): $(jq -r -s '[.[] | select(.type == "result" and .is_error == true)] | last | .terminal_reason // .subtype // "error"' "$log")" "See $log."
     fi
 
     # system/init must list the project's agents and skills.
@@ -404,7 +406,10 @@ check_run() {
     [[ -z $missing ]] || finish 1 "system/init is missing: $missing" "See $log."
 
     # Denials: each permission_denials entry is matched to its tool_result by tool_use_id (the
-    # entries carry no reason text); a guard's result carries its `[guard:<name>]` prefix.
+    # entries carry no reason text); a guard's result carries its `[guard:<name>]` prefix. Each
+    # result event lists only its own segment's denials, so the run's are the union across every
+    # result event, in stream order (the repeated-guard rule reads that order), deduped by
+    # tool_use_id in case a result repeats an earlier one's.
     verdict=$(jq -r -s '
         (map(select(.type == "user") | .message.content[]?
              | select(type == "object" and .type == "tool_result" and (.tool_use_id | type) == "string")
@@ -412,7 +417,11 @@ check_run() {
                 value: (if (.content | type) == "string" then .content
                         else ([.content[]? | .text? // empty] | join("\n")) end)})
          | from_entries) as $results
-        | ([.[] | select(.type == "result")] | last | .permission_denials // [])
+        | (reduce (.[] | select(.type == "result") | .permission_denials // [] | .[]) as $x
+             ({seen: {}, out: []};
+              ($x.tool_use_id // ($x | tostring)) as $k
+              | if .seen[$k] then . else .seen[$k] = true | .out += [$x] end)
+           | .out)
         | map(. + {guard: ((($results[.tool_use_id] // "") | capture("\\[guard:(?<g>[^\\]]+)\\]") | .g) // null)})
         | . as $d
         | ($d | map(select(.guard == null))) as $plain
