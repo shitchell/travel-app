@@ -255,9 +255,16 @@ _Caught by:_ `guard-git` (sandbox `main` push denied with `TRIP_DRIVER=1`; gist 
 main-session only and limited to those files) (BUILD §7.2).
 
 **I am running headless and hit a permission prompt or denial.**
-A permission denial that isn't from the project's own guard hooks stops the whole driver (BUILD
-§3.1 stop conditions). Use the allowed shapes; don't try variants of a denied command.
-_Caught by:_ the driver's stop condition itself (BUILD §3.1).
+A refused command never runs, so a plain refusal (one without a `[guard:<name>]` prefix) is
+safe, but it is wasted work. When the run made progress, the driver logs plain refusals to
+`.ai/driver-denials.md` and carries on. That log is the owner's and L0's to triage, not yours:
+don't read it or act on it. A plain refusal in a run that made no progress stops the driver
+(BUILD §3.1, as amended by chunk s4-headless-perms). Use the allowed shapes and don't try variants
+of a denied command. Prefer one command per call; `git -C <dir>` over `cd <dir> && git`; `jq` over
+`python3 -c` or `node -e`; `git commit -F -` with a heredoc over a message file outside the
+repos; and no `for`/`while` loops, `$var`, `$?` or `mktemp` (the permission system can't check
+them, so it refuses them). Call `scripts/…` by its path in your own worktree.
+_Caught by:_ the driver's stop conditions (BUILD §3.1) and its `.ai/driver-denials.md` log.
 
 **I need to open an interactive session while the driver runs.**
 Stop the driver first: `scripts/next-unit --stop`, which returns once it has exited (BUILD §3.1;
