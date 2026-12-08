@@ -261,6 +261,7 @@ preflight
 prepend
 prettierignore
 prettierrc
+printenv
 printf
 pushbullet
 pushsubscriptionchange
@@ -380,6 +381,7 @@ usr
 utc
 utf
 uuid
+uuidgen
 valarm
 validator
 validators
