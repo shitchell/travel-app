@@ -62,7 +62,8 @@ export function diffScreens(before: string, after: string): string {
     if (i < a.length && j < b.length && a[i] === b[j]) {
       i++;
       j++;
-    } else if (j < b.length && (i >= a.length || at(i, j + 1) >= at(i + 1, j))) {
+    } else if (j < b.length && (i >= a.length || at(i, j + 1) > at(i + 1, j))) {
+      // On a tie the removal goes first, so a changed line reads `- old` then `+ new`.
       out.push(`+ ${b[j] ?? ''}`);
       j++;
     } else {
