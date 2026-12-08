@@ -20,7 +20,10 @@ common_setup() {
     export NEXT_UNIT_NOTIFY="$ROOT/tests/driver/stubs/notify"
     export NEXT_UNIT_APPROVAL_CHECK="$ROOT/tests/driver/stubs/approval-check"
     export NEXT_UNIT_LOG_DIR="$BATS_TEST_TMPDIR/logs"
+    # The transcript fallback reads ${CLAUDE_CONFIG_DIR:-~/.claude}: never the developer's own.
+    export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/claude-config"
     unset TRIP_DRIVER
+    unset -f claude # a user's exported wrapper must never run from the scratch dirs
     PIDS=()
     cd "$REPO"
     git init -q -b main
@@ -106,3 +109,10 @@ fake_claude() {
     wait_for 5 bash -c "grep -qE '^claude(\.exe)?\$' /proc/$FAKE_PID/comm 2>/dev/null ||
         [[ \$(tr '\0' '\n' </proc/$FAKE_PID/cmdline 2>/dev/null | head -n 1) == claude ]]"
 }
+
+# The plain-refusal log (.ai/driver-denials.md in the main checkout) and run <n>'s stream log.
+DENIALS_LOG_NAME=.ai/driver-denials.md
+denials_log() { cat "$REPO/$DENIALS_LOG_NAME"; }
+run_log() { ls "$NEXT_UNIT_LOG_DIR"/*-"$1".jsonl; }
+# line_of <fixed string>: the first line number of the denials log holding it (empty if none).
+line_of() { grep -nF -m1 -- "$1" "$REPO/$DENIALS_LOG_NAME" | cut -d: -f1; }

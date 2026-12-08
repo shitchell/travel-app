@@ -261,6 +261,7 @@ preflight
 prepend
 prettierignore
 prettierrc
+printenv
 printf
 pushbullet
 pushsubscriptionchange
@@ -380,6 +381,7 @@ usr
 utc
 utf
 uuid
+uuidgen
 valarm
 validator
 validators
@@ -815,3 +817,7 @@ reshaped
 reshapes
 severities
 stateful
+
+# Driver plain-refusal log and transcript lookup (chunk s4-headless-perms): jq keywords
+def
+tojson

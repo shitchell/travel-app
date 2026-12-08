@@ -6,6 +6,7 @@ dist/
 .ai/STATE.md
 .ai/state-archive/
 .ai/driver-stop
+.ai/driver-denials.md
 .ai/.avd.lock
 # scripts/avd-run's runtime files: holder, release, activity stamp, logs (BUILD 5.4.1).
 .ai/.avd.*

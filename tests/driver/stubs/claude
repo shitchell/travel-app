@@ -22,8 +22,12 @@ denials='[]'
 rc=0
 
 emit() { printf '%s\n' "$1"; }
+# The run's session id (set it before init to change it); the transcripts live under
+# $CLAUDE_CONFIG_DIR/projects/<slug>/, <slug> being the physical cwd with every character
+# outside [A-Za-z0-9] replaced by `-`.
+session=session-$n
 init() { # init [skills-json]
-    emit "{\"type\":\"system\",\"subtype\":\"init\",\"agents\":[\"general-purpose\"],\"skills\":${1:-[\"next-unit\"]}}"
+    emit "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"$session\",\"agents\":[\"general-purpose\"],\"skills\":${1:-[\"next-unit\"]}}"
 }
 # deny <id> <tool_name> <input json> <tool_result text>
 deny() {
@@ -32,6 +36,41 @@ deny() {
     emit "$(jq -nc --arg id "$1" --arg txt "$4" \
         '{type:"user",message:{content:[{type:"tool_result",tool_use_id:$id,is_error:true,content:[{type:"text",text:$txt}]}]}}')"
     denials=$(jq -c --arg id "$1" --arg t "$2" --argjson in "$3" '. + [{tool_name:$t,tool_use_id:$id,tool_input:$in}]' <<<"$denials")
+}
+# deny_unseen <id> <tool_name> <input json>: a denial whose tool_use and tool_result are NOT in
+# the stream (a background subagent's): only the permission_denials entry.
+deny_unseen() {
+    denials=$(jq -c --arg id "$1" --arg t "$2" --argjson in "$3" '. + [{tool_name:$t,tool_use_id:$id,tool_input:$in}]' <<<"$denials")
+}
+# transcripts: the run's transcript dir ($CLAUDE_CONFIG_DIR/projects/<slug>).
+transcripts() {
+    printf '%s/projects/%s\n' "${CLAUDE_CONFIG_DIR:?CLAUDE_CONFIG_DIR not set}" "$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')"
+}
+# transcript <id> <tool_result text> [where]: appends a tool_result line to a transcript of this
+# run's session: where = sub (default; <session>/subagents/x.jsonl), sub:<name>
+# (<session>/subagents/<name>.jsonl) or main (<session>.jsonl).
+transcript() {
+    local f d
+    d=$(transcripts)
+    case ${3:-sub} in
+        main) f=$d/$session.jsonl ;;
+        sub) f=$d/$session/subagents/x.jsonl ;;
+        sub:*) f=$d/$session/subagents/${3#sub:}.jsonl ;;
+    esac
+    mkdir -p "$(dirname "$f")"
+    jq -nc --arg id "$1" --arg txt "$2" \
+        '{type:"user",message:{content:[{type:"tool_result",tool_use_id:$id,is_error:true,content:[{type:"text",text:$txt}]}]}}' >>"$f"
+}
+# transcript_raw <line> [where]: appends a raw (possibly malformed) line to a transcript.
+transcript_raw() {
+    local f d
+    d=$(transcripts)
+    case ${2:-sub} in
+        main) f=$d/$session.jsonl ;;
+        *) f=$d/$session/subagents/x.jsonl ;;
+    esac
+    mkdir -p "$(dirname "$f")"
+    printf '%s\n' "$1" >>"$f"
 }
 canary() {
     deny "${1:-tu_canary}" Bash '{"command":"git commit --no-verify --dry-run -F /dev/null"}' \
