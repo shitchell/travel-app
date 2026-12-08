@@ -792,3 +792,17 @@ uncaught
 unhandled
 wifi
 serviceworker
+
+# Stage 4 (Prepare): the hand-off test's question list, kept verbatim, and generic words earlier
+# stage-4 rounds had to reword: the PAT QR payload prefix (DESIGN 11.4; the gate splits letter
+# runs at digits, so its letters are one token), the mock library's acronym, the mutation tool,
+# the browser install-prompt event, the cairn subagent-driven skill's id, and plain words
+beforeinstallprompt
+changelog
+idempotence
+msw
+sdd
+stryker
+tbd
+touchscreen
+trippat

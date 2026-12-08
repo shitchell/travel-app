@@ -118,8 +118,12 @@ are cited from DESIGN and BUILD.
 
 ### R-08 · A fold change in the app with the pin left behind — medium · found by proportionality (PR3-01)
 
-- **Anchor**: DESIGN-v23's pin rule (the pin moves only when the data needs a newer CLI) against
-  §13.1 and §10 (the app and the data CI run the same fold).
+- **Anchor**: BUILD-v51 §8 "Two repos" (the pin moves only when the data needs a newer CLI; a chunk
+  that changes the fold stays single-repo until its data side needs the newer CLI) against
+  DESIGN-v23 §13.1 and §10 (the app and the data CI run the same fold). (Anchor corrected in stage
+  4: it named "DESIGN-v23's pin rule"; the rule is BUILD's, and BUILD decides, so a chunk follows
+  BUILD's rule and this entry stays open as the known risk with its detection story;
+  `.ai/prepare/s4-flags.md` S4-F01.)
 - **The guess**: any change to the fold, the clock-skew constant or the bundle schema counts as
   "the data needs a newer CLI", so that chunk is two-repo and bumps the pin.
 - **Cost if wrong**: the deployed app and the data CI fold differently; a tick or edit can render

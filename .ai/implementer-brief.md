@@ -23,7 +23,8 @@ in this one (`travel-app:G7`).
 - `guardrails.md`: bugs already paid for.
 - `operating-rules.md`: what to do in each situation; add a rule rather than improvise.
 - `glossary.md`: what words mean here.
-- `residue/`: known-open questions (`stage3.md` first), each with an id.
+- `residue/`: known-open questions (`stage3.md` and `stage4.md` first), each with an id; the plan
+  item names the ones it hits.
 - `.gvp/` (repo root; `charter.md` points there): goals, values, principles and decisions; cite
   element ids in `Refs:` trailers.
 - Design: `../travel-data/docs/design/v0/` (BUILD.md wins, then DESIGN.md, GLOSSARY.md).

@@ -12,6 +12,10 @@ Each flag: **where** (slot or plan section) · **shortfall** (how the source fel
 cap). **State**: `open` (routed) or `closed`.
 
 Count: 41 raised by three workers, 2 merged as duplicates, so 39 here; 1 closed; **3 material**.
+After the hand-off test's run 1 (`.ai/prepare/s4-handoff-r1.md`): 14 closed in all (the 3 material
+ones by L0's decisions; 10 by plan assignments, sources or L0 decisions on run-1 questions); S4-F12
+stays open for one item. "L0's (Claude's) reasoning" marks a decision L0 made itself, not the
+owner's.
 
 This file is the consolidated list. The per-worker files keep each flag's full text, and the slots
 and the plan cite flags by their per-worker numbers:
@@ -24,7 +28,7 @@ and the plan cite flags by their per-worker numbers:
 
 ## Material (route to stage 3)
 
-### S4-F01 · Pin rule: BUILD §8 "Two repos" against residue R-08 · material: yes · open
+### S4-F01 · Pin rule: BUILD §8 "Two repos" against residue R-08 · material: yes · closed
 
 - Where: `plan-v0.1.md` header "Merge rule for two-repo chunks"; any item after C9 touching the
   fold, the clock-skew constant or the bundle schema.
@@ -35,8 +39,14 @@ and the plan cite flags by their per-worker numbers:
   Both are stage-3 outputs; an L1 touching the fold gets two rules, and R-08's cost (app and data
   CI folding differently, seen only at the release e2e run) is not small.
 - Did: transcribed BUILD's rule (BUILD wins); noted R-08 against it in the plan header.
+- **Closed** (hand-off Q27, Q45), L0's (Claude's) reasoning: BUILD §8 "Two repos" is the rule,
+  since CLAUDE.md says that when BUILD and another document disagree, BUILD wins. R-08 stays open in
+  `.ai/residue/stage3.md` as the known risk with its detection story (late: the release e2e run and
+  the pre-tag phone run); its Anchor was corrected to name BUILD-v51 §8 "Two repos" instead of
+  "DESIGN-v23's pin rule". Where: `plan-v0.1.md` header "Merge rule for two-repo chunks" ("This
+  rule decides"); `.ai/residue/stage3.md` R-08 Anchor.
 
-### S4-F02 · A skipped device part at chunk merge has no stated bar · material: yes · open
+### S4-F02 · A skipped device part at chunk merge has no stated bar · material: yes · closed
 
 - Where: `testing-strategy.md` §2 device row; plan C11 device part.
 - Shortfall (missing): C11's device part runs at merge step 2 (BUILD §6), and the device tier is
@@ -44,14 +54,24 @@ and the plan cite flags by their per-worker numbers:
   say whether a skipped device part blocks the chunk's merge or lets it through to the pre-tag
   suite. G-PI/1 requires a bar per tier.
 - Did: stated the tag-level bar (BUILD §8 Stage 6 step 1); left the chunk-level bar open.
+- **Closed**, L0's (Claude's) reasoning: BUILD §3's "One merger" row has L0 run "the chunk's
+  acceptance command (and its emulator suite, if it has one)" before every merge (and BUILD §6 merge
+  step 2; §4.2 "Gates"), so a chunk whose device part didn't run can't merge: a skipped device part
+  (`device-busy`, no device) leaves the chunk not ready, and L0 retries later. Where:
+  `testing-strategy.md` §2 "Chunk-level device bar" and the device row's bar; `plan-v0.1.md` header
+  "Every item's gates" and C11.
 
-### S4-F03 · C9's tier against "tools go up a tier" · material: yes · open
+### S4-F03 · C9's tier against "tools go up a tier" · material: yes · closed
 
 - Where: `routing.md` data-repo row; plan C9.
 - Shortfall (contradiction): BUILD §4.2 says "tools go up a tier. The CLI … tier 2 at minimum".
   C9 adds `trip import <adapter>` to the CLI and creates `trip-app.sha` and the pinned-CLI build
   that every later travel-data check depends on, yet BUILD §8's table lists C9 at tier 1.
 - Did: kept tier 1 as the table says (no re-scoping in stage 4).
+- **Closed**, L0's (Claude's) reasoning: C9 becomes tier 2 by BUILD §4.2's own rule ("Tools go up
+  a tier", "the CLI … tier 2 at minimum"), since C9 adds a CLI command and the pin every later data
+  check runs on. Recorded as a deviation from BUILD §8's table. Where: `plan-v0.1.md` C9 Tier and
+  "Deviations from BUILD §8" D-01; `routing.md` data-repo row.
 
 ## Not material
 
@@ -60,43 +80,70 @@ and the plan cite flags by their per-worker numbers:
 - **S4-F04 · M1 implements no recorded Decision.** Where: M1 Decisions. Shortfall: `build:D1`–`D8`
   hold neither `wait-ci`'s superseded-run rule nor the `repo:*` label move; BUILD §3.1, §7.2 carry
   them as text. Did: listed the nearest (`build:D1`, `build:D4`) marked "nearest". Open: whether to
-  record a Decision (BUILD §8's override: `.gvp/` plus a residue entry). · open
+  record a Decision (BUILD §8's override: `.gvp/` plus a residue entry). · **closed** (Q3, from
+  the sources): M1 leaves both unrecorded; they are stage-3 BUILD text, a chunk records only its own
+  new choices, and `cairn validate --coverage` checks Decisions with no refs, so it can't depend on
+  this. Where: `plan-v0.1.md` M1 Decisions.
 - **S4-F05 · Residue R-09 against `design:D120`/`design:D128`.** Where: C7, C9. Shortfall: R-09
   guesses an explicit `actor` marker; the library already says an importer writes under its own
   device id, but not how the fold knows a device id is an importer's. Did: cited both. Open: C7
-  follows D120 or records a Decision change. · open
+  follows D120 or records a Decision change. · **closed** (Q17), L0's (Claude's) reasoning: the
+  library is the authority on design decisions (BUILD header; CLAUDE.md), so the marker is the
+  importer's device id, as `design:D120`/`design:D128` say; R-09's `actor` kind is rejected for that
+  reason. How the fold learns which device ids are importers' is residue `.ai/residue/stage4.md`
+  R4-04. Where: `plan-v0.1.md` C7 Residue, C9 Residue.
 - **S4-F06 · C8's boundary; no owner for `trip pair --github`.** Where: C8, C15. Shortfall: "C8
   grows with each core chunk" names no predecessor or command set at C8's merge; `trip import` (C9)
   and `trip build` (C10) come after "CLI completed"; DESIGN §21 phase 1 lists `pair --github`
   (`design:D109`) and no row owns it, though C15's journey needs a PAT QR. Did: no edge drawn,
-  no owner assigned. · open
+  no owner assigned. · **closed** (Q20, Q25, Q38; plan assignment): C8's command set named, edges
+  C7→C8→C9; `trip pair --github` is C15's, `trip settings` C13's. Where: `plan-v0.1.md` C8, C15,
+  "Deviations from BUILD §8" D-12, D-17.
 - **S4-F07 · Acceptance commands not named.** Where: C1 (CSP-strict test), C2 (contract tests), C3
   (newer-schema refusal), C5 (time/CEL goldens), C9 ("u/i round-trips"), C16 (per-config build).
   Shortfall: outcome observable, command unnamed. Did: "not named in source", nearest BUILD §5.6
-  tier command pointed at; each L1 names it in `acceptance.command` (BUILD §4.3). · open
+  tier command pointed at; each L1 names it in `acceptance.command` (BUILD §4.3). · **closed**
+  (Q8, Q12, Q14, Q16; plan assignment): C1 `pnpm test:e2e`, C2 `pnpm test`, C3 `trip resolve
+<newer-schema fixture> --json`, C5 `pnpm test:golden` (D-05, D-08, D-09, D-10); C9's round-trip
+  command and C16's build interface are residue R4-05 and R4-13 (the behaviour, not only the name,
+  is unstated). Where: each item's Command line.
 - **S4-F08 · C1's deferred gate text needs C3 and C5.** Where: C1; `gates.md` deferred table.
   Shortfall: BUILD §6's `trip validate` gate (trigger C1) lists dangling refs (needs C3's loader)
   and CEL types (needs C5). C1's own acceptance doesn't need them. Did: recorded those checks as
-  growing with C3/C5/C6. · open
+  growing with C3/C5/C6. · **closed** (Q9; plan assignment): C3 adds refs, C5 CEL types, C6 the
+  `repeat` checks, each with a bite case. Where: `plan-v0.1.md` C1, C3, C5, C6; D-06.
 - **S4-F09 · `pnpm test:device`, `pnpm test:mutate` and the e2e runner are owned by no item.**
   Where: C11; stage-6 pre-tag unit; `testing-strategy.md` §2. Shortfall: BUILD §5.6 names them; none
   exists in `package.json`, `scripts/test-tier e2e` isn't wired, and no BUILD §8 row creates them
   (nor the mutation tool, nor how `test:device` calls `scripts/avd-run`). (Raised by two workers;
-  merged.) Did: named the commands as BUILD does, marked not yet wired. · open
+  merged.) Did: named the commands as BUILD does, marked not yet wired. · **closed** (Q4, Q30;
+  plan assignment): C0 wires `pnpm test:e2e` (D-02); C11 creates `pnpm test:device` through
+  `scripts/avd-run` (D-14); `pnpm test:mutate` is stage 5's (the mutation floor is a deferred gate,
+  and `stage/5-gates` carries "all of its wiring", BUILD §6). Where: `plan-v0.1.md` C0, C11,
+  "Dependency check"; `testing-strategy.md` §2.
 - **S4-F10 · `trip-drive`'s basic verbs have no owner; edges to C12 unnamed.** Where: C0, C11, C14,
   C15. Shortfall: BUILD §5.3 lists `tap`, `fill`, `tab`, `back`, `scroll-to`; C0's row gives only
   `screen` and the world verbs, C12 is "completed". If the basic verbs are C12's, C11's "flush on
   reconnect" journey needs a later item (unless driven through the bridge). C14's and C15's
   journeys use C12's verbs and fake camera, but the Dependencies paragraph names neither C14→C12
-  nor C15→C12. Did: kept BUILD's order and edges. Candidate for the hand-off test. · open
+  nor C15→C12. Did: kept BUILD's order and edges. Candidate for the hand-off test. · **closed**
+  (Q6, Q31, Q32; plan assignment): the basic verbs are C12's; edges C12→C13, C12→C14, C12→C15
+  named (D-03); C11's offline edit goes through the bridge (residue R4-10) and C11 builds the CDP
+  sync trigger (D-14). Where: `plan-v0.1.md` C11, C12, C13, C14, C15, "Dependency graph".
 - **S4-F11 · Residue widens acceptance beyond BUILD's rows.** Where: C10 (R-10), C16 (R-04, R-12).
   Shortfall: R-10 adds `scripts/e2e/run` in release form to C10's acceptance; R-04/R-12 ask four
   bite cases for C16 where BUILD names one. Did: transcribed BUILD's acceptance; cited the residue
-  under each item. · open
+  under each item. · **closed** (Q26, Q41; plan assignment from the residue's own "Therefore"
+  lines): C10's acceptance adds one release-form run (D-13); C16's adds R-04's four bite cases
+  (D-18). Where: `plan-v0.1.md` C10, C16.
 - **S4-F12 · DESIGN §21 phase-1 scope no item owns.** Where: plan "Dependency check" §3.
   Shortfall: `registerDefaults` and the plugin entry point (`design:D97`), raw-JSON settings, a
   fake `Transport` (cf. `design:D190`), and CLI `set`, `settings`, `apply-ops`, `fmt` by name. None
-  is in the stage-6 exit. Did: listed, assigned none. · open
+  is in the stage-6 exit. Did: listed, assigned none. · open, for one item: `registerDefaults`,
+  the plugin entry point and raw-JSON settings → C13 (D-16); `set`, `apply-ops`, `fmt` → C8 and
+  `settings` → C13 (D-12); phase-3 shapes → C1 (D-07) (Q11, Q20, Q34). **Still open: a fake
+  `Transport`**, which no v0.1 item uses (the transport is phase 2), so nothing needs it before
+  v0.2. Where: `plan-v0.1.md` "Dependency check" §3.
 - **S4-F13 · Stage-3 residue range stale in BUILD and DESIGN.** Where: plan residue fields;
   `residue.md`. Shortfall: BUILD's status line, BUILD §61 and DESIGN §22 give R-01..R-06;
   `stage3.md` holds R-01..R-12 (round 3 "not yet cited from DESIGN or BUILD"; R-11, R-12 lack the
@@ -108,7 +155,12 @@ and the plan cite flags by their per-worker numbers:
   the to-be-decided abbreviation, the word for a change log). Owner-specific text (the GitHub
   owner, the owner label's literal name, the deployment's adapter name, a city in BUILD §5.3's
   explorer goals) was generalized as intended. Did: reworded or pointed at BUILD. Open: add the
-  generic words to the vocabulary if wanted. · open
+  generic words to the vocabulary if wanted. · **closed** (Q37): added to
+  `scripts/gates/genericness.d/vocabulary.txt` under a stage-4 heading: the payload prefix's letters
+  (the gate splits letter runs at digits, `genericness.mjs`, so it would refuse it in code too), the
+  mock library's acronym, the noun form of "idempotent", the mutation tool, the install-prompt
+  event, the cairn skill id's suffix, the to-be-decided abbreviation, "changelog", and a Playwright
+  API word. C15 now carries the prefix verbatim. Owner-specific text stays generalized.
 
 ### Testing, gates, routing, brief
 
@@ -120,7 +172,9 @@ and the plan cite flags by their per-worker numbers:
   left unnamed. · open
 - **S4-F17 · DESIGN §21's test list vs BUILD §5.5/§5.6.** Where: `testing-strategy.md` §5. Shortfall:
   DESIGN lists a fake `Source` and `Transport` and fold goldens; BUILD lists neither fake and covers
-  fold by properties only. Did: added the fakes citing DESIGN; kept BUILD's golden list. · open
+  fold by properties only. Did: added the fakes citing DESIGN; kept BUILD's golden list. ·
+  **closed** (Q19; plan assignment): fold goldens are C7's (D-11); the fake `Source` is C2's mock;
+  the fake `Transport` is carried by S4-F12.
 - **S4-F18 · Not-tested list is BUILD-v2's.** Where: `testing-strategy.md` §6. Shortfall: it covers
   public lookups by fixtures plus a release smoke test; v0.1 has no outside lookups and no stage-6
   smoke step. Did: carried with a note. · open

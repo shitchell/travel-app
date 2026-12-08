@@ -36,12 +36,18 @@ Context from BUILD §3.1, §4.1–4.5, §5, §6, §7.2, §8 Stage 5 and Stage 6;
 row cites them; residue from `.ai/residue/stage3.md`; Decision IDs from `.gvp/library/design.yaml`
 and `build.yaml`, written `<document>:<id>` as the library itself qualifies them (e.g.
 `design:D74`, `build:D2`; guiding elements `travel-app:U15`). Gaps found while transcribing are in
-`.ai/prepare/s4-flags-w3.md` (F-01 …), cited per item.
+`.ai/prepare/s4-flags-w3.md` (F-01 …), cited per item; their consolidated state is
+`.ai/prepare/s4-flags.md` (S4-F01 …). The hand-off test's run-1 questions and where each was
+answered are `.ai/prepare/s4-handoff-r1.md` (Q1 …); work no BUILD §8 row named is assigned in
+"Deviations from BUILD §8" below (D-01 …), and what the sources are silent on is residue in
+`.ai/residue/stage4.md` (R4-01 …).
 
 ### Ordering rule
 
 "Ordered by what can be watched working; **the seam comes first**" (BUILD §8, draft v0.1 plan;
-ai-infra `R11`). Items appear below in BUILD's order, unchanged; nothing is reordered or re-scoped.
+ai-infra `R11`). Items appear below in BUILD's order, unchanged; nothing is reordered. Work no
+BUILD §8 row named, and the one L0 tier change, are listed in "Deviations from BUILD §8" and noted on
+each item.
 
 ### Every item's gates
 
@@ -50,6 +56,9 @@ emulator suite when the criterion needs a device, all run in the worktree" (BUIL
 `scripts/gates/ci-checks` and the acceptance command on the tree after the rebase, before merging
 (BUILD §6 merge procedure step 2), plus the emulator suite only for an item with a device part
 (v0.1: C11 only). So every item's command list below is in addition to `scripts/gates/ci-checks`.
+A chunk whose device part didn't run (no device up, or `device-busy`) is not ready and doesn't
+merge; L0 retries it later (S4-F02, L0's decision; `.ai/testing-strategy.md` §2 "Chunk-level device
+bar").
 
 ### Repos labels
 
@@ -80,8 +89,23 @@ bump is L0's** (v51): when the data half needs the newer CLI (always for C9, whi
 travel-app merge sha on the travel-data chunk branch (in its worktree, `git commit -o trip-app.sha -F
 <file>`), then runs the travel-data half from step 0."
 
-Open against this rule: residue R-08 (a fold change with the pin left behind) guesses the opposite
-of "a chunk that changes … the fold … stays single-repo" (flag F-01).
+**This rule decides** (Q27, Q45; S4-F01 closed by L0): for a chunk after C9 that changes the fold,
+the clock-skew constant or the bundle schema, BUILD §8 "Two repos" decides single-repo vs
+`repo:both`, since CLAUDE.md says BUILD wins when it and another document disagree. Such a chunk
+stays `repo:travel-app` until its own data side needs the newer CLI. Residue R-08
+(`.ai/residue/stage3.md`; its Anchor now names BUILD-v51 §8 "Two repos") stays open as the known
+risk: the deployed app and the data CI fold differently while the pin lags, detected late (the
+release e2e run and the pre-tag phone run, stage 6). R-08's own "Therefore" (treat such a chunk as
+two-repo) is not followed.
+
+### Chunk issues (Q44; deviation D-19)
+
+L0 creates each chunk's GitHub issue, with BUILD §4.1's labels (`tier:N`, `milestone:v0.1`,
+`stage:6`, `repo:<…>` as "Repos labels" above), before it dispatches the chunk's L1: `gh issue
+create` is open to every agent (BUILD §7.2), and the L1 is handed `chunk/<n>-<slug>` in its prompt
+(`.claude/agents/chunk-supervisor.md`). `<n>` is the issue number: BUILD §4.1 uses the same `<n>` in
+the branch `chunk/<n>-<slug>`, the `Chunk: chunk/<n>-<slug>` trailer and `Closes #<n>`, so it can't
+be the C-number (BUILD names no place for the C-number; the slug is free text).
 
 ### Stage-5 note
 
@@ -100,6 +124,20 @@ phase-1 'Done when' shown through the seam." DESIGN §21 phase 1 "Done when":
 - CI folds them, and the bundle updates;
 - a reinstalled device shows the same state;
 - rewording a Task keeps its tick.
+
+**Against real GitHub** (Q43, L0's decision: no new item). No item's acceptance runs the app against
+the real data repo, and none is added; the existing routes cover the three bullets that need it:
+
+- "the ops reach `travel-data`" and "a reinstalled device shows the same state", by the real app on
+  the real data repo: v0.1's pre-tag phone run, E7 ("the deployed app installed from its `https://`
+  origin …, paired by scanning the real PAT QR (C15), an edit made offline that reaches `travel-data`
+  once back online, and a reinstall that shows the same state", BUILD §5.4 "The pre-tag device run";
+  §8 Stage 6 step 2.3);
+- "CI folds them, and the bundle updates", by real GitHub Actions: C10's race test on the sandbox
+  branch (fold-ran asserted, BUILD §4.5), then the data CI's committing job on travel-data's `main`
+  from C9's and C10's pushes on (stage3 R-06: first run there, red is the declared stop), and the
+  release e2e dispatch on the release sha (BUILD §4.5 "Release"; §8 Stage 6 step 2.2);
+- through the seam, against the C2 mock: C11's and C14's journeys (R4-08, R4-09).
 
 Then (BUILD §8 Stage 6, not plan items): the pre-tag driver unit (the emulator device suite and the
 mutation run on `core`, §5.6; residue R-05 on the first mutation floor), and the interactive
@@ -128,11 +166,20 @@ by <run id> (<sha>)`; a manual cancel stays 1). BUILD §7.2: `gh issue edit <n>
   the `repo:travel-app`, `repo:travel-data`, `repo:both` labels, main session only.
 - **Acceptance:** "its stubbed-`gh` cases pass, the compare case included (§3.1); the label form's
   bite cases pass" (BUILD §8 table). The cases (BUILD §3.1): cancelled then a green superseding run
-  (0); cancelled then a red one (1); a superseding run itself superseded; a manual cancel with no
+  (0); cancelled then a red one (1); a superseding run itself superseded (wait-ci follows the chain,
+  "repeating if it too is superseded", and "exits on its result" (BUILD §3.1 step 3): 0 with
+  `superseded by <run id> (<sha>)` naming the run it ended on when that run is green, 1 when it is
+  red; Q1); a manual cancel with no
   newer run (1); a newer run whose commit doesn't contain the sha (stubbed compare answers
   `diverged`), not followed (1); the compare call stubbed in the same `gh` stub as the run queries.
   Label form (BUILD §7.2): a bite test per main-session-only form, including that `gh issue edit`
-  with any other label is denied.
+  with any other label is denied. **The owner-label form is not new work** (Q2): `guard-git` already
+  allows `gh issue edit <n> --add-label/--remove-label <owner label>` in the main session, with its
+  bite cases in `tests/hooks/guard-git.bats` (main only; any other label denied; denied when
+  `trip.ownerLabel` isn't configured). M1 adds only the three `repo:*` labels (BUILD §7.2: "that
+  label, and, v51, the `repo:travel-app`, `repo:travel-data` and `repo:both` labels … built in
+  M1"): each allowed in the main session, denied in a subagent, and a mixed or other label still
+  denied.
 - **Command:** `scripts/test-bats tests/scripts/wait-ci.bats` and `scripts/test-bats
 tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which BUILD §3.1 places
   these cases "beside"; `scripts/test-bats` takes a file argument). Also run by `pnpm test`.
@@ -140,7 +187,14 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
 - **Depends on:** nothing named; "**M1 merges before C10**"; may start before `stage/5-gates`
   merges (BUILD §8 Stage 5).
 - **Decisions:** no Decision records the superseded-run rule or the label move; nearest are
-  `build:D1` (issues stay; local merge; red `main`) and `build:D4` (the driver). Flag F-02.
+  `build:D1` (issues stay; local merge; red `main`) and `build:D4` (the driver). **Left unrecorded
+  by M1** (Q3; S4-F04 closed): both rules were decided in stage 3 and are BUILD text (§3.1 step 3,
+  §7.2), not choices M1 makes; a chunk's own new decisions go to `.gvp/` plus its residue file (BUILD
+  §8, the paragraph overriding cairn-sdd step 6), so only a choice M1's L1 makes beyond §3.1/§7.2 is
+  recorded, as a `build:` Decision with an entry in `.ai/residue/m1.md`. Coverage doesn't depend on
+  it: `cairn validate --coverage` defends against "decisions with no refs" (BUILD §6), so an
+  unrecorded rule can't fail it (a recorded one needs its refs), and the `Refs:` trailer is required
+  only for `feat`/`fix` in `packages/core` (BUILD §7.1), which M1 doesn't touch.
 - **Residue:** none.
 
 ### C0 · seam skeleton: CLI, `trip demo`, bridge stub, `trip-drive`, world verbs [design:D194, design:D196, design:D200]
@@ -151,7 +205,13 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
   injection through the bridge, each on Playwright (v51: the verbs' emulator half is C11's, built and
   first run as its device part, so C0 has no device part)" (BUILD §8 table, C0). The demo dataset is
   synthetic (`~demo`, `example.org`) and includes an upcoming trip (DESIGN §21 phase 1, "Data
-  import"; `design:D194`).
+  import"; `design:D194`). Also C0's (Q7; deviation D-04): `trip demo --seed N`, deterministic, with
+  a multi-zone trip beside the upcoming one (BUILD-v2 §5.5, carried in `.ai/testing-strategy.md` §5;
+  the multi-zone trip is what C5's goldens read). Before C1's schemas exist the dataset is whatever
+  JSON C0 prints; fitting it to the schemas is C1's (C1's acceptance: "`trip validate demo` passes").
+  What date "upcoming" is relative to: residue R4-02. Also C0's (Q4; deviation D-02): wiring `pnpm
+test:e2e` to Playwright, replacing `scripts/test-tier e2e`'s "no e2e runner is wired yet" failure,
+  since C0's world-verb checks are the first files under `tests/e2e/`.
 - **Acceptance:** "`trip demo --json` prints the dataset; `trip-drive screen` reads a blank page;
   each world verb is watched taking effect on the blank page in Playwright" (BUILD §8 table). No
   device part.
@@ -163,14 +223,18 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
   Stage 5).
 - **Decisions:** `design:D194` (demo dataset with an upcoming trip), `design:D196` (synthetic demo
   dataset as fixtures; offline e2e in a real browser), `design:D200` (the CLI is generic).
-- **Residue:** none. (Basic `trip-drive` verbs `tap`/`fill`/… have no named owner: flag F-08.)
+- **Residue:** R4-01 (what the blank page shows for `kill` and token injection; Q5), R4-02. The
+  basic `trip-drive` verbs (`tap`, `fill`, `tab`, `back`, `scroll-to`) are **not C0's**: they are
+  C12's (Q6; deviation D-03; S4-F10 closed).
 
 ### C1 · schemas, standalone validators, Ajv gates, restricted-dialect lint [design:D3, design:D74, design:D75, design:D76, design:D98]
 
 - **Deliverable:** "schemas + bundled standalone validators (+ Ajv gates; the CSP-strict test on a
   fixed page, §6) + **the restricted-dialect lint** (DESIGN §10.1; v50). The interpreting validator
   and CI's both-validators run land with the first data-declared collection (`F-08`; none in the
-  demo or the reference data)" (BUILD §8 table, C1). The CSP-strict test: "a **fixed test page**
+  demo or the reference data)" (BUILD §8 table, C1). Also C1's (Q11; deviation D-07): DESIGN §21
+  phase 1's "schema acceptance of the phase 3 shapes (`provides`, capability targets, sets, `fit`,
+  `strength`, environment `when`)", since C1 owns the schemas. The CSP-strict test: "a **fixed test page**
   carrying DESIGN §10's policy with no hosts plus spike 3's `new Ajv().compile()` control (which must
   be blocked, so the test fails if the CSP stops being enforced); C16 re-points it at the generated
   CSP" (BUILD §6 deferred table, Ajv row).
@@ -179,17 +243,29 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
   loader lands with the interpreting validator)" (BUILD §8 table). Gates activated here (BUILD §6
   deferred table, trigger C1): `trip validate` in `ci-checks` (bite: a broken fixture); the
   restricted-dialect lint (bite: a `$dynamicRef` schema; one with an unknown keyword); Ajv build
-  gates (bite: an external import; a `require(expr)`; the control not blocked).
+  gates (bite: an external import; a `require(expr)`; the control not blocked). **The `trip
+validate` gate at C1** (Q9; deviation D-06; S4-F08 closed): C1 builds and bites only what its
+  acceptance needs (invalid data: the broken fixture), as BUILD §6's row gives C1's bite as "a broken
+  fixture (C1's own acceptance)" and no gate is built "before its subject exists" (`F-08`). The row's
+  other checks join with their subjects: dangling refs with C3 (refs are loaded there), CEL types
+  with C5, the `repeat` subset and authored-`UNTIL` checks with C6; each adds its check and a bite
+  case to the same gate. **The lint's bar** (Q10): stage 5 fills the lint's "met when", "out of
+  scope" and "cap" before C1 starts ("fill the deferred table", BUILD §8 Stage 5; C1 starts only
+  after `stage/5-gates` merges, "Stage-5 note" above; G-PI/1 requires a bar per gate); a blank field
+  fails stage 5's own gate, so C1 never starts against one. What is fixed already: the dialect
+  (DESIGN §10.1: no `$dynamicRef`/`$dynamicAnchor`, no unknown keyword other than the registered
+  `x-*` ones, a fixed format list) and its two bites (BUILD §6).
 - **Command:** `trip validate demo`; `trip validate <broken fixture>` (exits non-zero);
-  `scripts/gates/ci-checks` with C1's gates flipped on in `.ai/gates-active.json`. The command that
-  runs the CSP-strict browser test is not named in source (flag F-05).
+  `scripts/gates/ci-checks` with C1's gates flipped on in `.ai/gates-active.json`. The CSP-strict
+  browser test runs in `pnpm test:e2e` (Q8; deviation D-05): it is a Playwright page test, the
+  browser e2e tier (BUILD §5.6), wired by C0.
 - **Tier:** 2 (shape everything depends on). **Repos:** `repo:travel-app`.
 - **Depends on:** C0 ("C0→C1"). C2 "runs beside C1".
 - **Decisions:** `design:D74` (JSON Schema 2020-12, Ajv standalone, bundled; the gates),
   `design:D75` (the validator's passes), `design:D76` (validator as pre-commit hook and in data CI;
   `trip fmt`), `design:D98` (restricted dialect for data-declared schemas), `design:D3` (unknown
   fields preserved, warned, `x-` silences).
-- **Residue:** none. (The C1 gate row's "dangling refs; CEL types" need C3/C5: flag F-06.)
+- **Residue:** none. (The C1 gate row's "dangling refs; CEL types" join with C3/C5: above.)
 
 ### C2 · GitHub contents mock (mock service worker handlers) [design:D85, design:D103, design:D111, design:D196]
 
@@ -202,13 +278,16 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
   tabs putting at once), "so recording needs no token".
 - **Acceptance:** "contract tests vs the transcribed responses, including 'keys on status, not
   message text'" (BUILD §8 table).
-- **Command:** not named in source (flag F-05). BUILD §5.6's unit tier runs under `pnpm test`.
+- **Command:** `pnpm test` (Q12; deviation D-08): the contract tests are vitest tests in
+  `packages/mocks`, in vitest's `unit` project, which `pnpm test` runs (`package.json`: `vitest run
+--project unit`); BUILD §5.6's unit tier. Not the golden or CLI tier (`scripts/test-tier`'s
+  patterns are for `*.golden.test.ts` and `*.cli.test.ts`).
 - **Tier:** 2 (v50: mocks are tools, §4.2; bounded by its contract test). **Repos:**
   `repo:travel-app`.
 - **Depends on:** "**C2 depends on nothing and runs beside C1**".
 - **Decisions:** `design:D196` (a fake Source), `design:D103` (409/422 re-GET and retry),
   `design:D111` (no-store and the app's own ETag), `design:D85` (raw media type).
-- **Residue:** none.
+- **Residue:** R4-03 (what "refs" covers; spike 1 recorded no refs response; Q13).
 
 ### C3 · loader, mounts, annotations, built-in manifest, newer-schema refusal [design:D1, design:D2, design:D15, design:D16, design:D17, design:D77, design:D99, design:D100]
 
@@ -216,8 +295,13 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
   DESIGN §10.1) + **refusing a newer schema**" (BUILD §8 table, C3).
 - **Acceptance:** "`trip resolve demo --json` loads; a newer-schema fixture is refused with a
   message" (BUILD §8 table).
-- **Command:** `trip resolve demo --json`. The command for the newer-schema refusal is not named in
-  source (flag F-05).
+- **Command:** `trip resolve demo --json`; the refusal: `trip resolve <newer-schema fixture> --json`
+  (Q14; deviation D-09), which exits non-zero and carries the refusal message in its JSON output,
+  since agents assert on what a face returns, never on log text (BUILD-v2 §5.1, in
+  `.ai/testing-strategy.md` §1; as `trip validate <broken fixture>` exits non-zero in C1). The JSON
+  field's name is C3's, stated in its acceptance output.
+- **Acceptance note:** C3 adds the dangling-refs check and its bite case to the `trip validate` gate
+  (deviation D-06).
 - **Tier:** 2 (shape). **Repos:** `repo:travel-app`.
 - **Depends on:** C1 ("C1→C3").
 - **Decisions:** `design:D1` (manifest registers every collection), `design:D2` (collections keyed
@@ -232,6 +316,10 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
 - **Acceptance:** "properties: [merging is idempotent], layer order" (BUILD §8 table; the noun form
   is reworded only).
 - **Command:** `pnpm test` (BUILD §5.6 unit + property row: merge idempotent + layer order).
+- **Acceptance note** (Q15): the chunk-level criterion stays BUILD's two properties. The `@` and
+  `key@` operators and list identity are stated behaviours of the Deliverable, so the test author
+  writes a test for each (BUILD §4.2 tiers 1–2: one test per stated behavior, edge case and denial;
+  `.ai/testing-strategy.md` §3), run by `pnpm test` with the properties.
 - **Tier:** 2. **Repos:** `repo:travel-app`.
 - **Depends on:** C3 ("C3→(C4, C5)").
 - **Decisions:** `design:D70` (presets merge left to right), `design:D71` (merge operators),
@@ -247,8 +335,13 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
   UTC offsets**, with and without a transfer Event (v50); **a relative due on a Task with no
   `where`, the device's zone at a different offset from the trip's** (read in the device's zone,
   DESIGN §5.5; v51)" (BUILD §8 table).
-- **Command:** not named in source; BUILD §5.6's golden row (`pnpm test:golden`) lists
-  `resolve --explain`, ICS, CSP and manifest goldens, not time/CEL goldens (flag F-05).
+- **Command:** `pnpm test:golden` (Q16; deviation D-10): the goldens are `core` golden files
+  (`packages/core/src/**/*.golden.test.ts`, the pattern `scripts/test-tier golden` runs), calling
+  `core`'s time and CEL functions directly. BUILD §5.6's golden row lists the outputs it names
+  (`resolve --explain`, ICS, CSP, manifest); the tier runs any golden file. Face A's `trip now --at
+<iso> --tz <zone>` (BUILD-v2 §5.1) is C8's (deviation D-12), not needed for C5's goldens.
+- **Acceptance note:** C5 adds the CEL-types check and its bite case to the `trip validate` gate
+  (deviation D-06).
 - **Tier:** 2. **Repos:** `repo:travel-app`.
 - **Depends on:** C3 ("C3→(C4, C5)").
 - **Decisions:** `design:D54` (three time types), `design:D55` (one zone chain; the boundary-day
@@ -267,6 +360,8 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
   triggered Task" (BUILD §8 table).
 - **Command:** `pnpm test:golden` (BUILD §5.6 golden row: `resolve --explain`); by hand,
   `trip resolve demo --explain`.
+- **Acceptance note:** C6 adds the `repeat` checks (outside the `CH1` subset; an authored `UNTIL`
+  after the trip end) and their bite cases to the `trip validate` gate (deviation D-06).
 - **Tier:** 2. **Repos:** `repo:travel-app`.
 - **Depends on:** C4 and C5 ("(C4, C5)→C6").
 - **Decisions:** `design:D79` (one resolver everywhere), `design:D11` (derived trip fields),
@@ -284,10 +379,18 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
   diagnostics, not quarantined, DESIGN §13.3, v51) (v0: no upcasters or aliases)" (BUILD §8
   table, C7).
 - **Acceptance:** "convergence + retirement properties; the bound, just inside and just past; a
-  re-run importer's ops over set fields leave the quarantine empty" (BUILD §8 table).
+  re-run importer's ops over set fields leave the quarantine empty" (BUILD §8 table). Also C7's
+  (Q19; deviation D-11): fold goldens (DESIGN §21 phase 1 Tests: "golden tests for `resolve
+--explain` and fold"), covering the folded tables, `state/clock.json` (the winning HLC per field
+  and, for each authored field an op has set, the value it set, DESIGN §13.2) and the skip count in
+  diagnostics, in `pnpm test:golden`. The importer case uses a synthetic machine-made device, since
+  the importer is C9's.
 - **Command:** `pnpm test` (BUILD §5.6 unit + property row: LWW/HLC convergence; fold
   order-independence and dedupe; the clock-skew bound, just inside and just past; outbox never
-  retires an op git lacks).
+  retires an op git lacks); `pnpm test:golden` (the fold goldens). **The outbox property is C7's**
+  (Q18): it is one of C7's "retirement properties" (BUILD §8 C7 row), stated over `core`'s
+  retirement rule (delivered, ULID ≤ `folded_through[self]`, not quarantined; DESIGN §13.1); C11
+  wires the app's outbox to that rule.
 - **Tier:** 2. **Repos:** `repo:travel-app` (no pin exists before C9).
 - **Depends on:** C6 ("C6→C7").
 - **Decisions:** `design:D120` (op shape; how the fold tells machine-made ops), `design:D121`
@@ -297,16 +400,36 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
   HLC; machine ops only into unset fields; the clock-skew clamp), `design:D106` (invalid ops
   quarantined), `design:D10` (ULIDs).
 - **Residue:** R-01 (the bound's value; implementer's guess 24 hours; C7 records value and reason in
-  its report), R-09 (C7 defines how machine-made ops are marked; C9 uses it; flag F-03).
+  its report). **The machine-made marker is the importer's device id** (Q17, L0's decision; S4-F05
+  closed): the library is the authority on design decisions (BUILD header; CLAUDE.md), and
+  `design:D120`/`design:D128` say "an importer writes under its own device id, which the fold treats
+  as machine-made" (a seeder's op carries `seeded_from`). Residue R-09's alternative, an explicit
+  `actor` kind, is rejected for that reason. What the library leaves open, how the fold learns which
+  device ids are importers' (each run mints a new one, DESIGN §13.3), is residue R4-04: C7 defines it
+  and records it; C9 uses it.
 
 ### C8 · CLI completed [design:D76, design:D200]
 
-- **Deliverable:** "CLI completed (every core op `--json`)" (BUILD §8 table, C8).
-- **Acceptance:** "the CLI e2e suite" (BUILD §8 table).
+- **Deliverable:** "CLI completed (every core op `--json`)" (BUILD §8 table, C8). **The commands at
+  C8's merge** (Q20, Q25; deviation D-12; S4-F06 closed), from DESIGN §21 phase 1's CLI list
+  (`validate`, `fmt`, `resolve --explain`, `build`, `apply-ops`, `set`, `settings`, `pair
+--github`) and the face A forms (BUILD-v2 §5.1), each with `--json`: `trip demo` (C0), `trip
+validate` (C1, grown by C3/C5/C6), `trip resolve` with `--explain` (C3, C6), `trip now --at <iso>
+--tz <zone>` (C5's `core`), `trip fmt` (reports, never renames; `design:D76`), `trip set` (writes
+  one op, C7's shape) and `trip apply-ops` (C7's fold; `--dry-run` by default, the local preview,
+  DESIGN §11.4 "CI robustness", §13.2). Not C8's: `trip import` (C9), `trip build` (C10), `trip
+settings` (C13, which builds the settings layer stack it reads), `trip pair --github` (C15, which
+  owns PAT QR pairing at both ends).
+- **Acceptance:** "the CLI e2e suite" (BUILD §8 table): one CLI e2e file per command above
+  (`packages/cli/src/**/*.cli.test.ts`, the `scripts/test-tier cli` pattern), each asserting the
+  command's face A JSON (edge cases and denials per BUILD §4.2's test-first step).
 - **Command:** `pnpm test:cli` (BUILD §5.6 CLI e2e row: face A JSON).
 - **Tier:** 2 (tool). **Repos:** `repo:travel-app`.
-- **Depends on:** "C8 grows with each core chunk" (BUILD §8 Dependencies); no single predecessor is
-  named. Which commands are C8's at its merge is not stated (flag F-04).
+- **Depends on:** "C8 grows with each core chunk" (BUILD §8 Dependencies). **Named here** (deviation
+  D-12): C7→C8 and C8→C9, so C8 merges after the last core chunk it wraps (C7) and before the first
+  item that runs the completed CLI (C9's import and round-trip use `apply-ops` and `resolve`), the
+  same place BUILD's order already gives it. Commands added after C8 (C9, C10, C13, C15) bring their
+  own CLI e2e files.
 - **Decisions:** `design:D200` (the CLI is generic), `design:D76` (`trip fmt`).
 - **Residue:** none.
 
@@ -319,23 +442,45 @@ tests/hooks/guard-git.bats` (the existing stage-0 suites in the worktree, which 
   the pinned sha, installs and builds the CLI; travel-data's `ci-checks` and pre-commit build the same
   pinned sha from the sibling checkout into a cache keyed by the sha; a local-only `TRIP_APP_SHA`
   override checks the travel-data half against the chunk's own travel-app branch before the pin bump.
+  **The deployment's adapter is specified in travel-data's DEPLOY** (Q21): DEPLOY v12, "Data import
+  (phase 1, this deployment's importer)", gives its input files, where it lives
+  (`travel-data/migrate/`), that it writes ratings as ops under a minted importer device ULID and adds
+  a dummy upcoming trip, the Task rows (templates with relative dues in the overlay's `tasks.json`;
+  the past trip's own to-dos as ticked one-offs), and a From → To table mapping each source to its
+  records (catalog roles and models, overlay annotations, owned units, Requirements, relations,
+  `ratings/usage.json` and `importance.json` as ops, owned-status changes, the trip with legs and the
+  calendar). DEPLOY names the owner's files and trip, so the L1 reads it there; nothing of it is
+  copied into travel-app (DESIGN §10.1). **The pinned CLI's toolchain** (Q23): travel-data has no
+  node toolchain of its own (no `package.json`; its gate files are byte-identical copies, BUILD §6
+  tail); the pinned build runs travel-app's own toolchain from the `git archive` of the pinned sha,
+  i.e. the node and pnpm that sha's `package.json` pins (today `engines.node` ">=22.22.2 <23",
+  `packageManager` pnpm 11.11.0, and `.nvmrc`), with the machine's node and pnpm. Where the
+  sibling-checkout path comes from: stage3 R-12's guess (an absolute path in local git config) needs
+  a `git config` write no agent may make (BUILD §7.2 allowlist), so residue R4-06 gives the guess C9
+  takes.
 - **Acceptance:** "the import validates; u/i round-trips; travel-data's `ci-checks` runs `trip
 validate` with the pinned CLI and fails on a planted invalid record" (BUILD §8 table). Gate
   activated (BUILD §6 deferred table, trigger C9): `trip validate` exits 0 on travel-data (bite: an
   invalid record planted in a travel-data worktree).
 - **Command:** `trip import <adapter>` then `trip validate` on the result; in the travel-data
-  worktree, `scripts/gates/ci-checks` (green, then red with the planted record). The command showing
-  "u/i round-trips" is not named in source (flag F-05).
-- **Tier:** 1. **Repos:** `repo:both`.
-- **Depends on:** C7 ("C7→C9"). "**C10 follows C9** … since C9 creates the pin and the first
+  worktree, `scripts/gates/ci-checks` (green, then red with the planted record). What "u/i
+  round-trips" checks and its command: residue R4-05 (Q22); C9 names the command in its report's
+  `acceptance.command`.
+- **Tier:** **2** (deviation D-01; S4-F03 closed by L0). BUILD §8's table says 1; BUILD §4.2's own
+  rule raises it: "**Tools go up a tier.** The CLI, the bridge, `trip-drive` and the mocks are tier
+  2 at minimum", and C9 adds a CLI command (`trip import <adapter>`) and the pin and pinned-CLI build
+  that every later travel-data check runs on. **Repos:** `repo:both`.
+- **Depends on:** C7 ("C7→C9"); C8 (named here, deviation D-12: the import and round-trip run the
+  completed CLI). "**C10 follows C9** … since C9 creates the pin and the first
   schema-shaped data that C10's data-repo jobs run over".
 - **Decisions:** `design:D194` (importer seam; importer device ULID), `design:D14` (two
   repositories), `design:D76` (the validator in the data repo's CI).
 - **Residue:** R-03 (cache layout and invalidation; C9 records it), R-06 (the CI-side pinned-CLI
   lines first run on travel-data's `main`; accepted), R-07 (the override doesn't reach pre-commit;
-  C9's first travel-data commit settles it), R-09 (uses C7's machine-made marker), R-11 (who builds
-  the travel-data half; whether merge re-runs acceptance), R-12 (the sibling-checkout path from a
-  worktree).
+  C9's first travel-data commit settles it), R-11 (who builds the travel-data half; whether merge
+  re-runs acceptance), R-12 (the sibling-checkout path from a worktree), R4-04 (uses C7's record of
+  importer device ids: the importer writes under its own minted device id, `design:D120`,
+  `design:D128`, L0's decision on Q17; R-09's `actor` kind is rejected), R4-05, R4-06.
 
 ### C10 · `trip build`, data-repo CI, the race test and `scripts/e2e/run` [design:D80, design:D84, design:D85, design:D105, design:D106, design:D107, build:D6]
 
@@ -350,7 +495,25 @@ validate` with the pinned CLI and fails on a planted invalid record" (BUILD §8 
 - **Acceptance:** "the race test (fold-ran asserted) **green on the sandbox branch
   `spike/10-c10-race`** (§4.5)" (BUILD §8 table); "A green run on the chunk's final tree is C10's
   acceptance" (BUILD §4.5). Gate activated (BUILD §6 deferred table, trigger C10): the bundle budget
-  inside `trip build` (warn 2 MB / fail 8 MB; bite: an oversized fixture bundle).
+  inside `trip build` (warn 2 MB / fail 8 MB; bite: an oversized fixture bundle). **The race the
+  test sets up** (Q24): BUILD §4.5 has the spike-runner run it "exactly as spike 1 ran its loop", so
+  the race is spike 1 §4's (`.ai/spikes/1-github-round-trip.md`): the fold job under the concurrency
+  group, three pushes a few seconds apart (spike 1: c1, c2, c3, 4 s apart) each adding op lines, and
+  a pause in the job long enough that the pushes race it (spike 1: 45 s). Assertions, besides
+  fold-ran (the watermark reaches the op line count, with the run id and its output, BUILD §4.5):
+  the surviving bundle holds every unique op id, the line only the cancelled run's push added
+  included, and a repeated id once (spike 1 §4 evidence); a rejected push (non-fast-forward or
+  "fetch first") resets, folds again and pushes, converging (DESIGN §11.4 "Push races"); the bundle
+  is one parentless commit (DESIGN §11.4 step 2); and CI's own `GITHUB_TOKEN` pushes start no run
+  (spike 1 §4). The fold also runs inside the same job and through an explicit `workflow_dispatch`
+  (BUILD §4.5). **Also C10's acceptance** (Q26; deviation D-13; S4-F11 closed): one sandbox run of
+  `scripts/e2e/run` in the release form, the way the release `e2e.yml` will call it ("in the
+  travel-app checkout at the given sha", BUILD §4.5), building its own CLI and folding in-job with no
+  bundled CLI or fold workflow copied (stage3 R-10's guess and its "Therefore": "C10 runs its entry
+  script in the release form as part of its acceptance"). How the sandbox run gets a travel-app
+  checkout when chunk commits aren't pushed is C10's, recorded in its report (R-10). `trip
+apply-ops` itself is C8's (deviation D-12); C10 adds `apply-ops --dry-run` and `trip build` to
+  travel-data's `ci-checks` (Q25).
 - **Command:** the sandbox push by the `spike-runner`, then `scripts/wait-ci --branch
 spike/10-c10-race` (BUILD §4.5; run in the background); the budget's bite as a `trip build` test
   in travel-app (BUILD §6 deferred table).
@@ -361,8 +524,8 @@ spike/10-c10-race` (BUILD §4.5; run in the background); the budget's bite as a 
   push), `design:D106` (authored-file errors fail CI; invalid ops quarantined), `design:D107` (a
   rejected push resets, folds, pushes again), `build:D6` (the sandbox route; no new external
   authority).
-- **Residue:** R-06 (C10's two jobs first run on travel-data's `main`), R-10 (C10 runs its entry
-  script in the release form as part of its acceptance; not in BUILD's row, flag F-09), R-11.
+- **Residue:** R-06 (C10's two jobs first run on travel-data's `main`), R-10 (the release form, now
+  in the acceptance above), R-11.
 
 ### C11 · app shell on the C0 seam, and the world verbs' emulator half [design:D78, design:D81, design:D84, design:D86, design:D101, design:D103, design:D104, design:D111, design:D212, build:D2]
 
@@ -374,10 +537,23 @@ spike/10-c10-race` (BUILD §4.5; run in the background); the budget's bite as a 
   state from the bundle**" (BUILD §8 table). **Device part: yes:** "offline render and the flush on
   the emulator (airplane mode; spike 3 §7–8); the first run of any world verb's emulator half"
   (BUILD §8 table; `.ai/spikes/3-installed-pwa.md` §7 airplane-mode render, §8 Background Sync
-  flush).
+  flush). **Chunk-level device bar** (S4-F02, L0's decision): BUILD §3's "One merger" row has L0
+  run "the chunk's acceptance command (and its emulator suite, if it has one)" before every merge
+  (also BUILD §6 merge step 2; §4.2 "Gates"), so C11 merges only after its device part ran and
+  passed. A skipped device part (no device up, or `device-busy`, BUILD §5.4.1 D4) leaves C11 not
+  ready; L0 retries it later. A skip is never a pass (`.ai/testing-strategy.md` §2). **How "flush on
+  reconnect" runs** (Q31): the edit is made offline through a test-build bridge call on the outbox's
+  own code path, since no editing UI exists before C14 (residue R4-10); then C0's `online`, and the
+  Background Sync event fired through CDP (`ServiceWorker.dispatchSyncEvent`, BUILD §5.3 "fired
+  through CDP"; §5.4's first device note, which BUILD v51 gives C11). C11 builds that CDP sync
+  trigger for both Playwright and the emulator (deviation D-14). The app is served to the emulator
+  on `localhost` through `adb reverse`, as spike 3 minted its WebAPK (BUILD §5.4 first device note);
+  what serves the bundle and takes the flush there and in the journeys: residue R4-08 (Q29).
 - **Command:** `pnpm test:e2e` (journeys); device part: `pnpm test:device` (BUILD §5.6 device row,
-  emulator through `scripts/avd-run`, L2 device-tester). `pnpm test:device` doesn't exist yet and
-  no item is named as creating it (flag F-07).
+  emulator through `scripts/avd-run`, L2 device-tester). **C11 creates `pnpm test:device`** (Q30;
+  deviation D-14; S4-F09 closed): its device part is the first use; the script's emulator target
+  boots only through `scripts/avd-run` (BUILD §5.4.1 D1) and reports `device-busy` as skipped
+  (D4).
 - **Tier:** 2. **Repos:** `repo:travel-app`.
 - **Depends on:** "C11 needs C0+C2+C3+C10".
 - **Decisions:** `design:D78` (Vite, TS, Preact), `design:D81` (service worker, offline-first,
@@ -385,15 +561,31 @@ spike/10-c10-race` (BUILD §4.5; run in the background); the budget's bite as a 
   durability; Background Sync), `design:D101` (the `github` adapter), `design:D103` (one PUT per
   flush), `design:D104` (device ULID), `design:D111` (no-store, own ETag), `design:D212` (platform
   features behind adapter seams), `build:D2` (emulator as device tier).
-- **Residue:** none.
+- **Residue:** R4-07 (where the shell gets the data repo's coordinates before pairing, C15, and
+  `config.json`, C16; Q28), R4-08 (what serves the bundle and takes the flush; Q29), R4-10 (the
+  offline edit; Q31).
 
 ### C12 · bridge and `trip-drive` completed [design:D196, build:D2]
 
 - **Deliverable:** "bridge + `trip-drive` completed (gestures, notifications, fake camera, the
   native layer adapters and the rest of spike 3's device notes, §5.4)" (BUILD §8 table, C12). The
-  bridge's clock control also patches `Date` in the service worker (BUILD §5.1–5.2).
+  bridge's clock control also patches `Date` in the service worker (BUILD §5.1–5.2). Also C12's
+  (Q6; deviation D-03): the basic verbs `tap` (real hit-testing, no forced clicks), `fill`, `tab`,
+  `back`, `scroll-to`, targets by accessible role and name only (BUILD §5.3), since "`trip-drive`
+  completed" is the row that finishes the verb set and C13 is the first item whose acceptance needs
+  them (browsing a collection); C11 doesn't (R4-10).
 - **Acceptance:** "journey suite runs against C11" (BUILD §8 table). No device part: "its device
-  adapters first run in the pre-tag emulator suite". Gate activated (BUILD §6 deferred table,
+  adapters first run in the pre-tag emulator suite". **What that means** (Q32; deviation D-15): "the
+  journey suite" is C11's journeys (offline render, flush on reconnect, reinstall → same state,
+  BUILD §8 C11 row), replayed through `trip-drive journey <file.yaml>` (BUILD-v2 §5.3) with the
+  completed verbs; and each new Playwright verb is watched taking effect, as C0's world verbs were,
+  by the assertion route BUILD §5.3 gives it: the basic verbs and gestures (`swipe`, `long-press`,
+  `drag`, `pull-to-refresh`, through Playwright touchscreen or CDP `Input.dispatchTouchEvent`) by the
+  `screen` diff after each; notifications through `registration.getNotifications()`; push and
+  periodic sync fired through CDP and seen by their handlers; the fake camera
+  (`--use-fake-device-for-media-stream --use-file-for-fake-video-capture=<qr>.y4m`) by a decoded
+  test QR on a fixture page; `beforeinstallprompt` asserted to fire. The device-side adapters are
+  first run by the pre-tag emulator suite (BUILD §8 C12 row). Gate activated (BUILD §6 deferred table,
   trigger C12): a11y, axe serious+ at the journey checkpoints (bite: a button with no accessible
   name); C12 chooses the checkpoints (BUILD §5.3).
 - **Command:** `pnpm test:e2e`.
@@ -407,11 +599,25 @@ spike/10-c10-race` (BUILD §4.5; run in the background); the budget's bite as a 
 - **Deliverable:** "widget host, layout-as-data, settings layers, tokens, safe route, **generic
   list/detail page**" (BUILD §8 table, C13).
 - **Acceptance:** "a bad layout falls back; `#/safe` works; any collection is browsable" (BUILD §8
-  table). Gate activated (BUILD §6 deferred table, trigger C13): visual snapshots at the journey
+  table). **What each asserts** (Q33), from DESIGN §15.2 "Robustness": a layout that fails
+  validation falls back to the built-in default with a banner; "a `#/safe` boot route loads defaults
+  only", so with a user layout and setting stored, `#/safe` boots with built-in values (face B
+  `layout.instances()` returns the default instances; `state.settings.resolve(key)` names the
+  built-in layer as the winner, BUILD-v2 §5.2); and "a generic list and detail page exists for any
+  registered collection": for every collection registered in the demo's manifest (the built-in
+  manifest, `defaults/manifest.json`, extended by the data's `travel.json`, DESIGN §10.1), its list
+  page shows its records and a record's detail page opens (`screen`). **Also C13's** (Q34; deviation
+  D-16): `registerDefaults` and the plugin entry point (`register(api)`, built-ins through
+  `packages/core-plugins`, DESIGN §10.1, `design:D97`), since default layouts and settings at the
+  built-in level are the first records it loads; settings edited as validated raw JSON (DESIGN §21
+  phase 1 UI foundations); and `trip settings` (C8 hands it here, deviation D-12). Their acceptance:
+  a user-layer setting change made as raw JSON wins over the built-in default, read through face B
+  `state.settings.resolve(key)` (which names the winning layer) and `trip settings --json`; invalid
+  raw JSON is refused with a message and leaves the setting unchanged. Gate activated (BUILD §6 deferred table, trigger C13): visual snapshots at the journey
   checkpoints (bite: a token change); C13 sets the `test:e2e` timed budget (BUILD §5.3).
 - **Command:** `pnpm test:e2e`.
 - **Tier:** 2. **Repos:** `repo:travel-app`.
-- **Depends on:** "C13 needs C11".
+- **Depends on:** "C13 needs C11"; C12 (named here, deviation D-03: browsing needs `tap`).
 - **Decisions:** `design:D140` (design system, CSS-variable tokens), `design:D141` (widget
   contract), `design:D142` (host states, error boundaries, fallback layout), `design:D143` (pages as
   layout data; generic list and detail page), `design:D144` (stable instance IDs), `design:D145`
@@ -427,30 +633,57 @@ spike/10-c10-race` (BUILD §4.5; run in the background); the budget's bite as a 
   `defaults/views/loadout.json`; one trip page, a `QueryList` over the `loadout` View (group by kit),
   ticks, and u/i steppers (setting).
 - **Acceptance:** "journeys: rate 4/5 → op → fold → bundle; **reword a Task's text → its tick
-  survives**" (BUILD §8 table).
+  survives**" (BUILD §8 table). **How "op → fold → bundle" runs in `pnpm test:e2e`** (Q35): the
+  `core` fold against the C2 mock, not real CI (chunk branches are never pushed, BUILD §4.1); the
+  detail is residue R4-09; real CI's fold is shown by C10's sandbox run and the release e2e (plan
+  "End condition"). **How the Task is reworded** (Q36): phase 1 has no Task editing UI, and authored
+  files "may also be edited directly" (DESIGN §13.1, §13.2; `design:D210`), so the journey changes
+  the Task's text in the fixture data, rebuilds the bundle with `trip build` (C10) and serves it as
+  in R4-09; the tick survives because tick targets are typed by the Task's id, not its text
+  (`key: { trip, item: { type: "task", id, … } }`, DESIGN §13.1; `design:D125`). Shown by the trip
+  page's `screen` (the reworded text, ticked) and face B `state.resolvedTrip()` after the new bundle
+  loads.
 - **Command:** `pnpm test:e2e`.
 - **Tier:** 1. **Repos:** `repo:travel-app`.
-- **Depends on:** "C14 needs C6+C10+C13".
+- **Depends on:** "C14 needs C6+C10+C13"; C12 (named here, deviation D-03: "rate 4/5" taps a
+  stepper).
 - **Decisions:** `design:D38` (Views as saved CEL queries), `design:D146` (Views own query,
   ordering, sections; QueryList), `design:D125` (typed tick targets), `design:D33`, `design:D34`,
   `design:D36` (rating key, leaf shape, dimensions), `design:D163` (rating steppers hidden by
   default).
-- **Residue:** none.
+- **Residue:** R4-09 (Q35, Q36).
 
 ### C15 · diagnostics and PAT QR pairing [design:D86, design:D88, design:D102, design:D109]
 
-- **Deliverable:** "diagnostics + PAT QR pairing ([BUILD's PAT payload prefix]; jsQR fallback;
-  fake-camera tested)" (BUILD §8 table, C15; the payload prefix is BUILD §8's C15 row verbatim, left
-  out here because the vocabulary gate refuses it). DESIGN §21 phase 1 diagnostics page: persist
+- **Deliverable:** "diagnostics + PAT QR pairing (`trippat1:` payload; jsQR fallback; fake-camera
+  tested)" (BUILD §8 table, C15). The payload (DESIGN §11.4): `trippat1:` + raw JSON `{v: 1, token,
+expires}`, `expires` the token's expiry date (`YYYY-MM-DD`) or `null`; byte mode, ECC L. **The
+  prefix and the gate** (Q37): the genericness gate checks every tracked file, code included, and
+  splits text into letter runs (`scripts/gates/genericness.mjs`), so the prefix's letters are one
+  token in code too; it is a generic product token and is now in
+  `scripts/gates/genericness.d/vocabulary.txt`. **Also C15's** (Q38; deviation D-17): `trip pair
+--github`, the CLI end of PAT QR pairing (DESIGN §21 phase 1 CLI list; §11.4 "PAT handoff": it
+  prints the QR, and captures the expiry from the `github-authentication-token-expiration` header,
+  which browsers can't read), sharing the payload encoder with the journey's QR fixture. How that
+  fixture passes the secrets gate: residue R4-11. DESIGN §21 phase 1 diagnostics page: persist
   state, unsynced ops, last sync, token expiry, dropped messages.
-- **Acceptance:** "journey: pair via the fake camera" (BUILD §8 table).
-- **Command:** `pnpm test:e2e` (Chrome's fake camera, BUILD §5.3).
+- **Acceptance:** "journey: pair via the fake camera" (BUILD §8 table). **Diagnostics** (Q39;
+  deviation D-17): the diagnostics page shows each of its five fields, read through `screen` and
+  face B `state.diagnostics()` (BUILD-v2 §5.2): persist state (whether storage is persisted, DESIGN
+  §10 "Outbox durability"); unsynced ops (the count rises by one per offline edit and returns to
+  zero after the flush; a delivered op CI quarantined shows as quarantined, not unsynced, DESIGN
+  §13.1); last sync (changes after a flush); token expiry (the paired payload's `expires`, with the
+  warning shown from 14 days before it, DESIGN §11.4, using the bridge's clock); dropped messages
+  (residue R4-12: no transport in v0.1).
+- **Command:** `pnpm test:e2e` (Chrome's fake camera, BUILD §5.3); `pnpm test:cli` for `trip pair
+--github`'s payload (the GitHub call stubbed).
 - **Tier:** 1. **Repos:** `repo:travel-app`.
-- **Depends on:** "C15 needs C13". (Its journey also uses C12's fake camera: flag F-08.)
+- **Depends on:** "C15 needs C13"; C12 (named here, deviation D-03: the journey uses C12's fake
+  camera).
 - **Decisions:** `design:D86` (diagnostics: persisted, unsynced count), `design:D88` (pairing and
   PAT screens refuse framing), `design:D102` (fine-grained PAT on the device), `design:D109` (PAT
   by QR; 401 path; expiry warning).
-- **Residue:** none.
+- **Residue:** R4-07 (pairing writes the source the shell reads), R4-11, R4-12.
 
 ### C16 · Pages deploy and the outside-sends list check [design:D87, design:D89, design:D90, design:D91, design:D93, design:D94, design:D187, design:D213]
 
@@ -458,16 +691,36 @@ spike/10-c10-race` (BUILD §4.5; run in the background); the budget's bite as a 
   (DESIGN §10), empty-config scan, **the outside-sends list file and its check against the CSP
   allowlist** (DESIGN §10.2; v50)" (BUILD §8 table, C16). Re-points C1's CSP-strict test at the
   generated CSP (BUILD §6 deferred table); rewrites stage 0's `pages.yml` (BUILD §6, "Pre-authorized
-  wiring").
+  wiring"). **The repository variables `config.json` reads** (Q40): one JSON variable
+  `TRAVEL_APP_CONFIG`, or per-block variables (DESIGN §10.1 "Built from pipeline variables":
+  `RELAY_URL`, `PUSH_SENDER_URL`, `VAPID_PUBLIC_KEY`, …). The full set and their config keys are in
+  travel-data DEPLOY v12 "`config.json` values": `SOURCE_REPO` → `source: {kind: "github", repo,
+branch: "bundle"}`; `APP_NAME` / `APP_SHORT_NAME` → `app.name` / `app.shortName`;
+  `APP_THEME_COLOR` → `app.themeColor`; `EXTRA_HOSTS` → `extraHosts`; `RELAY_URL` → `relay.url`;
+  `RELAY_TOPIC_ROOT` → `relay.topicRoot`; `PUSH_SENDER_URL` → `push.senderUrl`; `VAPID_PUBLIC_KEY` →
+  `push.vapidPublicKey`; `TRAVEL_APP_CONFIG` overrides them all. Phase 1's are `SOURCE_REPO`,
+  `APP_NAME`, `APP_SHORT_NAME`, `APP_THEME_COLOR` (DEPLOY "Who sets them, and when"); the pre-tag
+  unit prints the `gh` commands that set them. Only the names are generic; the values stay in
+  DEPLOY. The per-config build command's interface: residue R4-13.
 - **Acceptance:** "`dist/version.json` holds `{version, describe, sha, builtAt}` for the built
   commit; the scan passes; a CSP host the list doesn't name fails the build. (The **deployed**
   `version.json` is checked in the pre-tag interactive unit, right after the owner enables Pages and
   sets the variables, stage 6)" (BUILD §8 table). Gates activated (BUILD §6 deferred table, trigger
   C16): CSP/manifest goldens + empty-config scan (bite: a hardcoded host); outside-sends list vs CSP
-  allowlist (bite: a CSP host the list doesn't name).
-- **Command:** `pnpm build`, then read `dist/version.json`; `pnpm test:golden` (BUILD §5.6: CSP
-  and manifest goldens); `scripts/gates/ci-checks` with C16's gates flipped on. The per-config build
-  command is not named in source (flag F-05).
+  allowlist (bite: a CSP host the list doesn't name). **Also C16's acceptance** (deviation D-18):
+  R-04's four bite cases, one per host source (a config key, the `source` adapter's host,
+  `extraHosts`, a plugin host), which stage3 R-04 and R-12 ("Therefore") make part of C16's
+  acceptance (Q41; S4-F11 closed); and the empty-config boot test, "a test also asserts that the app
+  boots and runs the offline loop with no config at all" (DESIGN §10.1 "Enforced"; §21 phase 1
+  Hosting), beside the empty-config scan (Q42). **How the rewritten `pages.yml` is verified before
+  Pages is enabled** (Q42): C16 runs the build `pages.yml` runs (the per-config build with a config
+  assembled from example values, then `dist/version.json`, the CSP and the manifest) in its
+  worktree; its first real run on GitHub is in
+  the interactive pre-tag unit, where Claude re-runs `pages.yml` on `main` after the owner enables
+  Pages and checks the deployed `version.json` names `main`'s sha (BUILD §8 Stage 6 step 2.1).
+- **Command:** the per-config build (R4-13), then read `dist/version.json`; `pnpm test:golden`
+  (BUILD §5.6: CSP and manifest goldens); `pnpm test:e2e` (the empty-config boot test);
+  `scripts/gates/ci-checks` with C16's gates flipped on.
 - **Tier:** 1. **Repos:** `repo:travel-app`.
 - **Depends on:** "C16 needs C11+C13".
 - **Decisions:** `design:D87` (CSP from the host allowlist), `design:D89` (one build per deployment
@@ -475,8 +728,8 @@ spike/10-c10-race` (BUILD §4.5; run in the background); the budget's bite as a 
   `design:D93` (empty-config build and host scan), `design:D94` (branding and manifest from config),
   `design:D187` (relative-path build on any static host), `design:D213` (the outside-sends list
   file; the CSP checked against it).
-- **Residue:** R-04 (hosts no list key names; residue asks for four bite cases, BUILD's row lists
-  one: flag F-09), R-12.
+- **Residue:** R-04 (hosts no list key names; its four bite cases are in the acceptance above),
+  R-12, R4-07 (`config.json`'s `source` fills the default offered at pairing), R4-13.
 
 ---
 
@@ -489,6 +742,7 @@ graph LR
   C3 --> C4 --> C6
   C3 --> C5 --> C6
   C6 --> C7 --> C9 --> C10
+  C7 --> C8 --> C9
   C2
   C0 --> C11
   C2 --> C11
@@ -497,17 +751,21 @@ graph LR
   C0 --> C12
   C11 --> C12
   C11 --> C13
+  C12 --> C13
   C6 --> C14
   C10 --> C14
+  C12 --> C14
   C13 --> C14
+  C12 --> C15
   C13 --> C15
   C11 --> C16
   C13 --> C16
-  C8 -. grows with each core chunk .- C7
 ```
 
-C8 has no named edge; "C8 grows with each core chunk" (drawn dotted). Stage-6 checkpoint: the
-second pre-flight after C11 + C12 + C14.
+BUILD names no edge for C8 ("C8 grows with each core chunk"); C7→C8→C9 is named by this plan
+(deviation D-12), as are C12→C13, C12→C14 and C12→C15 (deviation D-03). Each points backward in
+BUILD's order, so nothing is reordered. Stage-6 checkpoint: the second pre-flight after C11 + C12 +
+C14.
 
 ---
 
@@ -517,49 +775,89 @@ Checked edge by edge against BUILD's order (M1, C0, C1, …, C16), not asserted.
 
 **1. No item needs an artifact a later item produces (named edges).** Every named edge points
 backward in BUILD's order: C0→C1, C1→C3, C3→C4, C3→C5, C4→C6, C5→C6, C6→C7, C7→C9, C9→C10, M1→C10,
-C0/C2/C3/C10→C11, C0/C11→C12, C11→C13, C6/C10/C13→C14, C13→C15, C11/C13→C16. All pass. C2 has no
+C0/C2/C3/C10→C11, C0/C11→C12, C11→C13, C6/C10/C13→C14, C13→C15, C11/C13→C16, and the plan's own
+(deviations D-03, D-12): C7→C8, C8→C9, C12→C13, C12→C14, C12→C15. All pass. C2 has no
 inbound edge and is used first by C11. BUILD's own statement agrees: "No chunk depends on a later
 one: C11's world verbs are C0's on Playwright, and their emulator half is C11's own (v51)".
 
 **2. Artifacts each item uses, traced to an owner:**
 
-| Item     | Needs                                                               | Owner                                                                                                                       | Result                                                              |
-| -------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| C1       | `trip` CLI to host `validate`; demo dataset; Playwright             | C0                                                                                                                          | pass                                                                |
-| C1       | the C1 gate row's "dangling refs; CEL types" in `trip validate`     | refs need C3's loader, CEL types C5 (later)                                                                                 | **flag F-06** (forward, in the gate's text, not in C1's acceptance) |
-| C3       | `trip resolve` command                                              | C0 skeleton (the command name precedes the resolver, C6)                                                                    | pass                                                                |
-| C5       | Legs, Events, Tasks loaded                                          | C3                                                                                                                          | pass                                                                |
-| C7       | "a re-run importer's ops"                                           | the importer is C9 (later); C7's test can use synthetic machine-made ops, and R-09 makes C7 the one that defines the marker | pass, with **flag F-03** on the marker                              |
-| C8       | every core op to wrap                                               | C1–C7; `trip import` is C9, `trip build` C10, `pair --github` in no item (later, or owned by no item)                       | **flag F-04**                                                       |
-| C9       | `trip validate`, ops, CLI                                           | C1, C7, C8                                                                                                                  | pass                                                                |
-| C9       | travel-data `ci-checks` to extend                                   | stage 0 (exists)                                                                                                            | pass                                                                |
-| C10      | `trip-app.sha`, pinned-CLI build, first schema-shaped data          | C9                                                                                                                          | pass                                                                |
-| C10      | `wait-ci` following a superseded run (the concurrency group)        | M1                                                                                                                          | pass                                                                |
-| C10      | sandbox worktree route, `spike-runner`                              | stage 0/2 (exists; BUILD §7.2)                                                                                              | pass                                                                |
-| C11      | seam and world verbs (Playwright half)                              | C0                                                                                                                          | pass                                                                |
-| C11      | GitHub mock                                                         | C2                                                                                                                          | pass                                                                |
-| C11      | bundle to reinstall from                                            | C10                                                                                                                         | pass                                                                |
-| C11      | an offline edit to flush (journey "flush on reconnect")             | `trip-drive` `tap`/`fill` owned by no item before C12, or bridge injection (C0 stub)                                        | **flag F-08**                                                       |
-| C11      | `pnpm test:device`                                                  | no item named                                                                                                               | **flag F-07**                                                       |
-| C12      | C11's app to run journeys against                                   | C11                                                                                                                         | pass                                                                |
-| C12, C13 | `.ai/gates.md` (checkpoint list, budget)                            | stage 5 (BUILD §2 stage 5 "Produces")                                                                                       | pass                                                                |
-| C13      | merge layers for settings/layout                                    | C4 (transitively via C11→C10→…→C4)                                                                                          | pass                                                                |
-| C14      | Views over CEL; resolver's Loadout                                  | C5, C6                                                                                                                      | pass                                                                |
-| C14      | `tap` for "rate 4/5"; journey suite                                 | C12 (earlier; not a named edge)                                                                                             | **flag F-08** (unnamed edge, not forward)                           |
-| C15      | fake camera                                                         | C12 (earlier; not a named edge)                                                                                             | **flag F-08**                                                       |
-| C15      | outbox count, persist state for diagnostics                         | C11 (transitive via C13)                                                                                                    | pass                                                                |
-| C15      | the CLI side of PAT QR (`trip pair --github`, `design:D109`)        | not named in C8 or C15                                                                                                      | **flag F-04**                                                       |
-| C16      | CSP-strict test to re-point                                         | C1                                                                                                                          | pass                                                                |
-| C16      | `pages.yml` to rewrite                                              | stage 0 (exists)                                                                                                            | pass                                                                |
-| Stage 6  | `pnpm test:mutate` (the mutation tool) for the pre-tag mutation run | no item named                                                                                                               | **flag F-07**                                                       |
-| Stage 6  | `scripts/e2e/run`, race test on travel-app `main`                   | C10                                                                                                                         | pass                                                                |
+| Item     | Needs                                                                                       | Owner                                                                                                                        | Result                                     |
+| -------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| C1       | `trip` CLI to host `validate`; demo dataset; Playwright                                     | C0                                                                                                                           | pass                                       |
+| C1       | the C1 gate row's "dangling refs; CEL types" in `trip validate`                             | added by C3 (refs), C5 (CEL types), C6 (`repeat`) as their subjects land (D-06)                                              | pass (was F-06; S4-F08 closed)             |
+| C3       | `trip resolve` command                                                                      | C0 skeleton (the command name precedes the resolver, C6)                                                                     | pass                                       |
+| C5       | Legs, Events, Tasks loaded                                                                  | C3                                                                                                                           | pass                                       |
+| C7       | "a re-run importer's ops"                                                                   | the importer is C9 (later); C7's test uses a synthetic machine-made device; the marker is the importer's device id (L0, Q17) | pass (was F-03; S4-F05 closed; R4-04 open) |
+| C8       | every core op to wrap                                                                       | C1–C7 (edge C7→C8, D-12); `import` C9, `build` C10, `settings` C13, `pair --github` C15                                      | pass (was F-04; S4-F06 closed)             |
+| C9       | `trip validate`, ops, CLI                                                                   | C1, C7, C8                                                                                                                   | pass                                       |
+| C9       | travel-data `ci-checks` to extend                                                           | stage 0 (exists)                                                                                                             | pass                                       |
+| C10      | `trip-app.sha`, pinned-CLI build, first schema-shaped data                                  | C9                                                                                                                           | pass                                       |
+| C10      | `wait-ci` following a superseded run (the concurrency group)                                | M1                                                                                                                           | pass                                       |
+| C10      | sandbox worktree route, `spike-runner`                                                      | stage 0/2 (exists; BUILD §7.2)                                                                                               | pass                                       |
+| C11      | seam and world verbs (Playwright half)                                                      | C0                                                                                                                           | pass                                       |
+| C11      | GitHub mock                                                                                 | C2                                                                                                                           | pass                                       |
+| C11      | bundle to reinstall from                                                                    | C10                                                                                                                          | pass                                       |
+| C11      | an offline edit to flush (journey "flush on reconnect")                                     | a bridge call on the outbox's code path (R4-10); the CDP sync trigger is C11's (D-14)                                        | pass (was F-08; S4-F10 closed; R4-10 open) |
+| C11      | `pnpm test:device`                                                                          | C11 (D-14)                                                                                                                   | pass (was F-07; S4-F09 closed)             |
+| C12      | C11's app to run journeys against                                                           | C11                                                                                                                          | pass                                       |
+| C12, C13 | `.ai/gates.md` (checkpoint list, budget)                                                    | stage 5 (BUILD §2 stage 5 "Produces")                                                                                        | pass                                       |
+| C13      | merge layers for settings/layout                                                            | C4 (transitively via C11→C10→…→C4)                                                                                           | pass                                       |
+| C13      | `tap` to browse a collection                                                                | C12 (edge C12→C13, D-03)                                                                                                     | pass                                       |
+| C14      | Views over CEL; resolver's Loadout                                                          | C5, C6                                                                                                                       | pass                                       |
+| C14      | `tap` for "rate 4/5"; journey suite                                                         | C12 (edge C12→C14, D-03)                                                                                                     | pass (was F-08)                            |
+| C15      | fake camera                                                                                 | C12 (edge C12→C15, D-03)                                                                                                     | pass (was F-08)                            |
+| C15      | outbox count, persist state for diagnostics                                                 | C11 (transitive via C13)                                                                                                     | pass                                       |
+| C15      | the CLI side of PAT QR (`trip pair --github`, `design:D109`)                                | C15 (D-17)                                                                                                                   | pass (was F-04)                            |
+| C16      | CSP-strict test to re-point                                                                 | C1                                                                                                                           | pass                                       |
+| C16      | `pages.yml` to rewrite                                                                      | stage 0 (exists)                                                                                                             | pass                                       |
+| C0       | a runner behind `pnpm test:e2e` (`scripts/test-tier e2e` fails once `tests/e2e/` has files) | C0 (D-02)                                                                                                                    | pass                                       |
+| Stage 6  | `pnpm test:mutate` (the mutation tool) for the pre-tag mutation run                         | stage 5: the mutation floor is a deferred gate, and `stage/5-gates` carries "all of its wiring" (BUILD §6)                   | pass (was F-07; S4-F09 closed)             |
+| Stage 6  | `scripts/e2e/run`, race test on travel-app `main`                                           | C10                                                                                                                          | pass                                       |
 
-**3. DESIGN §21 phase-1 scope with no owning item:** `registerDefaults` and the plugin entry point;
-settings edited as validated raw JSON; a fake `Transport`; CLI `set`, `settings`, `apply-ops`,
-`fmt` as named commands (C8 is "every core op"). Flag F-10.
+**3. DESIGN §21 phase-1 scope with no owning item** (flag F-10, S4-F12): now assigned except one.
+`registerDefaults`, the plugin entry point and raw-JSON settings → C13 (D-16); CLI `set`,
+`apply-ops`, `fmt` → C8 and `settings` → C13 (D-12); schema acceptance of the phase 3 shapes → C1
+(D-07); fold goldens → C7 (D-11); the empty-config boot test → C16 (D-18). **Still owned by no
+item: a fake `Transport`** (DESIGN §21 phase 1 Tests). No v0.1 item uses a transport (MQTT is phase
+2, DESIGN §21), so nothing in v0.1 needs it; S4-F12 stays open for it. (The fake `Source` is C2's
+mock, `design:D196`.)
 
-Result: no forward dependency among named edges; the failures are unnamed edges and artifacts owned
-by no item, all listed in `.ai/prepare/s4-flags-w3.md`.
+Result: no forward dependency among named edges, BUILD's or the plan's; every artifact an item uses
+has an owner, except the fake `Transport`, which no v0.1 item uses.
+
+---
+
+## Deviations from BUILD §8
+
+Each assigns work no BUILD §8 row (or §8 Dependencies paragraph) named to the earliest item that
+first needs it, names a command BUILD left unnamed, or applies an L0 decision (G-PI/3: nothing an
+item needs is owned by no item). None reorders chunks. Run-1 questions: `.ai/prepare/s4-handoff-r1.md`.
+
+| #    | Item(s)            | Deviation                                                                                                        | Reason                                                                                                         |
+| ---- | ------------------ | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| D-01 | C9                 | tier 2, not BUILD §8's 1                                                                                         | L0 (S4-F03): BUILD §4.2 "Tools go up a tier … the CLI … tier 2 at minimum"; C9 adds a CLI command and the pin  |
+| D-02 | C0                 | wires `pnpm test:e2e` to Playwright                                                                              | Q4: C0's world-verb checks are the first `tests/e2e/` files; `scripts/test-tier e2e` fails until wired         |
+| D-03 | C12; C13, C14, C15 | C12 owns `tap`, `fill`, `tab`, `back`, `scroll-to`; edges C12→C13, C12→C14, C12→C15 named                        | Q6: "`trip-drive` completed" finishes the verb set; C13 first needs `tap`; C14, C15 use C12's verbs and camera |
+| D-04 | C0                 | `trip demo --seed N` and a multi-zone trip are C0's                                                              | Q7: BUILD-v2 §5.5's demo data; C5's multi-zone goldens read it                                                 |
+| D-05 | C1                 | the CSP-strict test's command is `pnpm test:e2e`                                                                 | Q8: a Playwright page test is the browser e2e tier (BUILD §5.6)                                                |
+| D-06 | C1, C3, C5, C6     | the `trip validate` gate grows: refs at C3, CEL types at C5, `repeat` at C6                                      | Q9: no gate built "before its subject exists" (BUILD §6, `F-08`)                                               |
+| D-07 | C1                 | owns schema acceptance of the phase 3 shapes                                                                     | Q11: DESIGN §21 phase 1 lists it; C1 owns the schemas                                                          |
+| D-08 | C2                 | contract tests run in `pnpm test` (vitest `unit` project)                                                        | Q12: BUILD §5.6 unit tier; `package.json`                                                                      |
+| D-09 | C3                 | the refusal's command is `trip resolve <newer-schema fixture> --json` (non-zero exit, message in the JSON)       | Q14: agents assert on face output, never log text (BUILD-v2 §5.1)                                              |
+| D-10 | C5                 | time/CEL goldens are `core` golden files in `pnpm test:golden`                                                   | Q16: the golden tier runs any `*.golden.test.ts` (`scripts/test-tier`)                                         |
+| D-11 | C7                 | fold goldens, incl. `state/clock.json`, in `pnpm test:golden`                                                    | Q19: DESIGN §21 phase 1 Tests; C7 builds the fold                                                              |
+| D-12 | C8; C9, C13, C15   | C8's command set named; edges C7→C8→C9; `trip now` and `apply-ops` C8's, `settings` C13's, `pair --github` C15's | Q16, Q20, Q25: C8 is "every core op"; each command goes to the item that builds what it wraps                  |
+| D-13 | C10                | acceptance adds one release-form run of `scripts/e2e/run`                                                        | Q26: stage3 R-10 "Therefore"; otherwise detected only at the pre-tag `red-e2e` stop                            |
+| D-14 | C11                | creates `pnpm test:device` (through `scripts/avd-run`) and the CDP sync trigger                                  | Q30, Q31: C11's device part and flush journey are their first use (BUILD §5.4 first note is C11's)             |
+| D-15 | C12                | acceptance: C11's journeys through `trip-drive journey`, and each new verb watched taking effect                 | Q32: "journey suite runs against C11" had no per-verb observation                                              |
+| D-16 | C13                | owns `registerDefaults`, the plugin entry point, raw-JSON settings, `trip settings`; their acceptance            | Q34: default layouts and settings are the first records loaded through them                                    |
+| D-17 | C15                | owns `trip pair --github`; diagnostics acceptance named                                                          | Q38, Q39: C15 owns PAT QR pairing; the diagnostics page had no criterion                                       |
+| D-18 | C16                | acceptance adds R-04's four bite cases and the empty-config boot test                                            | Q41, Q42: stage3 R-04/R-12 "Therefore"; DESIGN §10.1 "Enforced", §21 Hosting                                   |
+| D-19 | every chunk        | L0 creates each chunk issue with BUILD §4.1's labels; `<n>` is the issue number                                  | Q44: BUILD §4.1 uses one `<n>` in the branch, the `Chunk:` trailer and `Closes #<n>`                           |
+
+Also applied, not a table deviation: the chunk-level device bar (S4-F02; header "Every item's
+gates"; C11), and BUILD's pin rule over R-08's (S4-F01; header "Merge rule").
 
 ---
 
