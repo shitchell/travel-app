@@ -73,3 +73,16 @@ end, legs[{ id, name, zone, start, end }] }] }`, dates `YYYY-MM-DD`. The upcomin
   advisory `unknown command validate` note to every JSON/YAML edit until C1 lands. It doesn't
   block (exit 0, `additionalContext`). C0 doesn't stub `validate` (a stub that passes would be a
   fake validator).
+
+### C0-06 · The root typecheck and lint read `@trip/*` from `src`
+
+- **The choice** (Claude's): the root `tsconfig.json` maps `@trip/*` to
+  `./packages/*/src/index.ts` (`compilerOptions.paths`), so `typecheck` and the type-checked
+  `lint` pass on a fresh checkout before any build (review finding W1). The packages'
+  `tsconfig.build.json` extend `tsconfig.base.json`, and Vite and Vitest don't read `paths`, so
+  builds still resolve each package through its `package.json` exports (`dist`).
+- **Cost if wrong**: Playwright honors the root `paths` too, so an e2e spec that imports `@trip/*`
+  by name loads `src`, not `dist` (today's specs import `src` by relative path anyway). A package
+  whose entry is not `src/index.ts`, or an import of a deeper module path, needs its own `paths`
+  line.
+- **How it is detected**: `typecheck` or `lint` failing on a fresh checkout in CI.
