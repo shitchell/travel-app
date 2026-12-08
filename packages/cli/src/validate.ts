@@ -2,19 +2,22 @@
  * `trip validate` (plan v0.1 C1; design:D74, design:D75, design:D98, design:D3).
  *
  *   trip validate [--json] [--schema-dir <dir>] [--only dialect|data] [--seed N] [--at <iso>] <target>
+ *   trip validate [--json] [--schema-dir <dir>] [--only dialect|data] --file <path>
  *
  * Two checks, in order: the restricted-dialect lint over every schema in the schema dir (DESIGN
  * §10.1), which stops the command when it finds anything; then each `*.json` data file under the
  * target against the schema whose `$id` is the file's `$schema` (residue R3-01). `<target>` is
- * `demo` (`demoFiles`, residue R3-04, R4-19) or a data directory. The checks are core's
+ * `demo` (`demoFiles`, residue R3-04, R4-19) or a data directory; a directory with no data file
+ * is an error (R3-08), and a symlink under it is an error, not followed. `--file` checks one file,
+ * and only if it is a trip data file (`isTripDataFile`, R3-07). The checks are core's
  * (`travel-app:P24`); this module only reads files and formats the result.
  */
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { lintSchemas, validateDocuments } from '@trip/core';
 import type { DataDocument, Finding, SchemaFile } from '@trip/core';
 import { demoFiles } from './demo.js';
-import { readDataDir, readSchemaDir } from './files.js';
+import { readDataDir, readDataFile, readSchemaDir } from './files.js';
 
 /** The repo-root `schema/` (DESIGN §2.5), the same distance from `src/` and `dist/`. */
 export const DEFAULT_SCHEMA_DIR = fileURLToPath(new URL('../../../schema', import.meta.url));
@@ -27,6 +30,8 @@ export interface ValidateOptions {
   seed: number;
   atMs: number;
   target: string | undefined;
+  /** `--file <path>`: one data file instead of a target (residue R3-07). */
+  file: string | undefined;
 }
 
 export interface ValidateReport {
@@ -64,27 +69,91 @@ function parsedSchemas(docs: Record<string, DataDocument>): {
   return { schemas, unread };
 }
 
-function readTarget(opts: ValidateOptions): Record<string, DataDocument> {
-  const { target } = opts;
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+const TRIP_SCHEMA = 'urn:trip:schema:';
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Whether `--file <path>` names a trip data file, one whose `$schema` is a `urn:trip:schema:` id
+ * (residue R3-07). Anything else (`package.json`, `tsconfig.json`, a schema, YAML at C1) is not
+ * checked, so the fast-feedback hook stays quiet on it. A file that isn't JSON counts when its
+ * text declares a trip `$schema`; a file that can't be read counts, so `validate` reports it.
+ */
+export function isTripDataFile(path: string): boolean {
+  if (/\.ya?ml$/i.test(path)) return false;
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch {
+    return true;
+  }
+  try {
+    const value = JSON.parse(text) as unknown;
+    const id = isObject(value) ? value['$schema'] : undefined;
+    return typeof id === 'string' && id.startsWith(TRIP_SCHEMA);
+  } catch {
+    return /"\$schema"\s*:\s*"urn:trip:schema:/.test(text);
+  }
+}
+
+interface Target {
+  documents: Record<string, DataDocument>;
+  /** Problems with the target itself: symlinks not followed, no data files. */
+  problems: Finding[];
+}
+
+function readTarget(opts: ValidateOptions): Target {
+  const { target, file } = opts;
+  if (file !== undefined) {
+    if (!isFile(file)) throw new ValidateInputError(`--file ${file} is not a file`);
+    return { documents: { [file]: readDataFile(file) }, problems: [] };
+  }
   if (target === undefined) throw new ValidateInputError('validate needs a target: demo or a dir');
   if (target === 'demo') {
-    const out: Record<string, DataDocument> = {};
-    for (const [file, value] of Object.entries(demoFiles(opts.seed, opts.atMs))) {
-      out[file] = { ok: true, value };
+    const documents: Record<string, DataDocument> = {};
+    for (const [name, value] of Object.entries(demoFiles(opts.seed, opts.atMs))) {
+      documents[name] = { ok: true, value };
     }
-    return out;
+    return { documents, problems: [] };
   }
   if (!isDirectory(target)) {
     throw new ValidateInputError(`target ${target} is neither demo nor a directory`);
   }
-  return readDataDir(target);
+  const { documents, symlinks } = readDataDir(target);
+  const problems: Finding[] = symlinks.map((link) => ({
+    check: 'data',
+    file: link,
+    path: '',
+    message: 'is a symlink; symlinks under the target are not followed',
+  }));
+  if (Object.keys(documents).length === 0) {
+    // An empty or wrong path must not pass (residue R3-08).
+    problems.push({
+      check: 'data',
+      file: '',
+      path: '',
+      message: `no data files were found under ${target} (only *.json files are read)`,
+    });
+  }
+  return { documents, problems };
 }
 
 /** Runs the checks `opts` asks for and returns the report. */
 export function validate(opts: ValidateOptions): ValidateReport {
   const { schemas, unread } = parsedSchemas(readSchemas(opts.schemaDir));
   // Read the target before checking, so a bad target is a usage error whatever the schemas hold.
-  const documents = opts.only === 'dialect' ? {} : readTarget(opts);
+  const { documents, problems } =
+    opts.only === 'dialect' ? { documents: {}, problems: [] } : readTarget(opts);
 
   if (opts.only !== 'data') {
     const errors: Finding[] = [
@@ -99,6 +168,7 @@ export function validate(opts: ValidateOptions): ValidateReport {
   const found = validateDocuments(schemas, documents);
   const errors: Finding[] = [
     ...unread.map((u) => ({ check: 'data' as const, path: '', ...u })),
+    ...problems,
     ...found.errors,
   ];
   return { ok: errors.length === 0, errors, warnings: found.warnings };

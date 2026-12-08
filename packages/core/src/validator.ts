@@ -114,7 +114,7 @@ function unknownFields(root: unknown, node: unknown, data: unknown, path: string
     const additional = schema['additionalProperties'];
     for (const [key, value] of Object.entries(data)) {
       const at = `${path}/${escape(key)}`;
-      if (props !== undefined && key in props) {
+      if (props !== undefined && Object.hasOwn(props, key)) {
         out.push(...unknownFields(root, props[key], value, at));
       } else if (patterns.some((p) => p.test(key))) {
         continue;

@@ -1,0 +1,10 @@
+{
+  "$schema": "urn:trip:schema:presets",
+  "coast.short": {
+    "extends": null,
+    "kits": null,
+    "bagging": null,
+    "settings": null,
+    "profiles": null
+  }
+}

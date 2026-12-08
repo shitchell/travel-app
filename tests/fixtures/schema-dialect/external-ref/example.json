@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:example",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string" },
+    "x": { "$ref": "https://json-schema.org/draft/2020-12/meta/applicator" }
+  }
+}

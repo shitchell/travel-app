@@ -1,0 +1,11 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-11-harbor-visit": {
+    "name": "Harbor visit",
+    "presets": ["coast.short"],
+    "start": "2026-11-06",
+    "end": "2026-11-12",
+    "bagging": null,
+    "notes": null
+  }
+}

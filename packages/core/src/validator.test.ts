@@ -78,6 +78,27 @@ describe('validateDocuments over the fixtures', () => {
     expect(quiet.warnings).toEqual([]);
   });
 
+  it('warns on data fields named like Object.prototype members (constructor, toString, __proto__)', () => {
+    const record: SchemaFile = {
+      file: 'record.json',
+      schema: {
+        $id: 'urn:trip:schema:record',
+        type: 'object',
+        properties: { $schema: { type: 'string' }, name: { type: 'string' } },
+      },
+    };
+    const value = JSON.parse(
+      '{"$schema":"urn:trip:schema:record","name":"a","constructor":1,"toString":2,"__proto__":{"b":3}}',
+    ) as unknown;
+    const { errors, warnings } = validateDocuments([record], {
+      'a.json': { ok: true, value },
+    });
+    expect(errors).toEqual([]);
+    expect(warnings.map((w) => w.path).sort()).toEqual(
+      ['/__proto__', '/constructor', '/toString'].sort(),
+    );
+  });
+
   it('reports a file that is not JSON, and a schema that does not compile, as errors', () => {
     const bad: SchemaFile = {
       file: 'broken.json',

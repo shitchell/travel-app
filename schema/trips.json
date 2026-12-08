@@ -18,17 +18,26 @@
   "$defs": {
     "trip": {
       "type": "object",
+      "$comment": "Every optional field also takes null, which deletes an inherited key (DESIGN §8).",
       "properties": {
-        "name": { "type": "string" },
-        "presets": { "type": "array", "items": { "type": "string", "x-ref": "presets" } },
+        "name": { "type": ["string", "null"] },
+        "presets": { "type": ["array", "null"], "items": { "type": "string", "x-ref": "presets" } },
         "start": { "type": "string", "format": "date" },
         "end": { "type": "string", "format": "date" },
-        "legs": { "type": "array", "items": { "$ref": "#/$defs/leg" } },
-        "kits": { "type": "array", "items": { "type": "string", "x-ref": "kits" } },
-        "optional_activities": { "type": "array", "items": { "$ref": "#/$defs/optionalActivity" } },
-        "tasks": { "type": "array", "items": { "$ref": "#/$defs/task" } },
-        "bagging": { "type": "object" },
-        "notes": { "type": "string" }
+        "legs": { "type": ["array", "null"], "items": { "$ref": "#/$defs/leg" } },
+        "kits": { "type": ["array", "null"], "items": { "type": "string", "x-ref": "kits" } },
+        "optional_activities": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/optionalActivity" }
+        },
+        "tasks": { "type": ["array", "null"], "items": { "$ref": "#/$defs/task" } },
+        "bagging": { "type": ["object", "null"] },
+        "notes": { "type": ["string", "null"] },
+        "settings": { "type": ["object", "null"] },
+        "profiles": {
+          "type": ["array", "null"],
+          "items": { "type": "string", "x-ref": "profiles" }
+        }
       },
       "patternProperties": {
         "^([+][a-z_]+|[a-z_]+[+*@=-])$": true

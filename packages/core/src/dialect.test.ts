@@ -283,6 +283,88 @@ describe('lintSchemaDialect: the fixed format list (R3-02)', () => {
   });
 });
 
+describe('lintSchemaDialect: $ref is local or a urn:trip:schema id (R3-09)', () => {
+  it.each([
+    '#',
+    '#/$defs/name',
+    '#name',
+    'urn:trip:schema:roles',
+    'urn:trip:schema:roles#/$defs/role',
+    'urn:trip:schema:rating-dimensions#',
+  ])('accepts $ref %s', (ref) => {
+    expect(paths(schema({ properties: { x: { $ref: ref } } }))).toEqual([]);
+  });
+
+  it.each([
+    'https://json-schema.org/draft/2020-12/meta/applicator',
+    'https://json-schema.org/draft/2020-12/schema',
+    'http://json-schema.org/draft-07/schema#',
+    'other.json',
+    'urn:other:schema:roles',
+    'urn:trip:schema:',
+    'urn:trip:schema:Roles',
+    '',
+  ])('flags $ref %j at its pointer', (ref) => {
+    expect(paths(schema({ properties: { x: { $ref: ref } } }))).toEqual(['/properties/x/$ref']);
+  });
+
+  it('flags a $ref that is not a string', () => {
+    expect(paths(schema({ $ref: 7 }))).toEqual(['/$ref']);
+  });
+});
+
+describe('lintSchemaDialect: $schema is the 2020-12 meta-schema', () => {
+  it('accepts the 2020-12 meta-schema at the root and nested', () => {
+    expect(paths(schema({ $defs: { a: { $schema: META, type: 'string' } } }))).toEqual([]);
+  });
+
+  it.each([
+    'http://json-schema.org/draft-07/schema#',
+    'https://json-schema.org/draft/2019-09/schema',
+    'https://json-schema.org/draft/2020-12/schema#',
+    'urn:trip:schema:trips',
+  ])('flags $schema %s', (value) => {
+    expect(paths({ $schema: value, type: 'object' })).toEqual(['/$schema']);
+  });
+
+  it('flags a $schema that is not a string', () => {
+    expect(paths({ $schema: true })).toEqual(['/$schema']);
+  });
+});
+
+describe('lintSchemaDialect: a value that is not a schema where one belongs', () => {
+  it.each([
+    ['items as an array (the draft-07 form)', { items: [{ $dynamicRef: '#a' }] }, '/items'],
+    ['items as a string', { items: 'string' }, '/items'],
+    ['not as null', { not: null }, '/not'],
+    ['additionalProperties as a number', { additionalProperties: 0 }, '/additionalProperties'],
+    ['allOf as an object', { allOf: { type: 'string' } }, '/allOf'],
+    ['an allOf element as a string', { allOf: [{ type: 'string' }, 'string'] }, '/allOf/1'],
+    ['prefixItems element as null', { prefixItems: [null] }, '/prefixItems/0'],
+    ['properties as an array', { properties: [{ type: 'string' }] }, '/properties'],
+    ['$defs as a string', { $defs: 'none' }, '/$defs'],
+    ['a properties entry as a string', { properties: { a: 'string' } }, '/properties/a'],
+    ['a $defs entry as an array', { $defs: { a: [] } }, '/$defs/a'],
+    [
+      'a patternProperties entry as a number',
+      { patternProperties: { '^a': 1 } },
+      '/patternProperties/^a',
+    ],
+  ])('flags %s', (_label, body, pointer) => {
+    expect(paths(schema(body))).toEqual([pointer]);
+  });
+
+  it('flags a root that is neither an object nor a boolean', () => {
+    expect(paths([])).toEqual(['']);
+    expect(paths('schema')).toEqual(['']);
+  });
+
+  it('accepts boolean roots', () => {
+    expect(paths(true)).toEqual([]);
+    expect(paths(false)).toEqual([]);
+  });
+});
+
 describe('lintSchemaDialect: several findings in one schema', () => {
   it('reports every finding, not only the first', () => {
     const s = schema({

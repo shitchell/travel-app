@@ -10,7 +10,17 @@
  * Unknown record fields warn, `x-` fields don't (DESIGN §2.1). Exit 0 clean, 1 on any error,
  * 2 on a usage error.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -198,17 +208,28 @@ describe('trip validate <dir>: invalid data (C1 acceptance: a broken fixture fai
   });
 
   it.each([
-    ['fit-out-of-range', 'catalog/relations.json', '/alt.cord-lengths'],
-    ['strength-unknown', '~demo/relations.json', '/requires.phone-18w'],
-    ['capability-target-bad-threshold', '~demo/relations.json', '/requires.laptop-65w'],
-  ])('%s: exit 1, a data error inside the record', async (name, file, record) => {
+    ['fit-out-of-range', 'catalog/relations.json', '/alt.cord-lengths/fit'],
+    ['strength-unknown', '~demo/relations.json', '/requires.phone-18w/strength'],
+    ['capability-target-bad-threshold', '~demo/relations.json', '/requires.laptop-65w/to/min'],
+  ])('%s: exit 1, a data error at %s', async (name, file, pointer) => {
     const { code, report } = await validate(invalid(name));
     expect(code).toBe(1);
     expect(report.ok).toBe(false);
     const hit = report.errors.find(
-      (e) => e.check === 'data' && e.file === file && e.path.startsWith(record),
+      (e) => e.check === 'data' && e.file === file && e.path === pointer,
     );
     expect(hit, JSON.stringify(report.errors)).toBeDefined();
+  });
+
+  it('a required trip field set to null (start): exit 1, a data error at the start field', async () => {
+    const { code, report } = await validate(invalid('trip-null-start'));
+    expect(code).toBe(1);
+    expect(report.ok).toBe(false);
+    expect(report.errors).toContainEqual(
+      expect.objectContaining({ check: 'data', file: TRIP_FILE, path: `${TRIP}/start` }),
+    );
+    // bagging: null beside it is allowed (DESIGN §8: null deletes the key).
+    expect(report.errors.some((e) => e.path === `${TRIP}/bagging`)).toBe(false);
   });
 
   it('exits 1 without --json too', async () => {
@@ -223,8 +244,23 @@ describe('trip validate <dir>: the phase 3 shapes are accepted (DESIGN §21 phas
     async (shape) => {
       const { code, report } = await validate(valid(shape));
       expectClean(code, report);
+      // Records keep unknown fields, so only the warnings show the shape is declared.
+      expect(report.warnings, JSON.stringify(report.warnings)).toEqual([]);
     },
   );
+});
+
+describe('trip validate <dir>: shapes DESIGN gives (§8, §2.1, §15.2, §15.5)', () => {
+  it.each([
+    ['null-deletes', 'null on an optional trip or preset field (§8: null deletes the key)'],
+    ['vocab-list', 'a vocabulary DESIGN does not shape given as a list of strings'],
+    ['view-params', "a View's params and sections (§15.2)"],
+    ['trip-settings', 'settings and profiles on a trip and a preset (§15.5)'],
+  ])('accepts tests/fixtures/valid/%s (%s), exit 0, no warnings', async (name) => {
+    const { code, report } = await validate(valid(name));
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toEqual([]);
+  });
 });
 
 describe('trip validate <dir>: unknown fields (DESIGN §2.1, design:D3)', () => {
@@ -257,12 +293,166 @@ describe('trip validate <dir>: what is read', () => {
   });
 });
 
+/** A throwaway directory for one test; removed afterwards. */
+function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), 'trip-validate-'));
+  return fn(dir).finally(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+}
+
+describe('trip validate <dir>: a target with no data files is an error', () => {
+  it('an empty directory: exit 1, a data error saying no data files were found', () =>
+    withTempDir(async (dir) => {
+      const { code, report } = await validate(dir);
+      expect(code).toBe(1);
+      expect(report.ok).toBe(false);
+      expect(report.errors).toHaveLength(1);
+      expectFindingShape(report.errors[0] as Finding);
+      expect(report.errors[0]?.check).toBe('data');
+      expect(report.errors[0]?.message).toMatch(/no data files were found/);
+    }));
+
+  it('a directory holding only skipped files (.jsonl, .md): exit 1', () =>
+    withTempDir(async (dir) => {
+      mkdirSync(join(dir, 'ops'));
+      writeFileSync(join(dir, 'ops', '2026-11.jsonl'), '{}\n');
+      writeFileSync(join(dir, 'README.md'), '# notes\n');
+      const { code, report } = await validate(dir);
+      expect(code).toBe(1);
+      expect(report.errors.map((e) => e.message).join('\n')).toMatch(/no data files were found/);
+    }));
+
+  it('exits 1 without --json too', () =>
+    withTempDir(async (dir) => {
+      const res = await run(['validate', dir]);
+      expect(res.code).toBe(1);
+    }));
+});
+
+describe('trip validate <dir>: symlinks are reported, not followed', () => {
+  const brokenTrip = join(invalid('trip-bad-date'), TRIP_FILE);
+
+  it('a symlinked data file: exit 1, an error naming the link', () =>
+    withTempDir(async (dir) => {
+      const data = join(dir, 'data');
+      mkdirSync(data);
+      copyFileSync(join(valid('trip-x-field'), TRIP_FILE), join(data, 'ok.json'));
+      symlinkSync(brokenTrip, join(data, 'linked.json'));
+      const { code, report } = await validate(data);
+      expect(code).toBe(1);
+      expect(report.ok).toBe(false);
+      const hit = report.errors.find((e) => e.file === 'linked.json');
+      expect(hit, JSON.stringify(report.errors)).toBeDefined();
+      expect(hit?.message).toMatch(/symlink/);
+      // Not followed: the broken trip behind the link gives no error of its own.
+      expect(report.errors.some((e) => e.path.endsWith('/start'))).toBe(false);
+    }));
+
+  it('a symlinked directory: exit 1, an error naming the link', () =>
+    withTempDir(async (dir) => {
+      const data = join(dir, 'data');
+      mkdirSync(data);
+      copyFileSync(join(valid('trip-x-field'), TRIP_FILE), join(data, 'ok.json'));
+      symlinkSync(dirname(brokenTrip), join(data, 'more'));
+      const { code, report } = await validate(data);
+      expect(code).toBe(1);
+      const hit = report.errors.find((e) => e.file === 'more');
+      expect(hit, JSON.stringify(report.errors)).toBeDefined();
+      expect(hit?.message).toMatch(/symlink/);
+    }));
+});
+
+describe('trip validate --file <path>: one file (the fast-feedback hook)', () => {
+  const validFile = join(valid('trip-x-field'), TRIP_FILE);
+  const invalidFile = join(invalid('trip-bad-date'), TRIP_FILE);
+
+  it('a valid data file: exit 0, ok, no errors', async () => {
+    const { code, report } = await validate('--file', validFile);
+    expectClean(code, report);
+    expect(report.warnings).toEqual([]);
+  });
+
+  it('an invalid data file: exit 1, a data error at the field, naming the file', async () => {
+    const { code, report } = await validate('--file', invalidFile);
+    expect(code).toBe(1);
+    expect(report.ok).toBe(false);
+    expect(report.errors).toContainEqual(
+      expect.objectContaining({ check: 'data', file: invalidFile, path: `${TRIP}/start` }),
+    );
+  });
+
+  it('an invalid data file without --json: exit 1 and the finding on stdout', async () => {
+    const res = await run(['validate', '--file', invalidFile]);
+    expect(res.code).toBe(1);
+    expect(res.stdout).toContain(`${TRIP}/start`);
+  });
+
+  it.each([
+    ['package.json', join(ROOT, 'package.json')],
+    ['tsconfig.json', join(ROOT, 'tsconfig.json')],
+    ['a schema (its $schema is the meta-schema)', join(ROOT, 'schema', 'trips.json')],
+  ])('%s is not a trip data file: exit 0, nothing on stdout', async (_label, path) => {
+    for (const args of [
+      ['--file', path],
+      ['--json', '--file', path],
+    ]) {
+      const res = await run(['validate', ...args]);
+      expect(res.code, res.stdout + res.stderr).toBe(0);
+      expect(res.stdout).toBe('');
+    }
+  });
+
+  it('a .yaml or .yml file: exit 0, nothing on stdout (C1 reads no YAML)', () =>
+    withTempDir(async (dir) => {
+      for (const name of ['a.yaml', 'b.yml']) {
+        writeFileSync(join(dir, name), '$schema: urn:trip:schema:trips\n');
+        const res = await run(['validate', '--file', join(dir, name)]);
+        expect(res.code).toBe(0);
+        expect(res.stdout).toBe('');
+      }
+    }));
+
+  it('a trip data file that is not JSON: exit 1', () =>
+    withTempDir(async (dir) => {
+      const path = join(dir, 'trips.json');
+      writeFileSync(path, '{ "$schema": "urn:trip:schema:trips", ');
+      const { code, report } = await validate('--file', path);
+      expect(code).toBe(1);
+      expect(report.errors.some((e) => e.file === path && e.check === 'data')).toBe(true);
+    }));
+
+  it('runs the dialect check first: a bad schema dir stops it with dialect errors', async () => {
+    const { code, report } = await validate(
+      '--schema-dir',
+      dialect('dynamic-ref'),
+      '--file',
+      validFile,
+    );
+    expect(code).toBe(1);
+    expect(report.errors.length).toBeGreaterThan(0);
+    for (const e of report.errors) expect(e.check).toBe('dialect');
+  });
+
+  it.each([
+    ['--file with no value', ['--file']],
+    ['--file and a target', ['--file', validFile, 'demo']],
+    ['--file naming no file', ['--file', join(FIXTURES, 'no-such-file.json')]],
+  ])('%s: exit 2', async (_label, args) => {
+    const res = await run(['validate', '--json', ...args]);
+    expect(res.code).toBe(2);
+    const doc = JSON.parse(res.stdout) as { error?: { code?: unknown } };
+    expect(typeof doc.error?.code).toBe('string');
+  });
+});
+
 describe('trip validate --only dialect: the restricted-dialect lint (DESIGN §10.1)', () => {
   it.each([
     ['dynamic-ref', '/properties/child/$dynamicRef'],
     ['dynamic-anchor', '/$defs/node/$dynamicAnchor'],
     ['unknown-keyword', '/properties/start/sortOrder'],
     ['bad-format', '/properties/contact/format'],
+    ['external-ref', '/properties/x/$ref'],
   ])('%s: exit 1, a dialect error at %s', async (name, pointer) => {
     const { code, report } = await validate('--only', 'dialect', '--schema-dir', dialect(name));
     expect(code).toBe(1);

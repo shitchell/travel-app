@@ -16,23 +16,27 @@
   },
   "additionalProperties": {
     "type": "object",
+    "$comment": "Every field is optional and also takes null, which deletes an inherited key (DESIGN §8).",
     "properties": {
       "extends": {
         "anyOf": [
           { "type": "string", "x-ref": "presets" },
-          { "type": "array", "items": { "type": "string", "x-ref": "presets" } }
+          { "type": "array", "items": { "type": "string", "x-ref": "presets" } },
+          { "type": "null" }
         ]
       },
-      "name": { "type": "string" },
-      "presets": { "type": "array", "items": { "type": "string", "x-ref": "presets" } },
-      "start": { "type": "string", "format": "date" },
-      "end": { "type": "string", "format": "date" },
-      "legs": { "type": "array", "items": { "type": "object" } },
-      "kits": { "type": "array", "items": { "type": "string", "x-ref": "kits" } },
-      "optional_activities": { "type": "array" },
-      "tasks": { "type": "array", "items": { "type": "object" } },
-      "bagging": { "type": "object" },
-      "notes": { "type": "string" }
+      "name": { "type": ["string", "null"] },
+      "presets": { "type": ["array", "null"], "items": { "type": "string", "x-ref": "presets" } },
+      "start": { "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }] },
+      "end": { "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }] },
+      "legs": { "type": ["array", "null"], "items": { "type": "object" } },
+      "kits": { "type": ["array", "null"], "items": { "type": "string", "x-ref": "kits" } },
+      "optional_activities": { "type": ["array", "null"] },
+      "tasks": { "type": ["array", "null"], "items": { "type": "object" } },
+      "bagging": { "type": ["object", "null"] },
+      "notes": { "type": ["string", "null"] },
+      "settings": { "type": ["object", "null"] },
+      "profiles": { "type": ["array", "null"], "items": { "type": "string", "x-ref": "profiles" } }
     },
     "patternProperties": {
       "^([+][a-z_]+|[a-z_]+[+*@=-])$": true

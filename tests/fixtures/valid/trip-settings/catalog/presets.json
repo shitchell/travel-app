@@ -1,0 +1,7 @@
+{
+  "$schema": "urn:trip:schema:presets",
+  "coast.short": {
+    "settings": { "todo.prep_horizon_days": 30 },
+    "profiles": ["desk-planning"]
+  }
+}

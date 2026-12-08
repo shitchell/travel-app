@@ -1,0 +1,9 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-11-harbor-visit": {
+    "name": "Harbor visit",
+    "start": null,
+    "end": "2026-11-12",
+    "bagging": null
+  }
+}

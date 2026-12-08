@@ -3,7 +3,13 @@
  * `run` is the whole CLI in-process; `main.ts` wires it to the process for the `trip` bin.
  */
 import { demoDataset, demoText } from './demo.js';
-import { DEFAULT_SCHEMA_DIR, ValidateInputError, validate, validateText } from './validate.js';
+import {
+  DEFAULT_SCHEMA_DIR,
+  ValidateInputError,
+  isTripDataFile,
+  validate,
+  validateText,
+} from './validate.js';
 import type { Only, ValidateOptions } from './validate.js';
 
 /** Package identity for `@trip/cli`. */
@@ -51,7 +57,8 @@ function parseIsoDateTime(value: string): number | undefined {
 const USAGE =
   'usage: trip demo [--json] [--seed N] [--at <iso date-time>]\n' +
   '       trip validate [--json] [--schema-dir <dir>] [--only dialect|data] [--seed N]\n' +
-  '                     [--at <iso date-time>] <demo | data dir>\n';
+  '                     [--at <iso date-time>] <demo | data dir>\n' +
+  '       trip validate [--json] [--schema-dir <dir>] [--only dialect|data] --file <path>\n';
 
 class UsageError extends Error {
   constructor(
@@ -110,6 +117,7 @@ function parseValidateOptions(args: string[]): ValidateOptions {
   let schemaDir = DEFAULT_SCHEMA_DIR;
   let only: Only | undefined;
   let target: string | undefined;
+  let file: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
     if (arg === '--json') continue;
@@ -118,11 +126,12 @@ function parseValidateOptions(args: string[]): ValidateOptions {
       i += used - 1;
       continue;
     }
-    if (arg === '--schema-dir' || arg === '--only') {
+    if (arg === '--schema-dir' || arg === '--only' || arg === '--file') {
       const value = args[i + 1];
       i++;
       if (value === undefined) throw new UsageError('bad-option', `${arg} needs a value`);
       if (arg === '--schema-dir') schemaDir = value;
+      else if (arg === '--file') file = value;
       else if (value === 'dialect' || value === 'data') only = value;
       else throw new UsageError('bad-option', `--only must be dialect or data, not ${value}`);
       continue;
@@ -131,10 +140,13 @@ function parseValidateOptions(args: string[]): ValidateOptions {
     if (target !== undefined) throw new UsageError('bad-option', `unexpected argument ${arg}`);
     target = arg;
   }
-  if (target === undefined && only !== 'dialect') {
+  if (file !== undefined && target !== undefined) {
+    throw new UsageError('bad-option', `--file and a target ${target} can't be used together`);
+  }
+  if (target === undefined && file === undefined && only !== 'dialect') {
     throw new UsageError('missing-target', 'validate needs a target: demo or a data dir');
   }
-  return { schemaDir, only, seed: demo.seed, atMs: demo.atMs, target };
+  return { schemaDir, only, seed: demo.seed, atMs: demo.atMs, target, file };
 }
 
 function runDemo(json: boolean, rest: string[]): RunResult {
@@ -146,6 +158,10 @@ function runDemo(json: boolean, rest: string[]): RunResult {
 
 function runValidate(json: boolean, rest: string[]): RunResult {
   const opts = parseValidateOptions(rest);
+  // `--file` on something that isn't trip data (the hook's every edited JSON file): say nothing.
+  if (opts.file !== undefined && !isTripDataFile(opts.file)) {
+    return { code: 0, stdout: '', stderr: '' };
+  }
   let report;
   try {
     report = validate(opts);

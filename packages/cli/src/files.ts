@@ -37,22 +37,35 @@ export function readSchemaDir(dir: string): Record<string, DataDocument> {
   return out;
 }
 
+/** What `readDataDir` found: the data files, and the symlinks it did not follow. */
+export interface DataDir {
+  documents: Record<string, DataDocument>;
+  symlinks: string[];
+}
+
 /**
  * Every `*.json` file under `dir`, recursively, keyed by its path relative to `dir` with `/`
- * separators. Other files (`.jsonl` op logs, markdown notes) are skipped.
+ * separators. Other files (`.jsonl` op logs, markdown notes) are skipped. Symlinks, to files or
+ * directories, are not followed: each is listed in `symlinks` for the caller to report.
  */
-export function readDataDir(dir: string): Record<string, DataDocument> {
-  const out: Record<string, DataDocument> = {};
+export function readDataDir(dir: string): DataDir {
+  const documents: Record<string, DataDocument> = {};
+  const symlinks: string[] = [];
   const visit = (d: string): void => {
     const entries = readdirSync(d, { withFileTypes: true }).sort((a, b) => byName(a.name, b.name));
     for (const e of entries) {
       const full = join(d, e.name);
-      if (e.isDirectory()) visit(full);
-      else if (e.isFile() && e.name.endsWith('.json')) {
-        out[relative(dir, full).split(sep).join('/')] = readJson(full);
-      }
+      const key = relative(dir, full).split(sep).join('/');
+      if (e.isSymbolicLink()) symlinks.push(key);
+      else if (e.isDirectory()) visit(full);
+      else if (e.isFile() && e.name.endsWith('.json')) documents[key] = readJson(full);
     }
   };
   visit(dir);
-  return out;
+  return { documents, symlinks };
+}
+
+/** One file, parsed or with its read error (`trip validate --file`). */
+export function readDataFile(path: string): DataDocument {
+  return readJson(path);
 }

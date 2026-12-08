@@ -59,3 +59,64 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
 - **Interim formats**: until `ajv-formats` lands, R3-02's four formats are added to Ajv by
   `addFormat` in core (a pattern plus a calendar check for dates); the follow-up may swap them for
   `ajv-formats`' definitions.
+
+## R3-06 · The `provides` entry form `{value, requires_with}` is a guess — medium
+
+- **Proposed Decision**: a Model's `provides` maps a capability to its value, or to an object
+  `{value, requires_with: <cap>}`. Refs: `design:D74`.
+- **Rationale (Claude's)**: DESIGN §3.4 gives "`provides` entries may carry `requires_with:
+<cap>`" with no example of the entry's shape. An object holding the value beside
+  `requires_with` is the smallest form that carries both.
+- **Cost if wrong**: the `provides` shape in `schema/models.json` and the `valid/provides`
+  fixture change; nothing reads the field yet.
+
+## R3-07 · `trip validate --file <path>` checks one file, and only trip data — low
+
+- **Proposed Decision**: `--file <path>` runs the dialect check over the schema dir, then
+  validates that one file against the schema its `$schema` names. A file whose `$schema` is absent
+  or isn't a `urn:trip:schema:` id is not a trip data file: exit 0 with nothing on stdout. A file
+  that isn't JSON counts as trip data when its text declares a `urn:trip:schema:` `$schema`.
+  `.yaml`/`.yml` files exit 0 silently at C1. `--file` with a target, or naming no file, is a usage
+  error (exit 2). Refs: `design:D76`.
+- **Rationale (Claude's)**: `.claude/hooks/fast-feedback.sh` calls `trip validate --file <f>` on
+  every edited `*.json`/`*.yaml`, so it must stay quiet on `package.json`, `tsconfig.json` (which
+  may hold comments) and the schemas themselves, and speak only on trip data. C1 reads no YAML.
+- **Cost if wrong**: the hook stays quiet on a file it should check; the check itself is
+  `validate`'s, so only `isTripDataFile` changes.
+
+## R3-08 · A data target with no data file is an error — low
+
+- **Proposed Decision**: `trip validate <dir>` on a directory with no `*.json` data file (empty,
+  or holding only skipped files such as `.jsonl` and `.md`) reports a `data` error saying no data
+  files were found, and exits 1. A symlink under the target is reported as a `data` error and not
+  followed. Refs: `design:D75`.
+- **Rationale (Claude's)**: a wrong path or an emptied fixture directory would otherwise pass, and
+  a symlink skipped in silence lets an invalid record through.
+- **Cost if wrong**: a caller that validates an empty directory on purpose sees exit 1.
+
+## R3-09 · `$ref` is restricted to local refs and `urn:trip:schema:` ids — medium
+
+- **Proposed Decision**: the restricted-dialect lint allows a `$ref` only if it is local (`#…`) or
+  names a `urn:trip:schema:<name>` id, with an optional `#…` fragment; any other value is a
+  dialect finding at the `$ref`'s pointer. The lint also reports a `$schema` other than
+  `https://json-schema.org/draft/2020-12/schema` and any non-schema value in a schema position.
+  Refs: `design:D98`.
+- **Rationale (Claude's)**: Ajv 2020 carries the 2020-12 meta-schemas, which use
+  `$dynamicRef`/`$dynamicAnchor`; a `$ref` to one brings dynamic-ref evaluation back in while the
+  lint reports nothing. The schema-dialect gate runs only the lint (no Ajv meta-schema check), so
+  the lint must catch malformed schemas itself.
+- **Cost if wrong**: a schema needing an outside `$ref` is refused; allowing it is a stage-3
+  design change.
+
+## The first implementer's calls (C1, before review)
+
+Claude's calls where DESIGN gives no rule, listed so a later unit can confirm or change them:
+
+- Instants are plain strings, not `format: date-time`: DESIGN's own `2026-11-08T17:40+08:00` has
+  no seconds, which RFC 3339's `date-time` requires.
+- ULIDs are checked as `^[0-9A-Z]{26}$`.
+- The phrases language-tag pattern excludes `tr`, because DESIGN §6.2 puts translations under
+  `tr`.
+- Trips require `start` and `end`; legs require `location` and `from`.
+- Unknown-field warnings fire only where a schema declares `properties`; a schema with no
+  `properties` makes no claim about fields.
