@@ -49,16 +49,64 @@ export async function readToken(page: Page): Promise<string | null> {
   return page.evaluate(() => (window as unknown as BridgeWindow).__trip.token.get());
 }
 
-/** Whether a same-origin fetch of the fixture's /ping resource succeeds. */
-export async function pingOk(page: Page): Promise<boolean> {
+export interface PingResult {
+  /** The `n` query value this fetch sent (unique per call). */
+  n: string;
+  ok: boolean;
+  /** The response's `x-trip-via` header (`sw` when the blank page's worker forwarded it). */
+  via: string | null;
+}
+
+/** Fetches /ping with a fresh `n` and reports whether it succeeded and which way it came. */
+export async function ping(page: Page): Promise<PingResult> {
   return page.evaluate(async () => {
+    const n = crypto.randomUUID();
     try {
-      const res = await fetch(`/ping?n=${String(Math.random())}`, { cache: 'no-store' });
-      return res.ok;
+      const res = await fetch(`/ping?n=${n}`, { cache: 'no-store' });
+      return { n, ok: res.ok, via: res.headers.get('x-trip-via') };
     } catch {
-      return false;
+      return { n, ok: false, via: null };
     }
   });
+}
+
+/** The `n` of each /ping the controlling service worker has forwarded, in order. */
+export async function workerPings(page: Page): Promise<(string | null)[]> {
+  return page.evaluate(async () => {
+    const controller = navigator.serviceWorker.controller;
+    if (controller === null) throw new Error('the page has no controlling service worker');
+    const channel = new MessageChannel();
+    const reply = new Promise<(string | null)[]>((resolve) => {
+      channel.port1.onmessage = (event: MessageEvent<(string | null)[]>) => {
+        resolve(event.data);
+      };
+    });
+    controller.postMessage({ type: 'c0:pings' }, [channel.port2]);
+    return reply;
+  });
+}
+
+/** The id the blank page's service worker stamped at `install`, or null when none is stored. */
+export async function installId(page: Page): Promise<string | null> {
+  return page.evaluate(async () => {
+    const res = await caches.match('/c0-install-id', { cacheName: 'c0-sw-install' });
+    return res === undefined ? null : res.text();
+  });
+}
+
+export interface RegistrationInfo {
+  scope: string;
+  activeScriptURL: string | null;
+}
+
+/** The origin's service worker registrations, as seen from the page. */
+export async function registrations(page: Page): Promise<RegistrationInfo[]> {
+  return page.evaluate(async () =>
+    (await navigator.serviceWorker.getRegistrations()).map((r) => ({
+      scope: r.scope,
+      activeScriptURL: r.active?.scriptURL ?? null,
+    })),
+  );
 }
 
 const DB = 'c0-test-db';

@@ -23,6 +23,8 @@ test.describe('session screen()', () => {
       const first = await s.screen();
       expect(first).toContain('main "blank"');
       expect(first).not.toBe('(no change)');
+      // The whole tree, verbatim: not a diff against an empty tree.
+      expect(first).toBe(await s.page.locator(':root').ariaSnapshot());
     } finally {
       await s.close();
     }
@@ -59,6 +61,36 @@ test.describe('session screen()', () => {
       const diff = await s.screen();
       expect(diffLines(diff, '+', 'button "Go"').length).toBe(1);
       expect(diff).not.toBe('(no change)');
+    } finally {
+      await s.close();
+    }
+  });
+
+  test('screen: a diff prints only changed lines, each "+ " or "- ", leaving a kept paragraph out', async ({
+    browser,
+    baseURL,
+  }) => {
+    const s = await openSession({ browser, baseURL: requireBaseURL(baseURL) });
+    try {
+      await waitForBlankReady(s.page);
+      await s.page.evaluate(() => {
+        const p = document.createElement('p');
+        p.textContent = 'Stay';
+        document.querySelector('main')?.append(p);
+      });
+      const withStay = await s.screen();
+      expect(withStay).toContain('paragraph: Stay');
+      await s.page.evaluate(() => {
+        const b = document.createElement('button');
+        b.textContent = 'Go';
+        document.querySelector('main')?.append(b);
+      });
+      const diff = await s.screen();
+      expect(diff).not.toBe('(no change)');
+      const out = diff.split('\n');
+      expect(out.filter((l) => !l.startsWith('+ ') && !l.startsWith('- '))).toEqual([]);
+      expect(out.filter((l) => l.includes('paragraph: Stay'))).toEqual([]);
+      expect(diffLines(diff, '+', 'button "Go"').length).toBe(1);
     } finally {
       await s.close();
     }
