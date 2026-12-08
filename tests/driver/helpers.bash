@@ -23,6 +23,7 @@ common_setup() {
     # The transcript fallback reads ${CLAUDE_CONFIG_DIR:-~/.claude}: never the developer's own.
     export CLAUDE_CONFIG_DIR="$BATS_TEST_TMPDIR/claude-config"
     unset TRIP_DRIVER
+    unset -f claude # a user's exported wrapper must never run from the scratch dirs
     PIDS=()
     cd "$REPO"
     git init -q -b main

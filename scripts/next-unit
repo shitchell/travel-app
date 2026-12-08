@@ -66,6 +66,9 @@
 # Exit: 0 stopped on request, before an interactive unit, or on finding a session · 1 a stop
 # condition · 2 usage, or a refusal to start.
 set -uo pipefail
+# A user's exported `claude` shell function reaches this script through the environment; the
+# driver runs the CLI itself (one such wrapper rewrites ~/.claude.json on every call).
+unset -f claude 2>/dev/null
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
@@ -472,7 +475,8 @@ check_run() {
 
 # jq definitions shared by check_run and transcript_results. results: an array of stream (or
 # transcript) events -> {tool_use_id: result text}, the first one per id. classify: a result
-# text -> {guard, text}, `text` being its first 120 characters on one line.
+# text -> {guard, text}, `text` being its first 120 characters on one line, each run of control
+# characters (CR, LF, ESC, ...) a single space.
 jq_results='
     def results: reduce (.[] | .message.content[]?
             | select(type == "object" and .type == "tool_result" and (.tool_use_id | type) == "string")) as $c
@@ -480,14 +484,15 @@ jq_results='
              .[$c.tool_use_id] = (if ($c.content | type) == "string" then $c.content
                                   else ([$c.content[]? | .text? // empty | strings] | join("\n")) end) end);
     def classify: {guard: ((capture("\\[guard:(?<g>[^\\]]+)\\]") | .g) // null),
-                   text: (gsub("[\\r\\n]+"; " ") | .[0:120])};
+                   text: (gsub("[\\x00-\\x1f\\x7f]+"; " ") | .[0:120])};
 '
 # display: a tool input as one line: the command for Bash, the file_path for file tools, else
-# compact JSON; cut to 200 characters.
+# compact JSON; each run of control characters (CR, LF, ESC, ...) a single space; cut to 200
+# characters.
 jq_display='
     def display: (if type == "object" and (.command | type) == "string" then .command
                   elif type == "object" and (.file_path | type) == "string" then .file_path
-                  else tojson end) | gsub("\\r?\\n"; "\\n") | .[0:200];
+                  else tojson end) | gsub("[\\x00-\\x1f\\x7f]+"; " ") | .[0:200];
 '
 
 # transcript_results <session id> <json array of tool_use_ids>: prints {id: {guard, text}} for
@@ -511,8 +516,8 @@ transcript_results() {
 }
 
 # log_plain <log>: appends the run's plain refusals ($plain) to $denials_log, one dated section
-# per run, creating the file with its header when missing. A write failure only warns: the
-# refusals stay in the run's own log.
+# per run, creating the file with its header when missing. A write failure warns and returns
+# non-zero (it doesn't stop the driver by itself): the refusals stay in the run's own log.
 log_plain() {
     local lines
     lines=$(jq -r '.[] | "- \(.tool): \(.input) -> \(.text // "(no tool result found)")"' <<<"$plain") ||
@@ -521,7 +526,7 @@ log_plain() {
         [[ -s $denials_log ]] || printf '%s\n' "# Driver denials" "" \
             "Plain permission refusals (no allow rule matched, so the command never ran) from headless L0 runs, logged by scripts/next-unit: a run that made progress goes on, one that made none stops the driver. One section per run; review them for missing allow rules. Not tracked by git; safe to delete." ""
         printf '## %s run %s: %s\n\n%s\n\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$run_n" "$1" "$lines"
-    } >>"$denials_log" || say "warning: couldn't write $denials_log"
+    } >>"$denials_log" || { say "warning: couldn't write $denials_log"; return 1; }
 }
 
 # expected <agents|skills>: the project's own, as a JSON array.
@@ -649,7 +654,8 @@ while :; do
     check_run "$log"
     k=$(jq length <<<"$plain") || finish 1 "couldn't count the run's plain refusals (jq failed)" "See $log."
     # Logged before the STATE.md re-read, so a stop recorded there never loses them.
-    ((k > 0)) && log_plain "$log"
+    logged=true
+    ((k > 0)) && { log_plain "$log" || logged=false; }
     read_state
 
     np=false
@@ -659,7 +665,8 @@ while :; do
     # progress goes on, with one summary line.
     if ((k > 0)); then
         $np && finish 1 "L0 run: a denial not from a guard hook (a missing allow rule?) in a run that made no progress: $(jq -r '.[0] | "\(.tool) \(.input)"' <<<"$plain")" \
-            "Its plain refusals are in $denials_log; see $log."
+            "$(if $logged; then echo "Its plain refusals are in $denials_log; see $log."
+               else echo "Couldn't write $denials_log; its plain refusals are in the run log $log."; fi)"
         say "L0 run $run_n: $k plain permission refusal(s), logged to .ai/driver-denials.md"
     fi
     if $np; then

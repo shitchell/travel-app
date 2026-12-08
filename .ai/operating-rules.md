@@ -262,8 +262,10 @@ don't read it or act on it. A plain refusal in a run that made no progress stops
 (BUILD §3.1, as amended by chunk s4-headless-perms). Use the allowed shapes and don't try variants
 of a denied command. Prefer one command per call; `git -C <dir>` over `cd <dir> && git`; `jq` over
 `python3 -c` or `node -e`; `git commit -F -` with a heredoc over a message file outside the
-repos; and no `for`/`while` loops, `$var`, `$?` or `mktemp` (the permission system can't check
-them, so it refuses them). Call `scripts/…` by its path in your own worktree.
+repos; no `for`/`while` loops, `$var` or `$?` (the permission system can't check them, so it
+refuses them); and no `mktemp` or interpreters (no allow rule, on purpose). Run scripts as
+`cd <your worktree> && scripts/…`; only `scripts/gates/ci-checks` and `validate-report.mjs` are
+allowed by absolute worktree path.
 _Caught by:_ the driver's stop conditions (BUILD §3.1) and its `.ai/driver-denials.md` log.
 
 **I need to open an interactive session while the driver runs.**

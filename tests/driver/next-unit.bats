@@ -88,6 +88,20 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [ "$(claude_runs)" -eq 0 ]
 }
 
+@test "an exported claude shell function is never called: the driver runs the CLI itself" {
+    # A user's exported `claude` wrapper reaches every bash script through the environment; one
+    # that rewrites ~/.claude.json per cwd, run from many parallel test dirs, emptied it.
+    state
+    scenario "$ends_interactive"
+    claude() { : >"$STUB_DIR/function-called"; command claude "$@"; }
+    export -f claude
+    run "$ROOT/scripts/next-unit"
+    unset -f claude
+    [ "$status" -eq 0 ]
+    [ "$(claude_runs)" -eq 1 ]
+    [ ! -e "$STUB_DIR/function-called" ]
+}
+
 @test "an interactive unit next: stops before it with one push" {
     state "interactive pre-tag device run"
     run "$ROOT/scripts/next-unit"
@@ -412,7 +426,8 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     grep -qi "safe to delete" "$REPO/$DENIALS_LOG_NAME"
     log1=$(run_log 1)
     [ "$(grep -cF -- "$log1" "$REPO/$DENIALS_LOG_NAME")" -eq 1 ]
-    grep -F -- "$log1" "$REPO/$DENIALS_LOG_NAME" | grep -qE '20[0-9]{2}-?[01][0-9]-?[0-3][0-9]' # dated
+    # Dated: the heading itself carries the UTC timestamp (the log path's own date doesn't count).
+    grep -E '^## 20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-9]{2}:[0-9]{2}:[0-9]{2}Z run 1: ' "$REPO/$DENIALS_LOG_NAME" | grep -qF -- "$log1"
     grep -F -- "ls /etc" "$REPO/$DENIALS_LOG_NAME" | grep -F "Bash" | grep -qF "Permission to use Bash has been denied."
     (($(line_of "ls /etc") > $(line_of "$log1")))
     ! grep -qF -- "$(run_log 2)" "$REPO/$DENIALS_LOG_NAME" # run 2 had none: no section
@@ -437,7 +452,8 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [ -n "$h1" ] && [ -n "$h2" ]
     ((h1 < $(line_of "ls one") && $(line_of "ls one") < h2))
     ((h2 < $(line_of "ls two") && h2 < $(line_of "two/b.txt")))
-    grep -F -- "$(run_log 2)" "$REPO/$DENIALS_LOG_NAME" | grep -qE '20[0-9]{2}-?[01][0-9]-?[0-3][0-9]'
+    grep -E '^## 20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-9]{2}:[0-9]{2}:[0-9]{2}Z run 1: ' "$REPO/$DENIALS_LOG_NAME" | grep -qF -- "$(run_log 1)"
+    grep -E '^## 20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-9]{2}:[0-9]{2}:[0-9]{2}Z run 2: ' "$REPO/$DENIALS_LOG_NAME" | grep -qF -- "$(run_log 2)"
     [ "$(grep -cE 'L0 run 2: 2 plain permission refusal.*\.ai/driver-denials\.md' <<<"$output")" -eq 1 ]
 }
 
@@ -465,6 +481,36 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     grep -qF "long long long long" "$f"
     # A sane length: no line near the 5000-char input.
     [ "$(awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }' "$f")" -le 1000 ]
+}
+
+@test "denials log: control characters (CR, ESC) in the tool input and result text don't reach the log" {
+    state
+    cr=$'\r' esc=$'\e'
+    scenario 1 'init; canary
+        deny t2 Bash "{\"command\":\"echo one\\rFAKE\\u001b[2K echo two\"}" "denied'"$cr"'RETURNED'"$esc"'[31mESCAPED"
+        progress; result "r1"'
+    scenario 2 "$ends_interactive"
+    run "$ROOT/scripts/next-unit"
+    [ "$status" -eq 0 ]
+    f=$REPO/$DENIALS_LOG_NAME
+    cat -v "$f"
+    # The input and the result text stay on the refusal's one line, minus the control characters.
+    grep -F "echo one" "$f" | grep -F "FAKE" | grep -F "echo two" | grep -F "RETURNED" | grep -qF "ESCAPED"
+    ! grep -q "$cr" "$f"
+    ! grep -q "$esc" "$f"
+}
+
+@test "denials log: when it can't be written, the no-progress stop says so and points at the run log" {
+    state
+    mkdir -p "$REPO/$DENIALS_LOG_NAME" # a directory: the append fails
+    scenario 'init; canary; deny t2 Edit "{\"file_path\":\"docs/x.md\"}" "Permission to use Edit has been denied."; result "r"'
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $(pushes) == "${NP_TITLE}Edit"* ]]
+    [ "$(push_count)" -eq 1 ]
+    [[ $output == *"Couldn't write $REPO/$DENIALS_LOG_NAME; its plain refusals are in the run log $(run_log 1)."* ]]
+    [[ $output != *"Its plain refusals are in"* ]]
 }
 
 @test "denials: the same guard denial twice in a row stops; ordinary guard denials don't" {
