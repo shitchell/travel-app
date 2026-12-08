@@ -80,6 +80,20 @@ good_row() { echo "| $1 | style drift | eslint exits 0 | formatting | one run | 
     [ "${lines[${#lines[@]} - 1]}" = "roster-fields: 5 row(s) in 1 table(s); 5 finding(s)" ]
 }
 
+@test "placeholders in emphasis or code marks, lower case, with a dot, an en dash or n/a count as empty" {
+    printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$HEADER" \
+        '| a | **TBD** | m | o | c | l |' \
+        '| b | d | _—_ | o | c | l |' \
+        '| c | d | m | `tbd` | c | l |' \
+        '| d | d | m | o | TODO. | l |' \
+        '| e | d | m | o | c | – |' >gates.md
+    printf '%s\n' '| f | d | m | o | c | n/a |' >>gates.md
+    run "$GATE" gates.md
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [ "${lines[${#lines[@]} - 1]}" = "roster-fields: 6 row(s) in 1 table(s); 6 finding(s)" ]
+}
+
 @test "a cell that says FLAG is a finding" {
     printf '%s\n%s\n' "$HEADER" '| lint | style drift | eslint exits 0 | FLAG: restate | one run | fix the code |' >gates.md
     run "$GATE" gates.md

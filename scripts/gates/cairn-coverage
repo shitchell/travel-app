@@ -5,7 +5,8 @@
 # scripts/gates/cairn-coverage.d/no-refs.txt (one id per line; `#` comments and blank lines are
 # ignored), which only shrinks:
 #   - a W013 id not in the register is a finding (add its refs);
-#   - a register id with no W013 any more is a finding (remove it from the register).
+#   - a register id with no W013 any more is a finding (remove it from the register);
+#   - an id in the register that the base's register didn't hold is a finding (it only shrinks).
 # W012 warnings (identifiers not referenced by any GVP element) are out of scope.
 #
 # Exit: 0 no findings · 1 findings, or cairn failed · 2 setup error (no cairn, no register).
@@ -41,6 +42,26 @@ mapfile -t new < <(LC_ALL=C comm -23 <(printf '%s\n' "${found[@]}" | grep -v '^$
 mapfile -t stale < <(LC_ALL=C comm -13 <(printf '%s\n' "${found[@]}" | grep -v '^$') \
     <(printf '%s\n' "${listed[@]}" | grep -v '^$'))
 
+# The register only shrinks: an id in it now that the base's register didn't hold is a finding.
+# The base is ci-checks' tightening base: the merge-base with origin/main, or HEAD^1 on main.
+# With no base, or a base with no register yet, there is nothing to compare.
+base=''
+head=$(git rev-parse --verify --quiet HEAD) || head=''
+if om=$(git rev-parse --verify --quiet origin/main) && [[ -n $head && $om != "$head" ]]; then
+    base=$(git merge-base HEAD origin/main 2>/dev/null) || base=''
+fi
+[[ -n $base ]] || base=$(git rev-parse --verify --quiet HEAD^1) || base=''
+added=()
+if [[ -n $base ]] && base_register=$(git show "$base:$register" 2>/dev/null); then
+    mapfile -t base_listed < <(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' <<<"$base_register" |
+        grep -v '^$' | LC_ALL=C sort -u)
+    mapfile -t added < <(LC_ALL=C comm -23 <(printf '%s\n' "${listed[@]}" | grep -v '^$') \
+        <(printf '%s\n' "${base_listed[@]}" | grep -v '^$'))
+fi
+
+for id in "${added[@]}"; do
+    echo "$id: added to the register since the base (it only shrinks: give the decision refs)"
+done
 for id in "${new[@]}"; do
     echo "$id: a decision with no refs (add its refs; the register only shrinks)"
 done
@@ -51,4 +72,4 @@ done
 echo "cairn-coverage: ${#found[@]} decision(s) without refs, ${#listed[@]} in the register;" \
     "${#new[@]} new, ${#stale[@]} stale"
 
-((${#new[@]} + ${#stale[@]} == 0))
+((${#new[@]} + ${#stale[@]} + ${#added[@]} == 0))

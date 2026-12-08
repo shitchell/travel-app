@@ -17,7 +17,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const FIELDS = ['Defends against', 'Met when', 'Out of scope', 'Cap', 'Legal move'];
-const PLACEHOLDERS = new Set(['-', '—', 'TBD', 'TODO', '?']);
+// Compared after dropping * _ and backticks and trailing dots, case-insensitively (so `**TBD**`,
+// `_—_` and `tbd.` are placeholders too).
+const PLACEHOLDERS = new Set(['-', '—', '–', 'tbd', 'todo', '?', 'n/a']);
+const bare = (cell) =>
+  cell
+    .replace(/[*_`]/g, '')
+    .replace(/[.\s]+$/, '')
+    .trim()
+    .toLowerCase();
 const FLAG = /\bFLAG\b/;
 const NOT_RESTATED = 'not restated in v51';
 
@@ -111,7 +119,7 @@ for (let i = 0; i + 1 < lines.length; i++) {
     for (const [f, c] of col) {
       if (c < 0) continue;
       const v = (row[c] ?? '').trim();
-      if (v === '' || PLACEHOLDERS.has(v)) {
+      if (bare(v) === '' || PLACEHOLDERS.has(bare(v))) {
         findings.push(`${shown}:${j + 1}: ${name}: '${f}' is empty`);
       } else if (FLAG.test(v)) {
         findings.push(`${shown}:${j + 1}: ${name}: '${f}' says FLAG`);

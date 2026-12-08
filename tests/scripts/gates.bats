@@ -93,6 +93,17 @@ RUN   test:e2e: pnpm run -s test:e2e'
     [[ $output == *"made-up"* ]]
 }
 
+@test "ci-checks: a gate entry that isn't an object with a boolean active is an error" {
+    jq '.gates["a11y"] = false' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    run scripts/gates/ci-checks --list
+    [ "$status" -eq 2 ]
+    [[ $output == *'boolean "active": a11y'* ]]
+    jq '.gates["a11y"] = {active: "no", until: "C12"}' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    run scripts/gates/ci-checks --list
+    [ "$status" -eq 2 ]
+    [[ $output == *'boolean "active": a11y'* ]]
+}
+
 @test "ci-checks: removing a gate's entry from gates-active.json is an error" {
     jq 'del(.gates["cairn-coverage"])' .ai/gates-active.json >g && mv g .ai/gates-active.json
     run scripts/gates/ci-checks --list

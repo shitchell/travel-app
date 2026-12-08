@@ -167,3 +167,63 @@ register() {
     grep -qxF 'design:D98: a decision with no refs (add its refs; the register only shrinks)' <<<"$output"
     grep -qxF 'build:D1: has refs now; remove it from scripts/gates/cairn-coverage.d/no-refs.txt' <<<"$output"
 }
+
+# The register only shrinks against the base (the merge-base with origin/main, or HEAD^1 on main),
+# the rule ci-checks uses for gates-active.json.
+commit_register() {
+    git add -A
+    git commit -q -m "$1" --no-verify
+}
+
+@test "cairn-coverage: an id added to the register since the base fails, even with a matching W013" {
+    canned_w013 design:D12
+    register design:D12
+    commit_register "register at the base"
+    canned_w013 design:D12 design:D99
+    register design:D12 design:D99
+    commit_register "an id added"
+    run scripts/gates/cairn-coverage
+    echo "$output"
+    [ "$status" -eq 1 ]
+    grep -qxF 'design:D99: added to the register since the base (it only shrinks: give the decision refs)' <<<"$output"
+}
+
+@test "cairn-coverage: an id added only in the working tree fails too" {
+    canned_w013 design:D12
+    register design:D12
+    commit_register "register at the base"
+    commit_register "a second commit" || git commit -q --allow-empty -m second --no-verify
+    canned_w013 design:D12 design:D99
+    register design:D12 design:D99
+    run scripts/gates/cairn-coverage
+    echo "$output"
+    [ "$status" -eq 1 ]
+    grep -qxF 'design:D99: added to the register since the base (it only shrinks: give the decision refs)' <<<"$output"
+}
+
+@test "cairn-coverage: removing an id from the register since the base passes" {
+    canned_w013 design:D12 build:D3
+    register design:D12 build:D3
+    commit_register "register at the base"
+    canned_w013 design:D12
+    register design:D12
+    commit_register "build:D3 got refs"
+    run scripts/gates/cairn-coverage
+    echo "$output"
+    [ "$status" -eq 0 ]
+}
+
+@test "cairn-coverage: an origin/main base is used when it exists and isn't HEAD" {
+    canned_w013 design:D12
+    register design:D12
+    commit_register "register on main"
+    git update-ref refs/remotes/origin/main HEAD
+    git commit -q --allow-empty -m "between" --no-verify
+    canned_w013 design:D12 design:D99
+    register design:D12 design:D99
+    commit_register "an id added two commits after origin/main"
+    run scripts/gates/cairn-coverage
+    echo "$output"
+    [ "$status" -eq 1 ]
+    grep -qxF 'design:D99: added to the register since the base (it only shrinks: give the decision refs)' <<<"$output"
+}
