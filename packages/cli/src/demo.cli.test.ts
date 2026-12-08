@@ -226,6 +226,37 @@ describe('trip --json: errors', () => {
     expect(typeof doc.error.message).toBe('string');
   });
 
+  it.each([
+    '2026-02-31T00:00Z',
+    '2026-04-31T00:00Z',
+    '2027-02-29T00:00Z',
+    '2026-13-01T00:00Z',
+    '2026-00-10T00:00Z',
+    '2026-01-00T00:00Z',
+    '2026-01-01T24:00Z',
+    '2026-01-01T00:60Z',
+    '2026-01-01T00:00:60Z',
+    '2026-01-01T00:00+24:00',
+    '2026-01-01T00:00-01:60',
+  ])('rejects the impossible --at %s with code 2 and bad-option (no roll-over)', async (at) => {
+    const res = await run(['demo', '--json', '--at', at]);
+    expect(res.code).toBe(2);
+    const doc = JSON.parse(res.stdout) as ErrorDoc;
+    expect(doc.error.code).toBe('bad-option');
+    expect(typeof doc.error.message).toBe('string');
+  });
+
+  it.each([
+    ['2028-02-29T00:00Z', '2028-02-29T00:00:00.000Z'],
+    ['2026-12-31T23:59:59Z', '2026-12-31T23:59:59.000Z'],
+    ['2026-06-30T12:00+23:59', '2026-06-29T12:01:00.000Z'],
+    ['2026-06-30T12:00-05:30', '2026-06-30T17:30:00.000Z'],
+  ])('accepts the in-range edge --at %s as the instant %s', async (at, iso) => {
+    const res = await run(['demo', '--json', '--at', at]);
+    expect(res.code).toBe(0);
+    expect((JSON.parse(res.stdout) as { at: unknown }).at).toBe(iso);
+  });
+
   it.each(['-1', 'seven', '1.5'])(
     'rejects --seed %s (not a non-negative integer) with code 2 and bad-option',
     async (seed) => {

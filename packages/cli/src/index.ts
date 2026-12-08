@@ -16,7 +16,35 @@ export interface RunResult {
 type ErrorCode = 'bad-option' | 'unknown-command';
 
 /** An ISO 8601 date-time with its zone (Z or an offset). */
-const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+const ISO_DATE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/;
+
+/**
+ * Parses an ISO date-time with its zone to epoch ms, or `undefined` when it isn't one. The shape
+ * must match and every field must be in range, so an impossible value (month 13, day 31 of a
+ * 30-day month, hour 24, minute 60, an offset hour over 23) is refused rather than rolled over by
+ * `Date.parse`.
+ */
+function parseIsoDateTime(value: string): number | undefined {
+  const m = ISO_DATE_TIME.exec(value);
+  if (m === null) return undefined;
+  const n = (i: number): number => Number(m[i] ?? '0');
+  const [year, month, day] = [n(1), n(2), n(3)];
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const inRange =
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= daysInMonth &&
+    n(4) <= 23 &&
+    n(5) <= 59 &&
+    n(6) <= 59 &&
+    n(7) <= 23 &&
+    n(8) <= 59;
+  if (!inRange) return undefined;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? undefined : ms;
+}
 
 const USAGE = 'usage: trip demo [--json] [--seed N] [--at <iso date-time>]\n';
 
@@ -50,8 +78,8 @@ function parseDemoOptions(args: string[]): DemoOptions {
         }
         seed = Number(value);
       } else {
-        const ms = Date.parse(value);
-        if (!ISO_DATE_TIME.test(value) || Number.isNaN(ms)) {
+        const ms = parseIsoDateTime(value);
+        if (ms === undefined) {
           throw new UsageError('bad-option', `--at must be an ISO date-time, not ${value}`);
         }
         atMs = ms;
