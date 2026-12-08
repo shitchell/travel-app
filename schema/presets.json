@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:presets",
+  "title": "Presets",
+  "description": "Partial trips, keyed by dot-path ID (DESIGN §8): a trip's fields, all optional, plus extends. List keys may carry a merge operator (key+, key-, +key, key*, key@, key=).",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "propertyNames": {
+    "anyOf": [
+      { "const": "$schema" },
+      { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$" }
+    ]
+  },
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "extends": {
+        "anyOf": [
+          { "type": "string", "x-ref": "presets" },
+          { "type": "array", "items": { "type": "string", "x-ref": "presets" } }
+        ]
+      },
+      "name": { "type": "string" },
+      "presets": { "type": "array", "items": { "type": "string", "x-ref": "presets" } },
+      "start": { "type": "string", "format": "date" },
+      "end": { "type": "string", "format": "date" },
+      "legs": { "type": "array", "items": { "type": "object" } },
+      "kits": { "type": "array", "items": { "type": "string", "x-ref": "kits" } },
+      "optional_activities": { "type": "array" },
+      "tasks": { "type": "array", "items": { "type": "object" } },
+      "bagging": { "type": "object" },
+      "notes": { "type": "string" }
+    },
+    "patternProperties": {
+      "^([+][a-z_]+|[a-z_]+[+*@=-])$": true
+    }
+  }
+}

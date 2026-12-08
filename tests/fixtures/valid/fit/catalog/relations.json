@@ -1,0 +1,29 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "alt.hammock-bugnet-bivvy": {
+    "type": "alternatives",
+    "fit": 0.8,
+    "a": [{ "role": "shelter.hammock" }, { "role": "shelter.bugnet" }],
+    "b": [{ "role": "shelter.bivvy" }]
+  },
+  "alt.cord-lengths": {
+    "type": "alternatives",
+    "fit": 0,
+    "a": { "role": "cord.line" },
+    "b": { "role": "cord.long" }
+  },
+  "alt.bottle-sizes": {
+    "type": "alternatives",
+    "fit": 1,
+    "a": { "role": "bottle.water" },
+    "b": { "role": "bottle.water.large" }
+  },
+  "available.twine-example": {
+    "type": "available_at",
+    "from": { "model": "generic.twine" },
+    "to": { "location": "example" },
+    "how": "buy",
+    "fit": 0.9,
+    "note": "hardware stores"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:profiles",
+  "title": "Profiles",
+  "description": "profiles/*.json: settings profiles, including schemes and densities, each of a kind (DESIGN §2.3, §15.8). Records are open until the UI chunks fix their shape.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"]
+}

@@ -1,11 +1,11 @@
 {
   "gates": {
     "trip-validate": {
-      "active": false,
+      "active": true,
       "until": "C1 flips it: `trip validate` on the demo and fixtures (C3 adds refs, C5 CEL types, C6 `repeat`)"
     },
     "schema-dialect": {
-      "active": false,
+      "active": true,
       "until": "C1 flips it: the restricted-dialect lint over schema/ (DESIGN §10.1)"
     },
     "ajv-build": {

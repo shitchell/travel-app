@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:models",
+  "title": "Models",
+  "description": "Products, keyed brand.model or generic.<thing> (DESIGN §2.2, §3.1). provides maps a capability to its value, or to {value, requires_with} (§3.4).",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "propertyNames": {
+    "anyOf": [
+      { "const": "$schema" },
+      { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$" }
+    ]
+  },
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "roles": { "type": "array", "items": { "type": "string", "x-ref": "roles" } },
+      "name": { "type": "string" },
+      "mass_g": { "type": "number", "minimum": 0 },
+      "tags": { "type": "array", "items": { "type": "string" } },
+      "notes": { "type": "string" },
+      "provides": {
+        "type": "object",
+        "additionalProperties": { "$ref": "#/$defs/capabilityValue" }
+      }
+    }
+  },
+  "$defs": {
+    "scalar": {
+      "anyOf": [{ "type": "number" }, { "type": "boolean" }]
+    },
+    "capabilityValue": {
+      "anyOf": [
+        { "$ref": "#/$defs/scalar" },
+        {
+          "type": "object",
+          "properties": {
+            "value": { "$ref": "#/$defs/scalar" },
+            "requires_with": { "type": "string" }
+          },
+          "required": ["value"]
+        }
+      ]
+    }
+  }
+}

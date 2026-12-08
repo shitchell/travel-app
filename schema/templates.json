@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:templates",
+  "title": "Templates",
+  "description": "templates/*.json: user setting and layout templates (DESIGN §2.3, §15). Records are open until the UI chunks fix their shape.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"]
+}

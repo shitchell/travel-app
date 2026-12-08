@@ -1,0 +1,6 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "power.bank.small": { "name": "Small power bank", "category": "power", "tags": ["carry-on-only"] },
+  "power.bank.large": { "name": "Large power bank", "category": "power", "tags": ["carry-on-only"] },
+  "shelter.bugnet": { "name": "Bug net", "category": "shelter" }
+}

@@ -37,10 +37,6 @@ placeholder_fails_closed() {
     [[ $stderr == *"$1: not built yet: "*"$2"*" builds its subject and fills in this script (BUILD §6 deferred table)"* ]]
 }
 
-@test "schema-dialect: exists, is executable, fails closed naming C1" {
-    placeholder_fails_closed schema-dialect C1
-}
-
 @test "ajv-build: exists, is executable, fails closed naming C1" {
     placeholder_fails_closed ajv-build C1
 }
@@ -158,4 +154,44 @@ pnpm exec trip validate tests/fixtures/valid/b-second' ]
     echo "$output"
     [ "$status" -ne 0 ]
     [[ $output != *"fixture dir(s) valid"* ]]
+}
+
+# schema-dialect (C1): the gate is `trip validate --only dialect` over the repo's schema/.
+schema_dialect_run() { scripts/gates/schema-dialect 2>&1; }
+
+@test "schema-dialect: is executable and still says ci-checks runs it only while flagged" {
+    install_gate schema-dialect
+    grep -qF 'ci-checks runs this only while its flag in .ai/gates-active.json is on' scripts/gates/schema-dialect
+}
+
+@test "schema-dialect: runs exactly pnpm exec trip validate --only dialect, and passes when it passes" {
+    install_gate schema-dialect
+    passing_pnpm
+    run schema_dialect_run
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(grep -F 'exec trip ' "$STUB_RUNS")" = 'pnpm exec trip validate --only dialect' ]
+}
+
+@test "schema-dialect: fails when trip validate --only dialect fails" {
+    install_gate schema-dialect
+    passing_pnpm
+    export STUB_FAIL=dialect
+    run schema_dialect_run
+    echo "$output"
+    [ "$status" -ne 0 ]
+    grep -qxF 'pnpm exec trip validate --only dialect' "$STUB_RUNS"
+}
+
+@test "schema-dialect: fails closed when there is no trip CLI" {
+    install_gate schema-dialect
+    run schema_dialect_run
+    echo "$output"
+    [ "$status" -ne 0 ]
+}
+
+@test "schema-dialect: is no longer the not-built-yet placeholder" {
+    install_gate schema-dialect
+    run grep -qF 'not built yet' scripts/gates/schema-dialect
+    [ "$status" -eq 1 ]
 }

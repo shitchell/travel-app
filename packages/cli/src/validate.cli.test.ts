@@ -1,0 +1,388 @@
+/**
+ * Face A: `trip validate` (plan v0.1 C1; design:D3, design:D74, design:D75, design:D98).
+ *
+ *   trip validate [--json] [--schema-dir <dir>] [--only dialect|data] [--seed N] [--at <iso>] <target>
+ *
+ * `<target>` is `demo` (C0's dataset projected into data files by `demoFiles`, residue R3-04,
+ * R4-19) or a data directory. Two checks, in order: the restricted-dialect lint over every schema
+ * in the schema dir (DESIGN §10.1; R3-02, R3-03), which stops the command when it finds anything;
+ * then each `*.json` data file against the schema whose `$id` is the file's `$schema` (R3-01).
+ * Unknown record fields warn, `x-` fields don't (DESIGN §2.1). Exit 0 clean, 1 on any error,
+ * 2 on a usage error.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import * as cli from './index.js';
+import * as demo from './demo.js';
+
+type Run = (argv: string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
+const run: Run = (argv) => {
+  const fn = (cli as unknown as { run?: Run }).run;
+  if (typeof fn !== 'function') throw new Error('@trip/cli does not export run(argv) yet');
+  return fn(argv);
+};
+
+/** R3-04's projection. Read off the module so this file compiles before it exists. */
+type DemoFiles = (seed: number, atMs: number) => Record<string, unknown>;
+const demoFiles: DemoFiles = (seed, atMs) => {
+  const fn = (demo as unknown as { demoFiles?: DemoFiles }).demoFiles;
+  if (typeof fn !== 'function') throw new Error('./demo.js does not export demoFiles yet');
+  return fn(seed, atMs);
+};
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const FIXTURES = join(ROOT, 'tests', 'fixtures');
+const valid = (name: string): string => join(FIXTURES, 'valid', name);
+const invalid = (name: string): string => join(FIXTURES, 'invalid', name);
+const dialect = (name: string): string => join(FIXTURES, 'schema-dialect', name);
+
+const AT = '2026-03-01T12:00:00Z';
+const TRIP_FILE = '~demo/trips/2026-11-harbor-visit.json';
+const TRIP = '/2026-11-harbor-visit';
+
+interface Finding {
+  check: 'dialect' | 'data';
+  file: string;
+  path: string;
+  message: string;
+}
+interface Report {
+  ok: boolean;
+  errors: Finding[];
+  warnings: Finding[];
+}
+
+async function validate(...args: string[]): Promise<{ code: number; report: Report }> {
+  const res = await run(['validate', '--json', ...args]);
+  let report: Report;
+  try {
+    report = JSON.parse(res.stdout) as Report;
+  } catch {
+    throw new Error(`stdout is not JSON (exit ${String(res.code)}): ${res.stdout}${res.stderr}`);
+  }
+  return { code: res.code, report };
+}
+
+function expectFindingShape(f: Finding): void {
+  expect(['dialect', 'data']).toContain(f.check);
+  expect(typeof f.file).toBe('string');
+  expect(typeof f.path).toBe('string');
+  expect(f.path === '' || f.path.startsWith('/'), `pointer ${f.path}`).toBe(true);
+  expect(typeof f.message).toBe('string');
+  expect(f.message.length).toBeGreaterThan(0);
+}
+
+function expectClean(code: number, report: Report): void {
+  expect(report.errors, JSON.stringify(report.errors)).toEqual([]);
+  expect(report.ok).toBe(true);
+  expect(code).toBe(0);
+}
+
+describe('trip validate demo', () => {
+  it('exits 0 with ok, no errors and no warnings', async () => {
+    const { code, report } = await validate('demo');
+    expectClean(code, report);
+    expect(report.warnings).toEqual([]);
+  });
+
+  it.each([
+    ['1', AT],
+    ['7', '2027-03-01T12:00:00Z'],
+    ['0', '2028-02-29T00:00:00Z'],
+  ])('exits 0 with ok for --seed %s --at %s', async (seed, at) => {
+    const { code, report } = await validate('--seed', seed, '--at', at, 'demo');
+    expectClean(code, report);
+  });
+
+  it('exits 0 without --json too', async () => {
+    const res = await run(['validate', 'demo']);
+    expect(res.code).toBe(0);
+  });
+});
+
+describe('demoFiles (R3-04): the demo as data files', () => {
+  const atMs = Date.parse(AT);
+
+  it('gives at least one file, each an object whose $schema is a urn:trip:schema id', () => {
+    const files = demoFiles(1, atMs);
+    expect(Object.keys(files).length).toBeGreaterThan(0);
+    for (const [path, doc] of Object.entries(files)) {
+      expect(path.endsWith('.json'), path).toBe(true);
+      expect(typeof doc, path).toBe('object');
+      const id = (doc as Record<string, unknown>)['$schema'];
+      expect(String(id), path).toMatch(/^urn:trip:schema:[a-z][a-z0-9-]*$/);
+    }
+  });
+
+  it("carries the demo's trips, keyed by ID, in trips-schema files", () => {
+    const files = Object.values(demoFiles(1, atMs)) as Record<string, unknown>[];
+    const trips = files
+      .filter((d) => d['$schema'] === 'urn:trip:schema:trips')
+      .flatMap((d) => Object.keys(d).filter((k) => k !== '$schema'));
+    expect(trips.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('is the same for the same seed and instant', () => {
+    expect(demoFiles(3, atMs)).toEqual(demoFiles(3, atMs));
+  });
+
+  it('leaves `trip demo --json` in C0 shape (dataset, seed, at, mount, users, trips)', async () => {
+    const res = await run(['demo', '--json', '--seed', '1', '--at', AT]);
+    expect(res.code).toBe(0);
+    const doc = JSON.parse(res.stdout) as Record<string, unknown>;
+    expect(Object.keys(doc).sort()).toEqual(['at', 'dataset', 'mount', 'seed', 'trips', 'users']);
+  });
+});
+
+describe('trip validate <dir>: invalid data (C1 acceptance: a broken fixture fails)', () => {
+  it('a trip whose start is not a calendar date: exit 1, a data error at the start field', async () => {
+    const { code, report } = await validate(invalid('trip-bad-date'));
+    expect(code).toBe(1);
+    expect(report.ok).toBe(false);
+    expect(report.errors.length).toBeGreaterThan(0);
+    for (const e of report.errors) expectFindingShape(e);
+    expect(report.errors).toContainEqual(
+      expect.objectContaining({ check: 'data', file: TRIP_FILE, path: `${TRIP}/start` }),
+    );
+  });
+
+  it('names only the broken file: the valid file beside it has no error', async () => {
+    const { report } = await validate(invalid('trip-bad-date'));
+    expect(report.errors.length).toBeGreaterThan(0);
+    for (const e of report.errors) expect(e.file).toBe(TRIP_FILE);
+  });
+
+  it('a trip whose name is a number: exit 1, a data error at the name field', async () => {
+    const { code, report } = await validate(invalid('trip-bad-type'));
+    expect(code).toBe(1);
+    expect(report.ok).toBe(false);
+    expect(report.errors).toContainEqual(
+      expect.objectContaining({ check: 'data', file: TRIP_FILE, path: `${TRIP}/name` }),
+    );
+  });
+
+  it('a trip missing its start: exit 1, a data error at the record or its start', async () => {
+    const { code, report } = await validate(invalid('trip-missing-start'));
+    expect(code).toBe(1);
+    expect(report.ok).toBe(false);
+    const hit = report.errors.find(
+      (e) =>
+        e.check === 'data' &&
+        e.file === TRIP_FILE &&
+        (e.path === TRIP || e.path === `${TRIP}/start`),
+    );
+    expect(hit, JSON.stringify(report.errors)).toBeDefined();
+    expect(hit?.message).toMatch(/start/);
+  });
+
+  it('a file with no $schema: exit 1, a data error at the document root naming $schema', async () => {
+    const { code, report } = await validate(invalid('missing-schema'));
+    expect(code).toBe(1);
+    expect(report.ok).toBe(false);
+    const hit = report.errors.find((e) => e.check === 'data' && e.file === TRIP_FILE);
+    expect(hit, JSON.stringify(report.errors)).toBeDefined();
+    expect(hit?.path).toBe('');
+    expect(hit?.message).toContain('$schema');
+  });
+
+  it('a file whose $schema is no known $id: exit 1, a data error at /$schema naming the id', async () => {
+    const { code, report } = await validate(invalid('unknown-schema'));
+    expect(code).toBe(1);
+    expect(report.ok).toBe(false);
+    const hit = report.errors.find((e) => e.check === 'data' && e.file === TRIP_FILE);
+    expect(hit, JSON.stringify(report.errors)).toBeDefined();
+    expect(hit?.path).toBe('/$schema');
+    expect(hit?.message).toContain('urn:trip:schema:no-such-collection');
+  });
+
+  it.each([
+    ['fit-out-of-range', 'catalog/relations.json', '/alt.cord-lengths'],
+    ['strength-unknown', '~demo/relations.json', '/requires.phone-18w'],
+    ['capability-target-bad-threshold', '~demo/relations.json', '/requires.laptop-65w'],
+  ])('%s: exit 1, a data error inside the record', async (name, file, record) => {
+    const { code, report } = await validate(invalid(name));
+    expect(code).toBe(1);
+    expect(report.ok).toBe(false);
+    const hit = report.errors.find(
+      (e) => e.check === 'data' && e.file === file && e.path.startsWith(record),
+    );
+    expect(hit, JSON.stringify(report.errors)).toBeDefined();
+  });
+
+  it('exits 1 without --json too', async () => {
+    const res = await run(['validate', invalid('trip-bad-date')]);
+    expect(res.code).toBe(1);
+  });
+});
+
+describe('trip validate <dir>: the phase 3 shapes are accepted (DESIGN §21 phase 1; D-07)', () => {
+  it.each(['provides', 'capability-target', 'set', 'fit', 'strength', 'environment-when'])(
+    'accepts tests/fixtures/valid/%s with exit 0',
+    async (shape) => {
+      const { code, report } = await validate(valid(shape));
+      expectClean(code, report);
+    },
+  );
+});
+
+describe('trip validate <dir>: unknown fields (DESIGN §2.1, design:D3)', () => {
+  it('an unknown record field is a data warning at its pointer, and exit stays 0', async () => {
+    const { code, report } = await validate(valid('trip-unknown-field'));
+    expectClean(code, report);
+    expect(report.warnings).toContainEqual(
+      expect.objectContaining({ check: 'data', file: TRIP_FILE, path: `${TRIP}/mood` }),
+    );
+    for (const w of report.warnings) expectFindingShape(w);
+  });
+
+  it('an x- field gives no warning', async () => {
+    const { code, report } = await validate(valid('trip-x-field'));
+    expectClean(code, report);
+    expect(report.warnings).toEqual([]);
+  });
+});
+
+describe('trip validate <dir>: what is read', () => {
+  it('skips .jsonl and non-JSON files (C1), finding the nested .json file', async () => {
+    const { code, report } = await validate(valid('skipped-files'));
+    expectClean(code, report);
+    expect(report.warnings).toEqual([]);
+  });
+
+  it('reads nested directories: a broken file two levels down is found', async () => {
+    const { report } = await validate(invalid('trip-bad-date'));
+    expect(report.errors.some((e) => e.file === TRIP_FILE)).toBe(true);
+  });
+});
+
+describe('trip validate --only dialect: the restricted-dialect lint (DESIGN §10.1)', () => {
+  it.each([
+    ['dynamic-ref', '/properties/child/$dynamicRef'],
+    ['dynamic-anchor', '/$defs/node/$dynamicAnchor'],
+    ['unknown-keyword', '/properties/start/sortOrder'],
+    ['bad-format', '/properties/contact/format'],
+  ])('%s: exit 1, a dialect error at %s', async (name, pointer) => {
+    const { code, report } = await validate('--only', 'dialect', '--schema-dir', dialect(name));
+    expect(code).toBe(1);
+    expect(report.ok).toBe(false);
+    for (const e of report.errors) expectFindingShape(e);
+    expect(report.errors).toEqual([
+      expect.objectContaining({ check: 'dialect', file: 'example.json', path: pointer }),
+    ]);
+  });
+
+  it('ok-dialect (x-ref, x-visibility, keyword-named properties): exit 0, no findings', async () => {
+    const { code, report } = await validate(
+      '--only',
+      'dialect',
+      '--schema-dir',
+      dialect('ok-dialect'),
+    );
+    expectClean(code, report);
+    expect(report.warnings).toEqual([]);
+  });
+
+  it('exits 1 without --json too', async () => {
+    const res = await run([
+      'validate',
+      '--only',
+      'dialect',
+      '--schema-dir',
+      dialect('dynamic-ref'),
+    ]);
+    expect(res.code).toBe(1);
+  });
+});
+
+describe('trip validate: check order', () => {
+  it('a dialect error stops the command before the data check', async () => {
+    const { code, report } = await validate(
+      '--schema-dir',
+      dialect('dynamic-ref'),
+      valid('trip-x-field'),
+    );
+    expect(code).toBe(1);
+    expect(report.errors.length).toBeGreaterThan(0);
+    for (const e of report.errors) expect(e.check).toBe('dialect');
+  });
+
+  it('--only data skips the dialect check', async () => {
+    const { code, report } = await validate(
+      '--only',
+      'data',
+      '--schema-dir',
+      dialect('dynamic-ref'),
+      valid('trip-x-field'),
+    );
+    // The dir's only schema is urn:trip:schema:example, so the trip file's $schema is unknown.
+    expect(code).toBe(1);
+    expect(report.errors.length).toBeGreaterThan(0);
+    for (const e of report.errors) expect(e.check).toBe('data');
+  });
+});
+
+describe("the repo's own schema/", () => {
+  const dir = join(ROOT, 'schema');
+  const files = (): string[] => readdirSync(dir).filter((f) => f.endsWith('.json'));
+
+  it('passes the dialect check: `trip validate --only dialect` exits 0', async () => {
+    const { code, report } = await validate('--only', 'dialect');
+    expectClean(code, report);
+  });
+
+  it('holds the schemas the fixtures and the demo name (trips, roles, models, relations)', () => {
+    const names = files().map((f) => basename(f, '.json'));
+    for (const n of ['trips', 'roles', 'models', 'relations']) expect(names).toContain(n);
+  });
+
+  it('gives each schema the 2020-12 $schema and $id urn:trip:schema:<file base name>', () => {
+    expect(files().length).toBeGreaterThan(0);
+    for (const f of files()) {
+      const doc = JSON.parse(readFileSync(join(dir, f), 'utf8')) as Record<string, unknown>;
+      expect(doc['$schema'], f).toBe('https://json-schema.org/draft/2020-12/schema');
+      expect(doc['$id'], f).toBe(`urn:trip:schema:${basename(f, '.json')}`);
+    }
+  });
+});
+
+describe('trip validate: usage errors exit 2', () => {
+  it.each([
+    ['an unknown option', ['--nope', 'demo']],
+    ['no target (and not --only dialect)', []],
+    ['no target with --only data', ['--only', 'data']],
+    ['a bad --only value', ['--only', 'schema', 'demo']],
+    ['--only with no value', ['demo', '--only']],
+    ['--schema-dir with no value', ['demo', '--schema-dir']],
+    ['a bad --seed', ['--seed', 'seven', 'demo']],
+    ['a bad --at', ['--at', 'not-a-date', 'demo']],
+  ])('%s', async (_label, args) => {
+    const res = await run(['validate', '--json', ...args]);
+    expect(res.code).toBe(2);
+    const doc = JSON.parse(res.stdout) as { error?: { code?: unknown; message?: unknown } };
+    expect(typeof doc.error?.code).toBe('string');
+    // `validate` is a known command: the usage error is about its arguments.
+    expect(doc.error?.code).not.toBe('unknown-command');
+    expect(typeof doc.error?.message).toBe('string');
+  });
+
+  it.each([
+    ['an unknown option', ['--nope', 'demo']],
+    ['a bad --only value', ['--only', 'schema', 'demo']],
+    ['a bad --seed', ['--seed', 'seven', 'demo']],
+  ])('%s is a bad-option error, as in trip demo', async (_label, args) => {
+    const res = await run(['validate', '--json', ...args]);
+    expect(res.code).toBe(2);
+    expect((JSON.parse(res.stdout) as { error?: { code?: unknown } }).error?.code).toBe(
+      'bad-option',
+    );
+  });
+
+  it('an unknown option without --json: exit 2 and a message on stderr naming the option', async () => {
+    const res = await run(['validate', '--nope', 'demo']);
+    expect(res.code).toBe(2);
+    expect(res.stderr).toContain('--nope');
+    expect(res.stderr).not.toMatch(/unknown command/);
+  });
+});

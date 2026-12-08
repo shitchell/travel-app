@@ -1,0 +1,9 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "requires.phone-18w": {
+    "type": "requires",
+    "strength": "medium",
+    "from": { "role": "phone" },
+    "to": { "cap": "cap.power.out", "min": 18 }
+  }
+}

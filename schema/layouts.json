@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:layouts",
+  "title": "Layouts",
+  "description": "layouts/*.json: widgets, pages and layout as data (DESIGN §2.3, §15.2). Records are open until the UI chunks fix their shape.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"]
+}

@@ -362,6 +362,7 @@ uint
 uli
 ulid
 uncached
+unevaluated
 unix
 unmet
 unordered

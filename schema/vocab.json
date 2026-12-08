@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:vocab",
+  "title": "Vocabularies",
+  "description": "vocab.json: tags, statuses, relation types, capabilities, comparators and categories (DESIGN §2.1, §3.3, §3.4). Each vocabulary is an object; relation types and capabilities have the shapes DESIGN gives.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" },
+    "relations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "symmetric": { "type": "boolean" },
+          "targets": {},
+          "effects": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "unit": { "type": "string" },
+          "combine": { "type": "string" }
+        }
+      }
+    }
+  },
+  "required": ["$schema"],
+  "additionalProperties": { "type": "object" }
+}

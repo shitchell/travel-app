@@ -3,6 +3,8 @@
  * `run` is the whole CLI in-process; `main.ts` wires it to the process for the `trip` bin.
  */
 import { demoDataset, demoText } from './demo.js';
+import { DEFAULT_SCHEMA_DIR, ValidateInputError, validate, validateText } from './validate.js';
+import type { Only, ValidateOptions } from './validate.js';
 
 /** Package identity for `@trip/cli`. */
 export const packageName = '@trip/cli';
@@ -13,7 +15,7 @@ export interface RunResult {
   stderr: string;
 }
 
-type ErrorCode = 'bad-option' | 'unknown-command';
+type ErrorCode = 'bad-option' | 'bad-input' | 'missing-target' | 'unknown-command';
 
 /** An ISO 8601 date-time with its zone (Z or an offset). */
 const ISO_DATE_TIME =
@@ -46,7 +48,10 @@ function parseIsoDateTime(value: string): number | undefined {
   return Number.isNaN(ms) ? undefined : ms;
 }
 
-const USAGE = 'usage: trip demo [--json] [--seed N] [--at <iso date-time>]\n';
+const USAGE =
+  'usage: trip demo [--json] [--seed N] [--at <iso date-time>]\n' +
+  '       trip validate [--json] [--schema-dir <dir>] [--only dialect|data] [--seed N]\n' +
+  '                     [--at <iso date-time>] <demo | data dir>\n';
 
 class UsageError extends Error {
   constructor(
@@ -62,33 +67,94 @@ interface DemoOptions {
   atMs: number;
 }
 
+/**
+ * Handles `--seed` or `--at` at `args[i]` into `opts`; returns how many arguments it used (0 when
+ * `args[i]` is neither).
+ */
+function parseDemoOption(args: string[], i: number, opts: DemoOptions): number {
+  const arg = args[i];
+  if (arg !== '--seed' && arg !== '--at') return 0;
+  const value = args[i + 1];
+  if (value === undefined) throw new UsageError('bad-option', `${arg} needs a value`);
+  if (arg === '--seed') {
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+      throw new UsageError('bad-option', `--seed must be a non-negative integer, not ${value}`);
+    }
+    opts.seed = Number(value);
+  } else {
+    const ms = parseIsoDateTime(value);
+    if (ms === undefined) {
+      throw new UsageError('bad-option', `--at must be an ISO date-time, not ${value}`);
+    }
+    opts.atMs = ms;
+  }
+  return 2;
+}
+
 function parseDemoOptions(args: string[]): DemoOptions {
-  let seed = 1;
-  let atMs = Date.now();
+  const opts: DemoOptions = { seed: 1, atMs: Date.now() };
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
+    if (args[i] === '--json') continue;
+    const used = parseDemoOption(args, i, opts);
+    if (used > 0) {
+      i += used - 1;
+      continue;
+    }
+    throw new UsageError('bad-option', `unknown option ${String(args[i])}`);
+  }
+  return opts;
+}
+
+function parseValidateOptions(args: string[]): ValidateOptions {
+  const demo: DemoOptions = { seed: 1, atMs: Date.now() };
+  let schemaDir = DEFAULT_SCHEMA_DIR;
+  let only: Only | undefined;
+  let target: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
     if (arg === '--json') continue;
-    if (arg === '--seed' || arg === '--at') {
+    const used = parseDemoOption(args, i, demo);
+    if (used > 0) {
+      i += used - 1;
+      continue;
+    }
+    if (arg === '--schema-dir' || arg === '--only') {
       const value = args[i + 1];
       i++;
       if (value === undefined) throw new UsageError('bad-option', `${arg} needs a value`);
-      if (arg === '--seed') {
-        if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
-          throw new UsageError('bad-option', `--seed must be a non-negative integer, not ${value}`);
-        }
-        seed = Number(value);
-      } else {
-        const ms = parseIsoDateTime(value);
-        if (ms === undefined) {
-          throw new UsageError('bad-option', `--at must be an ISO date-time, not ${value}`);
-        }
-        atMs = ms;
-      }
+      if (arg === '--schema-dir') schemaDir = value;
+      else if (value === 'dialect' || value === 'data') only = value;
+      else throw new UsageError('bad-option', `--only must be dialect or data, not ${value}`);
       continue;
     }
-    throw new UsageError('bad-option', `unknown option ${String(arg)}`);
+    if (arg.startsWith('-')) throw new UsageError('bad-option', `unknown option ${arg}`);
+    if (target !== undefined) throw new UsageError('bad-option', `unexpected argument ${arg}`);
+    target = arg;
   }
-  return { seed, atMs };
+  if (target === undefined && only !== 'dialect') {
+    throw new UsageError('missing-target', 'validate needs a target: demo or a data dir');
+  }
+  return { schemaDir, only, seed: demo.seed, atMs: demo.atMs, target };
+}
+
+function runDemo(json: boolean, rest: string[]): RunResult {
+  const { seed, atMs } = parseDemoOptions(rest);
+  const doc = demoDataset(seed, atMs);
+  const stdout = json ? `${JSON.stringify(doc, null, 2)}\n` : demoText(doc);
+  return { code: 0, stdout, stderr: '' };
+}
+
+function runValidate(json: boolean, rest: string[]): RunResult {
+  const opts = parseValidateOptions(rest);
+  let report;
+  try {
+    report = validate(opts);
+  } catch (err) {
+    if (err instanceof ValidateInputError) throw new UsageError('bad-input', err.message);
+    throw err;
+  }
+  const stdout = json ? `${JSON.stringify(report, null, 2)}\n` : validateText(report);
+  return { code: report.ok ? 0 : 1, stdout, stderr: '' };
 }
 
 function fail(json: boolean, code: ErrorCode, message: string): RunResult {
@@ -102,7 +168,7 @@ function fail(json: boolean, code: ErrorCode, message: string): RunResult {
 export function run(argv: string[]): Promise<RunResult> {
   const json = argv.includes('--json');
   const [command, ...rest] = argv;
-  if (command !== 'demo') {
+  if (command !== 'demo' && command !== 'validate') {
     const message =
       command === undefined || command.startsWith('-')
         ? 'no command given'
@@ -110,10 +176,7 @@ export function run(argv: string[]): Promise<RunResult> {
     return Promise.resolve(fail(json, 'unknown-command', message));
   }
   try {
-    const { seed, atMs } = parseDemoOptions(rest);
-    const doc = demoDataset(seed, atMs);
-    const stdout = json ? `${JSON.stringify(doc, null, 2)}\n` : demoText(doc);
-    return Promise.resolve({ code: 0, stdout, stderr: '' });
+    return Promise.resolve(command === 'demo' ? runDemo(json, rest) : runValidate(json, rest));
   } catch (err) {
     if (err instanceof UsageError) return Promise.resolve(fail(json, err.code, err.message));
     throw err;

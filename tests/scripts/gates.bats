@@ -68,15 +68,21 @@ RUN   test:e2e: pnpm run -s test:e2e'
     [ "$(grep '^SKIP ' <<<"$output")" = "${expected%$'\n'}" ]
 }
 
-@test "ci-checks --list with the real gates-active.json: one 'not active until C<n>' line per deferred flag" {
+@test "ci-checks --list with the real gates-active.json: a deferred flag that is off is one 'not active until C<n>' line; one that is on runs" {
     cp "$ROOT/.ai/gates-active.json" .ai/gates-active.json
     run scripts/gates/ci-checks --list
     echo "$output"
     [ "$status" -eq 0 ]
+    off=0
     for g in trip-validate schema-dialect ajv-build a11y visual mutation-floor csp-goldens outside-sends; do
-        [ "$(grep -cE "^SKIP  $g: not active until .*\bC[0-9]+\b" <<<"$output")" -eq 1 ]
+        if [ "$(jq -r --arg g "$g" '.gates[$g].active' .ai/gates-active.json)" = true ]; then
+            [ "$(grep -c "^RUN   $g: " <<<"$output")" -eq 1 ]
+        else
+            [ "$(grep -cE "^SKIP  $g: not active until .*\bC[0-9]+\b" <<<"$output")" -eq 1 ]
+            off=$((off + 1))
+        fi
     done
-    [ "$(grep -c '^SKIP ' <<<"$output")" -eq 8 ]
+    [ "$(grep -c '^SKIP ' <<<"$output")" -eq "$off" ]
     [[ $output == *"RUN   cairn-coverage: scripts/gates/cairn-coverage"* ]]
 }
 

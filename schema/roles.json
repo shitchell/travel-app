@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:roles",
+  "title": "Roles",
+  "description": "What a thing is for, keyed by dot-path ID (DESIGN §2.2, §3.1). The catalog holds intrinsic facts; the overlay's file adds personal annotations such as status.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "propertyNames": {
+    "anyOf": [
+      { "const": "$schema" },
+      { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$" }
+    ]
+  },
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "name": { "type": "string" },
+      "category": { "type": "string" },
+      "tags": { "type": "array", "items": { "type": "string" } },
+      "notes": { "type": "string" },
+      "status": {
+        "enum": ["keep", "review", "upgrade", "replace", "wanted", "retired", "trip-dependent"]
+      }
+    }
+  }
+}

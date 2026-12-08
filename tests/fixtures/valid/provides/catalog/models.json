@@ -1,0 +1,22 @@
+{
+  "$schema": "urn:trip:schema:models",
+  "generic.power-bank.small": {
+    "roles": ["power.bank.small"],
+    "name": "Small power bank",
+    "mass_g": 168.4,
+    "provides": { "cap.power.out": 22.5, "cap.energy": 38.5, "cap.port.usb-c": 1 }
+  },
+  "generic.power-bank.large": {
+    "roles": ["power.bank.large"],
+    "name": "Large power bank",
+    "mass_g": 489.2,
+    "provides": { "cap.power.out": 145, "cap.energy": 90, "cap.port.usb-c": 2 }
+  },
+  "generic.bugnet": {
+    "roles": ["shelter.bugnet"],
+    "name": "Bug net",
+    "provides": {
+      "cap.sleep.bug-proof": { "value": true, "requires_with": "cap.hang-point" }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "alt.cord-lengths": {
+    "type": "alternatives",
+    "fit": 1.5,
+    "a": { "role": "cord.line" },
+    "b": { "role": "cord.long" }
+  }
+}

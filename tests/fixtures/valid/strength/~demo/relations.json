@@ -1,0 +1,20 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "requires.laptop-65w": {
+    "type": "requires",
+    "strength": "hard",
+    "from": { "role": "laptop" },
+    "to": { "cap": "cap.power.out", "min": 65 }
+  },
+  "requires.phone-18w": {
+    "type": "requires",
+    "strength": "soft",
+    "from": { "role": "phone" },
+    "to": { "cap": "cap.power.out", "min": 18 }
+  },
+  "requires.phone-charger": {
+    "type": "requires",
+    "from": { "role": "phone" },
+    "to": { "role": "power.wall" }
+  }
+}

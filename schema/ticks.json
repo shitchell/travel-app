@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:ticks",
+  "title": "Ticks",
+  "description": "state/ticks.json: done-state materialized from ops (DESIGN §2.3, §13). DESIGN gives the tick target, not the table's layout, so records are open.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"]
+}

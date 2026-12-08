@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:example",
+  "type": "object",
+  "$defs": {
+    "node": { "$dynamicAnchor": "node", "type": "object" }
+  },
+  "properties": {
+    "child": { "$ref": "#/$defs/node" }
+  }
+}
