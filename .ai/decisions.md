@@ -90,14 +90,15 @@ There is no `.ai/residue.md` (BUILD §2 row 3: "residue lives in `.ai/residue/<t
 per stage or chunk topic … no `.ai/residue.md`"). The topic files, each entry with a guess and a
 detection story:
 
-| File                           | Holds                                                 | IDs                        |
-| ------------------------------ | ----------------------------------------------------- | -------------------------- |
-| `.ai/residue/stage3.md`        | stage 3's pre-flight residue                          | `R-01`–`R-12`              |
-| `.ai/residue/stage4.md`        | stage 4's hand-off test, lens review and flags        | `R4-01`–`R4-35`            |
-| `.ai/residue/gvp-stage1.md`    | what stage 1's consistency loop left in the library   | unnumbered; by element ID  |
-| `.ai/residue/approval-gate.md` | the approval-gate chunk's accepted costs (BUILD §6.1) | unnumbered; headed entries |
-| `.ai/residue/device-owner.md`  | the device-owner chunk's open items (BUILD §5.4.1)    | `R1`–`R4`                  |
-| `.ai/residue/<chunk>.md`       | a chunk's own new decisions and guesses (BUILD §8)    | the chunk's own            |
+| File                           | Holds                                                                | IDs                            |
+| ------------------------------ | -------------------------------------------------------------------- | ------------------------------ |
+| `.ai/residue/stage3.md`        | stage 3's pre-flight residue                                         | `R-01`–`R-12`                  |
+| `.ai/residue/stage4.md`        | stage 4's hand-off test, lens review and flags                       | `R4-01`–`R4-35`                |
+| `.ai/residue/stage5.md`        | stage 5's G-PI/4 loop, its queued Decisions, the roster's open items | `G5-1`–`G5-4`, `R5-01`–`R5-05` |
+| `.ai/residue/gvp-stage1.md`    | what stage 1's consistency loop left in the library                  | unnumbered; by element ID      |
+| `.ai/residue/approval-gate.md` | the approval-gate chunk's accepted costs (BUILD §6.1)                | unnumbered; headed entries     |
+| `.ai/residue/device-owner.md`  | the device-owner chunk's open items (BUILD §5.4.1)                   | `R1`–`R4`                      |
+| `.ai/residue/<chunk>.md`       | a chunk's own new decisions and guesses (BUILD §8)                   | the chunk's own                |
 
 The ID sets are separate: cite the file with the ID. Stage 5's go in `.ai/residue/stage5.md` (BUILD
 §2 row 5). DESIGN §22 settled two `gvp-stage1.md` items in v22 (`design:D63`; the zone for a
