@@ -13,5 +13,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "msw": "3.0.4"
   }
 }
