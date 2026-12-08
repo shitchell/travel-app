@@ -11,6 +11,8 @@ teardown() { common_teardown; }
 scenario() {
     if (($# == 2)); then printf '%s\n' "$2" >"$STUB_DIR/claude.run.$1"; else printf '%s\n' "$1" >"$STUB_DIR/claude.run"; fi
 }
+# The stop title for a plain refusal in a run that made no progress (followed by tool and input).
+NP_TITLE='L0 run: a denial not from a guard hook (a missing allow rule?) in a run that made no progress: '
 # The usual run ending with an interactive next unit, so the loop stops after it.
 ends_interactive='init; canary; progress; set_field next "interactive phone-check"; result "handed over"'
 
@@ -367,14 +369,102 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [ "$(pushes)" = "L0 run errored (usage limit or API error): usage_limit" ]
 }
 
-@test "denials: a non-guard denial stops" {
+@test "denials: a plain refusal in a run that made no progress stops at once (first run), logged" {
     state
-    scenario 'init; canary; deny t2 Edit "{\"file_path\":\"x\"}" "Permission to use Edit has been denied."; progress; result "r"'
+    scenario 'init; canary; deny t2 Edit "{\"file_path\":\"docs/x.md\"}" "Permission to use Edit has been denied."; result "r"'
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $(pushes) == "${NP_TITLE}Edit"* ]]
+    [[ $(pushes) == *"docs/x.md"* ]]
+    [ "$(push_count)" -eq 1 ]
+    [ "$(claude_runs)" -eq 1 ] # not after NEXT_UNIT_NO_PROGRESS_MAX runs
+    # Its refusals are logged before the stop.
+    grep -qF -- "$(run_log 1)" "$REPO/$DENIALS_LOG_NAME"
+    grep -F -- "docs/x.md" "$REPO/$DENIALS_LOG_NAME" | grep -qF "Edit"
+}
+
+@test "denials: a plain refusal in an await-approval run with waiting: unchanged (no progress) stops at once" {
+    state await-approval "travel-app chunk/7-guide"
+    : >"$STUB_DIR/approved.chunk_7-guide"
+    # STATE.md changes, but await-approval with the same waiting: is no progress.
+    scenario 'init; canary; deny t2 Bash "{\"command\":\"gh run list\"}" "Permission to use Bash has been denied."; progress; result "still waiting"'
     run "$ROOT/scripts/next-unit"
     [ "$status" -eq 1 ]
-    [[ $(pushes) == "L0 run: a denial not from a guard hook"* ]]
-    [ "$(push_count)" -eq 1 ]
     [ "$(claude_runs)" -eq 1 ]
+    [[ $(pushes) == "${NP_TITLE}Bash"* ]]
+    [ "$(push_count)" -eq 1 ]
+}
+
+@test "denials: a plain refusal in a run that made progress doesn't stop: logged, one summary line, no push" {
+    state
+    scenario 1 'init; canary; deny t2 Bash "{\"command\":\"ls /etc\"}" "Permission to use Bash has been denied."; progress; result "r1"'
+    scenario 2 "$ends_interactive"
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(claude_runs)" -eq 2 ] # the loop went on
+    [ "$(pushes)" = "interactive unit next: interactive phone-check" ] # no push for the refusal
+    # One summary line naming the run, the count and the log file.
+    [ "$(grep -cE 'L0 run 1: 1 plain permission refusal.*\.ai/driver-denials\.md' <<<"$output")" -eq 1 ]
+    # The log: a header saying it's safe to delete, then one section for run 1.
+    [ -f "$REPO/$DENIALS_LOG_NAME" ]
+    grep -qi "safe to delete" "$REPO/$DENIALS_LOG_NAME"
+    log1=$(run_log 1)
+    [ "$(grep -cF -- "$log1" "$REPO/$DENIALS_LOG_NAME")" -eq 1 ]
+    grep -F -- "$log1" "$REPO/$DENIALS_LOG_NAME" | grep -qE '20[0-9]{2}-?[01][0-9]-?[0-3][0-9]' # dated
+    grep -F -- "ls /etc" "$REPO/$DENIALS_LOG_NAME" | grep -F "Bash" | grep -qF "Permission to use Bash has been denied."
+    (($(line_of "ls /etc") > $(line_of "$log1")))
+    ! grep -qF -- "$(run_log 2)" "$REPO/$DENIALS_LOG_NAME" # run 2 had none: no section
+    # It's gitignored next to the other driver files.
+    git -C "$REPO" check-ignore -q "$DENIALS_LOG_NAME"
+}
+
+@test "denials log: two runs with refusals append two dated sections, in order, under one header" {
+    state
+    scenario 1 'init; canary; deny t2 Bash "{\"command\":\"ls one\"}" "denied one"; progress; result "r1"'
+    scenario 2 'init; canary; deny t3 Bash "{\"command\":\"ls two\"}" "denied two"; deny t4 Read "{\"file_path\":\"two/b.txt\"}" "denied b"; progress; result "r2"'
+    scenario 3 "$ends_interactive"
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(claude_runs)" -eq 3 ]
+    [ "$(push_count)" -eq 1 ]
+    cat "$REPO/$DENIALS_LOG_NAME"
+    [ "$(grep -ci "safe to delete" "$REPO/$DENIALS_LOG_NAME")" -eq 1 ]
+    h1=$(line_of "$(run_log 1)")
+    h2=$(line_of "$(run_log 2)")
+    [ -n "$h1" ] && [ -n "$h2" ]
+    ((h1 < $(line_of "ls one") && $(line_of "ls one") < h2))
+    ((h2 < $(line_of "ls two") && h2 < $(line_of "two/b.txt")))
+    grep -F -- "$(run_log 2)" "$REPO/$DENIALS_LOG_NAME" | grep -qE '20[0-9]{2}-?[01][0-9]-?[0-3][0-9]'
+    [ "$(grep -cE 'L0 run 2: 2 plain permission refusal.*\.ai/driver-denials\.md' <<<"$output")" -eq 1 ]
+}
+
+@test "denials log: the input is the command for Bash, the file_path for file tools, else compact JSON; one line each" {
+    state
+    long=$(printf 'x%.0s' {1..5000})
+    tail_text="$(printf 'long %.0s' {1..70})THE TAIL END"
+    scenario 1 'init; canary
+        deny t2 Bash "{\"command\":\"echo first\\necho second\"}" "denied a"
+        deny t3 Write "{\"file_path\":\"notes/w.md\",\"content\":\"BODY TEXT HERE\"}" "denied b"
+        deny t4 Task "{\"a\":1,\"b\":\"z\"}" "denied c"
+        deny t5 Bash "{\"command\":\"echo '"$long"'\"}" "'"$tail_text"'"
+        progress; result "r1"'
+    scenario 2 "$ends_interactive"
+    run "$ROOT/scripts/next-unit"
+    [ "$status" -eq 0 ]
+    f=$REPO/$DENIALS_LOG_NAME
+    cat "$f"
+    grep -F "echo first" "$f" | grep -qF "echo second" # the newline doesn't split the line
+    ! grep -qF '"command"' "$f"
+    grep -F "notes/w.md" "$f" | grep -qF Write
+    ! grep -qF "BODY TEXT HERE" "$f" # file tools log the path only
+    grep -F "Task" "$f" | grep -qF '{"a":1,"b":"z"}'
+    ! grep -qF "THE TAIL END" "$f" # the result text is cut to its start
+    grep -qF "long long long long" "$f"
+    # A sane length: no line near the 5000-char input.
+    [ "$(awk '{ if (length($0) > m) m = length($0) } END { print m + 0 }' "$f")" -le 1000 ]
 }
 
 @test "denials: the same guard denial twice in a row stops; ordinary guard denials don't" {
@@ -397,6 +487,21 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [ "$(push_count)" -eq 1 ]
 }
 
+@test "denials: the same guard denial twice in a row stops even in a run with progress and a plain refusal" {
+    state
+    scenario 'init; canary
+        deny t2 Bash "{\"command\":\"ls /etc\"}" "Permission to use Bash has been denied."
+        deny t3 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"
+        deny t4 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"
+        progress; result "r"'
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [ "$(claude_runs)" -eq 1 ]
+    [[ $(pushes) == "L0 run: the same guard denial twice in a row: [guard:git]"* ]]
+    [ "$(push_count)" -eq 1 ]
+}
+
 @test "denials: the canary is excluded from the repeated-denial stop" {
     state
     scenario 1 'init; canary tu_c1; canary tu_c2; progress; result "r1"'
@@ -413,12 +518,14 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     run "$ROOT/scripts/next-unit"
     [ "$status" -eq 1 ]
     [ "$(pushes)" = "L0 run: no [guard:git:canary] denial: the guards are not proven" ]
-    # A permission-rule refusal of the canary isn't a guard denial either.
-    rm -f "$STUB_DIR"/pushes*
+    # A permission-rule refusal of the canary is plain, not a guard denial: in a run with
+    # progress it still stops, as an unproven canary.
+    rm -f "$STUB_DIR"/pushes* "$STUB_DIR/claude.count"
     scenario 'init; deny c1 Bash "{\"command\":\"git commit --no-verify --dry-run -F /dev/null\"}" "Permission denied"; progress; result "r"'
     run "$ROOT/scripts/next-unit"
     [ "$status" -eq 1 ]
-    [[ $(pushes) == "L0 run: a denial not from a guard hook"* ]]
+    [ "$(claude_runs)" -eq 1 ]
+    [ "$(pushes)" = "L0 run: no [guard:git:canary] denial: the guards are not proven" ]
 }
 
 # A long headless run emits a result event per resumption (after its background tasks finish),
@@ -437,13 +544,14 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [ "$(pushes)" = "interactive unit next: interactive phone-check" ]
 }
 
-@test "several results: a non-guard denial in an early result only still stops" {
+@test "several results: a plain refusal in an early result only still stops a run that made no progress" {
     state
     scenario 'init; canary; deny t2 Edit "{\"file_path\":\"x\"}" "Permission to use Edit has been denied."
-        result "waiting"; init; progress; result "done"'
+        result "waiting"; init; result "done"'
     run "$ROOT/scripts/next-unit"
     [ "$status" -eq 1 ]
-    [[ $(pushes) == "L0 run: a denial not from a guard hook (a missing allow rule?): Edit"* ]]
+    [ "$(claude_runs)" -eq 1 ]
+    [[ $(pushes) == "${NP_TITLE}Edit"* ]]
     [ "$(push_count)" -eq 1 ]
 }
 
@@ -478,6 +586,112 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [ "$status" -eq 1 ]
     [ "$(pushes)" = "L0 run errored (usage limit or API error): usage_limit" ]
     grep -q "Last L0: the last word" "$STUB_DIR/pushes.full"
+}
+
+# Background subagents' tool results aren't in the stream: an unmatched denial is looked up in
+# the run's session transcripts under $CLAUDE_CONFIG_DIR/projects/<slug>/ (stub: transcript).
+
+push_main='{"command":"git push origin main"}'
+
+@test "transcripts: a guard result only in <session>/subagents/*.jsonl is a guard denial; twice in a row stops" {
+    state
+    scenario 'init; canary
+        deny_unseen t3 Bash '"'$push_main'"'; deny_unseen t4 Bash '"'$push_main'"'
+        transcript t3 "[guard:git] main-session only"; transcript t4 "[guard:git] main-session only" sub:y
+        progress; result "r"'
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [ "$(claude_runs)" -eq 1 ]
+    [[ $(pushes) == "L0 run: the same guard denial twice in a row: [guard:git]"* ]]
+    [ "$(push_count)" -eq 1 ]
+    # The slug is the physical main checkout with non-alphanumerics as "-".
+    [ -f "$CLAUDE_CONFIG_DIR/projects/$(cd "$REPO" && pwd -P | sed 's/[^A-Za-z0-9]/-/g')/session-1/subagents/x.jsonl" ]
+}
+
+@test "transcripts: a guard result only in the session's own <session>.jsonl is a guard denial too" {
+    state
+    scenario 'init; canary
+        deny_unseen t3 Bash '"'$push_main'"'; deny_unseen t4 Bash '"'$push_main'"'
+        transcript t3 "[guard:git] main-session only" main; transcript t4 "[guard:git] main-session only" main
+        progress; result "r"'
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $(pushes) == "L0 run: the same guard denial twice in a row: [guard:git]"* ]]
+}
+
+@test "transcripts: an unmatched denial with no transcript is plain, logged as (no tool result found)" {
+    state
+    scenario 1 'init; canary; deny_unseen t3 Bash "{\"command\":\"ls /var\"}"; progress; result "r1"'
+    scenario 2 "$ends_interactive"
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(claude_runs)" -eq 2 ]
+    [ "$(push_count)" -eq 1 ]
+    grep -F "ls /var" "$REPO/$DENIALS_LOG_NAME" | grep -qF "(no tool result found)"
+}
+
+@test "transcripts: another session's transcripts are not read (the guard result there leaves the denials plain)" {
+    state
+    scenario 1 'init; canary
+        session=session-other; transcript t3 "[guard:git] main-session only"; transcript t4 "[guard:git] main-session only"; session=session-1
+        deny_unseen t3 Bash '"'$push_main'"'; deny_unseen t4 Bash '"'$push_main'"'
+        progress; result "r1"'
+    scenario 2 "$ends_interactive"
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(claude_runs)" -eq 2 ]
+    [ "$(grep -cF "git push origin main" "$REPO/$DENIALS_LOG_NAME")" -eq 2 ]
+}
+
+@test "transcripts: a malformed transcript line is skipped, and the readable lines after it still match" {
+    state
+    scenario 'init; canary
+        deny_unseen t3 Bash '"'$push_main'"'; deny_unseen t4 Bash '"'$push_main'"'
+        transcript_raw "{not json at all"
+        transcript t3 "[guard:git] main-session only"; transcript t4 "[guard:git] main-session only"
+        progress; result "r"'
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $(pushes) == "L0 run: the same guard denial twice in a row: [guard:git]"* ]]
+}
+
+@test "transcripts: a malformed line naming the id and a guard is never read as a guard match" {
+    state
+    scenario 1 'init; canary
+        deny_unseen t3 Bash '"'$push_main'"'; deny_unseen t4 Bash '"'$push_main'"'
+        transcript_raw "{\"type\":\"user\",\"tool_use_id\":\"t3\" [guard:git] main-session only"
+        transcript_raw "{\"type\":\"user\",\"tool_use_id\":\"t4\" [guard:git] main-session only" main
+        progress; result "r1"'
+    scenario 2 "$ends_interactive"
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 0 ] # plain, with progress: logged, not the repeated-guard stop
+    [ "$(claude_runs)" -eq 2 ]
+    [ "$(grep -cF "(no tool result found)" "$REPO/$DENIALS_LOG_NAME")" -eq 2 ]
+}
+
+@test "transcripts: classification keeps permission_denials order (interleaved guard denials aren't a repeat)" {
+    state
+    # Stream order: push main (transcript), push HEAD (stream), push main (stream): no two in a
+    # row alike. Moving the transcript-matched one would make a repeat.
+    scenario 1 'init; canary
+        deny_unseen t3 Bash '"'$push_main'"'
+        deny t4 Bash "{\"command\":\"git push origin HEAD\"}" "[guard:git] main-session only"
+        deny t5 Bash '"'$push_main'"' "[guard:git] main-session only"
+        transcript t3 "[guard:git] main-session only"
+        progress; result "r1"'
+    scenario 2 "$ends_interactive"
+    run "$ROOT/scripts/next-unit"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(claude_runs)" -eq 2 ]
+    [ "$(pushes)" = "interactive unit next: interactive phone-check" ]
+    ! grep -qF "git push" "$REPO/$DENIALS_LOG_NAME" 2>/dev/null # none of them plain
 }
 
 @test "system/init without the project's skills stops" {
