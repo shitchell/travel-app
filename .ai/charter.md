@@ -5,7 +5,8 @@
 (ai-infra `reference/bootstrap.md` §"charter.md / decisions/": "Where `cairn` is in use, this is
 the `.gvp/` library and `charter.md` is a pointer to it"). The library is the authority on every
 decision the design describes; where DESIGN and the library disagree, the library wins (DESIGN
-header, v21). How to query it: `.ai/decisions.md`.
+header, v21). The full order: BUILD, then the library on decisions, then GLOSSARY on wording, then
+DESIGN (`CLAUDE.md`; DESIGN header; GLOSSARY header). How to query it: `.ai/decisions.md`.
 
 Every line below is an element's ID and its `name` field as written in `project.yaml`, not a
 restatement. Read the element itself (`cairn inspect travel-app:<id> --hops 1`) before relying

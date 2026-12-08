@@ -806,3 +806,12 @@ stryker
 tbd
 touchscreen
 trippat
+
+# Stage 4, hand-off run 2 and the lens review: plain words the fix round used
+blockers
+buildable
+detectability
+reshaped
+reshapes
+severities
+stateful

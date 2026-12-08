@@ -33,6 +33,29 @@ table, BUILD §2 and §8's stage headings, and ai-infra's `phases/06-build.md` s
 - Proportionality stays in MEASURE until a maximal review of a chunk comes back clean
   (BUILD §10).
 
+## Spec gate, lenses and severity ceilings (hand-off run 2, Q1)
+
+- **The spec gate** (tier 2's first step) is the L1's: "a spec gate (stop if the spec doesn't fix
+  the behavior)" (`.claude/agents/chunk-supervisor.md`). It checks whether the spec leaves "open
+  choices that would **change an observable result**" (ai-infra `reference/validation-spectrum.md`
+  "Routing signals"), asked as "could a competent implementer start today, and would the things
+  they must guess change an observable result?" (ai-infra `reference/bounding.md` "Change the
+  question"). **It passes** when no such choice is left open, or each is covered by a residue id or
+  recorded in `hypotheses` (`.ai/implementer-brief.md` "On an open question"); success is stated as
+  "`buildable: true` with medium and low findings outstanding" (bounding.md). A choice that changes
+  an observable result and has no residue entry stops the chunk and goes to the report.
+- **Lenses:** tier 1 runs "**one** review lens chosen for the dominant risk"; tier 2 "two
+  adversarial lenses" (validation-spectrum.md "The tiers"; ai-infra `phases/06-build.md` step 1).
+  Which two at tier 2: residue `.ai/residue/stage4.md` R4-14.
+- **Severity ceilings** cap a finding by when it would surface (validation-spectrum.md
+  "Detectability beats severity"): no observable consequence is **not a finding**; one that
+  surfaces on the next run of an existing check is **at most medium**; one that surfaces only after
+  dependent work merged is **high**. A finding against something the acceptance criterion excludes
+  is capped at minor or is not a finding (bounding.md "Cap severity outside the bar"). A
+  `not-observable` issue can't block and doesn't count (`phases/06-build.md` step 4). Findings use
+  `.ai/schemas/review-finding.schema.json`'s severities (`blocker`, `major`, `minor`, `nit`); how
+  ai-infra's medium and high map onto those four isn't stated: residue R4-14.
+
 ## Work types
 
 | Work type                                                                      | Tier                                                                                            | Examples from the plan (BUILD §8 unless noted)                                                                                                                                                                                                                                             |
@@ -46,7 +69,8 @@ table, BUILD §2 and §8's stage headings, and ai-infra's `phases/06-build.md` s
 | Core schema and shape chunks                                                   | 2 ("shape everything depends on")                                                               | C1 (schemas, validators, Ajv gates, dialect lint), C3 (loader, mounts, manifest)                                                                                                                                                                                                           |
 | Core logic                                                                     | 2                                                                                               | C4 (merge engine), C5 (CEL env and time model), C6 (resolver), C7 (ops, HLC, fold)                                                                                                                                                                                                         |
 | App foundations                                                                | 2                                                                                               | C11 (app shell, service worker, IndexedDB, outbox; device part), C13 (widget host, layout-as-data, settings layers, tokens)                                                                                                                                                                |
-| App features on the foundations                                                | 1                                                                                               | C14 (Views, QueryList, trip page), C15 (diagnostics, PAT QR pairing)                                                                                                                                                                                                                       |
+| App features on the foundations                                                | 1                                                                                               | C14 (Views, QueryList, trip page)                                                                                                                                                                                                                                                          |
+| App features that add a CLI command                                            | 2 ("tools go up a tier")                                                                        | C15 (diagnostics, PAT QR pairing, and `trip pair --github`): 2, not BUILD §8's 1 (plan deviation D-21, L0's (Claude's) reasoning on lens finding P2: the rule of D-01, "the CLI … tier 2 at minimum", BUILD §4.2)                                                                          |
 | Deploy and build output                                                        | 1                                                                                               | C16 (Pages deploy, CSP, manifest, `version.json`, outside-sends check)                                                                                                                                                                                                                     |
 | Data-repo chunks (two-repo, `repo:both`)                                       | 2 ("tools go up a tier")                                                                        | C9 (import seam + adapter + pin file and pinned-CLI build): 2, not BUILD §8's 1 (plan deviation D-01; S4-F03 closed by L0: BUILD §4.2 "the CLI … tier 2 at minimum", and C9 adds a CLI command and the pin every later data check runs on); C10 (`trip build`, data-repo CI, race test): 2 |
 | Docs and design (DESIGN, BUILD, GLOSSARY)                                      | not routed: design changes only in stage 3, never in a chunk                                    | BUILD §2 "Rules"; BUILD §8, the paragraph overriding the cairn skill's step 6                                                                                                                                                                                                              |

@@ -7,24 +7,30 @@ section. Where you find yourself inventing, stop and flag it — that means the 
 something."
 
 Each flag: **where** (slot or plan section) · **shortfall** (how the source fell short) · **did**
-(what was done instead, or left open) · **material** (`yes` = a design defect stage 3 must fix;
-`no` = fixable in the next BUILD revision, in stage 5, or met on an item's first run, per G-PI/3's
-cap). **State**: `open` (routed) or `closed`.
+(what was done instead) · **material** (`yes` = a design defect stage 3 must fix; `no` = fixable in
+the next BUILD revision, in stage 5, or met on an item's first run, per G-PI/3's cap). **State**:
+`closed` (answered; where) or `routed` (to a named entry in `.ai/residue/stage4.md`, with its guess
+and detection story). **No flag is left bare "open"**: ai-infra phase 4's exit gate reads "each flag
+is closed or routed to phase 3" (`phases/04-prepare.md` "Exit gate"), and a flag routed to a residue
+id meets it, since that entry carries it to stage 3's next pass with a guess and a detection story
+(lens finding SC-01, L0's (Claude's) reasoning).
 
-Count: 41 raised by three workers, 2 merged as duplicates, so 39 here; 1 closed; **3 material**.
-After the hand-off test's run 1 (`.ai/prepare/s4-handoff-r1.md`): 14 closed in all (the 3 material
-ones by L0's decisions; 10 by plan assignments, sources or L0 decisions on run-1 questions); S4-F12
-stays open for one item. "L0's (Claude's) reasoning" marks a decision L0 made itself, not the
-owner's.
+Count: 41 raised by three workers, 2 merged as duplicates, so 39 here, plus one from hand-off run 2
+(S4-F40), so 40; **4 material** (S4-F01–F03 closed by L0's decisions; S4-F40 routed to R4-25). After
+run 1 (`.ai/prepare/s4-handoff-r1.md`) 14 were closed. After run 2 (`.ai/prepare/s4-handoff-r2.md`)
+and the lens review (`.ai/prepare/s4-lens-review.md`): **every flag is closed or routed**, 28 closed
+and 12 routed (S4-F12 → R4-31; F13, F19, F21, F27, F28, F39 → R4-33; F20 → R4-35; F24 → R4-15;
+F32, F37 → R4-34; F40 → R4-25). "L0's (Claude's) reasoning" marks a decision L0 made itself, not
+the owner's.
 
 This file is the consolidated list. The per-worker files keep each flag's full text, and the slots
 and the plan cite flags by their per-worker numbers:
 
-| Per-worker file  | Covers                                                                                                         | Its numbers map to                                                                                                                                      |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `s4-flags-w3.md` | `plan-v0.1.md`                                                                                                 | F-01→S4-F01, F-02→F04, F-03→F05, F-04→F06, F-05→F07, F-06→F08, F-07→F09, F-08→F10, F-09→F11, F-10→F12, F-11→F13, F-12→F14                               |
-| `s4-flags-w2.md` | `testing-strategy.md`, `gates.md`, `routing.md`, `implementer-brief.md`                                        | F-01→S4-F15, F-02→F09, F-03→F16, F-04→F17, F-05→F18, F-06→F19, F-07→F20, F-08→F21, F-09→F22, F-10→F02, F-11→F26, F-12→F23, F-13→F24, F-14→F03, F-15→F25 |
-| `s4-flags-w1.md` | `charter.md`, `glossary.md`, `decisions.md`, `residue.md`, `LESSONS.md`, `guardrails.md`, `operating-rules.md` | 1→S4-F27, 2→F13, 3→F28, 4→F29, 5→F30, 6→F31, 7→F32, 8→F33, 9→F34, 10→F35, 11→F36, 12→F37, 13→F38, 14→F39                                                |
+| Per-worker file  | Covers                                                                                                                                    | Its numbers map to                                                                                                                                      |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `s4-flags-w3.md` | `plan-v0.1.md`                                                                                                                            | F-01→S4-F01, F-02→F04, F-03→F05, F-04→F06, F-05→F07, F-06→F08, F-07→F09, F-08→F10, F-09→F11, F-10→F12, F-11→F13, F-12→F14                               |
+| `s4-flags-w2.md` | `testing-strategy.md`, `gates.md`, `routing.md`, `implementer-brief.md`                                                                   | F-01→S4-F15, F-02→F09, F-03→F16, F-04→F17, F-05→F18, F-06→F19, F-07→F20, F-08→F21, F-09→F22, F-10→F02, F-11→F26, F-12→F23, F-13→F24, F-14→F03, F-15→F25 |
+| `s4-flags-w1.md` | `charter.md`, `glossary.md`, `decisions.md`, `residue.md` (removed, lens finding P3), `LESSONS.md`, `guardrails.md`, `operating-rules.md` | 1→S4-F27, 2→F13, 3→F28, 4→F29, 5→F30, 6→F31, 7→F32, 8→F33, 9→F34, 10→F35, 11→F36, 12→F37, 13→F38, 14→F39                                                |
 
 ## Material (route to stage 3)
 
@@ -139,15 +145,17 @@ and the plan cite flags by their per-worker numbers:
 - **S4-F12 · DESIGN §21 phase-1 scope no item owns.** Where: plan "Dependency check" §3.
   Shortfall: `registerDefaults` and the plugin entry point (`design:D97`), raw-JSON settings, a
   fake `Transport` (cf. `design:D190`), and CLI `set`, `settings`, `apply-ops`, `fmt` by name. None
-  is in the stage-6 exit. Did: listed, assigned none. · open, for one item: `registerDefaults`,
+  is in the stage-6 exit. Did: listed, assigned none. · Assigned after run 1: `registerDefaults`,
   the plugin entry point and raw-JSON settings → C13 (D-16); `set`, `apply-ops`, `fmt` → C8 and
-  `settings` → C13 (D-12); phase-3 shapes → C1 (D-07) (Q11, Q20, Q34). **Still open: a fake
-  `Transport`**, which no v0.1 item uses (the transport is phase 2), so nothing needs it before
-  v0.2. Where: `plan-v0.1.md` "Dependency check" §3.
-- **S4-F13 · Stage-3 residue range stale in BUILD and DESIGN.** Where: plan residue fields;
-  `residue.md`. Shortfall: BUILD's status line, BUILD §61 and DESIGN §22 give R-01..R-06;
-  `stage3.md` holds R-01..R-12 (round 3 "not yet cited from DESIGN or BUILD"; R-11, R-12 lack the
-  Anchor line). (Raised by two workers; merged.) Did: cited the residue file directly. · open
+  `settings` → C13 (D-12); phase-3 shapes → C1 (D-07) (Q11, Q20, Q34). · **routed** (lens finding
+  SC-01): the one item left, a fake `Transport`, which no v0.1 item uses (the transport is phase 2),
+  is `.ai/residue/stage4.md` **R4-31**, triggered by the first item that needs a transport. Where:
+  `plan-v0.1.md` "Dependency check" §3.
+- **S4-F13 · Stage-3 residue range stale in BUILD and DESIGN.** Where: plan residue fields; the
+  residue index (then `residue.md`, now `decisions.md` "Residue"). Shortfall: BUILD's status line,
+  BUILD §61 and DESIGN §22 give R-01..R-06; `stage3.md` holds R-01..R-12 (round 3 "not yet cited from
+  DESIGN or BUILD"; R-11, R-12 lack the Anchor line). (Raised by two workers; merged.) Did: cited the
+  residue file directly. · **routed**: R4-33 (stage 3's next pass corrects the design text).
 - **S4-F14 · Words the genericness gate refuses.** Where: plan C15, M1, C9, C2, C4; several slots.
   Shortfall: none in the design; `scripts/gates/genericness.d/vocabulary.txt` lacks some generic
   words (the mock library's acronym, the noun form of "idempotent", the PAT payload prefix, the
@@ -167,40 +175,54 @@ and the plan cite flags by their per-worker numbers:
 - **S4-F15 · No face or tier for the machinery bats suites.** Where: `testing-strategy.md` §1, §2.
   Shortfall: BUILD §5 doesn't cover the stubbed-`gh`/`adb`/`claude` bats seam that stage 0 and M1
   are tested by. Did: transcribed it from BUILD §5.4.1, §6.1 "Test seam", §7.1, §8 stage 0, labelled
-  as outside §5. · open
+  as outside §5. · **closed** (answered from those sources): `testing-strategy.md` §1 "Machinery
+  seam" and §2's machinery (bats) row.
 - **S4-F16 · No command for a single test file or case.** Where: `testing-strategy.md` §2. Did:
-  left unnamed. · open
+  left unnamed. · **closed**: `testing-strategy.md` §2 "One test file": `scripts/test-bats <file>`
+  (plan M1 Command) and `pnpm exec vitest run --project <unit|golden|cli> <file>` (the command
+  `package.json` and `scripts/test-tier` run).
 - **S4-F17 · DESIGN §21's test list vs BUILD §5.5/§5.6.** Where: `testing-strategy.md` §5. Shortfall:
   DESIGN lists a fake `Source` and `Transport` and fold goldens; BUILD lists neither fake and covers
   fold by properties only. Did: added the fakes citing DESIGN; kept BUILD's golden list. ·
   **closed** (Q19; plan assignment): fold goldens are C7's (D-11); the fake `Source` is C2's mock;
-  the fake `Transport` is carried by S4-F12.
+  the fake `Transport` is carried by S4-F12 (routed to R4-31).
 - **S4-F18 · Not-tested list is BUILD-v2's.** Where: `testing-strategy.md` §6. Shortfall: it covers
   public lookups by fixtures plus a release smoke test; v0.1 has no outside lookups and no stage-6
-  smoke step. Did: carried with a note. · open
+  smoke step. Did: carried with a note. · **closed**: `testing-strategy.md` §6's row says v0.1 has
+  no outside lookups, so the row covers nothing in v0.1 (BUILD-v2 §5.6, as carried).
 - **S4-F19 · BUILD §5.1, §5.2, §5.5, §5.6 say "as in v2".** Where: all of `testing-strategy.md`
   citing BUILD-v2. Shortfall: facts carried from a revision 49 versions old (e.g. `pnpm test:int`,
   nightly runs, "every PR" already superseded). Did: carried v2 only where v51 is silent, cited as
-  BUILD-v2. Recommend BUILD §5 point at `testing-strategy.md` or restate them. · open
+  BUILD-v2. Recommend BUILD §5 point at `testing-strategy.md` or restate them. · **routed**: R4-33.
 - **S4-F20 · The routing question isn't verbatim in the agent file.** Where: `routing.md`;
   `.claude/agents/chunk-supervisor.md`. Shortfall: BUILD §4.2 says L1 asks ai-infra's routing
   question verbatim; the agent file paraphrases it; BUILD v51 no longer quotes it. Did: `routing.md`
-  quotes ai-infra `phases/06-build.md` step 1. · open
+  quotes ai-infra `phases/06-build.md` step 1. · **routed** (lens finding P6): L0's fix replaces the
+  agent file's sentence with the verbatim question quoted from `routing.md`; stage 4's worker was
+  denied that edit by the permission system, so it waits for L1 or L0: R4-35.
 - **S4-F21 · Calendar-provider access stale in BUILD §5.4.** Shortfall: still "unverified until
   spike 2"; spike 2 found it readable (`.ai/spikes/2-time-cel-ics.md` §8). Did: stated the spike
-  result, cited both. · open
+  result, cited both. · **routed**: R4-33.
 - **S4-F22 · `trip-validate` gate text differs.** Where: `gates.md`. Shortfall:
   `.ai/gates-active.json` and `ci-checks` (`trip validate` with no target) vs BUILD §6 (trigger C1;
-  exit 0 on the demo and fixtures). Did: transcribed BUILD. · open
+  exit 0 on the demo and fixtures). Did: transcribed BUILD. · **closed** (hand-off run 2, Q3): stage
+  5 lands "all of its wiring" (BUILD §6 "Pre-authorized wiring"), so it aligns the command with
+  BUILD's row; `gates.md` "Deferred gates" says so.
 - **S4-F23 · Deferred gates lack four-field bounds.** Where: `gates.md` deferred table. Shortfall:
   BUILD v51 §6 gives gate, trigger and bite fixture only; BUILD-v2 gave some fields, two since
-  overridden. Did: carried v2's marked "not restated in v51", flagged the rest for stage 5. · open
+  overridden. Did: carried v2's marked "not restated in v51", flagged the rest for stage 5. ·
+  **closed**: stage 5 fills them ("fill the deferred table", BUILD §8 Stage 5; G-PI/1 needs a bar per
+  gate), before any trigger chunk but C0 and M1 starts (`plan-v0.1.md` "Stage-5 note"; C1 "The
+  lint's bar").
 - **S4-F24 · Each deferred gate needs a `gates-active.json` entry.** Where: `gates.md` "Activation".
-  Did: noted for stage 5. · open
+  Did: noted for stage 5. · **routed**: the entries are stage 5's wiring (BUILD §6); their names are
+  R4-15.
 - **S4-F25 · No routing rule for machinery or some work types.** Where: `routing.md`. Shortfall:
   when a script counts as a tool is unstated; no tier for a reland's fix (BUILD §3.1), a
   mutation-score chunk (BUILD §5.6), or the GVP-maintenance unit. Did: split machinery rows by
-  BUILD's examples; told agents to ask the question and report the missing type. · open
+  BUILD's examples; told agents to ask the question and report the missing type. · **closed**:
+  `routing.md` "Anything not in this table" (ask the routing question, record it, note the missing
+  type in `deviationsFromPlan` so the table grows; BUILD §4.3) is the rule for those types.
 - **S4-F26 · Brief named slots that didn't exist yet.** Where: `implementer-brief.md`. Did: L1
   checked all named slots exist before commit. · closed
 
@@ -208,36 +230,61 @@ and the plan cite flags by their per-worker numbers:
 
 - **S4-F27 · travel-app's exported `docs/DESIGN.md`, `docs/GLOSSARY.md` are stale** (v21 export;
   BUILD §8 stage 0 step 3 says regenerate on each DESIGN revision). Did: `glossary.md` names
-  travel-data's GLOSSARY as canonical. Open: run `scripts/export-docs`. · open
+  travel-data's GLOSSARY as canonical. Open: run `scripts/export-docs`. · **routed**: R4-33 (the
+  export runs with the next DESIGN revision, BUILD §8 stage 0 step 3).
 - **S4-F28 · `gvp-stage1.md` lists items DESIGN §22 settled in v22** (`design:D63`; the zone for a
-  recurring Task with a place). Did: noted in `residue.md`. · open
+  recurring Task with a place). Did: noted in the residue index (now `decisions.md` "Residue"). ·
+  **routed**: R4-33 (the GVP-maintenance unit updates `gvp-stage1.md`).
 - **S4-F29 · Commit form reads differently in BUILD §7.2 (`git commit -o <paths>`) and CLAUDE.md
   (`git add --` then `commit -F`).** The guard accepts both. Did: `operating-rules.md` gives both,
-  cited. · open
+  cited. · **closed**: answered in `operating-rules.md` "I need to commit" (both forms, each cited;
+  the guard allows both, BUILD §7.2).
 - **S4-F30 · Rules with nothing to catch a violation (F-10).** Where: `operating-rules.md` "Caught
-  by: none named" lines (`git add -A`, stale-read rewrites, git by full path, a chunk editing
-  DESIGN, invented rationale, agent device on a real account, and others). Did: marked "none
-  named". · open
+  by: none named" lines (stale-read rewrites, git by full path, a chunk editing DESIGN, invented
+  rationale, agent device on a real account, and others). Did: marked "none named". · **closed**
+  (lens finding P5): `git add -A` **is** caught: `guard-git` allows `git add` only as `git add --
+<explicit file paths>` (`.claude/hooks/lib/guard-git.mjs`, the `add` case), now cited in
+  `operating-rules.md` "I need to commit"; only staging others' files by explicit path stays
+  uncaught there. Each remaining "none named" line states in place that the rule rests on the agent
+  alone and is a candidate for a check (the file's "Caught by" convention), which is the answer
+  F-10 asks for at this stage.
 - **S4-F31 · No `inbox/` location** for homeless artifacts. Did: "report it to L0 until one is
-  named". · open
+  named". · **closed**: answered in `operating-rules.md` "I made something and do not know where it
+  goes" (report it to L0; a recurring one means a home is missing, ai-infra template).
 - **S4-F32 · No home for a `.gvp/` Decision's observed outcome** (ai-infra `process-log-entry.md`).
-  Did: stated as not covered. · open
+  Did: stated as not covered. · **routed**: R4-34.
 - **S4-F33 · Words used in more than one sense** (Unit, Tier, Phase, Owner, Check, Token, Layer,
   Bundle, Seam, Mode, Calendar, Catalog). Did: each sense listed in `glossary.md` with citations. ·
-  open
+  **closed**: answered in `glossary.md` "Words used in more than one sense".
 - **S4-F34 · Terms missing from GLOSSARY** (place chain, boundary day, transfer Event — DESIGN §5.5,
   BUILD §8 C5; the PAT QR payload — DESIGN §11.4). Did: listed with DESIGN citations as "not in
-  GLOSSARY". · open
+  GLOSSARY". · **closed** for the slots: `glossary.md` gives each with its DESIGN citation; adding
+  them to the canonical GLOSSARY is stage 3's, carried by R4-33.
 - **S4-F35 · BUILD's bare GVP IDs are ambiguous.** BUILD mixes bare `P15`, `H5` with prefixed forms;
   in this repo `P15` resolves to a different element (`travel-app:P15`). Did: slots say bare IDs are
-  upstream (DESIGN "Marking", Appendix D) and to prefix project IDs. · open
+  upstream (DESIGN "Marking", Appendix D) and to prefix project IDs. · **closed**: answered in
+  `decisions.md`, `charter.md` "Which ID is which" and `glossary.md`.
 - **S4-F36 · ai-infra disagrees with itself on where lessons go** (bootstrap.md, 07-reflect.md,
-  review-telemetry.md). Did: followed BUILD §11 item 6 and 07-reflect. · open
+  review-telemetry.md). Did: followed BUILD §11 item 6 and 07-reflect. · **closed**: `LESSONS.md`
+  follows BUILD §11 item 6 and ai-infra `phases/07-reflect.md` step 3 (BUILD wins), now its only
+  citation for routing (lens findings SC-03, P7).
 - **S4-F37 · Lesson-shaped findings in BUILD §59 not recorded as lessons** (an environment API key
   overriding the login in headless runs; cairn missing from CI; serial bats at 3171 s). Did: list
-  left empty; L0's call. · open
+  left empty; L0's call. · **routed**: R4-34.
 - **S4-F38 · No agent or workflow names the slots yet (F-06).** `chunk-supervisor.md` says the slot
   bundle is "assembled by script once it exists". Did: nothing (outside stage 4 transcription). ·
-  open
+  **closed** (lens finding P1): `implementer-brief.md` names the fixed worker bundle as exactly
+  `.ai/implementer-brief.md`, `.ai/guardrails.md` and `.ai/testing-strategy.md` (the three paths
+  ai-infra phase 4's exit gate names), and every other slot with the trigger to consult it;
+  `chunk-supervisor.md` "Workers" has the L1 prepend that bundle, byte-identical per worker type.
 - **S4-F39 · GLOSSARY "Calendar export" predates the opt-in feed** (DESIGN v21 header; `design:D206`,
-  `design:D139`). Did: the gist omits feeds. · open
+  `design:D139`). Did: the gist omits feeds. · **routed**: R4-33.
+
+## Added by hand-off run 2
+
+- **S4-F40 · BUILD §4.5 vs §8 stage 2 on the race test's `workflow_dispatch`** · **material: yes**
+  (a design defect for stage 3's next pass). Where: `plan-v0.1.md` C10 Acceptance. Shortfall
+  (contradiction): BUILD §4.5 has the fold "also exercised through an explicit `workflow_dispatch`";
+  BUILD §8 stage 2 says "a `workflow_dispatch` on a non-default branch would not be registered" (and
+  §54's v44 row), and C10's run is on `spike/10-c10-race`. Did: no BUILD edit; C10 asserts the
+  in-job fold and drops the dispatch leg from its sandbox run. · **routed**: R4-25 (run 2, Q22).

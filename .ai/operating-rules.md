@@ -2,7 +2,9 @@
 
 Copied from the ai-infra template (`templates/operating-rules.md`) at stage 4 and edited for
 travel-app (ai-infra `phases/04-prepare.md` step 7). Every implementer prompt should point at it.
-Where this file and BUILD disagree, BUILD wins (`CLAUDE.md`).
+Where this file and BUILD disagree, BUILD wins (`CLAUDE.md`). Between the sources: BUILD, then the
+`.gvp/` library on decisions, then GLOSSARY on wording, then DESIGN (`CLAUDE.md`; DESIGN header;
+GLOSSARY header).
 
 > **Why this file exists.** Fixing "use a worktree" after a git collision patches one
 > symptom; the next unforeseen situation produces the next collision. This file answers
@@ -23,7 +25,9 @@ candidate for a check.
 
 **I need to make a change, any size.**
 Work in your chunk's own git worktree, `.claude/worktrees/<chunk>` (gitignored), on
-`chunk/<n>-<slug>`, never in the shared main checkout; L1 creates it, at most 3 run at once, and
+`chunk/<n>-<slug>`, never in the shared main checkout. Here and below, `<chunk>` is `<n>-<slug>`,
+`<n>` being the chunk's issue number (`.claude/agents/chunk-supervisor.md`; `.ai/plan-v0.1.md`
+"Chunk issues", D-19); L1 creates it, at most 3 run at once, and
 it is removed on merge (`CLAUDE.md` "Worktrees"; BUILD §3 rules table; §4.1). Path-disjoint is not
 state-disjoint: the index is shared mutable state and another agent's `commit` will take your
 staged work. A two-repo chunk has a second worktree under `travel-data/.claude/worktrees/` (BUILD
@@ -46,9 +50,11 @@ staged. Messages are conventional commits written to a file; `feat`/`fix` in `pa
 a GVP `Refs:` trailer (BUILD §7.1 commit-msg; `CLAUDE.md`). Never `--no-verify`/`-n`,
 `-c core.hooksPath=`, `-c wrapper.*`, or an env-var prefix such as `LEFTHOOK=0` on a mutating
 command (BUILD §7.2 "Denied everywhere").
-_Caught by:_ `guard-git` (allowlist of commit forms; the denied forms); lefthook `commit-msg`
-(commitlint, `scripts/gates/refs-trailer`) and `pre-commit` (BUILD §7.1). `git add -A` and staging
-others' files: none named.
+_Caught by:_ `guard-git` (allowlist of commit forms; the denied forms), which also denies `git add
+-A`: it allows `git add` only as `git add -- <explicit file paths>`, with no glob, pathspec magic or
+directory (`.claude/hooks/lib/guard-git.mjs`, the `add` case: "git add takes only -- <explicit file
+paths>"); lefthook `commit-msg` (commitlint, `scripts/gates/refs-trailer`) and `pre-commit` (BUILD
+§7.1). Staging others' files by explicit path: none named.
 
 **I need to push.**
 Don't. **Agents push nothing**: chunk branches stay local and are never pushed (BUILD §4.1, §7.2;
@@ -88,7 +94,9 @@ _Caught by:_ none named.
 
 **I need to delete something.**
 Read it first, in full. Say what it was and why it is going. Deleting a mechanism is a
-decision; deleting a _check_ is a decision that requires escalation. Never run `git clean` (not on
+decision; deleting a _check_ is a decision. **In v0** it escalates to the owner only when the check
+enforces a stated requirement; any other check change merges once the checks pass ("A gate is
+failing" below; BUILD §6 "The v0 approval scope"; `travel-app:H23`). Never run `git clean` (not on
 the allowlist; any added later excludes `.ai/`, BUILD §8 stage 0 step 6).
 _Caught by:_ `guard-git` for `git clean`. Other deletions: none named.
 
@@ -116,7 +124,8 @@ Do not guess silently. Record the choice in the chunk report's `hypotheses`, cit
 item in `residueCited` if one exists, or write it in the chunk's own residue file
 `.ai/residue/<chunk>.md`, and proceed (`.ai/residue/stage3.md` "Standing instruction for
 implementers"; BUILD §4.3). If no residue item exists, that is a spec gap — say so. Open items
-are indexed in `.ai/residue.md`.
+live in the `.ai/residue/` topic files, listed in `.ai/decisions.md` "Residue" (no `.ai/residue.md`,
+BUILD §2 row 3).
 _Caught by:_ none named.
 
 **I made a decision the design doesn't record.**
@@ -164,7 +173,7 @@ _Caught by:_ `guard-git` for the label edit. Whether a question qualifies: none 
 **A gate is failing and I think the gate is wrong.**
 Stop. Report it. Never lower a threshold, delete a test, loosen an assertion, add an
 ignore, or widen an exclusion to go green — changing a gate is a decision and decisions
-escalate. If no legal action exists, say so plainly: that is a defect in the gate's
+escalate (in v0, to the owner only as the end of this paragraph says). If no legal action exists, say so plainly: that is a defect in the gate's
 design, not in your work. In v0 a gate change merges without owner approval once the checks pass,
 except one that removes or weakens a check enforcing a stated requirement, which goes to the owner
 (BUILD §6 "The v0 approval scope"; `travel-app:H23`).

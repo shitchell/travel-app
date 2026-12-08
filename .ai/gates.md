@@ -50,7 +50,7 @@ and test seam are BUILD §6.1; in v0 only guiding `.gvp/` elements are protected
 | commit-msg         | commitlint · GVP `Refs:` trailer for `feat`/`fix` in `packages/core` (`scripts/gates/refs-trailer`)                             | BUILD §7.1                             | FLAG (stage 5): all four                                                 |
 | pre-commit subset  | format · lint/stylelint (staged) · typecheck (affected) · genericness (staged) · `gitleaks protect --staged` · `vitest related` | BUILD §7.1                             | FLAG (stage 5): all four (the fast, staged-only subset of `ci-checks`)   |
 | bats suite time    | `scripts/test-bats`                                                                                                             | BUILD §7.1                             | budget 310 s at 12 jobs, warning by default; other fields FLAG (stage 5) |
-| `test:e2e` time    | budget set by C13                                                                                                               | BUILD §5.3; residue R-02               | warning by default (as `scripts/test-bats`); other fields FLAG (stage 5) |
+| `test:e2e` time    | budget set by C13 from the suite's first measured run (`.ai/testing-strategy.md` §2 "Suite budgets")                            | BUILD §5.3; residue R-02               | warning by default (as `scripts/test-bats`); other fields FLAG (stage 5) |
 | travel-data parity | `tests/approval/travel-data-parity.bats` and the A-matrix against travel-data's copy, run by any chunk touching the gate files  | BUILD §6 tail                          | FLAG (stage 5): all four                                                 |
 
 ### travel-data's own `ci-checks`
@@ -58,6 +58,9 @@ and test seam are BUILD §6.1; in v0 only guiding `.gvp/` elements are protected
 Today: JSON and YAML that parse, plus gitleaks; `trip validate` joins at C9 (with the pinned CLI);
 `apply-ops --dry-run` and `trip build` to a scratch directory join at C10; the committing fold is a
 separate CI-only job (BUILD §6 tail). Same approval gate and parity as travel-app (BUILD §6 tail).
+travel-data has no `.ai/gates-active.json`; its checks join its own `ci-checks` list directly (BUILD
+§6 tail; the bundle budget needs "no flag in travel-data", BUILD §6 deferred table). How C9's change
+meets `tests/approval/travel-data-parity.bats`: residue R4-24.
 
 ## Deferred gates
 
@@ -80,7 +83,12 @@ _(BUILD-v2 §6, not restated in v51)_: stage 5 confirms or replaces it (F-12).
 
 Activation at the trigger chunk only flips the gate's flag in `.ai/gates-active.json` (BUILD §6).
 Today that file has entries for `trip-validate` (off) and `cairn-coverage` (on) only; stage 5 adds
-the rest (F-13).
+the rest with their wiring (F-13). **Who writes what** (hand-off run 2, Q3): stage 5 writes every
+deferred gate's wiring (a `GATED` entry in `scripts/gates/ci-checks` and a flag here, off) and names
+its flag in the row above (flag names: residue `.ai/residue/stage4.md` R4-15); the trigger chunk
+builds the gate's subject (product code and its tests) and flips the flag (`.ai/plan-v0.1.md`
+"Stage-5 note", D-06). Stage 5 also aligns the `trip-validate` command (today `pnpm exec trip
+validate` with no target) with BUILD §6's row, "exit 0 on the demo and fixtures" (S4-F22).
 
 ## Release gates (no tag until met)
 
@@ -97,8 +105,8 @@ Out of scope and cap for these: FLAG (stage 5).
 
 The tier pipeline's lenses (one at tier 1; two with severity ceilings and a fix loop capped at 2 at
 tier 2; BUILD §4.2) and the vision lens on new or changed baselines (blocks only objective defects,
-BUILD §5.3). Findings follow `.ai/schemas/review-finding.schema.json` (BUILD §4.3). Routing:
-`.ai/routing.md`.
+BUILD §5.3). Findings follow `.ai/schemas/review-finding.schema.json` (BUILD §4.3). Routing, the
+spec gate and the severity ceilings: `.ai/routing.md`.
 
 ## Pre-implementation gates
 

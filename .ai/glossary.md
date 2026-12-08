@@ -2,6 +2,8 @@
 
 **The canonical glossary is travel-data `docs/design/v0/GLOSSARY.md`.** It wins over DESIGN on
 wording, and a term changes there first, then everywhere else in the same change (GLOSSARY header).
+The full order: BUILD, then the `.gvp/` library on decisions, then GLOSSARY on wording, then DESIGN
+(`CLAUDE.md`; DESIGN header; GLOSSARY header).
 travel-app's `docs/GLOSSARY.md` is a generated, scrubbed export of it (`scripts/export-docs`,
 BUILD §8 stage 0 step 3), never edited by hand. This file is an index with one-line gists and
 citations, not a copy: read the cited entry before relying on a term. It adds the build-process
@@ -56,14 +58,15 @@ vocabulary (BUILD's, which GLOSSARY doesn't cover) and the words used in more th
 - **L0 / L1 / L2 / L3**: the main session (one per unit; the only STATE.md writer and the only merger) / chunk supervisor / workers / helpers (BUILD §3).
 - **Driver**: `scripts/next-unit`, the loop that starts headless L0s one at a time (BUILD §3.1).
 - **Unit** (work unit): what one L0 session does, a stage or a batch of ≤ 4 chunks, tagged `driver` or `interactive` (BUILD §3, §3.1).
-- **Chunk**: one planned work item: a GitHub issue worked on a local `chunk/<n>-<slug>` branch in its own worktree (BUILD §4.1). **M1** is the machinery chunk, **C0–C16** the v0.1 chunks (BUILD §8).
+- **Chunk**: one planned work item: a GitHub issue worked on a local `chunk/<n>-<slug>` branch in its own worktree (BUILD §4.1). **M1** is the machinery chunk, **C0–C16** the v0.1 chunks (BUILD §8). `<n>` is the issue number, and `<chunk>` in a path is `<n>-<slug>` (`.ai/plan-v0.1.md` "Chunk issues").
 - **Tier** (routing): 0–3, picking a chunk's pipeline; tools go up a tier (BUILD §4.2).
 - **Stage**: BUILD's stages 0–9 (BUILD §2), each mapped to an ai-infra phase.
 - **Seam** (the agent seam): how a testing agent drives the system, faces A–D: the `trip` CLI `--json`, the in-app test bridge `window.__trip`, `trip-drive`, the device (BUILD §5).
 - **Gate**: a check with its defends-against / met / out-of-scope / cap row (BUILD §6). **Check parity**: `scripts/gates/ci-checks` is the one definition of the check set, run locally and by CI (BUILD §7.1).
 - **Guiding element**: a non-Decision `.gvp/` element (goals, values, constraints, principles, heuristics, rules, user requirements). **Protected item**: a protected path (none in v0) or a guiding element (BUILD §6).
 - **Approval record**: a commit at `refs/approvals/<branch>`, written only by `scripts/approve`, listing approved end states (BUILD §6, §11 item 9).
-- **Residue**: a knowingly open spec question with the implementer's guess and a detection story, in `.ai/residue/<topic>.md` (BUILD §2 row 3; `.ai/residue.md`).
+- **Residue**: a knowingly open spec question with the implementer's guess and a detection story, in `.ai/residue/<topic>.md` (BUILD §2 row 3; no `.ai/residue.md`; the files are listed in `.ai/decisions.md` "Residue").
+- **Spec gate**, **severity ceiling**: the first step of a tier-2 pipeline and the cap on a lens finding's severity (BUILD §4.2; ai-infra; `.ai/routing.md` "Spec gate, lenses and severity ceilings").
 - **`stop:` / `waiting:` / `lastPushed:` / `next:`**: STATE.md's machine-read driver fields; stop reasons `red-main-interactive`, `no-run`, `red-e2e`, `gate-defect`, `blocked` (BUILD §3.1; `.ai/STATE.template.md`). **`await-approval`**: the next action when only approval waits remain (BUILD §6).
 - **Plain case**: the one red-`main` case recovered automatically (BUILD §3.1 "Automatic recovery").
 - **Reland**: a `<branch>-r1` branch re-landing a reverted chunk (BUILD §3.1).

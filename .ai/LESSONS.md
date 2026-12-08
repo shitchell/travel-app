@@ -13,8 +13,8 @@ following that repo's contribution rules (BUILD §11 item 6; §2 row 9).
   entry without a cost, or with an instance but no general form, is noise." Speculation does not
   go here (ai-infra `phases/07-reflect.md` step 3).
 - Route by generality: `this-project` lessons stay here; `any-project` lessons are queued here for
-  graduation; `this-task` lessons die with their chunk (07-reflect.md step 3; the `generality` field
-  of `.ai/schemas/review-finding.schema.json`).
+  graduation; `this-task` lessons die with their chunk (ai-infra `phases/07-reflect.md` step 3:
+  "Route by generality").
 - Chunks queue lessons in their report's `lessonsQueued` (BUILD §4.3); L0 moves them here.
 - The scheduled failure-mode review counts new instances here: a weekly count, triggered at about 5
   new instances or a 3+ session (BUILD §4.6).

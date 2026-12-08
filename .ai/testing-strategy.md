@@ -4,7 +4,8 @@ A transcription of BUILD §5 (BUILD v51; `testing-strategy.md` = §5, BUILD §8 
 Stage 4 · Prepare"), with the pieces §5 points at elsewhere. Where BUILD §5.1, §5.2, §5.5 and §5.6
 say "as in v2", the v2 text is carried from travel-data `docs/design/BUILD-v2.md` §5 and cited as
 `BUILD-v2 §…`; everything else is `BUILD §…` (v51). BUILD wins over this file; when they disagree,
-fix this file. Gaps found while transcribing are in `.ai/prepare/s4-flags-w2.md` (`F-nn` below).
+fix this file. Between the sources: BUILD, then the `.gvp/` library on decisions, then GLOSSARY on
+wording, then DESIGN (`CLAUDE.md`; DESIGN header; GLOSSARY header). Gaps found while transcribing are in `.ai/prepare/s4-flags-w2.md` (`F-nn` below).
 
 Design docs: `../travel-data/docs/design/v0/` (BUILD.md, DESIGN.md). Gates that run these tests:
 `.ai/gates.md`.
@@ -31,6 +32,8 @@ chunk, so every chunk's acceptance check runs through them from day one (BUILD �
   `trip resolve demo --json` (C3), every core op `--json` (C8) (BUILD §8 table). C8's set at its
   merge, `trip now --at --tz` included, and which later items add `import`, `build`, `settings` and
   `pair --github`: `.ai/plan-v0.1.md` C8 (deviation D-12).
+- How it is run: `pnpm exec trip …` from the worktree root, the form `scripts/gates/ci-checks`
+  already uses (`pnpm exec trip validate`); the CLI is `packages/cli` (`.ai/plan-v0.1.md` C0).
 
 ### Face B · the in-app test bridge (`window.__trip`, test builds only)
 
@@ -48,7 +51,9 @@ chunk, so every chunk's acceptance check runs through them from day one (BUILD �
 - It returns plain JSON and drives the same code paths as the UI; never a parallel implementation
   (BUILD-v2 §5.2).
 - Token injection through the bridge is a C0 world verb (BUILD §8 C0), and is how the integration
-  suite hands the app its token (BUILD §4.5).
+  suite hands the app its token (BUILD §4.5). C0's `offline`/`online`, `kill` and `clear-storage`
+  are `trip-drive` verbs (face C, below); face B's world group above is the completed bridge's
+  (C12; which calls ship then: residue R4-26) (`.ai/plan-v0.1.md` C0, C12).
 
 ### Face C · `trip-drive` (human-like)
 
@@ -152,8 +157,19 @@ test:e2e` to Playwright (D-02); C11 creates `pnpm test:device`, booting only thr
 `scripts/avd-run` (D-14); `pnpm test:mutate` is stage 5's, since the mutation floor is a deferred
 gate and `stage/5-gates` carries "all of its wiring" (BUILD §6). Which tier each chunk's checks go
 in: the plan item's Command line (e.g. C2's contract tests in `pnpm test`, C5's time/CEL goldens
-and C7's fold goldens in `pnpm test:golden`, C1's CSP-strict page test in `pnpm test:e2e`). No
-command for running one test file is named by the source (F-03).
+and C7's fold goldens in `pnpm test:golden`, C1's CSP-strict page test in `pnpm test:e2e`). C0 also
+installs Playwright's browser locally (a declared environment change) and in `ci.yml` before
+`ci-checks` (D-02). **One test file** (S4-F16): `scripts/test-bats <file>` for a bats suite (the
+script takes a file argument, plan M1 Command); `pnpm exec vitest run --project <unit|golden|cli>
+<file>` for a vitest tier, the command `package.json` and `scripts/test-tier` already run, narrowed
+by vitest's file filter.
+
+**Suite budgets** (L0's decision on lens findings SC-06 and P4; BUILD §10: "The suite runs
+themselves are machine time, budgeted at stage 4 from measured suite times"). Measured by
+`scripts/gates/ci-checks` on this branch, at 4693594 and at cf6d5cd: the bats suites 204–243 s
+against `scripts/test-bats`'s 310 s budget (BUILD §7.1); `build` 5–6 s; the golden, CLI and e2e tiers
+have no files yet, so nothing to measure. Each later suite's budget is set from its first measured
+run by the item that introduces it (e2e: C13, per residue R-02 and BUILD §5.3).
 
 ---
 
@@ -237,5 +253,9 @@ own CLI; C10 now runs the release form as acceptance, plan D-13). Residue in
 `.ai/residue/stage4.md`: R4-01 (C0's blank-page proof of the world verbs), R4-02 (the demo's date
 anchor), R4-03 (the mock's "refs"), R4-05 (what "u/i round-trips" checks), R4-08 (what serves the
 bundle and takes the flush in journeys and on the emulator), R4-09 (how `test:e2e` runs "op → fold
-→ bundle"), R4-10 (C11's offline edit), R4-11 (the PAT QR fixture and the secrets gate). Cite the
-id in the report's `residueCited` when a test depends on one.
+→ bundle", built by C11), R4-10 (C11's offline edit), R4-11 (the PAT QR fixture and the secrets
+gate), R4-14 (the tier-2 lens pair), R4-17 (`trip-drive`'s session), R4-19 (fixture paths), R4-20
+(the mock in Node and the browser), R4-22 (C6's golden fixtures), R4-24 (the travel-data parity
+test), R4-25 (the race test's dispatch leg), R4-26 (C12's bridge calls), R4-27 (C12's device
+adapters), R4-30 (the CSP and manifest goldens' configs). Cite the id in the report's
+`residueCited` when a test depends on one.

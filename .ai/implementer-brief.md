@@ -17,24 +17,24 @@ in this one (`travel-app:G7`).
    `git commit -F <file>`; push nothing; never write `.ai/STATE.md`; DESIGN changes only in stage 3,
    never in a chunk (`CLAUDE.md`; BUILD §2 "Rules", §4.1, §7.2).
 
-**Read before working** (all under `.ai/` unless noted):
+**The fixed worker bundle** is exactly this file, `.ai/guardrails.md` and `.ai/testing-strategy.md`,
+in that order (ai-infra `phases/04-prepare.md` exit gate names these three paths). **Consult the
+rest when the trigger comes up** (under `.ai/` unless noted):
 
-- `testing-strategy.md`: the seam, tiers, commands, what counts as proof.
-- `guardrails.md`: bugs already paid for.
-- `operating-rules.md`: what to do in each situation; add a rule rather than improvise.
-- `glossary.md`: what words mean here.
-- `residue/`: known-open questions (`stage3.md` and `stage4.md` first), each with an id; the plan
-  item names the ones it hits.
-- `.gvp/` (repo root; `charter.md` points there): goals, values, principles and decisions; cite
-  element ids in `Refs:` trailers.
-- Design: `../travel-data/docs/design/v0/` (BUILD.md wins, then DESIGN.md, GLOSSARY.md).
-- Supervisors also read `routing.md` (tier per work type) and `gates.md` (the gate roster);
-  `LESSONS.md` takes lessons you queue.
+- `operating-rules.md`: when you meet a situation (git, files, a guard denial, a failing gate).
+- `glossary.md`: when a word may mean something else here.
+- `residue/`: when the plan item names a residue id, or the spec doesn't decide (topic files
+  listed in `decisions.md` "Residue").
+- `.gvp/` (`decisions.md` says how to query it): when you cite a Decision or add one.
+- `../travel-data/docs/design/v0/`: when the plan item cites it. Order: BUILD, then the library on
+  decisions, then GLOSSARY on wording, then DESIGN.
+- Supervisors: `routing.md` when routing a chunk, `gates.md` for the gate roster, `LESSONS.md` for
+  lessons queued.
 
 **On an open question:** don't guess silently. If a residue item covers it, take its guess and
 cite the id in the report's `residueCited`; otherwise record your choice in the report's
-`hypotheses`. A new decision goes to `.gvp/` plus an entry in `.ai/residue/<chunk>.md`
-(BUILD §8, overriding the cairn skill's step 6; BUILD §4.3; `residue/stage3.md` "Standing
+`hypotheses`. A new decision goes to `.gvp/` plus an entry in `.ai/residue/<chunk>.md`,
+`<chunk>` being `<n>-<slug>` (BUILD §8, overriding the cairn skill's step 6; BUILD §4.3; `residue/stage3.md` "Standing
 instruction"). Then proceed. Only two kinds of question go to the owner: a change to a guiding
 element, or anything affecting a requirement he stated (BUILD §3 "Human in the loop";
 `travel-app:U15`); raise them through your supervisor.
