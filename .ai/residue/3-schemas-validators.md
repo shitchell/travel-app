@@ -104,7 +104,11 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
 - **Rationale (Claude's)**: Ajv 2020 carries the 2020-12 meta-schemas, which use
   `$dynamicRef`/`$dynamicAnchor`; a `$ref` to one brings dynamic-ref evaluation back in while the
   lint reports nothing. The schema-dialect gate runs only the lint (no Ajv meta-schema check), so
-  the lint must catch malformed schemas itself.
+  the lint must catch malformed schemas itself. So the lint also checks each schema against the
+  JSON Schema 2020-12 meta-schema (Ajv 2020's, one finding per pointer the walk didn't already
+  report), each registered `x-*` keyword's value against its rule in `keywords.ts`, and each
+  `pattern` value and `patternProperties` name as a regular expression with the `u` flag (the
+  meta-schema's own regular-expression format isn't checked, since it isn't in the dialect's list).
 - **Cost if wrong**: a schema needing an outside `$ref` is refused; allowing it is a stage-3
   design change.
 

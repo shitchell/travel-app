@@ -9,14 +9,22 @@
  * - each `$ref` that is neither local nor a `urn:trip:schema:` id (residue R3-09);
  * - each `$schema` other than the 2020-12 meta-schema;
  * - each value in a schema position that isn't a schema (an object or a boolean), and each
- *   array-of-schemas or map-of-schemas keyword whose value isn't an array or an object.
+ *   array-of-schemas or map-of-schemas keyword whose value isn't an array or an object;
+ * - each registered `x-*` keyword whose value breaks its own rule (`keywords.ts`);
+ * - each `pattern` value or `patternProperties` name that isn't a valid regular expression with
+ *   the `u` flag (the one Ajv compiles them with);
+ * - each value the JSON Schema 2020-12 meta-schema refuses (`"type": "text"`, `"required": "a"`,
+ *   `"allOf": []`), one finding per pointer, unless the walk already reported that pointer or one
+ *   above it (residue R3-09).
  *
  * Every finding's `path` is a JSON Pointer (RFC 6901) to the offending keyword. Names under
  * `properties`, `patternProperties`, `$defs` and `dependentSchemas`, and instance values under
  * `const`, `enum`, `default` and `examples`, are not keywords and are never flagged.
  */
+import Ajv2020 from 'ajv/dist/2020.js';
+import type { ValidateFunction } from 'ajv/dist/2020.js';
 import { FORMATS } from './formats.js';
-import { REGISTERED_X_KEYWORDS } from './keywords.js';
+import { REGISTERED_X_KEYWORDS, X_KEYWORD_RULES } from './keywords.js';
 
 export interface DialectFinding {
   path: string;
@@ -100,6 +108,41 @@ const ALLOWED_REF = /^(#.*|urn:trip:schema:[a-z][a-z0-9-]*(#.*)?)$/s;
 const REGISTERED = new Set(REGISTERED_X_KEYWORDS);
 const FORMAT_NAMES = Object.keys(FORMATS);
 
+interface Checks {
+  meta: ValidateFunction;
+  rules: Map<string, ValidateFunction>;
+}
+
+/**
+ * The 2020-12 meta-schema check and each registered keyword's value rule, compiled once on first
+ * use. The meta-schema's own `format`s are not checked here: `$ref`, `$schema` and patterns have
+ * the walk's own rules.
+ */
+let compiled: Checks | undefined;
+
+function checks(): Checks {
+  if (compiled === undefined) {
+    const ajv = new Ajv2020({ allErrors: true });
+    const meta = ajv.getSchema(META_SCHEMA);
+    if (meta === undefined) throw new Error(`Ajv carries no ${META_SCHEMA}`);
+    const rules = new Map<string, ValidateFunction>();
+    for (const [keyword, rule] of Object.entries(X_KEYWORD_RULES)) {
+      rules.set(keyword, ajv.compile(rule));
+    }
+    compiled = { meta, rules };
+  }
+  return compiled;
+}
+
+function badRegExp(source: string): string | undefined {
+  try {
+    new RegExp(source, 'u');
+    return undefined;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
 function escape(token: string): string {
   return token.replace(/~/g, '~0').replace(/\//g, '~1');
 }
@@ -139,9 +182,32 @@ function walk(node: unknown, path: string, out: DialectFinding[]): void {
       }
     } else if (SCHEMA_MAP.has(keyword)) {
       if (isObject(value)) {
-        for (const [name, s] of Object.entries(value)) walk(s, `${at}/${escape(name)}`, out);
+        for (const [name, s] of Object.entries(value)) {
+          const reason = keyword === 'patternProperties' ? badRegExp(name) : undefined;
+          if (reason !== undefined) {
+            out.push({
+              path: `${at}/${escape(name)}`,
+              message: `patternProperties name ${JSON.stringify(name)} is not a valid regular expression: ${reason}`,
+            });
+          }
+          walk(s, `${at}/${escape(name)}`, out);
+        }
       } else {
         out.push({ path: at, message: `${keyword} must be an object of schemas` });
+      }
+    } else if (keyword === 'pattern') {
+      const reason = typeof value === 'string' ? badRegExp(value) : undefined;
+      if (reason !== undefined) {
+        out.push({
+          path: at,
+          message: `pattern ${JSON.stringify(value)} is not a valid regular expression: ${reason}`,
+        });
+      }
+    } else if (REGISTERED.has(keyword)) {
+      const rule = checks().rules.get(keyword);
+      if (rule !== undefined && !rule(value)) {
+        const why = (rule.errors ?? []).map((e) => e.message ?? e.keyword).join('; ');
+        out.push({ path: at, message: `${keyword} value ${JSON.stringify(value)} ${why}` });
       }
     } else if (keyword === '$ref') {
       if (typeof value !== 'string' || !ALLOWED_REF.test(value)) {
@@ -161,7 +227,7 @@ function walk(node: unknown, path: string, out: DialectFinding[]): void {
           message: `format ${JSON.stringify(value)} is not one of ${FORMAT_NAMES.join(', ')}`,
         });
       }
-    } else if (!PLAIN.has(keyword) && !REGISTERED.has(keyword)) {
+    } else if (!PLAIN.has(keyword)) {
       out.push({
         path: at,
         message: keyword.startsWith('x-')
@@ -176,5 +242,33 @@ function walk(node: unknown, path: string, out: DialectFinding[]): void {
 export function lintSchemaDialect(schema: unknown): DialectFinding[] {
   const out: DialectFinding[] = [];
   walk(schema, '', out);
+  out.push(...metaFindings(schema, out));
   return out;
+}
+
+/** True when `path` is `above` or lies under it. */
+function within(path: string, above: string): boolean {
+  return path === above || path.startsWith(`${above}/`);
+}
+
+/**
+ * The 2020-12 meta-schema's errors, one finding per pointer (its messages joined), skipping any
+ * pointer at or under one the walk already reported.
+ */
+function metaFindings(schema: unknown, walked: readonly DialectFinding[]): DialectFinding[] {
+  const { meta } = checks();
+  if (meta(schema)) return [];
+  const byPath = new Map<string, string[]>();
+  for (const e of meta.errors ?? []) {
+    const path = e.instancePath;
+    if (walked.some((f) => within(path, f.path))) continue;
+    const message = e.message ?? `fails ${e.keyword}`;
+    const messages = byPath.get(path) ?? [];
+    if (!messages.includes(message)) messages.push(message);
+    byPath.set(path, messages);
+  }
+  return [...byPath].map(([path, messages]) => ({
+    path,
+    message: `fails the JSON Schema 2020-12 meta-schema: ${messages.join('; ')}`,
+  }));
 }

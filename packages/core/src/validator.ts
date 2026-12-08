@@ -17,7 +17,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import type { ErrorObject } from 'ajv/dist/2020.js';
 import { lintSchemaDialect } from './dialect.js';
 import { FORMATS } from './formats.js';
-import { REGISTERED_X_KEYWORDS } from './keywords.js';
+import { X_KEYWORD_RULES } from './keywords.js';
 
 export type Check = 'dialect' | 'data';
 
@@ -61,7 +61,9 @@ export function lintSchemas(schemas: readonly SchemaFile[]): Finding[] {
 /** A fresh Ajv 2020 instance with the registered keywords and formats. */
 export function createAjv(): Ajv2020 {
   const ajv = new Ajv2020({ strict: true, allErrors: true });
-  for (const keyword of REGISTERED_X_KEYWORDS) ajv.addKeyword({ keyword, schemaType: 'string' });
+  for (const [keyword, metaSchema] of Object.entries(X_KEYWORD_RULES)) {
+    ajv.addKeyword({ keyword, schemaType: 'string', metaSchema });
+  }
   for (const [name, validate] of Object.entries(FORMATS)) {
     ajv.addFormat(name, { type: 'string', validate });
   }

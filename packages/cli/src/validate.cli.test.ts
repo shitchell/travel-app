@@ -438,6 +438,9 @@ describe('trip validate --file <path>: one file (the fast-feedback hook)', () =>
     ['--file with no value', ['--file']],
     ['--file and a target', ['--file', validFile, 'demo']],
     ['--file naming no file', ['--file', join(FIXTURES, 'no-such-file.json')]],
+    // A dialect-only run checks no data file, so naming one is a usage error, not a pass.
+    ['--file with --only dialect', ['--only', 'dialect', '--file', invalidFile]],
+    ['--only dialect after --file', ['--file', invalidFile, '--only', 'dialect']],
   ])('%s: exit 2', async (_label, args) => {
     const res = await run(['validate', '--json', ...args]);
     expect(res.code).toBe(2);
@@ -453,6 +456,7 @@ describe('trip validate --only dialect: the restricted-dialect lint (DESIGN §10
     ['unknown-keyword', '/properties/start/sortOrder'],
     ['bad-format', '/properties/contact/format'],
     ['external-ref', '/properties/x/$ref'],
+    ['bad-value', '/properties/name/type'],
   ])('%s: exit 1, a dialect error at %s', async (name, pointer) => {
     const { code, report } = await validate('--only', 'dialect', '--schema-dir', dialect(name));
     expect(code).toBe(1);

@@ -58,7 +58,7 @@ const USAGE =
   'usage: trip demo [--json] [--seed N] [--at <iso date-time>]\n' +
   '       trip validate [--json] [--schema-dir <dir>] [--only dialect|data] [--seed N]\n' +
   '                     [--at <iso date-time>] <demo | data dir>\n' +
-  '       trip validate [--json] [--schema-dir <dir>] [--only dialect|data] --file <path>\n';
+  '       trip validate [--json] [--schema-dir <dir>] [--only data] --file <path>\n';
 
 class UsageError extends Error {
   constructor(
@@ -142,6 +142,9 @@ function parseValidateOptions(args: string[]): ValidateOptions {
   }
   if (file !== undefined && target !== undefined) {
     throw new UsageError('bad-option', `--file and a target ${target} can't be used together`);
+  }
+  if (file !== undefined && only === 'dialect') {
+    throw new UsageError('bad-option', "--file and --only dialect can't be used together");
   }
   if (target === undefined && file === undefined && only !== 'dialect') {
     throw new UsageError('missing-target', 'validate needs a target: demo or a data dir');

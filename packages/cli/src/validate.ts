@@ -2,7 +2,7 @@
  * `trip validate` (plan v0.1 C1; design:D74, design:D75, design:D98, design:D3).
  *
  *   trip validate [--json] [--schema-dir <dir>] [--only dialect|data] [--seed N] [--at <iso>] <target>
- *   trip validate [--json] [--schema-dir <dir>] [--only dialect|data] --file <path>
+ *   trip validate [--json] [--schema-dir <dir>] [--only data] --file <path>
  *
  * Two checks, in order: the restricted-dialect lint over every schema in the schema dir (DESIGN
  * §10.1), which stops the command when it finds anything; then each `*.json` data file under the

@@ -365,6 +365,78 @@ describe('lintSchemaDialect: a value that is not a schema where one belongs', ()
   });
 });
 
+describe('lintSchemaDialect: keyword values the 2020-12 meta-schema refuses', () => {
+  it.each([
+    ['a type that is no type name', { properties: { a: { type: 'text' } } }, '/properties/a/type'],
+    ['required as a string', { required: 'a' }, '/required'],
+    ['$anchor as a number', { $anchor: 7 }, '/$anchor'],
+    ['allOf as an empty array', { allOf: [] }, '/allOf'],
+    [
+      'minLength as a negative number',
+      { properties: { a: { minLength: -1 } } },
+      '/properties/a/minLength',
+    ],
+    ['enum as a string', { enum: 'a' }, '/enum'],
+  ])('flags %s at its pointer, once', (_label, body, pointer) => {
+    expect(paths(schema(body))).toEqual([pointer]);
+  });
+
+  it('names the meta-schema in the message', () => {
+    const findings = lintSchemaDialect(schema({ required: 'a' }));
+    expect(findings[0]?.message).toMatch(/meta-schema/);
+  });
+
+  it('checks a bad value in a $defs schema too', () => {
+    expect(paths(schema({ $defs: { a: { type: 'text' } } }))).toEqual(['/$defs/a/type']);
+  });
+});
+
+describe('lintSchemaDialect: registered x- keyword values', () => {
+  it.each([
+    [
+      'x-ref as a number',
+      { properties: { a: { type: 'string', 'x-ref': 7 } } },
+      '/properties/a/x-ref',
+    ],
+    ['x-visibility as a number', { 'x-visibility': 1 }, '/x-visibility'],
+    ['x-visibility outside its classes', { 'x-visibility': 'secret' }, '/x-visibility'],
+  ])('flags %s', (_label, body, pointer) => {
+    expect(paths(schema(body))).toEqual([pointer]);
+  });
+
+  it.each(['private', 'shareable', 'public'])('accepts x-visibility %s', (value) => {
+    expect(paths(schema({ 'x-visibility': value }))).toEqual([]);
+  });
+});
+
+describe('lintSchemaDialect: regular expressions', () => {
+  it('flags a pattern that is not a valid regular expression', () => {
+    expect(paths(schema({ properties: { a: { type: 'string', pattern: '(' } } }))).toEqual([
+      '/properties/a/pattern',
+    ]);
+  });
+
+  it('flags a pattern that is invalid only with the u flag', () => {
+    expect(paths(schema({ properties: { a: { type: 'string', pattern: '\\-' } } }))).toEqual([
+      '/properties/a/pattern',
+    ]);
+  });
+
+  it('flags a patternProperties name that is not a valid regular expression', () => {
+    expect(paths(schema({ patternProperties: { '[a': { type: 'string' } } }))).toEqual([
+      '/patternProperties/[a',
+    ]);
+  });
+
+  it('accepts valid patterns', () => {
+    const s = schema({
+      patternProperties: { '^x-': true },
+      properties: { a: { pattern: '^\\p{L}+$' } },
+    });
+    expect(paths(s)).toEqual([]);
+  });
+});
+
 describe('lintSchemaDialect: several findings in one schema', () => {
   it('reports every finding, not only the first', () => {
     const s = schema({
