@@ -1,7 +1,10 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node", "vite/client"]
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@trip/*": ["./packages/*/src/index.ts"]
+    }
   },
   "include": [
     "packages/*/src",
