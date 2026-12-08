@@ -19,6 +19,15 @@
 # --min-attempt <n> also ignores any read of an older attempt: a caller re-running a red attempt
 # <n-1> should pass it, in case a read is stale.
 #
+# Superseded runs (push form only): when the run ends `cancelled`, it lists the newer push runs
+# (the same filters, without --commit, --limit 20): created later than the cancelled run, newest
+# first by createdAt (residue R4-16). It asks GitHub whether each one's commit contains <sha>
+# (`gh api repos/<repo>/compare/<sha>...<its sha> --jq .status`: ahead or identical = contains,
+# behind or diverged = doesn't) and follows the first that does, printing
+# `superseded by <run id> (<sha>)` (--min-attempt resets to 1). A followed run that is itself
+# cancelled is handled the same way; the compare base is always <sha>. A cancel with no newer
+# containing run (a manual cancel) is red.
+#
 # Exit: 0 success · 1 any other conclusion · 2 usage, or gh failing for the deadline's length ·
 # 3 no run appeared within the deadline. A gh error is retried, never read as red.
 # The deadline (WAIT_CI_DEADLINE, seconds, default 900) covers the run appearing, and reaching
@@ -77,7 +86,16 @@ say() {
 
 past_deadline() { (($(date +%s) >= deadline)); }
 
-# Prints the matching run's id, or nothing while there is none.
+# The push form's run-list filters, shared by find_run and newer_run.
+push_filters=(-R "$repo")
+if [[ -n $workflow ]]; then
+    push_filters+=(--workflow "$workflow")
+elif [[ -z $branch ]]; then
+    push_filters+=(--workflow ci.yml)
+fi
+push_filters+=(--event push --branch "${branch:-main}")
+
+# Prints the matching run's id and createdAt, or nothing while there is none.
 find_run() {
     local runs
     if [[ -n $dispatch ]]; then
@@ -86,19 +104,57 @@ find_run() {
         jq -r --arg sha "$sha" --argjson cutoff "$cutoff" '
             [ .[] | select(.displayTitle == $sha)
                   | select((.createdAt | fromdateiso8601) >= $cutoff) ]
-            | sort_by(.createdAt) | last | .databaseId // empty' <<<"$runs"
+            | sort_by(.createdAt) | last | select(. != null)
+            | "\(.databaseId) \(.createdAt)"' <<<"$runs"
     else
-        local args=(-R "$repo")
-        if [[ -n $workflow ]]; then
-            args+=(--workflow "$workflow")
-        elif [[ -z $branch ]]; then
-            args+=(--workflow ci.yml)
-        fi
-        args+=(--event push --branch "${branch:-main}" --commit "$sha" --limit 1)
-        runs=$(gh run list "${args[@]}" --json databaseId,headSha,status,conclusion,attempt)
-        jq -r --arg sha "$sha" '[ .[] | select(.headSha == $sha) ] | first | .databaseId // empty' \
-            <<<"$runs"
+        runs=$(gh run list "${push_filters[@]}" --commit "$sha" --limit 1 \
+            --json databaseId,headSha,createdAt,status,conclusion,attempt)
+        jq -r --arg sha "$sha" '[ .[] | select(.headSha == $sha) ] | first | select(. != null)
+            | "\(.databaseId) \(.createdAt)"' <<<"$runs"
     fi
+}
+
+# gh_retry <what> <valid output pattern> <command...>: prints the command's output. A gh error
+# (or output not matching) is retried, never read as an answer; one that persists for the
+# deadline's length exits 2.
+gh_retry() {
+    local what=$1 valid=$2 since='' out
+    shift 2
+    while :; do
+        if out=$("$@" 2>>"$log") && [[ $out =~ $valid ]]; then
+            printf '%s\n' "$out"
+            return 0
+        fi
+        since=${since:-$(date +%s)}
+        if (($(date +%s) - since >= deadline_s)); then
+            say "$what kept failing for ${deadline_s}s: exit 2" >&2
+            exit 2
+        fi
+        say "$what failed; retrying" >&2
+        sleep "$interval"
+    done
+}
+
+# newer_run <run id> <createdAt>: prints "<id> <sha> <createdAt>" of the newest push run created
+# after the given one whose commit contains $sha, or nothing.
+newer_run() {
+    local runs candidates next_id next_sha next_created answer
+    runs=$(gh_retry "gh run list" '^\[' gh run list "${push_filters[@]}" --limit 20 \
+        --json databaseId,headSha,createdAt,status,conclusion,attempt) || exit 2
+    candidates=$(jq -r --argjson id "$1" --arg created "$2" '
+        [ .[] | select(.createdAt > $created and .databaseId != $id) ]
+        | sort_by(.createdAt) | reverse | .[] | "\(.databaseId) \(.headSha) \(.createdAt)"' \
+        <<<"$runs")
+    while read -r next_id next_sha next_created; do
+        [[ -n $next_id ]] || continue
+        answer=$(gh_retry "gh api compare $sha...$next_sha" \
+            '^(ahead|identical|behind|diverged)$' \
+            gh api "repos/$repo/compare/$sha...$next_sha" --jq .status) || exit 2
+        if [[ $answer == ahead || $answer == identical ]]; then
+            printf '%s %s %s\n' "$next_id" "$next_sha" "$next_created"
+            return 0
+        fi
+    done <<<"$candidates"
 }
 
 if [[ -n $dispatch ]]; then
@@ -109,14 +165,15 @@ else
     say "waiting for the push run ($wf) of $sha on ${branch:-main} in $repo"
 fi
 
-id=''
-until id=$(find_run) && [[ -n $id ]]; do
+found=''
+until found=$(find_run) && [[ -n $found ]]; do
     if past_deadline; then
         say "no run for $sha within ${deadline_s}s: exit 3"
         exit 3
     fi
     sleep "$interval"
 done
+read -r id created <<<"$found"
 say "found run $id"
 
 failing_since=''
@@ -148,6 +205,15 @@ while :; do
         if [[ $conclusion == success ]]; then
             say "log: $log"
             exit 0
+        fi
+        if [[ $conclusion == cancelled && -z $dispatch ]]; then
+            next=$(newer_run "$id" "$created") || exit 2
+            if [[ -n $next ]]; then
+                read -r id next_sha created <<<"$next"
+                say "superseded by $id ($next_sha)"
+                min_attempt=1
+                continue
+            fi
         fi
         {
             echo "----- gh run view $id --log-failed -----"
