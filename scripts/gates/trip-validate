@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Gate: trip-validate, `trip validate` on the demo and the valid fixtures (BUILD 6 deferred table).
+# Trigger: C1 (C3 adds refs, C5 CEL types, C6 `repeat`).
+# Defends against: invalid data, dangling refs, CEL type errors.
+# Met when: `trip validate` exits 0 on the demo and on every tests/fixtures/valid/*/ dir.
+# Out of scope: semantic warnings (reported, not blocking); travel-data, which these checks never read.
+# Cap: blocks on any error.
+# Threshold: zero validation errors.
+#
+# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
+# the subject and flips the flag. With no `trip validate` to run, this fails closed (exit 1), so a
+# flag flipped on early turns ci-checks red instead of passing. `demo` is a keyword; any other
+# argument is a data directory (residue R4-19).
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+rc=0
+pnpm exec trip validate demo || rc=$?
+if ((rc != 0)); then
+    echo "trip-validate: \`trip validate demo\` failed (exit $rc); until C1 builds \`trip validate\` this gate can't pass" >&2
+    exit 1
+fi
+
+n=0
+for d in tests/fixtures/valid/*/; do
+    [[ -d $d ]] || continue # the pattern itself, when nothing matches
+    d=${d%/}
+    rc=0
+    pnpm exec trip validate "$d" || rc=$?
+    if ((rc != 0)); then
+        echo "trip-validate: \`trip validate $d\` failed (exit $rc)" >&2
+        exit 1
+    fi
+    n=$((n + 1))
+done
+
+echo "trip-validate: demo + $n fixture dir(s) valid"

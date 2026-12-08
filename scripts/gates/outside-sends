@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Gate: outside-sends, the outside-sends list vs the CSP allowlist (DESIGN 10.2; BUILD 6 deferred
+# table; hosts from `extraHosts`, plugins and the `source` adapter: residue R-04).
+# Trigger: C16.
+# Defends against: the app reaching a host the outside-sends list doesn't name.
+# Met when: every CSP host comes from an outside-sends list entry.
+# Out of scope: what the listed hosts do with what they receive.
+# Cap: fails the build on any unlisted host.
+# Threshold: zero unlisted hosts (no numeric threshold).
+#
+# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
+# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
+# flipped on early turns ci-checks red instead of passing.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+echo "outside-sends: not built yet: C16 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
+exit 1

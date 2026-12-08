@@ -2,7 +2,35 @@
   "gates": {
     "trip-validate": {
       "active": false,
-      "until": "the trip CLI ships `trip validate` (its CLI chunk), run on the demo data"
+      "until": "C1 flips it: `trip validate` on the demo and fixtures (C3 adds refs, C5 CEL types, C6 `repeat`)"
+    },
+    "schema-dialect": {
+      "active": false,
+      "until": "C1 flips it: the restricted-dialect lint over schema/ (DESIGN §10.1)"
+    },
+    "ajv-build": {
+      "active": false,
+      "until": "C1 flips it: the validators' bundle (metafile `external: true`, `Dynamic require of`)"
+    },
+    "a11y": {
+      "active": false,
+      "until": "C12 flips it: axe serious+ at the journey checkpoints"
+    },
+    "visual": {
+      "active": false,
+      "until": "C13 flips it: visual snapshots at the journey checkpoints"
+    },
+    "mutation-floor": {
+      "active": false,
+      "until": "after C7: the pre-tag unit sets the floor (residue R-05); v0.1 records it without blocking"
+    },
+    "csp-goldens": {
+      "active": false,
+      "until": "C16 flips it: CSP and manifest goldens + the empty-config scan"
+    },
+    "outside-sends": {
+      "active": false,
+      "until": "C16 flips it: the outside-sends list vs the CSP allowlist (DESIGN §10.2)"
     },
     "cairn-coverage": {
       "active": true,

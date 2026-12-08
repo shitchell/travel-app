@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# cairn-coverage: the ratchet over `cairn validate --coverage` W013 warnings ("Decision <id> has
+# no refs", BUILD 6 "decisions with no refs"). cairn only warns and exits 0, so on its own the
+# gate passes a new decision with no refs. This script compares the W013 ids with the register
+# scripts/gates/cairn-coverage.d/no-refs.txt (one id per line; `#` comments and blank lines are
+# ignored), which only shrinks:
+#   - a W013 id not in the register is a finding (add its refs);
+#   - a register id with no W013 any more is a finding (remove it from the register).
+# W012 warnings (identifiers not referenced by any GVP element) are out of scope.
+#
+# Exit: 0 no findings · 1 findings, or cairn failed · 2 setup error (no cairn, no register).
+set -uo pipefail
+
+register=scripts/gates/cairn-coverage.d/no-refs.txt
+
+die() {
+    echo "cairn-coverage: $*" >&2
+    exit 2
+}
+
+top=$(git rev-parse --show-toplevel) || die "not in a git repository"
+cd "$top" || die "cannot cd to $top"
+
+command -v cairn >/dev/null || die "cairn is not on PATH"
+[[ -f $register ]] || die "$register is missing"
+
+out=$(cairn validate --coverage 2>&1)
+rc=$?
+if ((rc != 0)); then
+    printf '%s\n' "$out"
+    echo "cairn-coverage: cairn validate --coverage exited $rc" >&2
+    exit 1
+fi
+
+mapfile -t found < <(awk '$2 == "W013" && NF >= 3 { print $3 }' <<<"$out" | LC_ALL=C sort -u)
+mapfile -t listed < <(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$register" |
+    grep -v '^$' | LC_ALL=C sort -u)
+
+mapfile -t new < <(LC_ALL=C comm -23 <(printf '%s\n' "${found[@]}" | grep -v '^$') \
+    <(printf '%s\n' "${listed[@]}" | grep -v '^$'))
+mapfile -t stale < <(LC_ALL=C comm -13 <(printf '%s\n' "${found[@]}" | grep -v '^$') \
+    <(printf '%s\n' "${listed[@]}" | grep -v '^$'))
+
+for id in "${new[@]}"; do
+    echo "$id: a decision with no refs (add its refs; the register only shrinks)"
+done
+for id in "${stale[@]}"; do
+    echo "$id: has refs now; remove it from $register"
+done
+
+echo "cairn-coverage: ${#found[@]} decision(s) without refs, ${#listed[@]} in the register;" \
+    "${#new[@]} new, ${#stale[@]} stale"
+
+((${#new[@]} + ${#stale[@]} == 0))

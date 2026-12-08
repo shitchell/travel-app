@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Gate: visual, snapshots at the journey checkpoints (BUILD 5.3; BUILD 6 deferred table).
+# Trigger: C13.
+# Defends against: an unintended visual change (a token change) at a checkpoint.
+# Met when: every checkpoint snapshot matches its baseline within the threshold.
+# Out of scope: visual taste; the vision lens blocks only objective defects (BUILD 5.3).
+# Cap: blocks on any snapshot over the threshold.
+# Threshold: VISUAL_MAX_DIFF_PIXELS differing pixels, at Playwright's default per-pixel color
+#   threshold (0.2).
+#
+# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
+# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
+# flipped on early turns ci-checks red instead of passing.
+set -euo pipefail
+
+readonly VISUAL_MAX_DIFF_PIXELS=0
+
+cd "$(git rev-parse --show-toplevel)"
+
+echo "visual: not built yet: C13 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
+echo "visual: once built, allows at most $VISUAL_MAX_DIFF_PIXELS differing pixel(s) per snapshot" >&2
+exit 1
