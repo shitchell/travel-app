@@ -377,6 +377,84 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
     denied git "trip.ownerLabel"
 }
 
+# ---------------------------------------------------------------- repo labels and gh label create (M1)
+# gh issue edit may also add/remove the repo:* labels (BUILD 4.1), main session only; gh label
+# create is main-only and limited to BUILD 4.1's label set (plan deviation D-20).
+
+@test "main only: gh issue edit --add-label repo:travel-app" { main_only 'gh issue edit 5 --add-label repo:travel-app'; }
+@test "main only: gh issue edit --add-label repo:travel-data" { main_only 'gh issue edit 5 --add-label repo:travel-data'; }
+@test "main only: gh issue edit --add-label repo:both" { main_only 'gh issue edit 5 --add-label repo:both'; }
+@test "main only: gh issue edit --remove-label repo:travel-app" { main_only 'gh issue edit 5 --remove-label repo:travel-app'; }
+@test "main only: gh issue edit --remove-label repo:travel-data" { main_only 'gh issue edit 5 --remove-label repo:travel-data'; }
+@test "main only: gh issue edit --remove-label repo:both" { main_only 'gh issue edit 5 --remove-label repo:both'; }
+@test "main only: a repo-label move in one command (--add-label repo:both --remove-label repo:travel-app)" {
+    main_only 'gh issue edit 5 --add-label repo:both --remove-label repo:travel-app'
+}
+@test "main only: the owner label beside a repo label (--add-label needs-owner --remove-label repo:both)" {
+    main_only 'gh issue edit 5 --add-label needs-owner --remove-label repo:both'
+}
+@test "main only: a comma list of allowed labels is split (--add-label repo:both,needs-owner)" {
+    main_only 'gh issue edit 5 --add-label repo:both,needs-owner'
+}
+
+@test "denied: a repo label mixed with a label outside the set, an unknown repo label, or another flag" {
+    local c
+    for c in 'gh issue edit 5 --add-label repo:both --add-label tier:2' \
+        'gh issue edit 5 --add-label repo:both,bug' \
+        'gh issue edit 5 --add-label repo:other' \
+        'gh issue edit 5 --add-label repo:both --title x'; do
+        main_run "$c"
+        denied git || {
+            echo "for: $c"
+            return 1
+        }
+    done
+}
+
+@test "repo labels are allowed in the main session even where trip.ownerLabel is unset" {
+    main_run 'gh issue edit 5 --add-label repo:both' "$DATA"
+    allowed
+    main_run 'gh issue edit 5 --add-label needs-owner' "$DATA"
+    denied git "trip.ownerLabel"
+}
+
+@test "main only: gh label create tier:0" { main_only 'gh label create tier:0'; }
+@test "main only: gh label create tier:3 --color --description" {
+    main_only 'gh label create tier:3 --color 0e8a16 --description "Tier 3"'
+}
+@test "main only: gh label create tier:2 -c -d (short flags)" { main_only 'gh label create tier:2 -c 0e8a16 -d "Tier 2"'; }
+@test "main only: gh label create milestone:v0.1" { main_only 'gh label create milestone:v0.1'; }
+@test "main only: gh label create milestone:v0.0 and milestone:v0.12" {
+    main_only 'gh label create milestone:v0.0'
+    main_only 'gh label create milestone:v0.12'
+}
+@test "main only: gh label create stage:6 -R o/r" { main_only 'gh label create stage:6 -R o/r'; }
+@test "main only: gh label create stage:0 --repo o/r" { main_only 'gh label create stage:0 --repo o/r'; }
+@test "main only: gh label create repo:travel-app" { main_only 'gh label create repo:travel-app'; }
+@test "main only: gh label create repo:travel-data" { main_only 'gh label create repo:travel-data'; }
+@test "main only: gh label create repo:both" { main_only 'gh label create repo:both'; }
+
+@test "denied: gh label create of a name outside BUILD 4.1's set, an unknown flag, or not exactly one name" {
+    local c
+    for c in 'gh label create tier:4' 'gh label create tier:x' 'gh label create milestone:v1.0' \
+        'gh label create milestone:v0.01' 'gh label create stage:10' 'gh label create repo:other' \
+        'gh label create needs-owner' 'gh label create bug' 'gh label create tier:1 --force' \
+        'gh label create tier:1 tier:2' 'gh label create'; do
+        main_run "$c"
+        denied git || {
+            echo "for: $c"
+            return 1
+        }
+    done
+}
+
+@test "denied: gh label edit and gh label delete, even of a set label" {
+    main_run 'gh label edit tier:1'
+    denied git
+    main_run 'gh label delete tier:1'
+    denied git
+}
+
 @test "denied: branch -d of an unmerged branch, branch -D, and a non-chunk branch" {
     main_run 'git branch -d chunk/4-open'
     denied git "merged"
