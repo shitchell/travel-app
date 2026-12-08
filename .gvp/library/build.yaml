@@ -438,3 +438,36 @@ decisions:
         updates_reviewed:
           - 8e457eec-6d0c-431e-b7b4-8393cd43dec3
         note: 'Owner review 2026-12-01, chat reply 4: value anchor for the deferred test branch.'
+  - id: D9
+    name: wait-ci follows the newest newer push run that contains the waited sha; a failing compare is retried
+    status: active
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:P27
+    rationale: 'Claude''s call (chunk 1-wait-ci-labels, residue R4-16 and M1-01). After a cancelled run, a newer push run (same workflow, event and branch filters, the 20 most recent) created later by createdAt, never by id, is asked newest first; wait-ci follows the first whose compare answers ahead or identical, each hop a fresh lookup against the originally waited sha. A compare call that fails or answers anything else is a gh error, retried at the poll interval and exit 2 after the deadline, like gh run view: reading it as doesn''t-contain would turn a network blip into a red exit, which the driver treats as a red main. Cost if wrong: a long GitHub outage exits 2 instead of 1.'
+    origin:
+      - id: a9693e77-5207-4693-8713-161974a53cf4
+        date: '2026-12-08T17:43:14.190Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D10
+    name: guard-git lets the main session move repo:* labels and create only BUILD 4.1's label set
+    status: active
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:C24
+      - travel-app:V1
+    rationale: Claude's call (chunk 1-wait-ci-labels, residue M1-02; plan deviation D-20, BUILD 7.2 and 4.1). gh issue edit label values are split on commas and every label named must be one of repo:travel-app, repo:travel-data, repo:both, or the owner label when trip.ownerLabel is set; the repo labels are allowed even where trip.ownerLabel is unset, since that fail-closed rule protects only the owner label. gh label create takes exactly one name matching tier:0-3, milestone:v0.<n> (no leading zero), stage:0-9 or repo:travel-app|travel-data|both, with only -c, -d and -R; --force and a second name are denied. Both forms are main session only. Labels come from a tested guard form rather than the owner, so no headless authority exists outside a guard (BUILD v43).
+    origin:
+      - id: e87d6542-da9d-486c-b389-d4440f1616f9
+        date: '2026-12-08T17:43:23.174Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com

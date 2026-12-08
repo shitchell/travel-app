@@ -32,6 +32,11 @@ import {
 // read from the repo's local git config, `git config trip.ownerLabel` (L0 sets it).
 const ownerLabel = (dir) =>
   dir === null ? '' : (git(dir, ['config', '--get', 'trip.ownerLabel']) ?? '');
+// BUILD 4.1's repo labels, which gh issue edit may also move; and the label set gh label create
+// may create (plan deviation D-20).
+const REPO_LABELS = new Set(['repo:travel-app', 'repo:travel-data', 'repo:both']);
+const LABEL_SET =
+  /^(tier:[0-3]|milestone:v0\.(0|[1-9][0-9]*)|stage:[0-9]|repo:(travel-app|travel-data|both))$/;
 const SPIKE = /^spike\/\d+-[a-z0-9][a-z0-9-]*$/;
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'source', '.']);
 
@@ -582,21 +587,38 @@ function checkGh(cmd, who) {
     case 'issue edit': {
       mainOnly();
       const o = options(rest, { valued: ['--add-label', '--remove-label', '-R', '--repo'] });
-      const labels = [...(o.opts['--add-label'] ?? []), ...(o.opts['--remove-label'] ?? [])];
+      const labels = [...(o.opts['--add-label'] ?? []), ...(o.opts['--remove-label'] ?? [])]
+        .flatMap((v) => v.split(','))
+        .map((l) => l.trim());
+      const repoLabels = [...REPO_LABELS].join(', ');
       if (o.bad.length || o.operands.length !== 1 || !labels.length) {
         throw new Deny(
-          `gh issue edit is allowed only as gh issue edit <n> --add-label/--remove-label ${ownerLabel(cmd.cwd) || '<the owner label>'}`,
+          `gh issue edit is allowed only as gh issue edit <n> --add-label/--remove-label <${repoLabels}, or ${ownerLabel(cmd.cwd) || 'the owner label'}>`,
         );
       }
+      const others = labels.filter((l) => !REPO_LABELS.has(l));
+      if (!others.length) return;
       const label = ownerLabel(cmd.cwd);
       if (!label) {
         throw new Deny(
-          'gh issue edit: git config trip.ownerLabel (the escalation label) is unset, so no label edit is allowed',
+          `gh issue edit: git config trip.ownerLabel (the escalation label) is unset, so no label edit is allowed beyond the repo labels (${repoLabels})`,
         );
       }
-      if (labels.some((l) => l !== label)) {
+      if (others.some((l) => l !== label)) {
         throw new Deny(
-          `gh issue edit may add or remove only the owner label (${label}, from git config trip.ownerLabel)`,
+          `gh issue edit may add or remove only the repo labels (${repoLabels}) and the owner label (${label}, from git config trip.ownerLabel)`,
+        );
+      }
+      return;
+    }
+    case 'label create': {
+      mainOnly();
+      const o = options(rest, {
+        valued: ['-c', '--color', '-d', '--description', '-R', '--repo'],
+      });
+      if (o.bad.length || o.operands.length !== 1 || !LABEL_SET.test(o.operands[0])) {
+        throw new Deny(
+          "gh label create is allowed only as gh label create <name> [-c <color>] [-d <description>] [-R <repo>], <name> one of BUILD 4.1's set: tier:0-3, milestone:v0.<n>, stage:0-9, repo:travel-app|travel-data|both",
         );
       }
       return;
