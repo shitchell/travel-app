@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Gate: schema-dialect, the restricted-dialect lint for data-declared schemas under schema/
+# (DESIGN 10.1; BUILD 6 deferred table).
+# Trigger: C1.
+# Defends against: a data-declared schema using a keyword outside the restricted dialect
+#   (`$dynamicRef`, an unknown keyword).
+# Met when: every schema under schema/ uses only the restricted dialect.
+# Out of scope: the app's own built-in schemas, which the Ajv build gates cover.
+# Cap: blocks on any finding.
+# Threshold: zero findings (no numeric threshold).
+#
+# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
+# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
+# flipped on early turns ci-checks red instead of passing.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+echo "schema-dialect: not built yet: C1 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
+exit 1

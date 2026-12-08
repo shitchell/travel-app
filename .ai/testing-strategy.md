@@ -155,7 +155,9 @@ Not yet wired today: `pnpm test:device`, `pnpm test:mutate` and the e2e runner
 F-02). Owners (S4-F09 closed; `.ai/plan-v0.1.md` "Deviations from BUILD §8"): C0 wires `pnpm
 test:e2e` to Playwright (D-02); C11 creates `pnpm test:device`, booting only through
 `scripts/avd-run` (D-14); `pnpm test:mutate` is stage 5's, since the mutation floor is a deferred
-gate and `stage/5-gates` carries "all of its wiring" (BUILD §6). Which tier each chunk's checks go
+gate and `stage/5-gates` carries "all of its wiring" (BUILD §6): stage 5 wired it to
+`scripts/gates/mutation-floor`, which fails closed until the first pre-tag unit after C7 installs
+the tool and sets the floor (`.ai/residue/stage5.md` R5-01, residue R-05). Which tier each chunk's checks go
 in: the plan item's Command line (e.g. C2's contract tests in `pnpm test`, C5's time/CEL goldens
 and C7's fold goldens in `pnpm test:golden`, C1's CSP-strict page test in `pnpm test:e2e`). C0 also
 installs Playwright's browser locally (a declared environment change) and in `ci.yml` before

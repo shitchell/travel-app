@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The roster-fields gate; see roster-fields.mjs.
+exec node "$(dirname "${BASH_SOURCE[0]}")/roster-fields.mjs" "$@"

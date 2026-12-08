@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Gate: a11y, axe at the journey checkpoints (BUILD 5.3; BUILD 6 deferred table).
+# Trigger: C12.
+# Defends against: inaccessible controls (a button with no accessible name).
+# Met when: zero serious or critical axe findings at the checkpoints.
+# Out of scope: minor and moderate findings, which are reported, not blocking.
+# Cap: blocks at serious and above.
+# Threshold: A11Y_BLOCKING_IMPACTS, the axe impact levels that block.
+#
+# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
+# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
+# flipped on early turns ci-checks red instead of passing.
+set -euo pipefail
+
+readonly A11Y_BLOCKING_IMPACTS="serious critical"
+
+cd "$(git rev-parse --show-toplevel)"
+
+echo "a11y: not built yet: C12 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
+echo "a11y: once built, blocks on axe impacts: $A11Y_BLOCKING_IMPACTS" >&2
+exit 1

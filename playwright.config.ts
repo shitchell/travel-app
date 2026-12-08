@@ -19,7 +19,8 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   workers: 1,
   forbidOnly: true,
-  reporter: 'list',
+  // assertion-tally fails the run when a test passes having asserted nothing (BUILD 6).
+  reporter: [['list'], ['./tests/e2e/support/assertion-tally.ts']],
   use: { baseURL: baseURL.href },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {

@@ -19,6 +19,10 @@ esac
 mapfile -t files < <(git ls-files --cached --others --exclude-standard -- ":(glob)$pattern" 2>/dev/null)
 if ((${#files[@]} == 0)); then
     echo "test:$tier: SKIPPED, ran nothing (no $pattern files yet)"
+    # Under ci-checks, this makes the member SKIP rather than PASS (scripts/gates/ci-checks).
+    if [[ -n ${CI_CHECKS_SKIP_FILE:-} ]]; then
+        echo "skipped-no-files: no $pattern files yet" >"$CI_CHECKS_SKIP_FILE"
+    fi
     exit 0
 fi
 

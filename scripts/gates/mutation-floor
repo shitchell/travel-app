@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Gate: mutation-floor, the mutation score of `core` against a recorded floor (BUILD 5.6; BUILD 6
+# deferred table). Also `pnpm test:mutate`.
+# Trigger: after C7: the first pre-tag unit measures the `core` baseline and sets the floor
+#   (residue R-05).
+# Defends against: tests that assert nothing, or too little to notice a changed line.
+# Met when: the `core` mutation score is at or above the floor.
+# Out of scope: packages other than `core`.
+# Cap: blocks the tag (BUILD 5.6); v0.1 records the floor without blocking (residue R-05).
+# Threshold: the "floor" key of .ai/mutation-floor.json (null until set; "blocking" says whether a
+#   score under it blocks).
+#
+# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
+# the subject and flips the flag. Until then this fails closed (exit 1): with no floor file, with a
+# null floor, or with no mutation run built, so a flag flipped on early turns ci-checks red.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+floor_file=.ai/mutation-floor.json
+if [[ ! -f $floor_file ]]; then
+    echo "mutation-floor: $floor_file is missing; the first pre-tag unit after C7 sets the floor (residue R-05)" >&2
+    exit 1
+fi
+floor=$(jq -r '.floor // "null"' "$floor_file")
+if [[ $floor == null ]]; then
+    echo "mutation-floor: no floor set yet (residue R-05)" >&2
+    exit 1
+fi
+
+echo "mutation-floor: not built yet: the first pre-tag unit after C7 builds its subject and fills in this script (BUILD §6 deferred table; floor $floor)" >&2
+exit 1

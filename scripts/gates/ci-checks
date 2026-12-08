@@ -9,7 +9,13 @@
 #
 # Always-on checks are listed in CHECKS below. Gates that turn on later are in GATED, each a
 # no-op until .ai/gates-active.json flags it on. Every GATED name needs an entry there, and a
-# flag that is on at the base commit can't be off now ("tightening only": on, never off).
+# flag that is on at the base commit can't be off now ("tightening only": on, never off), and a
+# flag that is off must say in `until` what turns it on.
+#
+# Each member reports PASS, FAIL or SKIP: every check gets a fresh CI_CHECKS_SKIP_FILE path, and
+# one that exits 0 after writing `skipped-<reason>: <detail>` there is SKIP (it ran nothing). A
+# SKIP doesn't fail the run or stop caching; the summary counts passed, skipped, failed and the
+# gates not active.
 #
 # Tree-id cache: when every check passes on a clean working tree, the tree id is appended to
 # $(git rev-parse --git-common-dir)/ci-checks-passed, shared by the main checkout and its
@@ -35,17 +41,27 @@ CHECKS=(
     "stylelint|pnpm run -s stylelint"
     "genericness|scripts/gates/genericness"
     "secrets|scripts/gates/secrets"
-    "test (unit, scripts)|pnpm run -s test"
+    "roster-fields|scripts/gates/roster-fields"
+    "test:unit|pnpm run -s test:unit"
+    "test:bats|pnpm run -s test:bats"
     "test:golden|pnpm run -s test:golden"
     "test:cli|pnpm run -s test:cli"
     "build|pnpm run -s build"
     "test:e2e|pnpm run -s test:e2e"
 )
 
-# flag name in gates-active.json | command
+# flag name in gates-active.json | command. The deferred gates (BUILD 6 deferred table) first, each
+# a script that fails closed until its trigger chunk builds its subject; then cairn-coverage.
 GATED=(
-    "trip-validate|pnpm exec trip validate"
-    "cairn-coverage|cairn validate --coverage"
+    "trip-validate|scripts/gates/trip-validate"
+    "schema-dialect|scripts/gates/schema-dialect"
+    "ajv-build|scripts/gates/ajv-build"
+    "a11y|scripts/gates/a11y"
+    "visual|scripts/gates/visual"
+    "mutation-floor|scripts/gates/mutation-floor"
+    "csp-goldens|scripts/gates/csp-goldens"
+    "outside-sends|scripts/gates/outside-sends"
+    "cairn-coverage|scripts/gates/cairn-coverage"
 )
 
 mode=run rev=''
@@ -73,6 +89,12 @@ for name in "${gated_names[@]}"; do
     jq -e --arg n "$name" '.gates | has($n)' "$gates_file" >/dev/null ||
         die "$gates_file has no entry for gate '$name' (removing one would turn it off)"
 done
+bad=$(jq -r '[.gates | to_entries[] | select((.value | type) != "object" or (.value.active | type) != "boolean") | .key] | join(" ")' "$gates_file") ||
+    die "$gates_file can't be read as flags"
+[[ -z $bad ]] || die "$gates_file: each gate must be an object with a boolean \"active\": $bad"
+while read -r name; do
+    die "gate '$name' is off with no \`until\` naming what turns it on"
+done < <(jq -r '.gates | to_entries[] | select(.value.active != true and ((.value.until // "") | tostring | test("^\\s*$"))) | .key' "$gates_file")
 
 # Tightening only (BUILD 6): no gate active in the base may be off now. The base is the merge-base
 # with origin/main, or, on main itself, the first parent. With neither, there's nothing to compare.
@@ -138,18 +160,26 @@ logdir=$(mktemp -d)
 trap 'rm -rf "$logdir"' EXIT
 failed=()
 results=()
+passed=0 skipped=0
 i=0
 for c in "${plan[@]}"; do
     name=${c%%|*} cmd=${c#*|}
     i=$((i + 1))
     log="$logdir/$i.log"
+    # Three states: a check that couldn't run its subject writes `skipped-<reason>: <detail>`
+    # here and exits 0, and is reported SKIP. A non-zero exit is FAIL whatever the file says.
+    skip_file="$logdir/$i.skip"
     start=$SECONDS
-    bash -c "$cmd" >"$log" 2>&1
+    CI_CHECKS_SKIP_FILE=$skip_file bash -c "$cmd" >"$log" 2>&1
     rc=$?
     secs=$((SECONDS - start))
     last=$(grep -v '^[[:space:]]*$' "$log" | tail -n 1 | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-120)
-    if ((rc == 0)); then
+    if ((rc == 0)) && [[ -e $skip_file ]]; then
+        results+=("SKIP  $name (${secs}s): $(head -n 1 "$skip_file" | cut -c1-120)")
+        skipped=$((skipped + 1))
+    elif ((rc == 0)); then
         results+=("PASS  $name (${secs}s): $last")
+        passed=$((passed + 1))
     else
         results+=("FAIL  $name (${secs}s, exit $rc)")
         failed+=("$name")
@@ -163,6 +193,7 @@ echo
 echo "ci-checks summary:"
 printf '  %s\n' "${results[@]}"
 for s in "${skips[@]}"; do echo "  SKIP  $s"; done
+echo "ci-checks: $passed passed, $skipped skipped, ${#failed[@]} failed, ${#skips[@]} gate(s) not active"
 
 if ((${#failed[@]})); then
     echo "ci-checks: ${#failed[@]} check(s) failed: ${failed[*]}"

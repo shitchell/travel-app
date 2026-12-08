@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Gate: csp-goldens, the CSP and manifest goldens plus the empty-config scan (BUILD 6 deferred table).
+# Trigger: C16.
+# Defends against: a hardcoded host, or any drift of the generated CSP or manifest from its golden.
+# Met when: the generated CSP and manifest match their goldens, and a build with an empty config
+#   names no host.
+# Out of scope: the outside-sends list itself, which the outside-sends gate checks.
+# Cap: blocks on any finding.
+# Threshold: zero findings (no numeric threshold).
+#
+# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
+# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
+# flipped on early turns ci-checks red instead of passing.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+echo "csp-goldens: not built yet: C16 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
+exit 1

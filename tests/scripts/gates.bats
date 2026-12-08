@@ -12,16 +12,21 @@ setup() {
     # (cairn-coverage from stage 1), and these cases test ci-checks, not today's flag values.
     jq '.gates |= with_entries(.value = {active: false, until: "a later stage (fixture)"})' \
         "$ROOT/.ai/gates-active.json" >"$REPO/.ai/gates-active.json"
-    # Stub checks: each records its run, and fails when named in $STUB_FAIL.
-    for g in genericness secrets; do
-        printf '#!/usr/bin/env bash\necho %s >>"$STUB_RUNS"\n[[ " $STUB_FAIL " != *" %s "* ]]\n' "$g" "$g" \
-            >"$REPO/scripts/gates/$g"
+    # Stub checks: each records its run and the skip-file path ci-checks handed it (and whether
+    # that path already existed), writes a two-line skip file when named in $STUB_SKIP, and
+    # fails when named in $STUB_FAIL.
+    stub_body='echo "${CI_CHECKS_SKIP_FILE:-} $([[ -e ${CI_CHECKS_SKIP_FILE:-/nonexistent} ]] && echo existed || echo fresh)" >>"$STUB_SKIP_PATHS"
+[[ " $STUB_SKIP " != *" $n "* ]] || printf "skipped-x: y\\nsecond line\\n" >"$CI_CHECKS_SKIP_FILE"
+[[ " $STUB_FAIL " != *" $n "* ]]'
+    for g in genericness secrets roster-fields; do
+        printf '#!/usr/bin/env bash\nn=%s\necho "$n" >>"$STUB_RUNS"\n%s\n' "$g" "$stub_body" >"$REPO/scripts/gates/$g"
         chmod +x "$REPO/scripts/gates/$g"
     done
-    printf '#!/usr/bin/env bash\nshift 2\necho "pnpm $1" >>"$STUB_RUNS"\necho "ran $1"\n[[ " $STUB_FAIL " != *" $1 "* ]]\n' \
+    printf '#!/usr/bin/env bash\nshift 2\nn=$1\necho "pnpm $n" >>"$STUB_RUNS"\necho "ran $n"\n%s\n' "$stub_body" \
         >"$STUBS/pnpm"
     chmod +x "$STUBS/pnpm"
-    export PATH="$STUBS:$PATH" STUB_RUNS="$BATS_TEST_TMPDIR/runs" STUB_FAIL=''
+    export PATH="$STUBS:$PATH" STUB_RUNS="$BATS_TEST_TMPDIR/runs" STUB_FAIL='' STUB_SKIP='' \
+        STUB_SKIP_PATHS="$BATS_TEST_TMPDIR/skip-paths"
     cd "$REPO"
     git init -q -b main
     git config user.email t@example.org
@@ -32,21 +37,53 @@ setup() {
     CACHE="$(git rev-parse --path-format=absolute --git-common-dir)/ci-checks-passed"
 }
 
-@test "ci-checks --list: always-on checks run; flagged-off gates are marked not active" {
+@test "ci-checks --list: the twelve always-on checks run, in order, with their commands" {
     run scripts/gates/ci-checks --list
     echo "$output"
     [ "$status" -eq 0 ]
-    for c in typecheck lint stylelint genericness secrets "test (unit, scripts)" test:golden test:cli build test:e2e; do
-        [[ $output == *"RUN   $c:"* ]]
+    expected='RUN   typecheck: pnpm run -s typecheck
+RUN   lint: pnpm run -s lint
+RUN   stylelint: pnpm run -s stylelint
+RUN   genericness: scripts/gates/genericness
+RUN   secrets: scripts/gates/secrets
+RUN   roster-fields: scripts/gates/roster-fields
+RUN   test:unit: pnpm run -s test:unit
+RUN   test:bats: pnpm run -s test:bats
+RUN   test:golden: pnpm run -s test:golden
+RUN   test:cli: pnpm run -s test:cli
+RUN   build: pnpm run -s build
+RUN   test:e2e: pnpm run -s test:e2e'
+    [ "$(grep '^RUN ' <<<"$output")" = "$expected" ]
+    [[ $output != *"test (unit, scripts)"* ]]
+}
+
+@test "ci-checks --list: every gated name, deferred gates first, is marked not active while off" {
+    run scripts/gates/ci-checks --list
+    echo "$output"
+    [ "$status" -eq 0 ]
+    expected=''
+    for g in trip-validate schema-dialect ajv-build a11y visual mutation-floor csp-goldens outside-sends cairn-coverage; do
+        expected+="SKIP  $g: not active until a later stage (fixture)"$'\n'
     done
-    [[ $output == *"SKIP  trip-validate: not active until"* ]]
-    [[ $output == *"SKIP  cairn-coverage: not active until a later stage (fixture)"* ]]
+    [ "$(grep '^SKIP ' <<<"$output")" = "${expected%$'\n'}" ]
+}
+
+@test "ci-checks --list with the real gates-active.json: one 'not active until C<n>' line per deferred flag" {
+    cp "$ROOT/.ai/gates-active.json" .ai/gates-active.json
+    run scripts/gates/ci-checks --list
+    echo "$output"
+    [ "$status" -eq 0 ]
+    for g in trip-validate schema-dialect ajv-build a11y visual mutation-floor csp-goldens outside-sends; do
+        [ "$(grep -cE "^SKIP  $g: not active until .*\bC[0-9]+\b" <<<"$output")" -eq 1 ]
+    done
+    [ "$(grep -c '^SKIP ' <<<"$output")" -eq 8 ]
+    [[ $output == *"RUN   cairn-coverage: scripts/gates/cairn-coverage"* ]]
 }
 
 @test "ci-checks: a gate flagged on in gates-active.json joins the run" {
     jq '.gates["cairn-coverage"].active = true' .ai/gates-active.json >g && mv g .ai/gates-active.json
     run scripts/gates/ci-checks --list
-    [[ $output == *"RUN   cairn-coverage: cairn validate --coverage"* ]]
+    [[ $output == *"RUN   cairn-coverage: scripts/gates/cairn-coverage"* ]]
 }
 
 @test "ci-checks: a flag naming a gate ci-checks doesn't define is an error" {
@@ -54,6 +91,17 @@ setup() {
     run scripts/gates/ci-checks --list
     [ "$status" -eq 2 ]
     [[ $output == *"made-up"* ]]
+}
+
+@test "ci-checks: a gate entry that isn't an object with a boolean active is an error" {
+    jq '.gates["a11y"] = false' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    run scripts/gates/ci-checks --list
+    [ "$status" -eq 2 ]
+    [[ $output == *'boolean "active": a11y'* ]]
+    jq '.gates["a11y"] = {active: "no", until: "C12"}' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    run scripts/gates/ci-checks --list
+    [ "$status" -eq 2 ]
+    [[ $output == *'boolean "active": a11y'* ]]
 }
 
 @test "ci-checks: removing a gate's entry from gates-active.json is an error" {
@@ -75,12 +123,80 @@ setup() {
     [[ $output == *"only tightens"* ]]
 }
 
+@test "ci-checks: an inactive gate with no 'until' is an error" {
+    jq '.gates["trip-validate"] = {"active": false}' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    run scripts/gates/ci-checks --list
+    echo "$output"
+    [ "$status" -eq 2 ]
+    [[ $output == *"gate 'trip-validate' is off with no \`until\` naming what turns it on"* ]]
+}
+
+@test "ci-checks: an inactive gate with an empty 'until' is an error" {
+    jq '.gates["a11y"] = {"active": false, "until": ""}' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    run scripts/gates/ci-checks --list
+    echo "$output"
+    [ "$status" -eq 2 ]
+    [[ $output == *"gate 'a11y' is off with no \`until\` naming what turns it on"* ]]
+}
+
 @test "ci-checks: all pass on a clean tree, so the tree id is cached" {
     run scripts/gates/ci-checks
     echo "$output"
     [ "$status" -eq 0 ]
     grep -qxF "$(git rev-parse HEAD^{tree})" "$CACHE"
-    [ "$(wc -l <"$STUB_RUNS")" -eq 10 ]
+    [ "$(wc -l <"$STUB_RUNS")" -eq 12 ]
+    [[ $output == *"PASS  test:unit ("*"s): ran test:unit"* ]]
+    [[ $output == *"PASS  test:bats ("*"s): ran test:bats"* ]]
+    [[ $output == *"PASS  roster-fields ("* ]]
+}
+
+@test "ci-checks: each check gets its own fresh CI_CHECKS_SKIP_FILE path" {
+    run scripts/gates/ci-checks
+    echo "$output"
+    cat "$STUB_SKIP_PATHS"
+    [ "$status" -eq 0 ]
+    [ "$(wc -l <"$STUB_SKIP_PATHS")" -eq 12 ]
+    # Every path is non-empty, didn't exist when the check started, and no two checks share one.
+    [ "$(grep -c '^/[^ ]* fresh$' "$STUB_SKIP_PATHS")" -eq 12 ]
+    [ "$(cut -d' ' -f1 "$STUB_SKIP_PATHS" | sort -u | wc -l)" -eq 12 ]
+}
+
+@test "ci-checks: a check that exits 0 with a skip file is SKIP (first line), the run passes and caches" {
+    export STUB_SKIP=test:golden
+    run scripts/gates/ci-checks
+    echo "$output"
+    [ "$status" -eq 0 ]
+    grep -qE '^  SKIP  test:golden \([0-9]+s\): skipped-x: y$' <<<"$output"
+    [[ $output != *"PASS  test:golden"* ]]
+    [[ $output != *"second line"* ]]
+    [ "$(wc -l <"$STUB_RUNS")" -eq 12 ]
+    grep -qxF "$(git rev-parse HEAD^{tree})" "$CACHE"
+}
+
+@test "ci-checks: a check that exits non-zero with a skip file is FAIL, not SKIP" {
+    export STUB_SKIP=secrets STUB_FAIL=secrets
+    run scripts/gates/ci-checks
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $output == *"FAIL  secrets"* ]]
+    [[ $output != *"SKIP  secrets"* ]]
+    [ ! -f "$CACHE" ]
+}
+
+@test "ci-checks: the summary ends with a passed/skipped/failed/not-active count before the final line" {
+    run scripts/gates/ci-checks
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "${lines[${#lines[@]} - 2]}" = "ci-checks: 12 passed, 0 skipped, 0 failed, 9 gate(s) not active" ]
+    [[ ${lines[${#lines[@]} - 1]} == "ci-checks: all passed; tree "*" cached" ]]
+
+    rm -f "$CACHE"
+    export STUB_SKIP=test:golden STUB_FAIL=secrets
+    run scripts/gates/ci-checks
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [ "${lines[${#lines[@]} - 2]}" = "ci-checks: 10 passed, 1 skipped, 1 failed, 9 gate(s) not active" ]
+    [ "${lines[${#lines[@]} - 1]}" = "ci-checks: 1 check(s) failed: secrets" ]
 }
 
 @test "ci-checks: one failure fails the run, every check still runs, nothing is cached" {
@@ -88,7 +204,7 @@ setup() {
     run scripts/gates/ci-checks
     [ "$status" -eq 1 ]
     [[ $output == *"FAIL  secrets"* ]]
-    [ "$(wc -l <"$STUB_RUNS")" -eq 10 ]
+    [ "$(wc -l <"$STUB_RUNS")" -eq 12 ]
     [ ! -f "$CACHE" ]
 }
 
@@ -136,7 +252,7 @@ refs/heads/topic $sha refs/heads/topic 0000000000000000000000000000000000000000"
     echo "$output"
     [ "$status" -eq 0 ]
     [ "$(head -1 "$STUB_RUNS")" = approval-check ]
-    [ "$(wc -l <"$STUB_RUNS")" -eq 11 ]
+    [ "$(wc -l <"$STUB_RUNS")" -eq 13 ]
 }
 
 @test "pre-push: a push to main with no approval-check present is refused (no skip)" {

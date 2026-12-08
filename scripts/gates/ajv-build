@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Gate: ajv-build, the Ajv build gates over the validators' bundle (BUILD 6 deferred table).
+# Trigger: C1 (C16 points its CSP-strict call at the generated CSP).
+# Defends against: unresolved imports; runtime code generation under CSP.
+# Met when: no build error; no metafile `external: true` import; no `Dynamic require of`; every
+#   validator passes a CSP-strict call on the fixed test page, with the eval control blocked.
+# Out of scope: performance.
+# Cap: blocks on any finding.
+# Threshold: zero findings (no numeric threshold).
+#
+# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
+# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
+# flipped on early turns ci-checks red instead of passing.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+echo "ajv-build: not built yet: C1 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
+exit 1

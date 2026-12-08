@@ -833,3 +833,8 @@ readdir
 # C0 seam skeleton implementation: JS and Playwright API names (Math.imul, page.locator)
 imul
 locator
+
+# stage 5 bite records: tool output pasted verbatim (gitleaks log levels, the vite build's size line)
+gzip
+inf
+wrn
