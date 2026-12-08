@@ -15,13 +15,16 @@
     "test:golden": "scripts/test-tier golden",
     "test:cli": "scripts/test-tier cli",
     "test:e2e": "scripts/test-tier e2e",
-    "build": "pnpm -r --workspace-concurrency=1 run build"
+    "build": "pnpm -r --workspace-concurrency=1 run build",
+    "build:test": "pnpm --filter \"@trip/app^...\" run build && pnpm --filter @trip/app run build:test"
   },
   "devDependencies": {
     "@commitlint/cli": "21.2.4",
     "@commitlint/config-conventional": "21.2.4",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.0",
+    "@trip/cli": "workspace:*",
+    "@trip/trip-drive": "workspace:*",
     "@types/node": "22.20.7",
     "ajv": "8.20.0",
     "bats": "1.13.0",

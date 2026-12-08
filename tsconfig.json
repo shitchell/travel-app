@@ -5,6 +5,7 @@
   },
   "include": [
     "packages/*/src",
+    "tests/e2e",
     "packages/*/*.config.ts",
     "*.config.ts",
     "*.config.js",

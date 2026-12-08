@@ -821,3 +821,15 @@ stateful
 # Driver plain-refusal log and transcript lookup (chunk s4-headless-perms): jq keywords
 def
 tojson
+
+# C0 seam skeleton tests: browser API names (IndexedDB's IDB types, the service worker event)
+# and Playwright/vitest/node API names (page.goto, toBeTruthy, fs.readdirSync)
+idb
+controllerchange
+goto
+truthy
+readdir
+
+# C0 seam skeleton implementation: JS and Playwright API names (Math.imul, page.locator)
+imul
+locator

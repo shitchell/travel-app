@@ -2,8 +2,8 @@
 # test-tier <golden|cli|e2e>: runs one test tier, or reports that it ran nothing.
 #
 # A tier with no test files passes and says so ("SKIPPED"), so a skipped tier is reported as
-# skipped, never as a pass with tests (BUILD 6, "tests per tier"). A tier with test files but no
-# runner wired yet fails, so tests can't sit unrun.
+# skipped, never as a pass with tests (BUILD 6, "tests per tier"). golden and cli run vitest's
+# project of that name; e2e runs Playwright (playwright.config.ts, wired by C0).
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -24,8 +24,5 @@ fi
 
 case $tier in
     golden | cli) exec pnpm exec vitest run --project "$tier" ;;
-    e2e)
-        echo "test:$tier: ${#files[@]} file(s) under tests/e2e but no e2e runner is wired yet" >&2
-        exit 1
-        ;;
+    e2e) exec pnpm exec playwright test ;;
 esac
