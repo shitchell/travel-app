@@ -312,6 +312,51 @@ assert_newer_lookup() {
     ! grep -q "run view 72" "$GH_STUB_DIR/calls"
 }
 
+@test "superseded: a failing compare is retried, never read as red: exit 0, follows the green run" {
+    scenario '{"runs": ['"$(push_run 70 "$NEW" "$(iso -60)" "$cancelled")"',
+      '"$(push_run 71 "$S1" "$(iso 0)" "$done_ok")"'],
+      "compare": {"'$NEW...$S1'": "ahead"}}'
+    export GH_STUB_FAIL_API=1
+    run "$ROOT/scripts/wait-ci" -R owner/repo "$NEW"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [[ $output == *"gh api compare $NEW...$S1 failed; retrying"* ]]
+    [[ $output == *"superseded by 71 ($S1)"* ]]
+    # The compare really failed once and was asked again.
+    [ "$(grep -c -- "compare/$NEW...$S1" "$GH_STUB_DIR/calls")" -ge 2 ]
+}
+
+@test "superseded: a failing newer-run list is retried, never read as red: exit 0, follows the green run" {
+    scenario '{"runs": ['"$(push_run 70 "$NEW" "$(iso -60)" "$cancelled")"',
+      '"$(push_run 71 "$S1" "$(iso 0)" "$done_ok")"'],
+      "compare": {"'$NEW...$S1'": "ahead"}}'
+    export GH_STUB_FAIL_NEWER_LISTS=1
+    run "$ROOT/scripts/wait-ci" -R owner/repo "$NEW"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [[ $output == *"gh run list failed; retrying"* ]]
+    [[ $output == *"superseded by 71 ($S1)"* ]]
+    [ "$(cat "$GH_STUB_DIR/count.newer.list")" -ge 2 ]
+}
+
+@test "superseded: --min-attempt resets for the followed run: attempt-1 green successor ends 0 before the deadline" {
+    # The caller waits for attempt 2 of run 70; attempt 2 is cancelled and superseded by run 71,
+    # whose only attempt is 1. Without the reset, wait-ci would wait for attempt 2 of 71 and
+    # exit 3 at the deadline.
+    export WAIT_CI_DEADLINE=10
+    scenario '{"runs": ['"$(push_run 70 "$NEW" "$(iso -60)" \
+        '{"status": "completed", "conclusion": "cancelled", "attempt": 2}')"',
+      '"$(push_run 71 "$S1" "$(iso 0)" "$done_ok")"'],
+      "compare": {"'$NEW...$S1'": "ahead"}}'
+    start=$(date +%s)
+    run "$ROOT/scripts/wait-ci" --min-attempt 2 -R owner/repo "$NEW"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [[ $output == *"superseded by 71 ($S1)"* ]]
+    [[ $output == *"run 71 attempt 1 completed: conclusion success"* ]]
+    [ $(($(date +%s) - start)) -lt 5 ]
+}
+
 @test "--dispatch: a cancelled run is not followed to a newer one (form unchanged): exit 1" {
     scenario '{"runs": [
       {"databaseId": 80, "workflow": "e2e.yml", "event": "workflow_dispatch", "headBranch": "main",

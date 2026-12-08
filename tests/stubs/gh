@@ -19,6 +19,12 @@
 # scenario's "compare" entry for that pair (ahead, identical, behind, diverged); a pair the
 # scenario doesn't name fails loudly (exit 1), so every test states each answer.
 # Every call is appended to $GH_STUB_DIR/calls.
+#
+# Simulated gh errors (exit 1 with a message on stderr, like a network error or rate limit):
+#   GH_STUB_FAIL_VIEWS=<k>        the first k `gh run view` calls fail
+#   GH_STUB_FAIL_API=<k>          the first k `gh api` calls fail
+#   GH_STUB_FAIL_NEWER_LISTS=<k>  the first k `gh run list` calls without --commit (wait-ci's
+#                                 newer-run lookup) fail; they don't advance the list counter
 set -euo pipefail
 
 dir=${GH_STUB_DIR:?GH_STUB_DIR not set}
@@ -45,6 +51,10 @@ view_of() { # view_of <id> <index>: the run's view at index (clamped to the last
 }
 
 if [[ ${1:-} == api ]]; then
+    if (($(counter api.calls) <= ${GH_STUB_FAIL_API:-0})); then
+        echo "gh stub: simulated API error" >&2
+        exit 1
+    fi
     path=${2:-}
     [[ $path =~ ^repos/[^/]+/[^/]+/compare/([^/]+\.\.\.[^/]+)$ ]] ||
         { echo "gh stub: unsupported api call: $*" >&2; exit 2; }
@@ -79,6 +89,10 @@ case $sub in
             esac
             shift
         done
+        if [[ -z $commit ]] && (($(counter newer.list) <= ${GH_STUB_FAIL_NEWER_LISTS:-0})); then
+            echo "gh stub: simulated API error" >&2
+            exit 1
+        fi
         call=$(counter list)
         out='[]'
         while read -r id; do
