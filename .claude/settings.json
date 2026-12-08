@@ -55,6 +55,8 @@
       "Bash(gh auth status)",
       "Bash(pnpm install)",
       "Bash(pnpm install *)",
+      "Bash(pnpm add *)",
+      "Bash(pnpm --filter * add *)",
       "Bash(pnpm run *)",
       "Bash(pnpm test)",
       "Bash(pnpm test *)",
