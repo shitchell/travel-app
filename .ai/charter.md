@@ -9,7 +9,8 @@ header, v21). The full order: BUILD, then the library on decisions, then GLOSSAR
 DESIGN (`CLAUDE.md`; DESIGN header; GLOSSARY header). How to query it: `.ai/decisions.md`.
 
 Every line below is an element's ID and its `name` field as written in `project.yaml`, not a
-restatement. Read the element itself (`cairn inspect travel-app:<id> --hops 1`) before relying
+restatement; a parenthesis after a name is this file's note on the element's status, not part of
+the name. Read the element itself (`cairn inspect travel-app:<id> --hops 1`) before relying
 on it; the name is a label, the `statement` is the content.
 
 ## In one paragraph

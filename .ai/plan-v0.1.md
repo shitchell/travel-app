@@ -154,7 +154,7 @@ the real data repo, and none is added; the existing routes cover the three bulle
   §8 Stage 6 step 2.3);
 - "CI folds them, and the bundle updates", by real GitHub Actions: C10's race test on the sandbox
   branch (fold-ran asserted, BUILD §4.5), then the data CI's committing job on travel-data's `main`
-  from C9's and C10's pushes on (stage3 R-06: first run there, red is the declared stop), and the
+  from C10's push on, since that job is C10's (BUILD §4.5, §8 C10 row; stage3 R-06: first run there, red is the declared stop), and the
   release e2e dispatch on the release sha (BUILD §4.5 "Release"; §8 Stage 6 step 2.2);
 - through the seam, against the C2 mock: C11's and C14's journeys (R4-08, R4-09).
 
