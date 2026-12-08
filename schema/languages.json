@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:languages",
+  "title": "Languages",
+  "description": "The language pool, keyed by language tag (DESIGN §6.2).",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "name": { "type": "string" },
+      "script": { "type": "string" },
+      "romanization": { "type": "string" },
+      "notes": { "type": "string" }
+    }
+  }
+}

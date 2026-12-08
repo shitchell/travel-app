@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:trips",
+  "title": "Trips",
+  "description": "Trips keyed by ID (DESIGN §2.4); IDs are YYYY-MM-slug (§2.2). Records keep unknown fields (§2.1).",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "propertyNames": {
+    "anyOf": [
+      { "const": "$schema" },
+      { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-[a-z0-9]+(-[a-z0-9]+)*$" }
+    ]
+  },
+  "additionalProperties": { "$ref": "#/$defs/trip" },
+  "$defs": {
+    "trip": {
+      "type": "object",
+      "$comment": "Every optional field also takes null, which deletes an inherited key (DESIGN §8).",
+      "properties": {
+        "name": { "type": ["string", "null"] },
+        "presets": { "type": ["array", "null"], "items": { "type": "string", "x-ref": "presets" } },
+        "start": { "type": "string", "format": "date" },
+        "end": { "type": "string", "format": "date" },
+        "legs": { "type": ["array", "null"], "items": { "$ref": "#/$defs/leg" } },
+        "kits": { "type": ["array", "null"], "items": { "type": "string", "x-ref": "kits" } },
+        "optional_activities": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/optionalActivity" }
+        },
+        "tasks": { "type": ["array", "null"], "items": { "$ref": "#/$defs/task" } },
+        "bagging": { "type": ["object", "null"] },
+        "notes": { "type": ["string", "null"] },
+        "settings": { "type": ["object", "null"] },
+        "profiles": {
+          "type": ["array", "null"],
+          "items": { "type": "string", "x-ref": "profiles" }
+        }
+      },
+      "patternProperties": {
+        "^([+][a-z_]+|[a-z_]+[+*@=-])$": true
+      },
+      "required": ["start", "end"]
+    },
+    "leg": {
+      "type": "object",
+      "properties": {
+        "location": { "type": "string", "x-ref": "locations" },
+        "from": { "type": "string", "format": "date" },
+        "to": { "type": "string", "format": "date" }
+      },
+      "required": ["location", "from"]
+    },
+    "optionalActivity": {
+      "anyOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "activity": { "type": "string", "x-ref": "activities" },
+            "note": { "type": "string" }
+          },
+          "required": ["activity"]
+        }
+      ]
+    },
+    "cel": {
+      "type": "object",
+      "properties": { "cel": { "type": "string" } },
+      "required": ["cel"]
+    },
+    "task": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "template": { "type": "string", "x-ref": "tasks" },
+        "text": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/cel" }] },
+        "due": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/cel" }] },
+        "repeat": { "type": "string" },
+        "window": { "type": "object" },
+        "where": { "type": "array", "items": { "type": "string", "x-ref": "locations" } },
+        "priority": { "type": "number" },
+        "overrides": { "type": "object" },
+        "amends": { "type": "boolean" },
+        "off": { "type": "boolean" }
+      }
+    }
+  }
+}

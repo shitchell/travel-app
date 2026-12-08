@@ -1,0 +1,8 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "requires.laptop-65w": {
+    "type": "requires",
+    "from": { "role": "laptop" },
+    "to": { "cap": "cap.power.out", "min": "lots" }
+  }
+}

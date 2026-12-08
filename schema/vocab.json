@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:vocab",
+  "title": "Vocabularies",
+  "description": "vocab.json: tags, statuses, relation types, capabilities, comparators and categories (DESIGN §2.1, §3.3, §3.4). Relation types, capabilities and lookup tables have the shapes DESIGN gives; any other vocabulary is an object or a list of strings.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" },
+    "relations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "symmetric": { "type": "boolean" },
+          "targets": {},
+          "effects": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "unit": { "type": "string" },
+          "combine": { "type": "string" }
+        }
+      }
+    },
+    "tables": {
+      "description": "Lookup tables read by table(name, key) (DESIGN §7): each table maps keys to values.",
+      "type": "object",
+      "additionalProperties": { "type": "object" }
+    }
+  },
+  "required": ["$schema"],
+  "additionalProperties": {
+    "description": "A vocabulary DESIGN gives no shape: an object, or a list of names.",
+    "anyOf": [{ "type": "object" }, { "type": "array", "items": { "type": "string" } }]
+  }
+}

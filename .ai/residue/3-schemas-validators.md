@@ -1,0 +1,126 @@
+# Residue: chunk/3-schemas-validators (C1)
+
+Calls made by C1's supervisor where the spec (plan v0.1 C1, BUILD §6/§8, DESIGN §2, §9, §10.1)
+does not decide. Each is a proposed Decision for an interactive unit to add to `.gvp/` (headless
+`cairn add` is refused); refs are listed so `cairn-coverage` accepts it. All are Claude's calls.
+
+## R3-01 · A data file's schema is chosen by its own `$schema` — low
+
+- **Proposed Decision**: `trip validate <dir>` validates each `*.json` file under the directory
+  against the schema whose `$id` equals the file's `$schema`. A file with no `$schema`, or one
+  naming an unknown `$id`, is an error. Refs: `design:D74`, `design:D75`.
+- **Rationale (Claude's)**: DESIGN §2.5 already requires "Every JSON file declares `$schema`", and
+  C3's loader (manifest, mounts, path-to-collection) doesn't exist yet. Keying on `$schema` needs
+  no manifest and stays true once C3 lands; C3 can add the manifest cross-check.
+- **Cost if wrong**: C3 swaps the lookup for the manifest's; schemas and fixtures stay.
+
+## R3-02 · The restricted dialect's fixed format list — medium
+
+- **Proposed Decision**: the format list DESIGN §10.1 calls "a fixed format list" is `date`,
+  `time`, `date-time`, `uri`. Refs: `design:D98`, `design:D74`.
+- **Rationale (Claude's)**: DESIGN names no list. Spike 3 probed `date` and `uri` and found
+  `ajv-formats` and `@cfworker/json-schema` agreeing on every probe; `time` and `date-time` share
+  RFC 3339's grammar with `date`, and the trip and op shapes need them. Any other format stays out
+  until CI's both-validators run (F-08) can watch it.
+- **Cost if wrong**: a schema needing another format is refused by the lint; adding it is a
+  stage-3 design change (gates.md row), as the gate's override says.
+
+## R3-03 · The registered `x-*` keywords — low
+
+- **Proposed Decision**: the keywords registered with Ajv (and so allowed by the lint) are the
+  ones DESIGN uses on schemas, `x-ref` and `x-visibility`, plus any the implementation needs,
+  each listed in one registry module that both Ajv's `addKeyword` and the lint read. Refs:
+  `design:D98`, `design:D3`.
+- **Rationale (Claude's)**: one list means the lint and Ajv can't disagree about what is
+  registered.
+
+## R3-04 · `trip validate demo` validates a file projection of the demo dataset — low
+
+- **Proposed Decision**: `demo` (R4-19's keyword) validates `demoFiles(seed, at)`, a projection of
+  C0's `demoDataset` into DESIGN-shaped data files (path to JSON, each with `$schema`), generated
+  from the same seed and instant. `trip demo --json` keeps C0's output. Refs: `design:D194`,
+  `design:D196`.
+- **Rationale (Claude's)**: C0's `trip demo --json` is the seam's contract (its e2e and CLI
+  tests); changing its shape is C3's business once the loader exists. A projection lets the demo
+  be checked now without breaking C0.
+- **Cost if wrong**: C3 folds the projection into the demo's main output.
+
+## R3-05 · Ajv build gates and the CSP-strict page are blocked on two dependencies — high
+
+- **Finding**: `esbuild` (DESIGN §9 names it for the bundle and all three bundle gates) and
+  `ajv-formats` are not in the lockfile, and `pnpm add` is refused to headless agents. The
+  `ajv-build` gate and the CSP-strict Playwright page need the esbuild bundle. C1 therefore lands
+  the schemas, `trip validate` (invalid data), the restricted-dialect lint and the phase-3 shape
+  fixtures, flips `trip-validate` and `schema-dialect`, and leaves `ajv-build` off with its
+  placeholder body.
+- **Ask (L0 / owner)**: add `esbuild@0.28.2` and `ajv-formats@3.0.1` (spike 3's pins) as dev
+  dependencies of `@trip/core`; then a follow-up unit builds the bundle, fills
+  `scripts/gates/ajv-build`, adds the CSP-strict page test and flips `ajv-build`.
+- **Interim formats**: until `ajv-formats` lands, R3-02's four formats are added to Ajv by
+  `addFormat` in core (a pattern plus a calendar check for dates); the follow-up may swap them for
+  `ajv-formats`' definitions.
+
+## R3-06 · The `provides` entry form `{value, requires_with}` is a guess — medium
+
+- **Proposed Decision**: a Model's `provides` maps a capability to its value, or to an object
+  `{value, requires_with: <cap>}`. Refs: `design:D74`.
+- **Rationale (Claude's)**: DESIGN §3.4 gives "`provides` entries may carry `requires_with:
+<cap>`" with no example of the entry's shape. An object holding the value beside
+  `requires_with` is the smallest form that carries both.
+- **Cost if wrong**: the `provides` shape in `schema/models.json` and the `valid/provides`
+  fixture change; nothing reads the field yet.
+
+## R3-07 · `trip validate --file <path>` checks one file, and only trip data — low
+
+- **Proposed Decision**: `--file <path>` runs the dialect check over the schema dir, then
+  validates that one file against the schema its `$schema` names. A file whose `$schema` is absent
+  or isn't a `urn:trip:schema:` id is not a trip data file: exit 0 with nothing on stdout. A file
+  that isn't JSON counts as trip data when its text declares a `urn:trip:schema:` `$schema`.
+  `.yaml`/`.yml` files exit 0 silently at C1. `--file` with a target, or naming no file, is a usage
+  error (exit 2). Refs: `design:D76`.
+- **Rationale (Claude's)**: `.claude/hooks/fast-feedback.sh` calls `trip validate --file <f>` on
+  every edited `*.json`/`*.yaml`, so it must stay quiet on `package.json`, `tsconfig.json` (which
+  may hold comments) and the schemas themselves, and speak only on trip data. C1 reads no YAML.
+- **Cost if wrong**: the hook stays quiet on a file it should check; the check itself is
+  `validate`'s, so only `isTripDataFile` changes.
+
+## R3-08 · A data target with no data file is an error — low
+
+- **Proposed Decision**: `trip validate <dir>` on a directory with no `*.json` data file (empty,
+  or holding only skipped files such as `.jsonl` and `.md`) reports a `data` error saying no data
+  files were found, and exits 1. A symlink under the target is reported as a `data` error and not
+  followed. Refs: `design:D75`.
+- **Rationale (Claude's)**: a wrong path or an emptied fixture directory would otherwise pass, and
+  a symlink skipped in silence lets an invalid record through.
+- **Cost if wrong**: a caller that validates an empty directory on purpose sees exit 1.
+
+## R3-09 · `$ref` is restricted to local refs and `urn:trip:schema:` ids — medium
+
+- **Proposed Decision**: the restricted-dialect lint allows a `$ref` only if it is local (`#…`) or
+  names a `urn:trip:schema:<name>` id, with an optional `#…` fragment; any other value is a
+  dialect finding at the `$ref`'s pointer. The lint also reports a `$schema` other than
+  `https://json-schema.org/draft/2020-12/schema` and any non-schema value in a schema position.
+  Refs: `design:D98`.
+- **Rationale (Claude's)**: Ajv 2020 carries the 2020-12 meta-schemas, which use
+  `$dynamicRef`/`$dynamicAnchor`; a `$ref` to one brings dynamic-ref evaluation back in while the
+  lint reports nothing. The schema-dialect gate runs only the lint (no Ajv meta-schema check), so
+  the lint must catch malformed schemas itself. So the lint also checks each schema against the
+  JSON Schema 2020-12 meta-schema (Ajv 2020's, one finding per pointer the walk didn't already
+  report), each registered `x-*` keyword's value against its rule in `keywords.ts`, and each
+  `pattern` value and `patternProperties` name as a regular expression with the `u` flag (the
+  meta-schema's own regular-expression format isn't checked, since it isn't in the dialect's list).
+- **Cost if wrong**: a schema needing an outside `$ref` is refused; allowing it is a stage-3
+  design change.
+
+## The first implementer's calls (C1, before review)
+
+Claude's calls where DESIGN gives no rule, listed so a later unit can confirm or change them:
+
+- Instants are plain strings, not `format: date-time`: DESIGN's own `2026-11-08T17:40+08:00` has
+  no seconds, which RFC 3339's `date-time` requires.
+- ULIDs are checked as `^[0-9A-Z]{26}$`.
+- The phrases language-tag pattern excludes `tr`, because DESIGN §6.2 puts translations under
+  `tr`.
+- Trips require `start` and `end`; legs require `location` and `from`.
+- Unknown-field warnings fire only where a schema declares `properties`; a schema with no
+  `properties` makes no claim about fields.

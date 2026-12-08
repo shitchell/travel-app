@@ -1,0 +1,9 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-11-harbor-visit": {
+    "name": 42,
+    "start": "2026-11-06",
+    "end": "2026-11-12",
+    "legs": [{ "location": "example.harbor", "from": "2026-11-06", "to": "2026-11-12" }]
+  }
+}

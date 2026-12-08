@@ -146,6 +146,57 @@ export function demoDataset(seed: number, atMs: number): DemoDataset {
   };
 }
 
+/** The `$schema` a data file of collection `name` declares (DESIGN §2.5; schema/<name>.json). */
+function schemaId(name: string): string {
+  return `urn:trip:schema:${name}`;
+}
+
+/** A stop's location ID: a lowercase dot path under `example` (DESIGN §2.2). */
+function locationId(stopName: string): string {
+  return `example.${stopName.toLowerCase()}`;
+}
+
+/**
+ * The demo as DESIGN-shaped data files, path to JSON, each declaring its `$schema` (residue
+ * R3-04): one `~demo/trips/<id>.json` per trip (IDs `YYYY-MM-slug`, legs `{location, from, to}`),
+ * `catalog/locations.json` carrying each stop's zone as `tz`, and `catalog/users.json` (IDs
+ * `~name`). It projects `demoDataset(seed, atMs)`, so the same seed and instant give the same
+ * files, and leaves `trip demo --json` in C0's shape.
+ */
+export function demoFiles(seed: number, atMs: number): Record<string, unknown> {
+  const doc = demoDataset(seed, atMs);
+  const files: Record<string, unknown> = {};
+
+  const locations = new Map<string, { name: string; tz: string }>();
+  for (const trip of doc.trips) {
+    for (const leg of trip.legs)
+      locations.set(locationId(leg.name), { name: leg.name, tz: leg.zone });
+  }
+  files['catalog/locations.json'] = {
+    $schema: schemaId('locations'),
+    ...Object.fromEntries([...locations.entries()].sort(([a], [b]) => (a < b ? -1 : 1))),
+  };
+
+  files['catalog/users.json'] = {
+    $schema: schemaId('users'),
+    ...Object.fromEntries(doc.users.map((u) => [`~${u.id}`, { name: u.name, email: u.email }])),
+  };
+
+  for (const trip of doc.trips) {
+    const id = `${trip.start.slice(0, 7)}-${trip.id.replace(/^trip-/, '')}`;
+    files[`~demo/trips/${id}.json`] = {
+      $schema: schemaId('trips'),
+      [id]: {
+        name: trip.name,
+        start: trip.start,
+        end: trip.end,
+        legs: trip.legs.map((l) => ({ location: locationId(l.name), from: l.start, to: l.end })),
+      },
+    };
+  }
+  return files;
+}
+
 /** The dataset as human text (`trip demo` without `--json`). */
 export function demoText(doc: DemoDataset): string {
   const lines = [`Demo dataset ${doc.mount} (seed ${String(doc.seed)}, as of ${doc.at})`];

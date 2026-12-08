@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:visits",
+  "title": "Visits",
+  "description": "A year's check-ins, visits/<year>.json, keyed by ULID (DESIGN §2.2, §5.4). Activity rating dimensions (enjoyment) are stored on the visit (§4.1).",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "propertyNames": {
+    "anyOf": [{ "const": "$schema" }, { "type": "string", "pattern": "^[0-9A-Z]{26}$" }]
+  },
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "activity": { "type": "string", "x-ref": "activities" },
+      "user": { "type": "string", "x-ref": "users" },
+      "at": { "type": "string" },
+      "trip": { "type": "string", "x-ref": "trips" },
+      "source": { "enum": ["manual", "geo-prompt", "push", "import"] },
+      "fix": {
+        "type": "object",
+        "properties": {
+          "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+          "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+          "acc_m": { "type": "number", "minimum": 0 }
+        }
+      },
+      "enjoyment": { "type": "number" },
+      "note": { "type": "string" }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:activities",
+  "title": "Activities",
+  "description": "The catalog of things to do or places to go, keyed by dot-path ID (DESIGN §2.2, §5.1): an optional at, window and hours, plus the shared relevance fields (where, geo, window, priority, when, tags).",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "propertyNames": {
+    "anyOf": [
+      { "const": "$schema" },
+      { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$" }
+    ]
+  },
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "name": { "type": "string" },
+      "at": { "anyOf": [{ "type": "null" }, { "type": "string" }] },
+      "window": { "type": "object" },
+      "hours": {},
+      "where": { "type": "array", "items": { "type": "string", "x-ref": "locations" } },
+      "geo": {
+        "type": "object",
+        "properties": {
+          "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+          "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+          "radius_m": { "type": "number", "minimum": 0 }
+        },
+        "required": ["lat", "lon"]
+      },
+      "priority": { "type": "number" },
+      "when": { "type": "string" },
+      "tags": { "type": "array", "items": { "type": "string" } },
+      "notes": { "type": "string" }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "urn:trip:schema:views",
+  "now": {
+    "source": "things-to-do",
+    "where": "true",
+    "order_by": [{ "scorer": "relevance" }],
+    "params": { "nearby_km": 2.0, "due_hours": 48.0, "next_hours": 3.0, "undated_last": true },
+    "sections": [
+      {
+        "id": "now-next",
+        "label": "Now / next",
+        "where": "row.starts_hours < params.next_hours"
+      },
+      { "id": "nearby", "label": "Nearby", "where": "row.distance_km < params.nearby_km" }
+    ]
+  }
+}

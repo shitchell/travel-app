@@ -1,0 +1,16 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "requires.fallback-bugs": {
+    "type": "requires",
+    "from": { "role": "shelter.fallback" },
+    "to": { "cap": "cap.sleep.bug-proof" },
+    "when": "trip.locations.exists(l, l.bugs >= 2)"
+  },
+  "requires.cooling-without-ac": {
+    "type": "requires",
+    "strength": "soft",
+    "from": { "trip": "*" },
+    "to": { "role": "fan.small" },
+    "when": "trip.locations.exists(l, l.indoor.ac_c == 0)"
+  }
+}

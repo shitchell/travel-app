@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:relations",
+  "title": "Relations",
+  "description": "Relations keyed by dot-path ID (DESIGN §2.2, §3.3). Symmetric types use a/b, directional ones from/to; endpoints are an entity, a list of entities, or a capability spec {cap, min|max|eq} whose threshold may be CEL (§3.4). Types are data (vocab.json#relations), so type is any string.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "propertyNames": {
+    "anyOf": [
+      { "const": "$schema" },
+      { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$" }
+    ]
+  },
+  "additionalProperties": { "$ref": "#/$defs/relation" },
+  "$defs": {
+    "relation": {
+      "type": "object",
+      "properties": {
+        "type": { "type": "string" },
+        "a": { "$ref": "#/$defs/endpoint" },
+        "b": { "$ref": "#/$defs/endpoint" },
+        "from": { "$ref": "#/$defs/endpoint" },
+        "to": { "$ref": "#/$defs/endpoint" },
+        "fit": { "type": "number", "minimum": 0, "maximum": 1 },
+        "strength": { "enum": ["hard", "soft"] },
+        "when": { "type": "string" },
+        "how": { "type": "string" },
+        "rate": { "type": "object" },
+        "note": { "type": "string" }
+      },
+      "required": ["type"]
+    },
+    "cel": {
+      "type": "object",
+      "properties": { "cel": { "type": "string" } },
+      "required": ["cel"]
+    },
+    "threshold": {
+      "anyOf": [{ "type": "number" }, { "$ref": "#/$defs/cel" }]
+    },
+    "qty": {
+      "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "string" }]
+    },
+    "entity": {
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "x-ref": "roles" },
+        "model": { "type": "string", "x-ref": "models" },
+        "kit": { "type": "string", "x-ref": "kits" },
+        "task": { "type": "string", "x-ref": "tasks" },
+        "activity": { "type": "string", "x-ref": "activities" },
+        "location": { "type": "string", "x-ref": "locations" },
+        "trip": { "type": "string" },
+        "qty": { "$ref": "#/$defs/qty" }
+      },
+      "anyOf": [
+        { "properties": { "role": true }, "required": ["role"] },
+        { "properties": { "model": true }, "required": ["model"] },
+        { "properties": { "kit": true }, "required": ["kit"] },
+        { "properties": { "task": true }, "required": ["task"] },
+        { "properties": { "activity": true }, "required": ["activity"] },
+        { "properties": { "location": true }, "required": ["location"] },
+        { "properties": { "trip": true }, "required": ["trip"] }
+      ]
+    },
+    "capability": {
+      "type": "object",
+      "properties": {
+        "cap": { "type": "string" },
+        "min": { "$ref": "#/$defs/threshold" },
+        "max": { "$ref": "#/$defs/threshold" },
+        "eq": { "anyOf": [{ "type": "boolean" }, { "$ref": "#/$defs/threshold" }] }
+      },
+      "required": ["cap"]
+    },
+    "endpoint": {
+      "anyOf": [
+        { "$ref": "#/$defs/entity" },
+        { "$ref": "#/$defs/capability" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/entity" } }
+      ]
+    }
+  }
+}

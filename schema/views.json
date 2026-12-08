@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:views",
+  "title": "Views",
+  "description": "Saved CEL queries over rows, {source, where, group_by, order_by, params, sections} (DESIGN §4.3, §15.2).",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "name": { "type": "string" },
+      "source": { "type": "string" },
+      "where": { "type": "string" },
+      "group_by": {},
+      "order_by": {},
+      "params": { "type": "object" },
+      "sections": { "type": "array" }
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:ratings",
+  "title": "Rating table",
+  "description": "ratings/<dimension>.json: trip, then role, then model, then instance ('_' by default), then one leaf shape {v, note?} (DESIGN §4.1).",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "$ref": "#/$defs/leaf" }
+      }
+    }
+  },
+  "$defs": {
+    "leaf": {
+      "type": "object",
+      "properties": {
+        "v": { "type": "number" },
+        "note": { "type": "string" }
+      },
+      "required": ["v"]
+    }
+  }
+}

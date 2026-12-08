@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:presets",
+  "title": "Presets",
+  "description": "Partial trips, keyed by dot-path ID (DESIGN §8): a trip's fields, all optional, plus extends. List keys may carry a merge operator (key+, key-, +key, key*, key@, key=).",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "propertyNames": {
+    "anyOf": [
+      { "const": "$schema" },
+      { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$" }
+    ]
+  },
+  "additionalProperties": {
+    "type": "object",
+    "$comment": "Every field is optional and also takes null, which deletes an inherited key (DESIGN §8).",
+    "properties": {
+      "extends": {
+        "anyOf": [
+          { "type": "string", "x-ref": "presets" },
+          { "type": "array", "items": { "type": "string", "x-ref": "presets" } },
+          { "type": "null" }
+        ]
+      },
+      "name": { "type": ["string", "null"] },
+      "presets": { "type": ["array", "null"], "items": { "type": "string", "x-ref": "presets" } },
+      "start": { "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }] },
+      "end": { "anyOf": [{ "type": "string", "format": "date" }, { "type": "null" }] },
+      "legs": { "type": ["array", "null"], "items": { "type": "object" } },
+      "kits": { "type": ["array", "null"], "items": { "type": "string", "x-ref": "kits" } },
+      "optional_activities": { "type": ["array", "null"] },
+      "tasks": { "type": ["array", "null"], "items": { "type": "object" } },
+      "bagging": { "type": ["object", "null"] },
+      "notes": { "type": ["string", "null"] },
+      "settings": { "type": ["object", "null"] },
+      "profiles": { "type": ["array", "null"], "items": { "type": "string", "x-ref": "profiles" } }
+    },
+    "patternProperties": {
+      "^([+][a-z_]+|[a-z_]+[+*@=-])$": true
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:kits",
+  "title": "Kits",
+  "description": "Bundles of roles, kits and one_of choices, keyed by dot-path ID (DESIGN §2.2, §3.2). An item is a role ID, {role, qty?, model?, instance?, when?, both?}, {kit, when?}, or {one_of: [item, ...] | {relation, prefer}}; qty is an int or CEL.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "propertyNames": {
+    "anyOf": [
+      { "const": "$schema" },
+      { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$" }
+    ]
+  },
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "name": { "type": "string" },
+      "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+      "tags": { "type": "array", "items": { "type": "string" } },
+      "notes": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "qty": {
+      "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "string" }]
+    },
+    "item": {
+      "anyOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "role": { "type": "string", "x-ref": "roles" },
+            "qty": { "$ref": "#/$defs/qty" },
+            "model": { "type": "string", "x-ref": "models" },
+            "instance": { "type": "string" },
+            "when": { "type": "string" },
+            "both": { "type": "boolean" }
+          },
+          "required": ["role"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kit": { "type": "string", "x-ref": "kits" },
+            "when": { "type": "string" }
+          },
+          "required": ["kit"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "one_of": {
+              "anyOf": [
+                { "type": "array", "items": { "$ref": "#/$defs/item" } },
+                {
+                  "type": "object",
+                  "properties": {
+                    "relation": { "type": "string", "x-ref": "relations" },
+                    "prefer": { "type": "array", "items": { "type": "string" } }
+                  },
+                  "required": ["relation"]
+                }
+              ]
+            }
+          },
+          "required": ["one_of"]
+        }
+      ]
+    }
+  }
+}

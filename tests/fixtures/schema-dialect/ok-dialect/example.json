@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:example",
+  "title": "Example collection",
+  "type": "object",
+  "x-visibility": "private",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "format": { "type": "string" },
+      "items": { "type": "array", "items": { "type": "string", "x-ref": "roles" } },
+      "type": { "type": "string", "enum": ["a", "b"] },
+      "sortOrder": { "type": "integer", "minimum": 0 },
+      "start": { "type": "string", "format": "date" },
+      "at": { "type": "string", "format": "date-time" },
+      "time": { "type": "string", "format": "time" },
+      "owner": { "type": "string", "x-ref": "users", "x-visibility": "shareable" }
+    },
+    "default": { "sortOrder": 0 },
+    "additionalProperties": true
+  }
+}

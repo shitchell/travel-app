@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:users",
+  "title": "Users",
+  "description": "Users, keyed ~name (DESIGN §2.2, §19). DESIGN gives no user record shape, so records are open.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "propertyNames": {
+    "anyOf": [{ "const": "$schema" }, { "type": "string", "pattern": "^~[a-z0-9]+(-[a-z0-9]+)*$" }]
+  },
+  "additionalProperties": { "type": "object" }
+}

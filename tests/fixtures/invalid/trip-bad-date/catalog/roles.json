@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "power.bank.small": { "name": "Small power bank", "category": "power" }
+}

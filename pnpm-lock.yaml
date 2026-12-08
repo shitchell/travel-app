@@ -75,7 +75,11 @@ importers:
         specifier: workspace:*
         version: link:../test-bridge
 
-  packages/cli: {}
+  packages/cli:
+    dependencies:
+      '@trip/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/core: {}
 

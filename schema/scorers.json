@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:scorers",
+  "title": "Scorers",
+  "description": "Ranking expressions plus their params (DESIGN §2.3, §3.5, §15.2). DESIGN gives no record shape, so records are open.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "additionalProperties": { "type": "object" }
+}

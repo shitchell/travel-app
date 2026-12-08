@@ -10,11 +10,11 @@
 # Threshold: zero findings (no numeric threshold).
 #
 # ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
-# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
-# flipped on early turns ci-checks red instead of passing.
+# the subject and flips the flag. The subject is `trip validate --only dialect`, which lints every
+# schema in the repo's schema/; with no trip CLI to run, or any finding, this fails (non-zero), so
+# the gate fails closed.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-echo "schema-dialect: not built yet: C1 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
-exit 1
+pnpm exec trip validate --only dialect

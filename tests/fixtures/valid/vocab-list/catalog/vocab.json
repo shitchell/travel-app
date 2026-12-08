@@ -1,0 +1,7 @@
+{
+  "$schema": "urn:trip:schema:vocab",
+  "tags": ["carry-on-only", "gift"],
+  "statuses": { "packed": { "label": "Packed" } },
+  "capabilities": { "cap.power.out": { "unit": "W", "combine": "max" } },
+  "tables": { "clo_for": { "cold": 2.5, "mild": 1.0 } }
+}

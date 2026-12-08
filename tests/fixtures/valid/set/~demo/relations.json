@@ -1,0 +1,18 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "alt.hammock-bugnet-bivvy": {
+    "type": "alternatives",
+    "a": [{ "role": "shelter.hammock" }, { "role": "shelter.bugnet" }],
+    "b": [{ "role": "shelter.bivvy" }]
+  },
+  "alt.power-bank-sizes": {
+    "type": "alternatives",
+    "a": { "role": "power.bank.large", "qty": 1 },
+    "b": { "role": "power.bank.small", "qty": 2 }
+  },
+  "requires.hammock-straps": {
+    "type": "requires",
+    "from": [{ "role": "shelter.hammock" }, { "role": "shelter.bugnet" }],
+    "to": [{ "role": "shelter.strap" }, { "role": "cord.line" }]
+  }
+}

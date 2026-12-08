@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:ops",
+  "title": "Op",
+  "description": "One line of an op file, ops/<device>/<yyyy-mm>.jsonl (DESIGN §13.1). Unknown op fields are preserved through every hop.",
+  "type": "object",
+  "properties": {
+    "v": { "type": "integer", "minimum": 1 },
+    "id": { "type": "string", "pattern": "^[0-9A-Z]{26}$" },
+    "dev": { "type": "string" },
+    "actor": { "type": "string", "x-ref": "users" },
+    "hlc": { "type": "string" },
+    "target": {
+      "type": "object",
+      "properties": {
+        "collection": { "type": "string" },
+        "key": { "type": "object" }
+      },
+      "required": ["collection", "key"]
+    },
+    "field": { "type": "string" },
+    "op": { "type": "string" },
+    "value": {},
+    "base": {},
+    "seeded_from": { "type": "object" }
+  },
+  "required": ["v", "id", "dev", "actor", "hlc", "target", "op"]
+}
