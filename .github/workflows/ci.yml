@@ -40,6 +40,8 @@ jobs:
       - name: Install GNU parallel and qrencode (parallel bats runs; the phone-check kit's tests)
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends parallel qrencode
       - run: pnpm install --frozen-lockfile
+      - name: Install Playwright's Chromium and its OS deps (ci-checks runs test:e2e)
+        run: pnpm exec playwright install --with-deps chromium
       - name: Install the pinned cairn (cairn-coverage; .gvp/ element states)
         run: npm install -g "@principled/cairn@$(cat scripts/gates/cairn-version)"
       - run: scripts/gates/ci-checks

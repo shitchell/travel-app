@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build"
+    "build": "vite build",
+    "build:test": "vite build --mode test"
+  },
+  "dependencies": {
+    "@trip/test-bridge": "workspace:*"
   }
 }
