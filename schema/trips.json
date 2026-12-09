@@ -67,9 +67,9 @@
       ]
     },
     "timeLiteral": {
-      "$comment": "A date (YYYY-MM-DD), a local-datetime (YYYY-MM-DDTHH:MM) or an instant (YYYY-MM-DDTHH:MM[:SS[.fraction]] then Z or ±HH:MM): the shapes the time model reads (DESIGN §5.5; design:D54).",
+      "$comment": "A date (YYYY-MM-DD), a local-datetime (YYYY-MM-DDTHH:MM) or an instant (YYYY-MM-DDTHH:MM[:SS[.fraction]] then Z or ±HH:MM): the shapes the time model reads (DESIGN §5.5; design:D54). Each field is range-checked (month 01-12, day 01-31, hour 00-23, minute and second 00-59, offset hour 00-23); an impossible calendar day such as 02-30 still passes.",
       "type": "string",
-      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}((:[0-9]{2}(\\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:[0-9]{2}))?)?$"
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(T([01][0-9]|2[0-3]):[0-5][0-9]((:[0-5][0-9](\\.[0-9]{1,9})?)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9]))?)?$"
     },
     "celTime": {
       "type": "object",

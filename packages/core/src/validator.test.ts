@@ -127,7 +127,22 @@ describe('validateDocuments over the fixtures', () => {
       '2026-11-09T06:00:00.000Z',
       '2026-11-09T06:00:00.123456789-05:00',
     ];
-    const BAD = ['2026-11-09 14:00', 'tomorrow', '2026-11-09T14', '2026-11-09T06:00:00.Z', ''];
+    // Out of range: hour 24, second 60, month 13, offset +24:00, day 32 (CR2-1).
+    const OUT_OF_RANGE = [
+      '2026-11-09T24:00',
+      '2026-11-09T06:00:60Z',
+      '2026-13-01',
+      '2026-11-09T06:00+24:00',
+      '2026-11-32',
+    ];
+    const BAD = [
+      '2026-11-09 14:00',
+      'tomorrow',
+      '2026-11-09T14',
+      '2026-11-09T06:00:00.Z',
+      '',
+      ...OUT_OF_RANGE,
+    ];
 
     it.each(GOOD)('calendar at and end %j: no errors', (value) => {
       expect(validateDocuments(schemas(), calendar({ at: value, end: value })).errors).toEqual([]);
@@ -150,6 +165,10 @@ describe('validateDocuments over the fixtures', () => {
 
     it.each(GOOD)('a trip Task due %j: no errors', (value) => {
       expect(validateDocuments(schemas(), tripTask(value)).errors).toEqual([]);
+    });
+
+    it.each(OUT_OF_RANGE)('a trip Task due %j is a data error', (value) => {
+      expect(validateDocuments(schemas(), tripTask(value)).errors.length).toBeGreaterThan(0);
     });
 
     it('a trip Task due {cel} is still accepted', () => {

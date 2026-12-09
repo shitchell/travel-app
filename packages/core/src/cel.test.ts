@@ -543,6 +543,12 @@ describe('evaluate: least, greatest, sum, avg', () => {
     expect(evaluate('sum([9223372036854775806, 1])')).toBe(9223372036854775807n);
   });
 
+  it('sum checks overflow after each addition, as a chain of + does (CR2-2)', () => {
+    expect(() => evaluate('9223372036854775807 + 1 - 1')).toThrow('integer overflow');
+    expect(() => evaluate('sum([9223372036854775807, 1, -1])')).toThrow('integer overflow');
+    expect(() => evaluate('sum([-9223372036854775807, -2, 1])')).toThrow('integer overflow');
+  });
+
   it('sum of ints is an int; sum with a double is a double', () => {
     expect(evaluate('sum([1, 2, 3])')).toBe(6n);
     expect(evaluate('sum(params)', withVars({ params: [1n, 2.5] }))).toBe(3.5);

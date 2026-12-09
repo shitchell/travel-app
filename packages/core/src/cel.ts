@@ -144,12 +144,17 @@ function pick(fn: string, list: unknown, better: (order: number) => boolean): Nu
 const INT64_MIN = -(2n ** 63n);
 const INT64_MAX = 2n ** 63n - 1n;
 
-/** All-BigInt → BigInt, with CEL's int64 overflow check (as `+` has); else a double. */
+/**
+ * All-BigInt → BigInt, with CEL's int64 overflow check after each addition (as a chain of `+`
+ * has); else a double.
+ */
 function sum(list: Num[]): Num {
   if (list.every((x) => typeof x === 'bigint')) {
-    const total = list.reduce((a, b) => a + b, 0n);
-    if (total < INT64_MIN || total > INT64_MAX) throw new Error('sum(): integer overflow');
-    return total;
+    return list.reduce((a, b) => {
+      const total = a + b;
+      if (total < INT64_MIN || total > INT64_MAX) throw new Error('sum(): integer overflow');
+      return total;
+    }, 0n);
   }
   return list.reduce<number>((a, b) => a + Number(b), 0);
 }
