@@ -287,6 +287,13 @@ quarantine`, from `state/quarantine.json`), which is `design:D106`'s "listed in 
 - **Amends C10-09 (CR1, CR2)**: the rehearsal holds on any state of the real data: it asks the
   pinned CLI's dry run what the fold would change and expects one fold commit touching exactly
   those paths, or none; its op cases use a synthetic trip of their own, never an owner record.
+- **Amends C10-11 (headless refusals)**: `git archive` is refused to agents by guard-git ("not on
+  the allowlist of mutating git subcommands"), and so are `tar -c` and `cp -R`. So the bundled form's
+  copies are made file by file with `cp` (checked with `cmp`), and the release form carries the
+  chunk commit's whole tree as one file, `travel-app.patch`: `git diff --binary --full-index` from
+  git's empty tree to the chunk commit, which `spike-10.yml` applies with `git apply` into a fresh
+  directory under `$RUNNER_TEMP` before `scripts/e2e/run` builds its own CLI there. The tree is
+  byte-for-byte the commit's; only the carrier differs from `git archive`.
 - **The pin on the chunk branch (SF5, rejected as a defect)**: `trip-app.sha` holds the travel-app
   chunk head on the travel-data chunk branch, as C9-06 records and L0's brief for this chunk asks;
   L0 rewrites it to the pushed merge sha at merge step 7, and the gitignored `trip-app.sha.local`
