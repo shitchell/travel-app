@@ -1,0 +1,86 @@
+{
+  "description": "Visits (C7-03): visits/<yyyy>.json is the UTC year of the visit id's ULID time, at /<id>/<field>. Visit 01KD000000000000000000VS01: time part 01KD000000 = 1*32^8 + 19*32^7 + 13*32^6 = 1766305300480 ms = 2025-12-21T08:21:40.480Z, so visits/2025.json. Visit 01KE000000000000000000VS02: time part 01KE000000 = 1*32^8 + 19*32^7 + 14*32^6 = 1767379042304 ms = 2026-01-02T18:37:22.304Z, so visits/2026.json (2026-01-01T00:00:00.000Z is 1767225600000 ms). Each visit's at is set to its id's time. Phone PA01 sets activity, at, enjoyment and note on the first, and activity, at and enjoyment on the second, then sets the second's enjoyment again with a later HLC (5 wins over 3; both ops applied, 8 in all). A ninth op keys a visit by '2026-visit', not a ULID: quarantined bad-key. Op ids share the time part 01M82V7M00 (2026-11-23T00:00:00.000Z) and end in the line number. Both tables are new, created with the visits $schema.",
+  "user": "~demo",
+  "now": "2026-11-25T12:00:00.000Z",
+  "expected": {
+    "files": {
+      "state/clock.json": {
+        "$schema": "urn:trip:schema:clock",
+        "fields": {
+          "visits/2025.json#/01KD000000000000000000VS01/activity": {
+            "hlc": "2026-11-23T08:00:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA01"
+          },
+          "visits/2025.json#/01KD000000000000000000VS01/at": {
+            "hlc": "2026-11-23T08:00:00.000Z/0001/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA02"
+          },
+          "visits/2025.json#/01KD000000000000000000VS01/enjoyment": {
+            "hlc": "2026-11-23T08:00:00.000Z/0002/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA03"
+          },
+          "visits/2025.json#/01KD000000000000000000VS01/note": {
+            "hlc": "2026-11-23T08:00:00.000Z/0003/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA04"
+          },
+          "visits/2026.json#/01KE000000000000000000VS02/activity": {
+            "hlc": "2026-11-23T09:00:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA05"
+          },
+          "visits/2026.json#/01KE000000000000000000VS02/at": {
+            "hlc": "2026-11-23T09:00:00.000Z/0001/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA06"
+          },
+          "visits/2026.json#/01KE000000000000000000VS02/enjoyment": {
+            "hlc": "2026-11-23T09:30:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA08"
+          }
+        }
+      },
+      "state/quarantine.json": {
+        "$schema": "urn:trip:schema:quarantine",
+        "lines": {},
+        "ops": {
+          "01M82V7M00000000000000PA09": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 9,
+            "reason": "bad-key"
+          }
+        }
+      },
+      "state/watermark.json": {
+        "$schema": "urn:trip:schema:watermark",
+        "files": {
+          "ops/01JC000000000000000000PA01/2026-11.jsonl": 9
+        }
+      },
+      "visits/2025.json": {
+        "$schema": "urn:trip:schema:visits",
+        "01KD000000000000000000VS01": {
+          "activity": "demo.walk",
+          "at": "2025-12-21T08:21:40.480Z",
+          "enjoyment": 4,
+          "note": "Quiet morning"
+        }
+      },
+      "visits/2026.json": {
+        "$schema": "urn:trip:schema:visits",
+        "01KE000000000000000000VS02": {
+          "activity": "demo.museum",
+          "at": "2026-01-02T18:37:22.304Z",
+          "enjoyment": 5
+        }
+      }
+    },
+    "foldedThrough": {
+      "01JC000000000000000000PA01": "01M82V7M00000000000000PA09"
+    },
+    "machineDevices": [],
+    "diagnostics": {
+      "applied": 8,
+      "quarantined": { "count": 1 },
+      "skipped": { "count": 0, "ops": [] },
+      "unterminated": []
+    }
+  }
+}

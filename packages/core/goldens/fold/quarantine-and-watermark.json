@@ -1,0 +1,113 @@
+{
+  "description": "Quarantine reasons and the line-count watermark (C7-01, C7-07, C7-08, C7-09) in one op file of phone PA01. now is 2026-11-25T12:00:00.000Z; the bound is 86400000 ms, so an HLC at 2026-11-26T12:00:00.000Z is exactly at it. Prior state: the watermark covers lines 1-2; line 1 was applied; line 2 (pack-bag, HLC 2026-11-26T08:00) was quarantined clock-skew by an earlier fold and is now 20 hours ahead, inside the bound: re-read from its file and line, applied, it leaves the quarantine. New lines: 3 is truncated JSON (unparseable, held under lines as '<file>:3'); 4 has no target (invalid); 5 has v 2 (unknown-version); 6 has an HLC with no counter or device (bad-hlc); 7 is 1 ms past the bound (clock-skew); 8 is exactly at the bound (applied); 9 targets ratings/dimensions, which ratings/* does not match (unknown-collection); 10 sets the tick field count (unknown-field); 11's tick key has no item (bad-key); 12 sets done to a string (bad-value); 13 uses op append (unsupported-op); 14 is PB01's op in PA01's own file (device-mismatch, held under lines as '<file>:14', not under ops by id, since the id may be PB01's good op (C7-13); its id has the time part 01M6000000 = 2026-10-28T00:54:06.080Z, so it is not the file's largest id); 15 has actor ~guest (actor-mismatch); 16 has no final newline (unterminated: not folded, not counted in the watermark or in foldedThrough). Op ids otherwise share the time part 01M82V7M00 (2026-11-23T00:00:00.000Z) and end in the line number. foldedThrough is the largest id on lines 1-15, quarantined ones included: PA15.",
+  "user": "~demo",
+  "now": "2026-11-25T12:00:00.000Z",
+  "expected": {
+    "files": {
+      "state/clock.json": {
+        "$schema": "urn:trip:schema:clock",
+        "fields": {
+          "state/ticks.json#/2026-11-demo-trip/role/power.bank.small/_/_/done": {
+            "hlc": "2026-11-20T08:00:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA01"
+          },
+          "state/ticks.json#/2026-11-demo-trip/role/power.cable.short/_/_/done": {
+            "hlc": "2026-11-26T12:00:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA08"
+          },
+          "state/ticks.json#/2026-11-demo-trip/task/pack-bag/_/_/done": {
+            "hlc": "2026-11-26T08:00:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA02"
+          }
+        }
+      },
+      "state/quarantine.json": {
+        "$schema": "urn:trip:schema:quarantine",
+        "lines": {
+          "ops/01JC000000000000000000PA01/2026-11.jsonl:14": { "reason": "device-mismatch" },
+          "ops/01JC000000000000000000PA01/2026-11.jsonl:3": { "reason": "unparseable" }
+        },
+        "ops": {
+          "01M82V7M00000000000000PA04": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 4,
+            "reason": "invalid"
+          },
+          "01M82V7M00000000000000PA05": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 5,
+            "reason": "unknown-version"
+          },
+          "01M82V7M00000000000000PA06": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 6,
+            "reason": "bad-hlc"
+          },
+          "01M82V7M00000000000000PA07": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 7,
+            "reason": "clock-skew"
+          },
+          "01M82V7M00000000000000PA09": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 9,
+            "reason": "unknown-collection"
+          },
+          "01M82V7M00000000000000PA10": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 10,
+            "reason": "unknown-field"
+          },
+          "01M82V7M00000000000000PA11": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 11,
+            "reason": "bad-key"
+          },
+          "01M82V7M00000000000000PA12": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 12,
+            "reason": "bad-value"
+          },
+          "01M82V7M00000000000000PA13": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 13,
+            "reason": "unsupported-op"
+          },
+          "01M82V7M00000000000000PA15": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 15,
+            "reason": "actor-mismatch"
+          }
+        }
+      },
+      "state/ticks.json": {
+        "$schema": "urn:trip:schema:ticks",
+        "2026-11-demo-trip": {
+          "role": {
+            "power.bank.small": { "_": { "_": { "done": true } } },
+            "power.cable.short": { "_": { "_": { "done": true } } }
+          },
+          "task": {
+            "pack-bag": { "_": { "_": { "done": true } } }
+          }
+        }
+      },
+      "state/watermark.json": {
+        "$schema": "urn:trip:schema:watermark",
+        "files": {
+          "ops/01JC000000000000000000PA01/2026-11.jsonl": 15
+        }
+      }
+    },
+    "foldedThrough": {
+      "01JC000000000000000000PA01": "01M82V7M00000000000000PA15"
+    },
+    "machineDevices": [],
+    "diagnostics": {
+      "applied": 2,
+      "quarantined": { "count": 12 },
+      "skipped": { "count": 0, "ops": [] },
+      "unterminated": ["ops/01JC000000000000000000PA01/2026-11.jsonl"]
+    }
+  }
+}

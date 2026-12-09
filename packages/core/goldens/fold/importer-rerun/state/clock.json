@@ -1,0 +1,24 @@
+{
+  "$schema": "urn:trip:schema:clock",
+  "fields": {
+    "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-a/_/v": {
+      "hlc": "2026-11-20T10:00:00.000Z/0000/01JC000000000000000000PA01",
+      "op": "01M82V7M00000000000000PA01"
+    },
+    "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-b/_/v": {
+      "hlc": "2026-11-21T09:00:00.000Z/0001/01JC000000000000000000MA01",
+      "machine": true,
+      "op": "01M82V7M00000000000000MA02"
+    },
+    "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-d/_/v": {
+      "hlc": "2026-11-21T09:00:00.000Z/0002/01JC000000000000000000MA01",
+      "machine": true,
+      "op": "01M82V7M00000000000000MA03"
+    },
+    "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-e/_/v": {
+      "hlc": "2026-11-21T09:00:00.000Z/0003/01JC000000000000000000MA01",
+      "machine": true,
+      "op": "01M82V7M00000000000000MA04"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:clock",
+  "title": "Field clock",
+  "description": "state/clock.json: per field, the winning op's HLC and id, machine: true when it was machine-made, and for authored fields the value it set or unset: true (DESIGN §2.5, §13.2, §13.3; residue C7-05, C7-06, C7-08). Keys are '<file>#<JSON pointer>', paths relative to the user root. Written by the fold only.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" },
+    "fields": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "hlc": { "type": "string" },
+          "op": { "type": "string", "pattern": "^[0-9A-Z]{26}$" },
+          "machine": { "const": true },
+          "value": {},
+          "unset": { "const": true }
+        },
+        "required": ["hlc", "op"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["$schema", "fields"],
+  "additionalProperties": false
+}

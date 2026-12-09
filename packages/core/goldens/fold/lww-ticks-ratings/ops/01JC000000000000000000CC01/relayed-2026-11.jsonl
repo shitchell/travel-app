@@ -1,0 +1,1 @@
+{"v":1,"id":"01M82V7M00000000000000PA04","dev":"01JC000000000000000000PA01","actor":"~demo","hlc":"2026-11-23T11:00:00.000Z/0000/01JC000000000000000000PA01","target":{"collection":"state/ticks","key":{"trip":"2026-11-demo-trip","item":{"type":"role","id":"power.cable.short"}}},"field":"done","op":"set","value":true}

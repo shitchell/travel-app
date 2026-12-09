@@ -1,0 +1,9 @@
+{
+  "$schema": "urn:trip:schema:clock",
+  "fields": {
+    "state/ticks.json#/2026-11-demo-trip/role/power.bank.small/_/_/done": {
+      "hlc": "2026-11-20T08:00:00.000Z/0000/01JC000000000000000000PA01",
+      "op": "01M82V7M00000000000000PA01"
+    }
+  }
+}

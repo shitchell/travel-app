@@ -42,7 +42,33 @@ export type {
   MergeOpContext,
   MergeOptions,
 } from './merge.js';
+export { foldFiles, foldOps, foldedThrough, importerDevices, isRetired } from './fold.js';
+export type {
+  BundleView,
+  ClockEntry,
+  ClockFile,
+  FoldDiagnostics,
+  FoldFilesInput,
+  FoldFilesResult,
+  FoldOpsOptions,
+  FoldState,
+  OpOutcome,
+  QuarantineFile,
+  WatermarkFile,
+} from './fold.js';
+export {
+  CLOCK_SKEW_BOUND_MS,
+  compareHlc,
+  formatHlc,
+  hlcObserve,
+  hlcTick,
+  parseHlc,
+} from './hlc.js';
+export type { Hlc } from './hlc.js';
+export { EDITABLE_FIELDS, locate } from './registry.js';
+export type { FieldRegistration, FieldType, Op, QuarantineReason } from './registry.js';
 export { findDanglingRefs } from './refs.js';
+export { isUlid, nextUlid, ulidTime } from './ulid.js';
 export { checkRepeat, untilAfterEnd } from './repeat.js';
 export {
   BUILTIN_RELATION_TYPES,

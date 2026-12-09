@@ -1,0 +1,11 @@
+{
+  "$schema": "urn:trip:schema:quarantine",
+  "lines": {},
+  "ops": {
+    "01M82V7M00000000000000PA02": {
+      "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+      "line": 2,
+      "reason": "clock-skew"
+    }
+  }
+}
