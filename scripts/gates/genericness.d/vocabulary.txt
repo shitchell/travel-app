@@ -896,3 +896,12 @@ unterminated
 checkable
 crockford
 nat
+
+# C8 CLI completed: trip fmt's report of files not in canonical form
+unformatted
+# C8 trip now tests: an IANA zone city with a half-hour offset (Asia/Kolkata)
+kolkata
+# C8 trip fmt tests: node's fs.utimesSync (pins mtimes to check files are left alone)
+utimes
+# C8 trip set tests: node's process.getuid (a read-only dir can't fail a write for root)
+getuid

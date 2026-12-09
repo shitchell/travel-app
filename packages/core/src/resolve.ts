@@ -287,13 +287,33 @@ interface Env {
   relationTypes: Record<string, RelationType>;
 }
 
+function templatesOf(load: LoadOk, builtinTasks: Record<string, unknown> | undefined): Obj {
+  return { ...(builtinTasks ?? {}), ...collection(load, 'tasks') };
+}
+
+function evaluatorFor(load: LoadOk, templates: Obj): ReturnType<typeof createEvaluator> {
+  const dialect = typeof load.manifest['expr'] === 'string' ? load.manifest['expr'] : 'cel@1';
+  return createEvaluator(dialect, makeHost(load, templates));
+}
+
+/**
+ * The resolver's own CEL evaluator for a load: its dialect and its host (`owned`, `tagged`,
+ * `visit_count`, `last_visit`, `table`; C6-11), so a caller evaluating CEL outside the resolver,
+ * such as `trip now --cel`, gets the same functions (residue C8-14, CR4; `travel-app:P24`).
+ */
+export function tripEvaluator(
+  load: LoadOk,
+  builtinTasks?: Record<string, unknown>,
+): ReturnType<typeof createEvaluator> {
+  return evaluatorFor(load, templatesOf(load, builtinTasks));
+}
+
 function makeEnv(input: ResolveInput): Env {
   const { load } = input;
-  const templates: Obj = { ...(input.builtinTasks ?? {}), ...collection(load, 'tasks') };
-  const dialect = typeof load.manifest['expr'] === 'string' ? load.manifest['expr'] : 'cel@1';
+  const templates = templatesOf(load, input.builtinTasks);
   return {
     input,
-    evaluator: createEvaluator(dialect, makeHost(load, templates)),
+    evaluator: evaluatorFor(load, templates),
     templates,
     relationTypes: relationTypes(load),
   };
@@ -320,6 +340,18 @@ function timeContext(load: LoadOk, id: string, trip: Obj, deviceZone: string): T
     scheduled: collection(load, 'calendar') as NonNullable<TimeContext['scheduled']>,
     deviceZone,
   };
+}
+
+/**
+ * The resolver's own time context for one trip (its presets applied), for a caller evaluating
+ * CEL as of a time and place, such as `trip now --cel` (residue C8-09; `travel-app:P24`). Throws
+ * when the load has no such trip.
+ */
+export function tripTimeContext(load: LoadOk, tripId: string, deviceZone: string): TimeContext {
+  const trips = collection(load, 'trips');
+  if (!Object.hasOwn(trips, tripId)) throw new Error(`there is no trip ${tripId}`);
+  const { trip } = mergeTrip(load, tripId, trips[tripId], []);
+  return timeContext(load, tripId, trip, deviceZone);
 }
 
 /** Calendar entries dated in `[start, end]`, under a Leg's location or with none; by `at`, ID. */

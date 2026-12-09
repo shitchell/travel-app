@@ -221,7 +221,8 @@ export const manifest = JSON.parse(`{
       "schema": "urn:trip:schema:ratings",
       "roots": [
         "user"
-      ]
+      ],
+      "recordPerFile": true
     },
     "ticks": {
       "paths": [

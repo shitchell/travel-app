@@ -113,7 +113,8 @@
     "ratings": {
       "paths": ["ratings/*.json"],
       "schema": "urn:trip:schema:ratings",
-      "roots": ["user"]
+      "roots": ["user"],
+      "recordPerFile": true
     },
     "ticks": {
       "paths": ["state/ticks.json"],
