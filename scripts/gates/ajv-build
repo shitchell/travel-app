@@ -1,19 +1,80 @@
 #!/usr/bin/env bash
-# Gate: ajv-build, the Ajv build gates over the validators' bundle (BUILD 6 deferred table).
+# Gate: ajv-build, the Ajv build gates over the validators' bundle (BUILD 6 deferred table;
+#   DESIGN 9; residue R3-12).
 # Trigger: C1 (C16 points its CSP-strict call at the generated CSP).
-# Defends against: unresolved imports; runtime code generation under CSP.
-# Met when: no build error; no metafile `external: true` import; no `Dynamic require of`; every
-#   validator passes a CSP-strict call on the fixed test page, with the eval control blocked.
-# Out of scope: performance.
+# Defends against: unresolved imports; an import left external; a `require(<expression>)` that
+#   builds silently; runtime code generation under CSP.
+# Met when: no build error; no metafile `external: true` import; no `Dynamic require of` in the
+#   bundle. The fourth check, every validator passing a CSP-strict call on the fixed test page
+#   with the eval control blocked, is tests/e2e/csp-strict.spec.ts in `pnpm test:e2e`.
+# Out of scope: performance; whether a validator accepts the right data.
 # Cap: blocks on any finding.
 # Threshold: zero findings (no numeric threshold).
 #
-# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
-# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
-# flipped on early turns ci-checks red instead of passing.
+# ci-checks runs this only while its flag in .ai/gates-active.json is on (C1 flipped it on).
+#
+# Usage:
+#   ajv-build                          delete packages/core/dist/validators.{js,meta.json}, run
+#                                      `pnpm --filter @trip/core run build`, then check them
+#   ajv-build --check <metafile> <bundle>
+#                                      check only: no import with "external": true in the
+#                                      metafile's inputs[*].imports or outputs[*].imports, and no
+#                                      `Dynamic require of` (esbuild's require(<expr>) stub) in the
+#                                      bundle. Every failing check is reported.
+# Exit: 0 clean; 1 a finding, a build error or a missing/unreadable file; 2 bad usage.
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
+usage() {
+    echo "usage: ajv-build [--check <metafile> <bundle>]" >&2
+    exit 2
+}
 
-echo "ajv-build: not built yet: C1 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
-exit 1
+check() {
+    local meta=$1 bundle=$2 failed=0 externals
+    for f in "$meta" "$bundle"; do
+        if [[ ! -r $f || -d $f ]]; then
+            echo "ajv-build: missing or unreadable: $f" >&2
+            failed=1
+        fi
+    done
+    ((failed == 0)) || return 1
+
+    if ! externals=$(jq -r '
+        [(.inputs // {} | .[] | .imports // [] | .[]),
+         (.outputs // {} | .[] | .imports // [] | .[])]
+        | map(select(.external == true) | .path) | .[]' "$meta"); then
+        echo "ajv-build: $meta is not an esbuild metafile (jq could not read it)" >&2
+        return 1
+    fi
+    if [[ -n $externals ]]; then
+        while IFS= read -r path; do
+            echo "ajv-build: external import in $meta: $path (bundle it)" >&2
+        done <<<"$externals"
+        failed=1
+    fi
+
+    if grep -qF 'Dynamic require of' "$bundle"; then
+        echo "ajv-build: $bundle contains esbuild's 'Dynamic require of' stub: a require(<expression>) was left in" >&2
+        failed=1
+    fi
+
+    ((failed == 0)) || return 1
+    echo "ajv-build: ok (no external imports in $meta, no Dynamic require in $bundle)"
+}
+
+case $# in
+    0) ;;
+    3) [[ $1 == --check ]] || usage
+        check "$2" "$3"
+        exit ;;
+    *) usage ;;
+esac
+
+cd "$(git rev-parse --show-toplevel)"
+dist=packages/core/dist
+rm -f "$dist/validators.js" "$dist/validators.meta.json"
+if ! pnpm --filter @trip/core run build; then
+    echo "ajv-build: build error (pnpm --filter @trip/core run build failed)" >&2
+    exit 1
+fi
+check "$dist/validators.meta.json" "$dist/validators.js"

@@ -9,8 +9,8 @@
       "until": "C1 flips it: the restricted-dialect lint over schema/ (DESIGN §10.1)"
     },
     "ajv-build": {
-      "active": false,
-      "until": "C1 flips it: the validators' bundle (metafile `external: true`, `Dynamic require of`)"
+      "active": true,
+      "until": "C1 flipped it: the validators bundle (build error, metafile `external: true`, `Dynamic require of`); the CSP-strict page is in test:e2e"
     },
     "a11y": {
       "active": false,
