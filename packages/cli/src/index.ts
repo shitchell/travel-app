@@ -15,6 +15,7 @@ import { ResolveInputError, resolve, resolveText } from './resolve.js';
 import type { ResolveOptions } from './resolve.js';
 import { applyOps, applyOpsText, parseApplyOpsOptions } from './apply-ops.js';
 import { fmt, fmtText, parseFmtOptions } from './fmt.js';
+import { importData, importText, parseImportOptions } from './import.js';
 import { now, nowText, parseNowOptions } from './now.js';
 import { UsageError, isZone, parseIsoDateTime } from './options.js';
 import type { ErrorCode } from './options.js';
@@ -43,7 +44,9 @@ const USAGE =
   '                --collection <name> --key <json object> --field <name>\n' +
   '                (--value <json> | --unset) <data dir>\n' +
   '       trip apply-ops [--json] [--dry-run | --write] [--user ~name] [--at <iso date-time>]\n' +
-  '                      <data dir>\n';
+  '                      <data dir>\n' +
+  '       trip import [--json] [--dry-run] [--user ~name] [--at <iso date-time>]\n' +
+  '                   [--input <path>]... <adapter module> <data dir>\n';
 
 interface DemoOptions {
   seed: number;
@@ -223,7 +226,16 @@ function printed<T extends { ok: boolean }>(
   return out.ok ? { code, stdout: text(out), stderr: '' } : { code, stdout: '', stderr: text(out) };
 }
 
-const COMMANDS = ['demo', 'validate', 'resolve', 'now', 'fmt', 'set', 'apply-ops'] as const;
+const COMMANDS = [
+  'demo',
+  'validate',
+  'resolve',
+  'now',
+  'fmt',
+  'set',
+  'apply-ops',
+  'import',
+] as const;
 type Command = (typeof COMMANDS)[number];
 const isCommand = (value: string | undefined): value is Command =>
   (COMMANDS as readonly (string | undefined)[]).includes(value);
@@ -244,6 +256,8 @@ async function runCommand(command: Command, json: boolean, rest: string[]): Prom
       return printed(json, setField(parseSetOptions(rest)), setText);
     case 'apply-ops':
       return printed(json, applyOps(parseApplyOpsOptions(rest)), applyOpsText);
+    case 'import':
+      return printed(json, await importData(parseImportOptions(rest)), importText);
   }
 }
 

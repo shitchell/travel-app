@@ -67,7 +67,8 @@ module> <data dir>`. `<adapter module>` is a path to an ES module (C9-02); each 
     `{ok: false, errors: [{message}]}`. A module that can't be loaded or has no default function:
     usage error (exit 2).
   - JSON on success: `{ok: true, write, user, device, created: [path], unchanged: [path],
-ops: {file, count, skipped}}` (`device` and `ops` absent when there are no ops).
+ops: {files: [path], count, skipped}}` (`device` and `ops` absent when there are no ops;
+    `created` and `unchanged` list the adapter's files only, op files are in `ops.files`).
   - It does not validate records: `trip validate` runs after it (the plan's command). Refs:
     `design:D194`, `design:D126`, `design:D210`.
 - **Rationale (Claude's)**: a re-run import must be harmless (DESIGN §13.3: ops on set fields are
@@ -86,6 +87,20 @@ ops: {file, count, skipped}}` (`device` and `ops` absent when there are no ops).
   `design:D128`, `design:D194`.
 - **Cost if wrong**: the fold would apply import ops over a person's edit; detected by the e2e
   re-run case (a person's `trip set` survives a second import).
+
+## C9-14 · Implementation calls on C9-01..C9-04 (the implementer's, accepted by the supervisor) — medium
+
+- The in-memory fold that judges the import's ops runs at `--at`, not the real clock (`trip set`
+  judges at the real clock, C8-14). An import stamped more than the clock-skew bound ahead of the
+  real clock is therefore not refused here; CI's fold holds it as `clock-skew` until the clock
+  catches up, then applies it (DESIGN §13.1). Reason: an import's `--at` is the time it claims, and
+  the e2e suite imports at fixed instants.
+- A symlink at `travel.json`, under `catalog/` or under any overlay refuses the import (it writes to
+  all three), nothing written.
+- `importPathProblem` takes the path only. `--user` must be `~<name>`. A file value that is neither
+  a string nor valid as JSON fails the result's shape check. Op files are created exclusively
+  (never overwritten).
+- `--input` is a repeatable flag: the CLI's shared option parser gained a list kind.
 
 ## C9-05 · The pinned CLI's cache layout and invalidation (R-03) — medium
 
