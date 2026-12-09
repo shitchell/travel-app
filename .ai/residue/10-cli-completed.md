@@ -259,6 +259,27 @@ refusal}`, exit 1, nothing written), as every other data command does. Without `
   zone (the process's `TZ`); `now --user` checks which overlay's trips came back; the 512 KB roll
   just under and exactly at the limit; a `--cel` expression that fails only at evaluation.
 
+## C8-15 · Review round 2 amendments and known limits — medium
+
+- **Amends C8-02 (CR2-1)**: `apply-ops --write` writes each overlay's tables first and its state
+  files after them, `state/watermark.json` last, so a write that fails part-way leaves the
+  watermark where it was and the next fold re-reads the same ops (the fold is idempotent, C7). A
+  file-system error while writing is exit 1, `{ok: false, errors: [{user, file, message}]}`,
+  never a crash.
+- **Amends C8-14 (CR2-2)**: `trip set` without `--user` checks every overlay for symlinks before
+  picking one, as `apply-ops` does, so a symlinked overlay is an error naming it, never a silent
+  pick of the other overlay.
+- **Known limit (CR2-3, nit)**: `trip fmt --write` re-serializes through JavaScript numbers, so a
+  number literal a double can't hold exactly (more than 17 significant digits, or out of range)
+  would be rewritten. No collection's schema has such a value; a file holding one is changed by
+  `--write` only.
+- **For C9 (SF2-1, rejected as stated)**: R4-05's read-back works as written: `trip resolve
+--json` prints `collections`, every registered collection, so the folded ratings are at
+  `collections.ratings.<dimension>.<trip>.<role>.<model>.<instance>.v` (C8-11's shape). They are
+  also in `apply-ops --json`'s `users[<user>].files` for the run that changed them.
+- **Correction (SF2 round-2 note)**: C8-14's "every other command's `--at` still needs a zone"
+  is C0's and C5's parsing as built (`parseIsoDateTime`), not something R4-02 says.
+
 ## Carried from earlier chunks (not acted on in C8)
 
 - C6: `during()` has no data behind it; C6-16 (visit and Activity `at` shape) deferred to the

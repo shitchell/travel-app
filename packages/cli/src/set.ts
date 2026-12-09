@@ -201,11 +201,10 @@ export function setField(opts: SetOptions): SetOutput {
   const refusal = data.manifest === undefined ? undefined : newerSchemaRefusal(data.manifest);
   if (refusal !== undefined) return { ok: false, refusal };
   // A symlink under the overlay: the preview would read the overlay without it and the append
-  // could go through it, so nothing is written (C8-14, CR3; C3-09).
-  if (opts.user !== undefined) {
-    const linked = overlaySymlinks(tree.symlinks, opts.user);
-    if (linked.length > 0) return { ok: false, errors: linked };
-  }
+  // could go through it, so nothing is written (C8-14, CR3; C3-09). Without --user every overlay
+  // is checked before one is picked, a symlinked `~name` dir included (C8-15, CR2-2).
+  const linked = overlaySymlinks(tree.symlinks, opts.user);
+  if (linked.length > 0) return { ok: false, errors: linked };
   const user = pickUser(data, opts.user);
   if (user === undefined) {
     throw new UsageError(
@@ -213,8 +212,6 @@ export function setField(opts: SetOptions): SetOutput {
       'set needs a ~<user> overlay in the data dir; none is present',
     );
   }
-  const linked = overlaySymlinks(tree.symlinks, user);
-  if (linked.length > 0) return { ok: false, errors: linked };
   let state: DeviceState;
   try {
     state = readDevice(opts.configDir) ?? mintDevice(opts.atMs);

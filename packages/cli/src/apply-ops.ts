@@ -147,15 +147,36 @@ export function applyOps(opts: ApplyOpsOptions): ApplyOpsOutput {
   if (errors.length > 0) return { ok: false, errors };
 
   if (opts.write) {
-    for (const fold of Object.values(out)) {
-      for (const [path, doc] of Object.entries(fold.files)) {
+    for (const [user, fold] of Object.entries(out)) {
+      for (const path of writeOrder(user, Object.keys(fold.files))) {
         const full = join(opts.target, ...path.split('/'));
-        mkdirSync(dirname(full), { recursive: true });
-        writeFileSync(full, fileBytes(doc));
+        try {
+          mkdirSync(dirname(full), { recursive: true });
+          writeFileSync(full, fileBytes(fold.files[path]));
+        } catch (err) {
+          const message = `${path} can't be written: ${err instanceof Error ? err.message : String(err)}`;
+          return { ok: false, errors: [{ user, file: path, message }] };
+        }
       }
     }
   }
   return { ok: true, write: opts.write, at: new Date(opts.atMs).toISOString(), users: out };
+}
+
+/** The state files, written after the tables in this order, the watermark last (C8-15). */
+const STATE_ORDER = ['state/clock.json', 'state/quarantine.json', 'state/watermark.json'];
+
+/**
+ * An overlay's changed files in write order: its tables first, then its state files, the
+ * watermark last, so a write that fails part-way leaves the watermark where it was and the next
+ * fold re-reads the same ops (C8-15, CR2-1).
+ */
+function writeOrder(user: string, paths: readonly string[]): string[] {
+  const rank = (path: string): number => {
+    const i = STATE_ORDER.indexOf(path.slice(user.length + 1));
+    return i === -1 ? 0 : i + 1;
+  };
+  return [...paths].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** The output as human text. */

@@ -21,6 +21,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -938,6 +939,34 @@ describe('trip set: a symlink under the overlay (C8-14 CR3; C3-09)', () => {
     expect(code, JSON.stringify(out)).toBe(1);
     expectOneError(out, '~demo/state/ticks.json');
     expect(readdirSync(join(dir, '~demo')).includes('ops')).toBe(false);
+  });
+});
+
+describe('trip set without --user: every overlay is checked for symlinks first (C8-15 CR2-2)', () => {
+  /** Runs set on `dir` with `~other` a symlink to an empty dir; checks nothing was written. */
+  async function withLinkedOther(dir: string): Promise<SetOut> {
+    const cfg = configDir();
+    const outside = tempDir();
+    // Snapshot before linking: the snapshot walk would follow the link.
+    const before = { data: snapshot(dir), config: snapshot(cfg) };
+    const link = join(dir, '~other');
+    symlinkSync(outside, link);
+    const { code, out } = await set(dir, cfg, rate('3'));
+    expect(code, JSON.stringify(out)).toBe(1);
+    expect(out.ok).toBe(false);
+    expect(readdirSync(outside)).toEqual([]);
+    unlinkSync(link);
+    expect({ data: snapshot(dir), config: snapshot(cfg) }).toEqual(before);
+    return out;
+  }
+
+  it('a symlinked ~other beside a real ~demo: exit 1, an error naming ~other, nothing written', async () => {
+    expectOneError(await withLinkedOther(dataDir()), '~other');
+  });
+
+  it('a symlinked ~other as the only overlay: exit 1, an error naming it, nothing written', async () => {
+    const noOverlay = Object.fromEntries(Object.entries(DEMO).filter(([p]) => !p.startsWith('~')));
+    expectOneError(await withLinkedOther(dataDirFrom(noOverlay)), '~other');
   });
 });
 

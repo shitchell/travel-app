@@ -16,6 +16,7 @@
  * state-file shapes (C7-08), never by calling the fold here.
  */
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -414,6 +415,86 @@ describe('trip apply-ops: u and i ratings for one trip validate after the fold (
     expect(report.ok, res.stdout).toBe(true);
     expect(res.code).toBe(0);
   });
+
+  it('trip resolve --json then shows both folded values under collections.ratings (C8-15)', async () => {
+    const dir = dataDir(usageAndImportance());
+    const { code, out } = await applyOps('--write', '--at', AT, dir);
+    expect(code, JSON.stringify(out)).toBe(0);
+    const res = await run(['resolve', '--json', '--at', AT, dir]);
+    expect(res.code, res.stdout + res.stderr).toBe(0);
+    const resolved = JSON.parse(res.stdout) as {
+      collections?: { ratings?: Record<string, Record<string, unknown>> };
+    };
+    const leaf = (dimension: string): unknown => {
+      const byTrip = resolved.collections?.ratings?.[dimension]?.[UP] as
+        Record<string, Record<string, Record<string, { v?: unknown }>>> | undefined;
+      return byTrip?.['example.lamp']?.['example.lamp.small']?.['_']?.v;
+    };
+    expect(leaf('usage'), res.stdout).toBe(4);
+    expect(leaf('importance'), res.stdout).toBe(2);
+  });
+});
+
+describe('trip apply-ops --write: a file that cannot be written (C8-15 CR2-1)', () => {
+  const TRIP_FILE = `~demo/trips/${UP}.json`;
+  // An authored field: the op carries the name it saw as its base (C7-06).
+  const oldName = (DEMO[TRIP_FILE]?.[UP] as Record<string, unknown> | undefined)?.['name'];
+  const rename = opLine({
+    n: 1,
+    at: '2026-10-31T12:00:00Z',
+    collection: 'trips',
+    key: { id: UP },
+    field: 'name',
+    value: 'Renamed trip',
+  }).replace(/\}\n$/, `,"base":${JSON.stringify(oldName)}}\n`);
+  const renameAndRate = (): Record<string, string> => ({
+    [PHONE_FILE]:
+      rename +
+      opLine({
+        n: 2,
+        at: '2026-10-31T12:01:00Z',
+        collection: 'ratings/usage',
+        key: RATE_KEY,
+        field: 'v',
+        value: 3,
+      }),
+  });
+  const asRoot = process.getuid?.() === 0;
+
+  it.skipIf(asRoot)(
+    'exit 1 naming the trip file, no state file written; once writable, the op applies',
+    async () => {
+      const dir = dataDir(renameAndRate());
+      const trip = join(dir, TRIP_FILE);
+      chmodSync(trip, 0o444);
+      chmodSync(dirname(trip), 0o555);
+      try {
+        const { code, out } = await applyOps('--write', '--at', AT, dir);
+        expect(code, JSON.stringify(out)).toBe(1);
+        expect(out.ok).toBe(false);
+        expect(out.users).toBeUndefined();
+        expect(out.errors?.[0]).toEqual(
+          expect.objectContaining({ user: '~demo', file: TRIP_FILE }),
+        );
+        expect(typeof out.errors?.[0]?.message).toBe('string');
+        // Tables first, state after them, the watermark last: none of the state moved.
+        expect(existsSync(join(dir, '~demo/state/watermark.json'))).toBe(false);
+        expect(existsSync(join(dir, '~demo/state/clock.json'))).toBe(false);
+        expect(existsSync(join(dir, '~demo/state/quarantine.json'))).toBe(false);
+      } finally {
+        chmodSync(dirname(trip), 0o755);
+        chmodSync(trip, 0o644);
+      }
+      const again = await applyOps('--write', '--at', AT, dir);
+      expect(again.code, JSON.stringify(again.out)).toBe(0);
+      const doc = readJson(dir, TRIP_FILE) as Record<string, { name?: unknown }>;
+      expect(doc[UP]?.name).toBe('Renamed trip');
+      expect(readJson(dir, '~demo/state/watermark.json')).toEqual({
+        $schema: 'urn:trip:schema:watermark',
+        files: { [`ops/${PHONE}/2026-10.jsonl`]: 2 },
+      });
+    },
+  );
 });
 
 describe('trip apply-ops: quarantined ops never fail the run (C8-02; DESIGN §11.4)', () => {
