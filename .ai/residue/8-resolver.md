@@ -95,6 +95,12 @@ label>/<index within the option>` (e.g. `power#0:0/0`), and its options' `oneOf`
   `qty-0`, as the list form is, and activates nothing. Kit cycles are found while flattening a
   trip's kits; a cycle in a kit no trip uses is left to DESIGN §9's graph pass (review round 1,
   SF5, accepted).
+- **Amended (review round 2, SF2-1)**: a kit is flattened once per trip, at its first reference
+  in depth-first order; a later reference to the same kit (listed directly and nested, or nested
+  under two parent kits) adds no entries and no choice points, but each of that kit's entries
+  gains a via with the later reference's kit chain (the oneOf label kept), so the Loadout shows
+  every path that brings it. A kit reached inside a `one_of` option is still flattened there and
+  is not counted as a reference, since an unpicked option packs nothing (Claude's call).
 
 ## C6-06 · Relation types reach the resolver as data, with a built-in table — medium
 
@@ -144,6 +150,14 @@ template}`; several Relations to one template give one Task listing them all in 
   and are not `amends-untriggered`. (5) An id listed twice is an error `task-duplicate-id` at the
   second entry; the second listing is merged over the first (fields replace) and the id appears
   once.
+- **Amended (review round 2, CR2-1, CR2-4)**: `task-id-clash` never applies to an `amends` entry
+  (D43's rule is about listings and one-offs); an untriggered amends gives only
+  `amends-untriggered`. Every entry is checked whatever its place relative to an `off` (layered,
+  so its `repeat`/`due`/`text` findings, and counted for `task-duplicate-id`); `off` only decides
+  whether the Task is in `tasks` at the end, so the findings are the same for any order of the same
+  entries. `repeat-unsupported` is checked on each entry's own `repeat` as it is layered.
+- A trip's `tasks+`/`+tasks` entry with the same id as an inherited entry is skipped by DESIGN §8's
+  append dedupe, silently; `tasks*` patches it (review round 2, CR2-2, accepted).
 
 ## C6-08 · The validator rules the resolver reports — medium
 
@@ -170,6 +184,13 @@ template}`; several Relations to one template give one Task listing them all in 
   Tasks; `resolveTrip` never throws on data); warnings `one-of-empty` (C6-03),
   `model-no-roles` and `requires-model-conflict` (C6-04). A merge error in a preset is reported
   at the preset's file and `/<preset id>…` (CR2, CR5, CR6, CR9, CR10, SF4).
+- **Amended (review round 2, CR2-5)**: findings are deduped on the whole finding, `message`
+  included (as the CLI does), so two different `cel-eval` failures at one path are both kept.
+  Template-only object anchors (`after`, `before`) in `tasks@` and `tasks*` are given
+  `id: <template>` like the entries (CR2-3).
+- When a trip with no presets writes its Tasks under an operator key (`tasks+`), the finding path
+  still names `/tasks/<i>` of the merged list, not the key in the file (review round 2, CR2-6, nit,
+  accepted).
 
 ## C6-09 · The `repeat` checks: the `CH1` subset and an authored `UNTIL` — medium
 

@@ -228,24 +228,29 @@ function finish(s: Scope, d: Draft): ResolvedTask {
 }
 
 /**
- * A resolved Task's `repeat` findings (C6-09; pinned item 13). `repeat-unsupported` only for a
- * rule from the trip's own list (a template's is reported once, by findResolveFindings). A UTC
- * `UNTIL` is bounded by `trip.end` 23:59:59 in the zone of the Task's `where` chain, or of the
- * trip's end date without a `where` (review round 1, SF3). A zone Intl rejects gives no finding
- * here; findResolveFindings reports it as `unknown-zone` (review round 1, CR5).
+ * `repeat-unsupported` for a trip Task entry's own `repeat` (C6-09; pinned item 13), checked per
+ * entry as it is layered, so the finding doesn't depend on the entry's place (review round 2,
+ * CR2-4). A template's rule is reported once, by findResolveFindings.
  */
-function repeatFindings(s: Scope, d: Draft, file: string): void {
+function unsupportedRepeat(s: Scope, rule: unknown, at: Where): void {
+  if (typeof rule !== 'string') return;
+  const check = checkRepeat(rule);
+  if (!check.ok) {
+    s.errors.push({ check: 'repeat', code: 'repeat-unsupported', ...at, message: check.message });
+  }
+}
+
+/**
+ * A resolved Task's `repeat-until-after-trip` (C6-09). A UTC `UNTIL` is bounded by `trip.end`
+ * 23:59:59 in the zone of the Task's `where` chain, or of the trip's end date without a `where`
+ * (review round 1, SF3). A zone Intl rejects gives no finding here; findResolveFindings reports it
+ * as `unknown-zone` (review round 1, CR5).
+ */
+function repeatFindings(s: Scope, d: Draft): void {
   const rule = d.fields['repeat'];
   const at = d.from['repeat'];
   if (typeof rule !== 'string' || at === undefined) return;
-  const fromTrip = at.file === file && at.path.startsWith(`/${token(s.tripId)}/tasks/`);
-  const check = checkRepeat(rule);
-  if (!check.ok) {
-    if (fromTrip) {
-      s.errors.push({ check: 'repeat', code: 'repeat-unsupported', ...at, message: check.message });
-    }
-    return;
-  }
+  if (!checkRepeat(rule).ok) return;
   const end = s.ctx.trip.end;
   const where = placeList(d.fields['where']);
   const owner: Owner = where.length > 0 ? { kind: 'place', location: where } : { kind: 'place' };
@@ -303,9 +308,10 @@ export function assembleTasks(s: Scope, packed: Packed, tasks: unknown, file: st
     }
     const ins = inserted.get(id);
     // The entry's template is its own, else the inserted Task's; an id an inserted Task has is
-    // never a clash.
+    // never a clash, nor is an amends entry (review round 2, CR2-1).
     if (
       explicit !== undefined &&
+      !amends &&
       ins === undefined &&
       explicit !== template &&
       templateOf(s, explicit) !== undefined
@@ -315,7 +321,9 @@ export function assembleTasks(s: Scope, packed: Packed, tasks: unknown, file: st
     if (template === 'restock' && ins?.source !== 'restock') {
       fail('restock-unrelated', `${id} lists the restock template with no consumes behind it`);
     }
-    if (ins !== undefined && offIds.has(id)) return;
+    // Every entry is checked whatever its place relative to an off; off only decides, at the
+    // end, whether the Task is in `tasks` (review round 2, CR2-4).
+    if (!amends || ins !== undefined) unsupportedRepeat(s, entry['repeat'], fieldAt('repeat'));
     if (amends) {
       if (ins === undefined) {
         s.warnings.push({
@@ -328,9 +336,8 @@ export function assembleTasks(s: Scope, packed: Packed, tasks: unknown, file: st
       }
       layer(ins, entry, fieldAt);
       ins.amended = true;
-      if (entry['off'] === true) {
+      if (entry['off'] === true && !offIds.has(id)) {
         offIds.add(id);
-        listed.delete(id);
         tasksOff.push({ id, by: [...(ins.by ?? [])].sort() });
       }
       return;
@@ -356,7 +363,7 @@ export function assembleTasks(s: Scope, packed: Packed, tasks: unknown, file: st
     .filter((d) => !listed.has(d.id) && !offIds.has(d.id))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const off = [...inserted.values()].filter((d) => offIds.has(d.id));
-  const ordered = [...listed.values(), ...rest];
-  for (const d of [...ordered, ...off]) repeatFindings(s, d, file);
+  const ordered = [...[...listed.values()].filter((d) => !offIds.has(d.id)), ...rest];
+  for (const d of [...ordered, ...off]) repeatFindings(s, d);
   return { tasks: ordered.map((d) => finish(s, d)), tasksOff };
 }

@@ -470,6 +470,191 @@ describe('SF4: a hard model Requirement over a packed role', () => {
   });
 });
 
+// ---- review round 2 ----
+
+/** A golden's catalog file as records, without `$schema`. */
+function goldenRecords(golden: string, name: string): Records {
+  const doc = readJson(`packages/core/goldens/resolve/${golden}/catalog/${name}.json`) as Records;
+  return Object.fromEntries(Object.entries(doc).filter(([k]) => k !== '$schema'));
+}
+
+const ONE_OF: Catalog = {
+  roles: goldenRecords('one-of', 'roles'),
+  relations: goldenRecords('one-of', 'relations'),
+};
+const ONE_OF_KITS = goldenRecords('one-of', 'kits');
+
+describe('SF2-1: a kit reached twice is flattened once, at its first reference', () => {
+  const large = { kits: ['power'], oneOf: 'power#0:a' };
+
+  it('listed directly and nested: one choice point, the later chain added as a via', async () => {
+    const r = await resolve({
+      catalog: {
+        ...ONE_OF,
+        kits: { ...ONE_OF_KITS, work: { name: 'Work', items: ['laptop', { kit: 'power' }] } },
+      },
+      trip: { kits: ['power', 'work'] },
+    });
+    expect(r.derived.loadout).toEqual([
+      {
+        role: 'power.bank.large',
+        qty: 1,
+        via: [large, { kits: ['work', 'power'], oneOf: 'power#0:a' }],
+      },
+      { role: 'power.wall', qty: 1, via: [{ kits: ['power'] }, { kits: ['work', 'power'] }] },
+      { role: 'laptop', qty: 1, via: [{ kits: ['work'] }] },
+    ]);
+    expect(r.explain.oneOf).toEqual([
+      {
+        at: 'power#0',
+        kits: ['power'],
+        options: ['b', 'a'],
+        unmet: { a: [], b: ['requires.laptop-large-bank'] },
+        picked: 'a',
+      },
+    ]);
+    expect(r.explain.excluded).toEqual([
+      {
+        kits: ['power'],
+        item: { role: 'power.bank.small', qty: 2 },
+        reason: 'one_of',
+        oneOf: 'power#0:b',
+      },
+    ]);
+    expect(r.findings).toEqual({ errors: [], warnings: [] });
+  });
+
+  it('nested under two parent kits: flattened under the first, the second adds vias', async () => {
+    const r = await resolve({
+      catalog: {
+        ...ONE_OF,
+        kits: {
+          ...ONE_OF_KITS,
+          day: { name: 'Day', items: [{ kit: 'power' }] },
+          night: { name: 'Night', items: [{ kit: 'power' }, 'laptop'] },
+        },
+      },
+      trip: { kits: ['day', 'night'] },
+    });
+    expect(r.explain.oneOf.map((p) => [p.at, p.kits, p.picked])).toEqual([
+      ['power#0', ['day', 'power'], 'a'],
+    ]);
+    expect(r.derived.loadout.map((e) => [e.role, e.qty, e.via])).toEqual([
+      [
+        'power.bank.large',
+        1,
+        [
+          { kits: ['day', 'power'], oneOf: 'power#0:a' },
+          { kits: ['night', 'power'], oneOf: 'power#0:a' },
+        ],
+      ],
+      ['power.wall', 1, [{ kits: ['day', 'power'] }, { kits: ['night', 'power'] }]],
+      ['laptop', 1, [{ kits: ['night'] }]],
+    ]);
+    expect(r.explain.excluded).toHaveLength(1);
+  });
+});
+
+describe('CR2-1: an amends entry is never a task-id-clash', () => {
+  it('an untriggered amends by id alone gives only amends-untriggered', async () => {
+    const r = await resolve({
+      catalog: RINSE,
+      trip: { tasks: [{ id: 'refill.rinse', amends: true, text: 'x' }] },
+    });
+    expect(r.findings.errors).toEqual([]);
+    expect(at(r.findings.warnings, 'amends-untriggered')).toEqual([
+      { file: TRIP_FILE, path: `/${TRIP}/tasks/0` },
+    ]);
+  });
+});
+
+describe('CR2-3: template-only anchors are given their id', () => {
+  const catalog: Catalog = {
+    tasks: { a: { text: 'A' }, b: { text: 'B' } },
+    presets: { base: { tasks: [{ template: 'a' }, { template: 'b' }] } },
+  };
+
+  it('tasks@ with an after anchor written by template', async () => {
+    const r = await resolve({
+      catalog,
+      trip: { presets: ['base'], 'tasks@': [{ template: 'a', after: { template: 'b' } }] },
+    });
+    expect(r.findings.errors).toEqual([]);
+    expect(ids(r)).toEqual(['b', 'a']);
+  });
+
+  it('tasks* with a before anchor written by template', async () => {
+    const r = await resolve({
+      catalog,
+      trip: {
+        presets: ['base'],
+        'tasks*': [{ template: 'b', text: 'B2', before: { template: 'a' } }],
+      },
+    });
+    expect(r.findings.errors).toEqual([]);
+    expect(ids(r)).toEqual(['b', 'a']);
+    expect(taskById(r, 'b')?.text).toBe('B2');
+  });
+});
+
+/** Every ordering of `list`. */
+function permutations<T>(list: readonly T[]): T[][] {
+  if (list.length <= 1) return [[...list]];
+  return list.flatMap((x, i) =>
+    permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [x, ...rest]),
+  );
+}
+
+describe('CR2-4: findings do not depend on where an off sits', () => {
+  const off = { template: 'refill.rinse', amends: true, off: true };
+  const listing = { template: 'refill.rinse' };
+  const sets: [string, Records[], string[]][] = [
+    [
+      'a listing with an unsupported repeat',
+      [{ template: 'refill.rinse', repeat: 'FREQ=YEARLY' }, off],
+      ['repeat-unsupported'],
+    ],
+    ['a listing twice', [listing, listing, off], ['task-duplicate-id']],
+    [
+      'an amends with a bad repeat and a listing',
+      [{ id: 'refill.rinse', amends: true, repeat: 'COUNT=2' }, listing, off],
+      ['repeat-unsupported'],
+    ],
+  ];
+  it.each(sets)('%s', async (_name, entries, expected) => {
+    for (const tasks of permutations(entries)) {
+      const r = await resolve({ catalog: RINSE, trip: { kits: ['base'], tasks } });
+      expect(codes(r.findings.errors).sort()).toEqual(expected);
+      expect(ids(r)).not.toContain('refill.rinse');
+      expect(r.explain.tasksOff).toEqual([{ id: 'refill.rinse', by: ['triggers.rinse-refill'] }]);
+    }
+  });
+});
+
+describe('CR2-5: findings that differ only by message are both kept', () => {
+  it('a relation when and a target qty failing at one path', async () => {
+    const r = await resolve({
+      catalog: {
+        roles: { laptop: { name: 'Laptop' }, bank: { name: 'Bank' } },
+        kits: { base: { name: 'Base', items: ['laptop'] } },
+        relations: {
+          req: {
+            type: 'requires',
+            from: { role: 'laptop' },
+            to: { role: 'bank', qty: "'many'" },
+            when: '1',
+          },
+        },
+      },
+      trip: { kits: ['base'] },
+    });
+    expect(at(r.findings.errors, 'cel-eval')).toEqual([
+      { file: 'catalog/relations.json', path: '/req' },
+      { file: 'catalog/relations.json', path: '/req' },
+    ]);
+  });
+});
+
 describe("SF3: a UTC UNTIL is bounded in the zone of the Task's own where", () => {
   it('uses the where zone, and the trip zone without a where', async () => {
     const until = 'FREQ=DAILY;UNTIL=20260715T050000Z';

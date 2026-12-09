@@ -152,6 +152,10 @@ function entityItem(
 interface Flatten {
   s: Scope;
   excluded: Excluded[];
+  /** Each kit flattened outside a `one_of` option, with the chain of its first reference. */
+  first: Map<string, readonly string[]>;
+  /** A later reference to such a kit: its first chain and the later one (review round 2, SF2-1). */
+  again: { first: readonly string[]; later: readonly string[] }[];
 }
 
 function viaOf(chain: readonly string[], oneOf: string | undefined): Via {
@@ -184,6 +188,32 @@ function flattenKit(
   items.forEach((item: unknown, i) => {
     const at = { file, path: `/${token(kitId)}/items/${String(i)}` };
     flattenItem(f, item, { kitId, index: i, at, chain, oneOf }, out);
+  });
+}
+
+/**
+ * A kit reference outside any `one_of` option. A kit is flattened once per trip, at its first
+ * reference (depth-first); a later reference adds no entries or choice points, only its chain as a
+ * via on that kit's entries (review round 2, SF2-1). Inside an option a kit is flattened as before,
+ * since an unpicked option packs nothing.
+ */
+function referenceKit(f: Flatten, kit: string, chain: readonly string[], out: Slot[]): void {
+  const first = f.first.get(kit);
+  if (first !== undefined) {
+    f.again.push({ first, later: chain });
+    return;
+  }
+  f.first.set(kit, chain);
+  flattenKit(f, kit, chain, undefined, out);
+}
+
+/** The vias later references add to a slot flattened under a kit's first reference (SF2-1). */
+function laterVias(f: Flatten, via: Via): Via[] {
+  const kits = via.kits;
+  if (kits === undefined) return [];
+  return f.again.flatMap(({ first, later }) => {
+    if (first.length > kits.length || first.some((k, i) => kits[i] !== k)) return [];
+    return [{ ...via, kits: [...later, ...kits.slice(first.length)] }];
   });
 }
 
@@ -225,7 +255,8 @@ function flattenItem(f: Flatten, item: unknown, p: ItemPlace, out: Slot[]): void
       return;
     }
     if (cycles(s, p, kit)) return;
-    flattenKit(f, kit, [...p.chain, kit], p.oneOf, out);
+    if (p.oneOf === undefined) referenceKit(f, kit, [...p.chain, kit], out);
+    else flattenKit(f, kit, [...p.chain, kit], p.oneOf, out);
     return;
   }
   const role = own(item, 'role');
@@ -556,10 +587,10 @@ function autoInclude(s: Scope, packed: Packed, reqs: readonly Requirement[]): Se
 
 /** The trip's Loadout from its `kits` (C6-03..C6-05). */
 export function buildLoadout(s: Scope, kits: unknown): LoadoutResult {
-  const f: Flatten = { s, excluded: [] };
+  const f: Flatten = { s, excluded: [], first: new Map(), again: [] };
   const slots: Slot[] = [];
   const listed = Array.isArray(kits) ? kits.filter((k): k is string => typeof k === 'string') : [];
-  for (const kit of listed) flattenKit(f, kit, [kit], undefined, slots);
+  for (const kit of listed) referenceKit(f, kit, [kit], slots);
 
   const reqs = readRequirements(s);
   const picking: Picking = { s, reqs, picks: [], excluded: f.excluded };
@@ -579,6 +610,7 @@ export function buildLoadout(s: Scope, kits: unknown): LoadoutResult {
         message: `${slot.role} is already packed with another model; the first model is kept`,
       });
     }
+    for (const via of laterVias(f, slot.via)) addEntry(packed, { ...slot, via });
   }
 
   const added = autoInclude(s, packed, reqs);

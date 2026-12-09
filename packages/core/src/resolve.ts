@@ -181,9 +181,17 @@ interface Merged {
 /** The trip-list keys whose entries name Tasks: `tasks` and its merge operators. */
 const TASK_KEYS = ['tasks', 'tasks=', 'tasks+', '+tasks', 'tasks*', 'tasks-', 'tasks@'];
 
+/** An entry or anchor with a `template` and no `id`, given `id: <template>`. */
+function withTaskId(entry: unknown): unknown {
+  return isObject(entry) && typeof entry['template'] === 'string' && !Object.hasOwn(entry, 'id')
+    ? { id: entry['template'], ...entry }
+    : entry;
+}
+
 /**
  * A layer with every Task entry that has a `template` and no `id` given `id: <template>` (DESIGN:
- * the id defaults to the template), so the merge can key it (review round 1, CR2).
+ * the id defaults to the template), so the merge can key it (review round 1, CR2); so are the
+ * object anchors (`after`, `before`) of `tasks@` and `tasks*` entries (review round 2, CR2-3).
  */
 function withTaskIds(layer: unknown): unknown {
   if (!isObject(layer)) return layer;
@@ -191,11 +199,16 @@ function withTaskIds(layer: unknown): unknown {
   for (const key of TASK_KEYS) {
     const list = out[key];
     if (!Array.isArray(list)) continue;
-    out[key] = list.map((entry: unknown) =>
-      isObject(entry) && typeof entry['template'] === 'string' && !Object.hasOwn(entry, 'id')
-        ? { id: entry['template'], ...entry }
-        : entry,
-    );
+    const anchored = key === 'tasks@' || key === 'tasks*';
+    out[key] = list.map((entry: unknown) => {
+      const withId = withTaskId(entry);
+      if (!anchored || !isObject(withId)) return withId;
+      const copy: Obj = { ...withId };
+      for (const where of ['after', 'before']) {
+        if (Object.hasOwn(copy, where)) copy[where] = withTaskId(copy[where]);
+      }
+      return copy;
+    });
   }
   return out;
 }
@@ -338,7 +351,9 @@ function activitiesOf(trip: Obj, ctx: TimeContext, events: readonly string[]): S
   return out;
 }
 
-const findingKey = (f: Finding): string => JSON.stringify([f.check, f.code, f.file, f.path]);
+/** The whole finding, message included, as the CLI dedupes (review round 2, CR2-5). */
+const findingKey = (f: Finding): string =>
+  JSON.stringify([f.check, f.code, f.file, f.path, f.message]);
 
 function dedupe(list: readonly Finding[]): Finding[] {
   const seen = new Set<string>();
