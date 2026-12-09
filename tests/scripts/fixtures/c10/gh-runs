@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# A stub `gh` for race-test's no-run check (run as `bash gh-runs …` by a wrapper on PATH). It
+# answers `gh api repos/<o>/<r>/actions/runs?<query>` with no runs, except the one query named by
+# GH_RUNS_LISTED (e.g. `branch=e2e-race-556-1`), which lists one run. Every call is appended to
+# GH_RUNS_CALLS when set; anything else fails.
+set -uo pipefail
+[[ -z ${GH_RUNS_CALLS:-} ]] || printf '%s\n' "$*" >>"$GH_RUNS_CALLS"
+[[ ${1:-} == api && ${2:-} =~ ^repos/[^/]+/[^/]+/actions/runs\?(.+)$ ]] ||
+    { echo "gh-runs stub: unsupported call: $*" >&2; exit 2; }
+if [[ ${BASH_REMATCH[1]} == "${GH_RUNS_LISTED:-}" ]]; then
+    printf '{"total_count":1,"workflow_runs":[{"id":1,"head_branch":"listed"}]}\n'
+else
+    printf '{"total_count":0,"workflow_runs":[]}\n'
+fi

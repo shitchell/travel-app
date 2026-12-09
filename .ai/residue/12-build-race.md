@@ -238,13 +238,17 @@ CLI, scratch dir)` runs `trip build --json --out <scratch>/bundle.json <view>` a
 - **Proposed Decision**: the spike-runner makes two commits on `spike/10-c10-race`, each pushed and
   waited on. (a) **Bundled form**: `trip.mjs` (C10-06's output), `schema/`,
   `scripts/data-ci/fold-push`, `scripts/e2e/run`, `scripts/e2e/race-test`,
-  `scripts/e2e/race-fixture/`, copied from the chunk tree, and `.github/workflows/spike-10.yml`
+  `scripts/e2e/race-fixture/`, `scripts/e2e/race-fixture-ops/`, copied from the chunk tree (a
+  `git archive` of the chunk commit's paths, so the copies are the committed bytes), and
+  `.github/workflows/spike-10.yml`
   (`on: push: branches: ['spike/**']`; one job, `if: github.ref == 'refs/heads/spike/10-c10-race'`;
   `permissions: contents: write, actions: read`) whose one step runs `bash scripts/e2e/run --cli
 trip.mjs --schema-dir schema "$GITHUB_WORKSPACE"` with `GH_TOKEN` and `RACE_BRANCH_PREFIX`. (b)
   **Release form**: the copies of (a) removed, the chunk commit's `git archive` extracted under
   `travel-app/`, and `spike-10.yml` setting up node and pnpm from that tree and running `bash
-travel-app/scripts/e2e/run "$GITHUB_WORKSPACE"`. Both green on the final tree is the acceptance.
+travel-app/scripts/e2e/run "$GITHUB_WORKSPACE"` with the same `GH_TOKEN` and
+  `RACE_BRANCH_PREFIX` (so its no-run check is not vacuous either). Both green on the final tree
+  is the acceptance.
   Refs: `build:D6`.
 - **Rationale (Claude's)**: plan C10 and deviation D-13: the bundled form is BUILD §4.5's; the
   release form approximates the release `e2e.yml` call (R-10).
@@ -259,3 +263,31 @@ quarantine`, from `state/quarantine.json`), which is `design:D106`'s "listed in 
   shows skips in diagnostics (C15) adds a state file for it. Refs: `design:D106`, `design:D128`.
 - **Rationale (Claude's)**: build is not a fold (C10-03); a skip count from a re-fold would be 0.
 - **Cost if wrong**: C15 adds the count to the fold's state and the bundle.
+
+## C10-13 · Calls made while building, and review round 1 amendments — medium
+
+- **Amends C10-06 (a headless refusal)**: `pnpm --filter @trip/cli run bundle` is refused to a
+  headless supervisor, so `@trip/cli`'s `build` script now runs the bundle command after `tsc`:
+  `pnpm build` (which `ci-checks` runs) and travel-data's pinned-CLI build both leave
+  `packages/cli/dist/trip.mjs`. The `bundle` script stays for `scripts/e2e/run`.
+- **Implementation calls (implementer A's, accepted)**: core's `sha256Hex` is a small synchronous
+  SHA-256 in `bundle.ts` (core imports nothing from a runtime, and Web Crypto is async), checked
+  against node's `createHash` in the unit tests; the op-file pattern is fold.ts's own
+  `OP_FILE_RE`, now exported, so the bundle's tail and the fold can't disagree on what an op file
+  is.
+- **Amends C10-07 (SF7)**: `--attempts 5` is five attempts in all (four retries), as spike 1's
+  loop ran (`for attempt in 1 2 3 4 5`); DESIGN §11.4's "Retry (capped at 5)" is read the same way.
+- **Amends C10-10 (SF2, SF3)**: the seed carries one op of its own (c0), so R1's first attempt
+  folds and commits a real op before its push is rejected; R3 must be rejected
+  (`non-fast-forward`, R1's fold commit being on top of c3), reset and converge; and
+  `repeated-id-once` also requires that the attempt that folded every line applied as many ops as
+  there are unique ids (the fold's second copy of an id is a `duplicate`, counted as neither applied
+  nor skipped). Tests added: the no-run check passing on zero runs and failing on a listed run
+  (SF4); a quarantined op in the committing job: pushed, and listed in the bundle (SF6).
+- **Amends C10-09 (CR1, CR2)**: the rehearsal holds on any state of the real data: it asks the
+  pinned CLI's dry run what the fold would change and expects one fold commit touching exactly
+  those paths, or none; its op cases use a synthetic trip of their own, never an owner record.
+- **The pin on the chunk branch (SF5, rejected as a defect)**: `trip-app.sha` holds the travel-app
+  chunk head on the travel-data chunk branch, as C9-06 records and L0's brief for this chunk asks;
+  L0 rewrites it to the pushed merge sha at merge step 7, and the gitignored `trip-app.sha.local`
+  holds the same sha for the L1's gates.

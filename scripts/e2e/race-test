@@ -6,12 +6,13 @@
 #             [--pause <s>] [--gap <s>] [--settle <s>] [--result <file>]
 #
 # Against <checkout>'s origin, with the checkout's own credentials, each actor in its own clone:
-# seed a scratch branch (the synthetic race-fixture/ on top of the checkout's HEAD); R1 runs
-# scripts/data-ci/fold-push with --pause in the background; c1, c2, c3 push op lines
-# (race-fixture-ops/) during the pause; c2's run is the cancelled one and never runs; R3 runs
-# fold-push at c3's commit after R1 ends. Then it asserts, from fold-push's reports and the
-# branches, that the fold ran on every attempt, R1 was rejected, reset, folded again and pushed,
-# R3 converged, and the bundle holds every op once with nothing left over; and, in Actions, that
+# seed a scratch branch (the synthetic race-fixture/ plus c0's op line, on top of the checkout's
+# HEAD); R1 runs scripts/data-ci/fold-push with --pause in the background, so its first attempt
+# folds and commits c0's op; c1, c2, c3 push op lines (race-fixture-ops/) during the pause; c2's
+# run is the cancelled one and never runs; R3 runs fold-push at c3's commit after R1 ends. Then it
+# asserts, from fold-push's reports and the branches, that the fold ran on every attempt, R1 folded
+# a real op, was rejected, reset, folded again and pushed, R3 was rejected (R1's fold commit sits
+# on c3), reset and converged, and the bundle holds every op once with nothing left over; and, in Actions, that
 # no workflow run exists for any branch or sha the race pushed. Each check is printed with the run
 # id and written to --result. Scratch branches are deleted on a pass, kept on a fail.
 # Exit 0 pass, 1 fail, 2 usage.
@@ -187,6 +188,7 @@ if clone_actor writer &&
         git -C "$work/writer" fetch -q "$repo" HEAD; } &&
     git -C "$work/writer" checkout -q --detach "$head" &&
     cp -R "$fixture/." "$work/writer/" &&
+    append_ops "$work/writer" c0 &&
     git -C "$work/writer" add -A &&
     git -C "$work/writer" commit -q --no-verify -m "test(e2e): seed the race fixture" &&
     git -C "$work/writer" push -q origin "HEAD:refs/heads/$branch"; then
@@ -247,15 +249,22 @@ detail --arg a "$r1_status" --arg b "$r3_status" '.r1Exit = $a | .r3Exit = $b'
 # 6. Assertions.
 pass_if r1-fold-ran fold_ran_report "$work/r1.json"
 pass_if r3-fold-ran fold_ran_report "$work/r3.json"
+# R1's first attempt folded a real op (c0's, from the seed) and committed it, so the rejection
+# threw away a real fold commit (spike 1 §4).
 if [[ -s $work/r1.json ]] && jq -e '(.attempts | length) >= 2
+    and .attempts[0].committed == true and .attempts[0].foldRan.opLines > 0
     and (.attempts[0].push | type == "object"
          and (.rejected == "fetch first" or .rejected == "non-fast-forward"))
     and ([.attempts[].resetTo // empty] | length) > 0
     and .attempts[-1].push == "pushed" and .result == "pushed"' "$work/r1.json" >/dev/null; then
     check r1-rejected-reset-refold-pushed pass
 fi
-if [[ -s $work/r3.json ]] && jq -e '.result == "pushed" or .result == "nothing-to-fold"' \
-    "$work/r3.json" >/dev/null; then
+# R3 starts at c3, under R1's fold commit, whose object its clone already has: its first push is
+# rejected as non-fast-forward; it resets and then converges.
+if [[ -s $work/r3.json ]] && jq -e '(.attempts | length) >= 2
+    and (.attempts[0].push | type == "object" and .rejected == "non-fast-forward")
+    and ([.attempts[].resetTo // empty] | length) > 0
+    and (.result == "pushed" or .result == "nothing-to-fold")' "$work/r3.json" >/dev/null; then
     check r3-converged pass
 fi
 
@@ -309,7 +318,10 @@ if [[ -n $bundle_commit ]] && git -C "$checker" fetch -q origin "refs/heads/$bun
         | .value.fields // {} | .[] | .op // empty' "$bundle_json" | sort)
     tip_ids=$(op_ids "$checker" "${op_files[@]}" | sort)
     unique_ids=$(sort -u <<<"$tip_ids")
-    missing=$(comm -23 <(printf '%s\n' "$unique_ids") <(sort -u <<<"$clock_ids") | grep -v '^$')
+    # Every id at the tip and every id the race wrote (c0's seed line, c1, c2, c3) is a clock entry.
+    fixture_all=$(for c in c0 c1 c2 c3; do fixture_ids "$c"; done | sort -u)
+    missing=$(comm -23 <(sort -u <<<"$unique_ids"$'\n'"$fixture_all") <(sort -u <<<"$clock_ids") |
+        grep -v '^$')
     detail --arg u "$unique_ids" --arg c "$clock_ids" --arg m "$missing" \
         '.ids = {tip: ($u | split("\n") | map(select(. != ""))),
                  clock: ($c | split("\n") | map(select(. != ""))),
@@ -339,6 +351,20 @@ if [[ -n $bundle_commit ]] && git -C "$checker" fetch -q origin "refs/heads/$bun
             '.repeated[$id] = {tipLines: $t, clockEntries: $c, elsewhere: $e}'
         if ! ((in_tip >= 2 && in_clock == 1)) || [[ $elsewhere != false ]]; then rep_ok=false; fi
     done <<<"$repeated"
+    # One clock entry can't tell a dedupe from a double apply, so the fold's own count decides:
+    # every committed attempt (R1's or R3's) that folded all the tip's lines from an unfolded tree
+    # applied each unique id once. In packages/core/src/fold.ts an in-batch repeat of an id gets the
+    # outcome `duplicate` (foldBatch's repeatOf), which counts in neither `applied` nor
+    # `skipped`; so applied == unique ids and skipped == 0, where a double apply would show
+    # applied == lines.
+    n_unique=$(grep -c . <<<"$unique_ids")
+    folded_all=$(jq -cs --argjson l "$tip_lines" '[.[].attempts[]
+        | select(.committed == true and .foldRan.opLines == $l)
+        | {n, head, applied: .applyOps.applied, skipped: .applyOps.skipped}]' \
+        "$work"/r[13].json 2>/dev/null) || folded_all='[]'
+    detail --argjson f "$folded_all" --argjson u "$n_unique" '.foldedAll = $f | .uniqueIds = $u'
+    jq -e --argjson u "$n_unique" 'length > 0 and all(.[]; .applied == $u and .skipped == 0)' \
+        <<<"$folded_all" >/dev/null || rep_ok=false
     $rep_ok && check repeated-id-once pass
 
     pass_if tail-empty jq -e '(.overlays | length) > 0 and all(.overlays[]; (.tail | length) == 0)' \

@@ -105,6 +105,33 @@ setup() {
     [ "$(bundle_of "$bundle" | jq -r .version)" = "$(report '.attempts[-1].bundle.version')" ]
 }
 
+@test "an op the fold quarantines (design:D106): the run continues; pushed; the watermark moves past it; the bundle lists it with a reason" {
+    c10_clone w
+    add_ops "$T/w" q6.jsonl "$OPS_B"
+    git -C "$T/w" add -A
+    git -C "$T/w" commit -q --no-verify -m "an op with a non-boolean done"
+    git -C "$T/w" push -q origin HEAD:refs/heads/main
+    fold_push "$T/w"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(report .result)" = pushed ]
+    [ "$(report '.attempts | length')" -eq 1 ]
+    [ "$(report '.attempts[0].push')" = pushed ]
+    [ "$(report '.attempts[0].committed')" = true ]
+    # fold-ran passes: the watermark counts the quarantined line too (2 for device A, 1 for B).
+    [ "$(report '.attempts[0].foldRan.opLines')" -eq 3 ]
+    [ "$(report '.attempts[0].foldRan.watermark')" -eq 3 ]
+    [ "$(report '.attempts[0].applyOps.applied')" -eq 2 ]
+    [ "$(report '.attempts[0].applyOps.quarantined')" -eq 1 ]
+    # The bundle: the good ops are clock entries; the bad one is held under quarantine.ops.
+    bundle=$(remote_sha bundle)
+    [ "$(git -C "$ORIGIN" rev-list --count "$bundle")" -eq 1 ]
+    [ "$(clock_ops "$bundle")" = "$(printf '%s\n' "$(op_id 1)" "$(op_id 2)")" ]
+    [ "$(bundle_of "$bundle" | jq -r '.overlays["~demo"].quarantine.ops | keys[]')" = "$(op_id 6)" ]
+    [ "$(bundle_of "$bundle" | jq -r --arg id "$(op_id 6)" \
+        '.overlays["~demo"].quarantine.ops[$id].reason')" = bad-value ]
+}
+
 @test "race, fetch first: a push lands during --pause; rejected, reset to it, folded again and pushed; its op is in the bundle" {
     c10_clone w
     c10_clone x

@@ -59,6 +59,21 @@ result() { jq -r "$@" "$RESULT"; }
     [ "$(result '.checks | to_entries[] | select(.key != "no-run-for-token-pushes") | .value' |
         sort -u)" = pass ]
     [ "$(result '.checks["no-run-for-token-pushes"]')" = skipped ]
+    # The seed carries c0's op line, so R1's first attempt folds and commits a real op before its
+    # push is rejected (spike 1 §4's R1).
+    [ "$(result '.details.r1.attempts[0].committed')" = true ]
+    [ "$(result '.details.r1.attempts[0].foldRan.opLines')" -eq 1 ]
+    [ "$(result '.details.r1.attempts[0].push.rejected')" = "fetch first" ]
+    # R3 sat under R1's fold commit: rejected as non-fast-forward, reset, then converged.
+    [ "$(result '.details.r3.attempts[0].committed')" = true ]
+    [ "$(result '.details.r3.attempts[0].push.rejected')" = non-fast-forward ]
+    [ -n "$(result '[.details.r3.attempts[].resetTo // empty][0] // empty')" ]
+    # Every fixture id is a clock entry, c0's included: 01JB…10 (c0), 11, 12 (c1), 13 (c2), 14 (c3).
+    [ "$(result '.details.ids.clock | sort | join(" ")')" = \
+        "01JB0000000000000000000010 01JB0000000000000000000011 01JB0000000000000000000012 01JB0000000000000000000013 01JB0000000000000000000014" ]
+    # The fold that took all six lines (c1's id twice) applied five ops, not six.
+    [ "$(result '.details.foldedAll | length')" -ge 1 ]
+    [ "$(result '[.details.foldedAll[] | .applied] | unique | tostring')" = '[5]' ]
     # Outside Actions the branch is <prefix>-local-<epoch seconds>, its bundle branch beside it.
     branch=$(result .branch)
     [[ $branch =~ ^e2e-race-local-[0-9]+$ ]]
@@ -99,6 +114,40 @@ result() { jq -r "$@" "$RESULT"; }
     # In Actions the branch carries the run id and attempt; the runs were asked for through gh.
     [ "$(result .branch)" = e2e-race-555-1 ]
     grep -q '^api ' "$T/gh-calls"
+}
+
+# runs_stub <run id>: Actions mode with the gh-runs stub first on PATH.
+runs_stub() {
+    mkdir -p "$T/stubs"
+    printf '#!/usr/bin/env bash\nexec bash "%s" "$@"\n' "$C10/gh-runs" >"$T/stubs/gh"
+    chmod +x "$T/stubs/gh"
+    export PATH="$T/stubs:$PATH" GITHUB_ACTIONS=true GITHUB_RUN_ID=$1 GITHUB_RUN_ATTEMPT=1 \
+        GITHUB_REPOSITORY=example/e2e GH_RUNS_CALLS="$T/gh-calls"
+}
+
+@test "in Actions, no run listed for any query: no-run-for-token-pushes is pass" {
+    runs_stub 556
+    run bash "$RACE_TEST" --cli "$CLI" --schema-dir "$SCHEMA" --repo "$CHECKOUT" \
+        --pause 2 --gap 1 --settle 0 --result "$RESULT"
+    echo "$output"
+    [ "$(result '.checks["no-run-for-token-pushes"]')" = pass ]
+    # Both scratch branches and the pushed shas were asked about, each answered 0.
+    grep -qxF 'api repos/example/e2e/actions/runs?branch=e2e-race-556-1' "$T/gh-calls"
+    grep -qxF 'api repos/example/e2e/actions/runs?branch=e2e-race-556-1-bundle' "$T/gh-calls"
+    [ "$(result '[.details.runs[]] | length')" -ge 3 ]
+    [ "$(result '[.details.runs[]] | unique | tostring')" = '[0]' ]
+}
+
+@test "in Actions, a run listed for the race branch: no-run-for-token-pushes is fail; result fail; exit 1" {
+    runs_stub 557
+    export GH_RUNS_LISTED=branch=e2e-race-557-1
+    run bash "$RACE_TEST" --cli "$CLI" --schema-dir "$SCHEMA" --repo "$CHECKOUT" \
+        --pause 2 --gap 1 --settle 0 --result "$RESULT"
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [ "$(result '.checks["no-run-for-token-pushes"]')" = fail ]
+    [ "$(result .result)" = fail ]
+    [ "$(result '.details.runs["branch=e2e-race-557-1"]')" -eq 1 ]
 }
 
 @test "usage: no --repo is exit 2, and nothing is pushed" {

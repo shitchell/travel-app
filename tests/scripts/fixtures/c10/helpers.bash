@@ -4,7 +4,8 @@
 #
 # The fixture (synthetic, ~demo): fixtures/c10/data/ is a data dir whose one op file (device A)
 # holds two unfolded op lines (ids 1, 2); fixtures/c10/ops/ holds single op lines another writer
-# appends: a3 (device A, id 3), b4 (device B, id 4), c5 (device C, id 5). Every op ticks a
+# appends: a3 (device A, id 3), b4 (device B, id 4), c5 (device C, id 5), and q6 (device B, id 6,
+# a non-boolean `done`, which the fold quarantines as bad-value). Every op ticks a
 # distinct task, so each id becomes its own clock entry; HLCs are in the past; `dev` matches the
 # op file's directory.
 
