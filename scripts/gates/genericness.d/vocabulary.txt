@@ -857,3 +857,26 @@ letrec
 num
 oneof
 tuple
+
+# C5 CEL env and time model: the platform's zone data (Intl, ICU, the IANA tzdb) and CEL terms
+# (an expression's AST, the evaluation context)
+intl
+icu
+iana
+ast
+ctx
+# C5 time goldens: zone abbreviations used in case names (EST/EDT, PST/PDT, JST) and the
+# synthetic location ID us.nyc
+edt
+est
+pdt
+pst
+jst
+nyc
+# C5 tests: the JS typeof name of CEL's ints
+bigint
+# C5 CEL env: TypeScript (keyof, NonNullable), cel-js's registerType option (ctor) and Math.trunc
+keyof
+nullable
+ctor
+trunc

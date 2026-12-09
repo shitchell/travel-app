@@ -11,7 +11,7 @@
  * (`travel-app:P24`), under the built-in manifest core-plugins carries (`meta.manifest`).
  */
 import { statSync } from 'node:fs';
-import { findDanglingRefs, load, memorySource, parserFor } from '@trip/core';
+import { findCelFindings, findDanglingRefs, load, memorySource, parserFor } from '@trip/core';
 import type { Finding, LoadResult, Mount, Refusal, SchemaFile } from '@trip/core';
 import { meta } from '@trip/core-plugins';
 import { demoFiles } from './demo.js';
@@ -87,23 +87,35 @@ export async function loadDataset(data: Dataset, user: string | undefined): Prom
 }
 
 /**
- * The load and refs findings for every overlay of the dataset (or the catalog alone), each once
- * (residue C3-08). A refusal is one `load` error with code `newer-schema` (residue C3-09).
+ * The load, refs and CEL findings for every overlay of the dataset (or the catalog alone), each
+ * once (residue C3-08, C5-10). A refusal is one `load` error with code `newer-schema` (residue
+ * C3-09). The CEL check's warnings (C5-11) are the only warnings.
  */
-export async function loadFindings(data: Dataset, schemas: SchemaFile[]): Promise<Finding[]> {
+export async function loadFindings(
+  data: Dataset,
+  schemas: SchemaFile[],
+): Promise<{ errors: Finding[]; warnings: Finding[] }> {
   const users = data.overlays.size === 0 ? [undefined] : [...data.overlays.keys()].sort();
   const out: Finding[] = [];
+  const warnings: Finding[] = [];
   const seen = new Set<string>();
-  const add = (f: Finding): void => {
-    const key = JSON.stringify(f);
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push(f);
-  };
+  const once =
+    (into: Finding[]) =>
+    (f: Finding): void => {
+      const key = JSON.stringify(f);
+      if (seen.has(key)) return;
+      seen.add(key);
+      into.push(f);
+    };
+  const add = once(out);
+  const warn = once(warnings);
   for (const user of users) {
     const res = await loadDataset(data, user);
     if (res.ok) {
       for (const f of findDanglingRefs(res, schemas, res.manifest)) add(f);
+      const cel = findCelFindings(res, schemas, res.manifest);
+      for (const f of cel.errors) add(f);
+      for (const f of cel.warnings) warn(f);
     } else if (res.refusal !== undefined) {
       add({
         check: 'load',
@@ -116,7 +128,7 @@ export async function loadFindings(data: Dataset, schemas: SchemaFile[]): Promis
       for (const f of res.errors) add(f);
     }
   }
-  return out;
+  return { errors: out, warnings };
 }
 
 export interface ResolveOptions {

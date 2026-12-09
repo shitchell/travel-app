@@ -95,6 +95,59 @@ describe('trip validate <dir>: dangling references (C3-08 bite test)', () => {
   });
 });
 
+// C5's CEL-types check (residue C5-10; test-results/c5/contract.md "trip validate"). These
+// fixtures pass the schema and refs checks and fail only the cel check.
+const CEL_TYPE = join(FIXTURES, 'cel', 'type-error');
+const CEL_RESULT = join(FIXTURES, 'cel', 'result-type');
+const CEL_PATH = '/2026-11-harbor-visit/tasks/0/due/cel';
+
+describe('trip validate <dir>: CEL types (C5-10 bite test)', () => {
+  it("a due of days_before(trip.start, '14'): exit 1, one cel-type error at its pointer", async () => {
+    const { code, report } = await validate(CEL_TYPE);
+    expect(code).toBe(1);
+    expect(report.ok).toBe(false);
+    const cel = report.errors.filter((e) => e.check === 'cel');
+    expect(cel, JSON.stringify(report.errors)).toHaveLength(1);
+    expect(cel[0]).toEqual(
+      expect.objectContaining({ check: 'cel', code: 'cel-type', file: TRIP_FILE, path: CEL_PATH }),
+    );
+  });
+
+  it('a due of trip.name (a string): exit 1, one cel-result-type error at its pointer', async () => {
+    const { code, report } = await validate(CEL_RESULT);
+    expect(code).toBe(1);
+    const cel = report.errors.filter((e) => e.check === 'cel');
+    expect(cel, JSON.stringify(report.errors)).toHaveLength(1);
+    expect(cel[0]).toEqual(
+      expect.objectContaining({
+        check: 'cel',
+        code: 'cel-result-type',
+        file: TRIP_FILE,
+        path: CEL_PATH,
+      }),
+    );
+  });
+
+  it('the cel fixtures fail nothing but the cel check', async () => {
+    for (const dir of [CEL_TYPE, CEL_RESULT]) {
+      const { report } = await validate(dir);
+      expect(
+        report.errors.filter((e) => e.check !== 'cel'),
+        dir,
+      ).toEqual([]);
+    }
+  });
+
+  it.each(['environment-when', 'capability-target'])(
+    'tests/fixtures/valid/%s: its CEL type-checks, no cel finding',
+    async (name) => {
+      const { code, report } = await validate(join(FIXTURES, 'valid', name));
+      expect([...report.errors, ...report.warnings].filter((f) => f.check === 'cel')).toEqual([]);
+      expect(code).toBe(0);
+    },
+  );
+});
+
 describe('trip validate <dir>: load errors (C3-08)', () => {
   it('a duplicate ID across two files: exit 1, a load error with code duplicate-id', async () => {
     const { code, report } = await validate(join(FIXTURES, 'loader', 'duplicate-id'));

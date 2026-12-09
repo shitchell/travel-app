@@ -26,23 +26,26 @@
         "to": { "$ref": "#/$defs/endpoint" },
         "fit": { "type": "number", "minimum": 0, "maximum": 1 },
         "strength": { "enum": ["hard", "soft"] },
-        "when": { "type": "string" },
+        "when": { "type": "string", "x-cel": "bool" },
         "how": { "type": "string" },
         "rate": { "type": "object" },
         "note": { "type": "string" }
       },
       "required": ["type"]
     },
-    "cel": {
+    "celNumber": {
       "type": "object",
-      "properties": { "cel": { "type": "string" } },
+      "properties": { "cel": { "type": "string", "x-cel": "int|double" } },
       "required": ["cel"]
     },
     "threshold": {
-      "anyOf": [{ "type": "number" }, { "$ref": "#/$defs/cel" }]
+      "anyOf": [{ "type": "number" }, { "$ref": "#/$defs/celNumber" }]
     },
     "qty": {
-      "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "string" }]
+      "anyOf": [
+        { "type": "integer", "minimum": 0 },
+        { "type": "string", "x-cel": "int|double" }
+      ]
     },
     "entity": {
       "type": "object",

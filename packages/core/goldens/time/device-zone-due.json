@@ -1,0 +1,203 @@
+{
+  "description": "A relative due on a Task with no where, with the device's zone (America/Los_Angeles, -07:00 until 2026-11-01, then -08:00) at a different offset from the trip's (Asia/Tokyo, +09:00): the CEL result keeps its wall-clock date and is read in the device's zone, whatever zone trip.start carried (DESIGN §5.5; design:D56; residue C5-06, C5-07). A due with a non-empty where is re-read in its place's zone instead; an empty where names no place.",
+  "context": {
+    "trip": {
+      "id": "2026-11-one-zone",
+      "name": "One zone",
+      "start": "2026-11-06",
+      "end": "2026-11-20",
+      "legs": [{ "location": "jp.tokyo", "from": "2026-11-06", "to": "2026-11-20" }]
+    },
+    "locations": {
+      "jp": { "tz": "Asia/Tokyo", "country": "JP" },
+      "jp.tokyo": { "parent": "jp" }
+    },
+    "deviceZone": "America/Los_Angeles"
+  },
+  "now": "2026-10-01T03:00:00.000Z",
+  "cases": [
+    {
+      "name": "days_before(trip.start, 14) with no where is read in the device's zone",
+      "op": "due",
+      "record": { "due": { "cel": "days_before(trip.start, 14)" } },
+      "expected": {
+        "type": "date",
+        "wall": "2026-10-23",
+        "zone": "America/Los_Angeles",
+        "instant": "2026-10-23T07:00:00.000Z"
+      }
+    },
+    {
+      "name": "days_before(trip.start, 14) with a where is read in its place's zone",
+      "op": "due",
+      "record": { "due": { "cel": "days_before(trip.start, 14)" }, "where": ["jp.tokyo"] },
+      "expected": {
+        "type": "date",
+        "wall": "2026-10-23",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-10-22T15:00:00.000Z"
+      }
+    },
+    {
+      "name": "an empty where names no place: read in the device's zone",
+      "op": "due",
+      "record": { "due": { "cel": "days_before(trip.start, 14)" }, "where": [] },
+      "expected": {
+        "type": "date",
+        "wall": "2026-10-23",
+        "zone": "America/Los_Angeles",
+        "instant": "2026-10-23T07:00:00.000Z"
+      }
+    },
+    {
+      "name": "days_after(trip.start, 3) lands after the device zone's DST change (-08:00)",
+      "op": "due",
+      "record": { "due": { "cel": "days_after(trip.start, 3)" } },
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-09",
+        "zone": "America/Los_Angeles",
+        "instant": "2026-11-09T08:00:00.000Z"
+      }
+    },
+    {
+      "name": "a CEL due of today keeps the device's date, read in the place's zone with a where",
+      "op": "due",
+      "record": { "due": { "cel": "today" }, "where": ["jp.tokyo"] },
+      "expected": {
+        "type": "date",
+        "wall": "2026-09-30",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-09-29T15:00:00.000Z"
+      }
+    },
+    {
+      "name": "a CEL due that returns an instant is kept as is",
+      "op": "due",
+      "record": { "due": { "cel": "instant(trip.start)" } },
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-11-05T15:00:00.000Z"
+      }
+    },
+    {
+      "name": "a CEL due of now is the device clock's instant",
+      "op": "due",
+      "record": { "due": { "cel": "now" }, "where": ["jp.tokyo"] },
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-10-01T03:00:00.000Z"
+      }
+    },
+    {
+      "name": "a literal local-datetime due with no where is read in the device's zone",
+      "op": "due",
+      "record": { "due": "2026-11-09T06:00" },
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-09T06:00",
+        "zone": "America/Los_Angeles",
+        "instant": "2026-11-09T14:00:00.000Z"
+      }
+    },
+    {
+      "name": "a literal local-datetime due with a where is read in its place's zone",
+      "op": "due",
+      "record": { "due": "2026-11-09T06:00", "where": ["jp.tokyo"] },
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-09T06:00",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-08T21:00:00.000Z"
+      }
+    },
+    {
+      "name": "a literal date due with no where is read in the device's zone",
+      "op": "due",
+      "record": { "due": "2026-10-23" },
+      "expected": {
+        "type": "date",
+        "wall": "2026-10-23",
+        "zone": "America/Los_Angeles",
+        "instant": "2026-10-23T07:00:00.000Z"
+      }
+    },
+    {
+      "name": "a literal instant due is an absolute moment",
+      "op": "due",
+      "record": { "due": "2026-11-15T23:00+08:00" },
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-11-15T15:00:00.000Z"
+      }
+    },
+    {
+      "name": "a record with no due resolves to nothing",
+      "op": "due",
+      "record": { "where": ["jp.tokyo"] },
+      "expected": null
+    },
+    {
+      "name": "today is the device's wall date, in the device's zone",
+      "op": "eval",
+      "expr": "today",
+      "expected": {
+        "type": "date",
+        "wall": "2026-09-30",
+        "zone": "America/Los_Angeles",
+        "instant": "2026-09-30T07:00:00.000Z"
+      }
+    },
+    {
+      "name": "now is the device clock's instant",
+      "op": "eval",
+      "expr": "now",
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-10-01T03:00:00.000Z"
+      }
+    },
+    {
+      "name": "trip.start is zoned by the place chain; only resolveDue re-zones",
+      "op": "eval",
+      "expr": "trip.start",
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-06",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-05T15:00:00.000Z"
+      }
+    },
+    {
+      "name": "the raw CEL value of days_before(trip.start, 14) keeps the trip's zone",
+      "op": "eval",
+      "expr": "days_before(trip.start, 14)",
+      "expected": {
+        "type": "date",
+        "wall": "2026-10-23",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-10-22T15:00:00.000Z"
+      }
+    },
+    {
+      "name": "days_before(trip.start, 14) < now compares instants: not yet due",
+      "op": "eval",
+      "expr": "days_before(trip.start, 14) < now",
+      "expected": false
+    },
+    {
+      "name": "today < trip.start compares wall-clock dates",
+      "op": "eval",
+      "expr": "today < trip.start",
+      "expected": true
+    }
+  ]
+}

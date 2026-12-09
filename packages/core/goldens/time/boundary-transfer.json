@@ -1,0 +1,221 @@
+{
+  "description": "A boundary day between two Legs of different UTC offsets (Asia/Tokyo +09:00 departing, Asia/Manila +08:00 arriving, both on 2026-11-09), with a transfer Event whose at is a local-datetime (DESIGN §5.5; residue C5-03, C5-04, C5-05). The transfer Event is flight.arrive at 14:00 in ph.manila.airport, which has no tz of its own and inherits Asia/Manila through parent: 2026-11-09T06:00:00.000Z. breakfast is in jp.tokyo, not under the arriving Leg, so it is ignored; museum is under it but later.",
+  "context": {
+    "trip": {
+      "id": "2026-11-two-zones",
+      "name": "Two zones",
+      "start": "2026-11-06",
+      "end": "2026-11-20",
+      "legs": [
+        { "location": "jp.tokyo", "from": "2026-11-06", "to": "2026-11-09" },
+        { "location": "ph.manila", "from": "2026-11-09", "to": "2026-11-20" }
+      ]
+    },
+    "locations": {
+      "jp": { "tz": "Asia/Tokyo", "country": "JP" },
+      "jp.tokyo": { "parent": "jp" },
+      "ph": { "tz": "Asia/Manila", "country": "PH" },
+      "ph.manila": { "parent": "ph" },
+      "ph.manila.airport": { "parent": "ph.manila" }
+    },
+    "scheduled": {
+      "breakfast": { "at": "2026-11-09T08:00", "location": "jp.tokyo" },
+      "flight.arrive": { "at": "2026-11-09T14:00", "location": "ph.manila.airport" },
+      "museum": { "at": "2026-11-09T18:00", "location": "ph.manila" }
+    },
+    "deviceZone": "America/Los_Angeles"
+  },
+  "now": "2026-11-01T00:00:00.000Z",
+  "cases": [
+    {
+      "name": "one minute before the transfer reads in the departing Leg's zone",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-09T13:59",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-09T13:59",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-09T04:59:00.000Z"
+      }
+    },
+    {
+      "name": "exactly at the transfer reads in the arriving Leg's zone",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-09T14:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-09T14:00",
+        "zone": "Asia/Manila",
+        "instant": "2026-11-09T06:00:00.000Z"
+      }
+    },
+    {
+      "name": "after the transfer, a time that read in Tokyo would fall before it, reads in Manila",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-09T14:30",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-09T14:30",
+        "zone": "Asia/Manila",
+        "instant": "2026-11-09T06:30:00.000Z"
+      }
+    },
+    {
+      "name": "late on the boundary day reads in the arriving Leg's zone",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-09T20:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-09T20:00",
+        "zone": "Asia/Manila",
+        "instant": "2026-11-09T12:00:00.000Z"
+      }
+    },
+    {
+      "name": "a date-only value on the boundary day uses the departing Leg",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-09",
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-09",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-08T15:00:00.000Z"
+      }
+    },
+    {
+      "name": "the day before the boundary is covered by the first Leg only",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-08T12:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-08T12:00",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-08T03:00:00.000Z"
+      }
+    },
+    {
+      "name": "the day after the boundary is covered by the second Leg only",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-10T12:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-10T12:00",
+        "zone": "Asia/Manila",
+        "instant": "2026-11-10T04:00:00.000Z"
+      }
+    },
+    {
+      "name": "the last Leg's to date is covered (inclusive)",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-20T12:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-20T12:00",
+        "zone": "Asia/Manila",
+        "instant": "2026-11-20T04:00:00.000Z"
+      }
+    },
+    {
+      "name": "a date before every Leg falls to the first Leg",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-01T12:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-01T12:00",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-01T03:00:00.000Z"
+      }
+    },
+    {
+      "name": "a date after every Leg falls to the first Leg",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-25T12:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-25T12:00",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-25T03:00:00.000Z"
+      }
+    },
+    {
+      "name": "a value with its own location uses that location's zone before the transfer",
+      "op": "read",
+      "owner": { "kind": "place", "location": "ph.manila" },
+      "text": "2026-11-09T09:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-09T09:00",
+        "zone": "Asia/Manila",
+        "instant": "2026-11-09T01:00:00.000Z"
+      }
+    },
+    {
+      "name": "a value with its own location uses that location's zone after the transfer",
+      "op": "read",
+      "owner": { "kind": "place", "location": "jp.tokyo" },
+      "text": "2026-11-09T20:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-09T20:00",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-09T11:00:00.000Z"
+      }
+    },
+    {
+      "name": "a where list uses its first entry",
+      "op": "read",
+      "owner": { "kind": "place", "location": ["ph.manila.airport", "jp.tokyo"] },
+      "text": "2026-11-09T09:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-09T09:00",
+        "zone": "Asia/Manila",
+        "instant": "2026-11-09T01:00:00.000Z"
+      }
+    },
+    {
+      "name": "a no-place value reads in the device's zone, whatever the Legs say",
+      "op": "read",
+      "owner": { "kind": "none" },
+      "text": "2026-11-09T14:30",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-09T14:30",
+        "zone": "America/Los_Angeles",
+        "instant": "2026-11-09T22:30:00.000Z"
+      }
+    },
+    {
+      "name": "trip.start is zoned by the place chain: the first Leg",
+      "op": "eval",
+      "expr": "trip.start",
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-06",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-05T15:00:00.000Z"
+      }
+    },
+    {
+      "name": "trip.end is zoned by the place chain: the Leg covering it",
+      "op": "eval",
+      "expr": "trip.end",
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-20",
+        "zone": "Asia/Manila",
+        "instant": "2026-11-19T16:00:00.000Z"
+      }
+    }
+  ]
+}

@@ -1,6 +1,9 @@
 /** Package identity for `@trip/core`. */
 export const packageName = '@trip/core';
 
+export { CEL_TABLE, CelTrip, createEvaluator } from './cel.js';
+export type { CelHost, CelScope, CheckResult, Evaluator } from './cel.js';
+export { findCelFindings } from './cel-check.js';
 export { lintSchemaDialect } from './dialect.js';
 export type { DialectFinding } from './dialect.js';
 export { FORMAT_NAMES } from './formats.js';
@@ -54,6 +57,17 @@ export type {
   SourceEntry,
   SourceFactory,
 } from './sources.js';
+export {
+  LocalDate,
+  LocalDateTime,
+  TimeError,
+  daysAfter,
+  daysBefore,
+  describeTime,
+  localDateAt,
+  toInstant,
+} from './time.js';
+export type { ResolvedTime, TimeValue } from './time.js';
 export { createAjv, lintSchemas, validateDocuments } from './validator.js';
 export type {
   Check,
@@ -63,3 +77,5 @@ export type {
   Findings,
   SchemaFile,
 } from './validator.js';
+export { readTime, resolveDue, zoneFor } from './zones.js';
+export type { Owner, TimeContext } from './zones.js';

@@ -17,20 +17,27 @@
   "additionalProperties": {
     "type": "object",
     "properties": {
-      "text": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/cel" }] },
-      "due": { "$ref": "#/$defs/cel" },
+      "text": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/celString" }] },
+      "due": { "$ref": "#/$defs/celTime" },
       "repeat": { "type": "string" },
       "window": { "type": "object" },
       "where": { "type": "array", "items": { "type": "string", "x-ref": "locations" } },
       "priority": { "type": "number" },
-      "when": { "type": "string" },
+      "when": { "type": "string", "x-cel": "bool" },
       "tags": { "type": "array", "items": { "type": "string" } }
     }
   },
   "$defs": {
-    "cel": {
+    "celTime": {
       "type": "object",
-      "properties": { "cel": { "type": "string" } },
+      "properties": {
+        "cel": { "type": "string", "x-cel": "LocalDate|LocalDateTime|google.protobuf.Timestamp" }
+      },
+      "required": ["cel"]
+    },
+    "celString": {
+      "type": "object",
+      "properties": { "cel": { "type": "string", "x-cel": "string" } },
       "required": ["cel"]
     }
   }

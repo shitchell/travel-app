@@ -99,6 +99,91 @@ describe('validateDocuments over the fixtures', () => {
     );
   });
 
+  describe('time fields take a date, local-datetime or instant shape (design:D54)', () => {
+    const calendar = (entry: Record<string, unknown>): Record<string, DataDocument> => ({
+      'calendar/2026.json': {
+        ok: true,
+        value: { $schema: 'urn:trip:schema:calendar', 'harbor-tour': entry },
+      },
+    });
+    const tripTask = (due: unknown): Record<string, DataDocument> => ({
+      'trips/2026-11-harbor-visit.json': {
+        ok: true,
+        value: {
+          $schema: 'urn:trip:schema:trips',
+          '2026-11-harbor-visit': {
+            start: '2026-11-06',
+            end: '2026-11-12',
+            tasks: [{ id: 'pack', due }],
+          },
+        },
+      },
+    });
+    const GOOD = [
+      '2026-11-09',
+      '2026-11-09T14:00',
+      '2026-11-09T06:00Z',
+      '2026-11-09T06:00:30+08:00',
+      '2026-11-09T06:00:00.000Z',
+      '2026-11-09T06:00:00.123456789-05:00',
+    ];
+    // Out of range: hour 24, second 60, month 13, offset +24:00, day 32 (CR2-1).
+    const OUT_OF_RANGE = [
+      '2026-11-09T24:00',
+      '2026-11-09T06:00:60Z',
+      '2026-13-01',
+      '2026-11-09T06:00+24:00',
+      '2026-11-32',
+    ];
+    const BAD = [
+      '2026-11-09 14:00',
+      'tomorrow',
+      '2026-11-09T14',
+      '2026-11-09T06:00:00.Z',
+      '',
+      ...OUT_OF_RANGE,
+    ];
+
+    it.each(GOOD)('calendar at and end %j: no errors', (value) => {
+      expect(validateDocuments(schemas(), calendar({ at: value, end: value })).errors).toEqual([]);
+    });
+
+    it.each(BAD)('calendar at %j: a data error at /harbor-tour/at', (value) => {
+      const { errors } = validateDocuments(schemas(), calendar({ at: value }));
+      expect(errors).toEqual([expect.objectContaining({ check: 'data', path: '/harbor-tour/at' })]);
+    });
+
+    it('calendar end "2026-11-09 16:00": a data error at /harbor-tour/end', () => {
+      const { errors } = validateDocuments(
+        schemas(),
+        calendar({ at: '2026-11-09T14:00', end: '2026-11-09 16:00' }),
+      );
+      expect(errors).toEqual([
+        expect.objectContaining({ check: 'data', path: '/harbor-tour/end' }),
+      ]);
+    });
+
+    it.each(GOOD)('a trip Task due %j: no errors', (value) => {
+      expect(validateDocuments(schemas(), tripTask(value)).errors).toEqual([]);
+    });
+
+    it.each(OUT_OF_RANGE)('a trip Task due %j is a data error', (value) => {
+      expect(validateDocuments(schemas(), tripTask(value)).errors.length).toBeGreaterThan(0);
+    });
+
+    it('a trip Task due {cel} is still accepted', () => {
+      const due = { cel: 'days_before(trip.start, 14)' };
+      expect(validateDocuments(schemas(), tripTask(due)).errors).toEqual([]);
+    });
+
+    it('a trip Task due "2026-11-09 14:00" is a data error', () => {
+      const { errors } = validateDocuments(schemas(), tripTask('2026-11-09 14:00'));
+      expect(errors.length).toBeGreaterThan(0);
+      for (const e of errors) expect(e).toMatchObject({ check: 'data' });
+      expect(errors.map((e) => e.path)).toContain('/2026-11-harbor-visit/tasks/0/due');
+    });
+  });
+
   it('reports a file that is not JSON, and a schema that does not compile, as errors', () => {
     const bad: SchemaFile = {
       file: 'broken.json',
