@@ -181,3 +181,48 @@ force-stop com.android.chrome`, WebAPK launched, the trip list read over CDP plu
 - **Proposed Decision**: a generic static manifest from `vite-plugin-pwa`'s `manifest` option
   (name and short name "Trip", generic 192 and 512 icons, `start_url` `./`, `display:
 standalone`); C16 replaces it with the config-generated one.
+
+## C11-13 · Calls made while building, and review rounds 1-2 amendments — medium
+
+Review finding ids: durability lens 1-5, test-validity lens TV-01..TV-04, round 2 R2-01..R2-02.
+
+- **Amends C11-04 (implementer's call, accepted)**: the worker is built as a classic script
+  (`rollupFormat: 'iife'`); the precache covers the shell's js, css and html plus the manifest and
+  its icons. **Durability finding 4**: the boundary check also validates each overlay's shape
+  (`foldedThrough` a string map, `quarantine` `{ops, lines}`, each tail entry `{from: integer ≥ 0,
+lines: string[]}`), and a stored bundle whose first paint throws no longer blocks the refresh.
+  **Durability finding 5**: the swap is a compare-and-swap on the `etag` the fetch was sent with
+  (a newer bundle another tab stored first is never replaced by an older one).
+- **Amends C11-06 (durability finding 1)**: `enqueue` stamps with `hlcObserve` against the
+  field's last HLC (the combined view's clock: bundle `state/clock.json`, tail and outbox), not
+  `hlcTick` alone, as the CLI's `trip set` does, so a slow device clock can't lose a newer edit to
+  LWW. **(Durability findings 2, 3)**: with no Background Sync (`requestSync` reports
+  `unsupported`) an online enqueue flushes from the page at once, else on the next `online`; and at
+  every start, and after `source.set`/`token.set`, undelivered ops get a sync registration again
+  (or that fallback). Page and worker flushes stay serial under the one Web Lock.
+- **Amends C11-07 and the plan's "flush on reconnect" (Q31; TV-01)**: Background Sync is
+  disabled in Playwright's headless shell (`sync.register` rejects), so the journeys open a
+  persistent context on full Chromium (`channel: 'chromium'`, a temporary profile per session),
+  where it is enabled. There Chromium fires the pending sync **by itself** when `online` is
+  called, and the journey asserts the tag was registered, that the one PUT came from the service
+  worker, and that no page request was sent. The CDP trigger (`fireSync`, D-14) is proven
+  separately: with the page holding the flush lock, `fireSync` makes the worker's flush wait on
+  it. Offline, a CDP-dispatched sync runs no handler (seen in Chromium and on the emulator).
+  Deviation: the reconnect flush is the browser's own Background Sync, not the CDP event; that is
+  the stronger evidence, and the CDP event would race it.
+- **Amends C11-11 (implementer's calls; TV-02, TV-04)**: the suite waits for the page to report
+  `navigator.onLine === false` before enqueuing (`adb reverse` survives airplane mode, so an op
+  enqueued before Chrome notices goes straight out); it checks the sync registration holds
+  `outbox`, sends the app to the background (`input keyevent HOME`) before airplane mode goes
+  off, and checks over CDP (a browser-level Network watcher) that the PUT came from the service
+  worker; setup uninstalls any `org.chromium.webapk.*` left by a cut-short run, and cleanup
+  uninstalls before the CDP clear. Chrome's menu button may read "Update available. More
+  options", so the menu match isn't anchored. The WebAPK package name changes per install.
+- **Implementation calls (accepted)**: the icons are drawn as PNGs at build time (no binary in the
+  repo); the genericness gate's `identifiers.txt` allows `i@izs.me`, a public npm author address
+  that pnpm copies into the lockfile from glob 11's deprecation notice (pulled in by
+  `workbox-build`); the alternative was a version override of a transitive dependency.
+- **Open (R2-02, minor, deferred)**: setup's leftover uninstall removes every
+  `org.chromium.webapk.*` on `trip-main`, not only this suite's (`localhost:<port>`) ones. No other
+  WebAPK lives on `trip-main` in v0.1; narrow it to the suite's own start URL when another device
+  suite installs one (C12's device adapters, or the pre-tag suite).
