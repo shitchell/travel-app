@@ -120,18 +120,30 @@ function modelRoles(s: Scope, model: string | undefined): string[] {
   return Array.isArray(roles) ? roles.filter((r): r is string => typeof r === 'string') : [];
 }
 
-/** A role or model entity as an item; a model alone goes under its first role (C6-04). */
+/**
+ * A role or model entity as an item; a model alone goes under its first role (C6-04). A model
+ * with no roles is a warning `model-no-roles` at `at`, the relation naming it (review round 1).
+ */
 function entityItem(
   s: Scope,
   e: Entity,
   qty: number,
   via: Via,
+  at: Where,
 ): Omit<ItemSlot, 'kind' | 'at'> | undefined {
   if (e.kind !== 'role' && e.kind !== 'model') return undefined;
   const named = own(e.raw, 'model');
   const model = typeof named === 'string' ? named : undefined;
   const role = e.kind === 'role' ? e.id : modelRoles(s, model)[0];
-  if (role === undefined) return undefined;
+  if (role === undefined) {
+    s.warnings.push({
+      check: 'resolve',
+      code: 'model-no-roles',
+      ...at,
+      message: `model ${String(model)} lists no roles, so it can't be packed`,
+    });
+    return undefined;
+  }
   return { role, ...(model === undefined ? {} : { model }), qty, via };
 }
 
@@ -152,6 +164,8 @@ interface ItemPlace {
   at: Where;
   chain: readonly string[];
   oneOf: string | undefined;
+  /** A `one_of` directly inside a `one_of` option: its `at` (review round 1, CR7). */
+  nestedAt?: string;
 }
 
 function flattenKit(
@@ -171,6 +185,18 @@ function flattenKit(
     const at = { file, path: `/${token(kitId)}/items/${String(i)}` };
     flattenItem(f, item, { kitId, index: i, at, chain, oneOf }, out);
   });
+}
+
+/** Whether `kit` is already being flattened on this chain: a `kit-cycle` error at the item. */
+function cycles(s: Scope, p: ItemPlace, kit: string): boolean {
+  if (!p.chain.includes(kit)) return false;
+  s.errors.push({
+    check: 'resolve',
+    code: 'kit-cycle',
+    ...p.at,
+    message: `kit ${kit} is already being flattened here (${[...p.chain, kit].join(' → ')})`,
+  });
+  return true;
 }
 
 function flattenItem(f: Flatten, item: unknown, p: ItemPlace, out: Slot[]): void {
@@ -198,15 +224,7 @@ function flattenItem(f: Flatten, item: unknown, p: ItemPlace, out: Slot[]): void
       exclude('when');
       return;
     }
-    if (p.chain.includes(kit)) {
-      s.errors.push({
-        check: 'resolve',
-        code: 'kit-cycle',
-        ...p.at,
-        message: `kit ${kit} is already being flattened here (${[...p.chain, kit].join(' → ')})`,
-      });
-      return;
-    }
+    if (cycles(s, p, kit)) return;
     flattenKit(f, kit, [...p.chain, kit], p.oneOf, out);
     return;
   }
@@ -234,30 +252,50 @@ function flattenItem(f: Flatten, item: unknown, p: ItemPlace, out: Slot[]): void
   });
 }
 
-/** A relation-form option's slots: its endpoint's entities (C6-03). */
+/**
+ * A relation-form option's slots: its endpoint's entities (C6-03). A kit already on the chain is a
+ * `kit-cycle` at the `one_of` item and is skipped; an entity whose `qty` is 0 is excluded as
+ * `qty-0` (review round 1, CR1, CR8).
+ */
 function relationOption(f: Flatten, entities: readonly Entity[], p: ItemPlace, v: Via, at: Where) {
   const slots: Slot[] = [];
   for (const e of entities) {
     if (e.kind === 'kit') {
-      flattenKit(f, e.id, [...p.chain, e.id], v.oneOf, slots);
+      if (!cycles(f.s, p, e.id)) flattenKit(f, e.id, [...p.chain, e.id], v.oneOf, slots);
       continue;
     }
-    const item = entityItem(f.s, e, evalQty(f.s, own(e.raw, 'qty'), at), v);
+    const qty = evalQty(f.s, own(e.raw, 'qty'), at);
+    if (qty === 0 && (e.kind === 'role' || e.kind === 'model')) {
+      f.excluded.push({
+        kits: [...p.chain],
+        item: e.raw,
+        reason: 'qty-0',
+        ...(v.oneOf === undefined ? {} : { oneOf: v.oneOf }),
+      });
+      continue;
+    }
+    const item = entityItem(f.s, e, qty, v, at);
     if (item !== undefined) slots.push({ kind: 'item', ...item, at });
   }
   return slots;
 }
 
-/** A `one_of` as a choice point (C6-03): list form labelled `0`, `1`, …; relation form by `prefer`. */
+/**
+ * A `one_of` as a choice point (C6-03): list form labelled `0`, `1`, …; relation form by `prefer`.
+ * Its `at` is `<kit>#<item index>`, or for a `one_of` that is itself an option of a `one_of`,
+ * `<parent at>:<option label>/<index within the option>` (review round 1, CR7). A relation form
+ * with no options is a warning `one-of-empty` at the kit item (review round 1, CR9).
+ */
 function choice(f: Flatten, oneOf: unknown, p: ItemPlace): Slot {
-  const at = `${p.kitId}#${String(p.index)}`;
+  const at = p.nestedAt ?? `${p.kitId}#${String(p.index)}`;
   const options: Option[] = [];
   if (Array.isArray(oneOf)) {
     oneOf.forEach((opt: unknown, j) => {
       const label = String(j);
       const slots: Slot[] = [];
       const where = { ...p.at, path: `${p.at.path}/one_of/${String(j)}` };
-      flattenItem(f, opt, { ...p, at: where, oneOf: `${at}:${label}` }, slots);
+      const place = { ...p, at: where, oneOf: `${at}:${label}`, nestedAt: `${at}:${label}/0` };
+      flattenItem(f, opt, place, slots);
       options.push({ label, slots, authored: [opt] });
     });
   } else if (isObject(oneOf)) {
@@ -279,6 +317,14 @@ function choice(f: Flatten, oneOf: unknown, p: ItemPlace): Slot {
         const slots = relationOption(f, entities, p, v, relAt);
         options.push({ label, slots, authored: entities.map((e) => e.raw) });
       }
+    }
+    if (options.length === 0) {
+      f.s.warnings.push({
+        check: 'resolve',
+        code: 'one-of-empty',
+        ...p.at,
+        message: `the one_of over ${String(relId)} has no options, so nothing is packed here`,
+      });
     }
   }
   return { kind: 'choice', at, kits: [...p.chain], options };
@@ -456,6 +502,37 @@ export interface LoadoutResult {
   excluded: Excluded[];
 }
 
+/**
+ * Adds an auto-included item. A model target over an existing `(role, no instance)` entry with no
+ * model adopts the model; over one with a different model it adds nothing and is a warning
+ * `requires-model-conflict` at the relation (review round 1, SF4). Says whether anything grew.
+ */
+function includeItem(s: Scope, packed: Packed, item: Omit<ItemSlot, 'kind' | 'at'>, at: Where) {
+  const i = packed.entries.findIndex((e) => e.role === item.role && e.instance === undefined);
+  const found = packed.entries[i];
+  if (item.model === undefined || found === undefined) return addEntry(packed, item).grew;
+  if (found.model === undefined) {
+    const via = found.via.some((v) => sameVia(v, item.via)) ? found.via : [...found.via, item.via];
+    packed.entries[i] = {
+      role: found.role,
+      model: item.model,
+      qty: Math.max(found.qty, item.qty),
+      via,
+    };
+    return true;
+  }
+  if (found.model !== item.model) {
+    s.warnings.push({
+      check: 'resolve',
+      code: 'requires-model-conflict',
+      ...at,
+      message: `${item.role} is packed as ${found.model}, not the required ${item.model}`,
+    });
+    return false;
+  }
+  return addEntry(packed, item).grew;
+}
+
 /** Step 3 (pinned items 2, 9): passes in relation ID order until one adds nothing. */
 function autoInclude(s: Scope, packed: Packed, reqs: readonly Requirement[]): Set<string> {
   const added = new Set<string>();
@@ -464,9 +541,10 @@ function autoInclude(s: Scope, packed: Packed, reqs: readonly Requirement[]): Se
     for (const r of reqs) {
       if (r.strength !== 'hard' || !r.autoInclude || !roleTargets(r.target)) continue;
       if (!active(s, packed, r) || met(s, packed, r)) continue;
+      const at = { file: fileOf(s.load, 'relations', r.id), path: `/${token(r.id)}` };
       r.target.forEach((e, i) => {
-        const item = entityItem(s, e, r.need[i] ?? 1, { requires: r.id });
-        if (item !== undefined && addEntry(packed, item).grew) {
+        const item = entityItem(s, e, r.need[i] ?? 1, { requires: r.id }, at);
+        if (item !== undefined && includeItem(s, packed, item, at)) {
           changed = true;
           added.add(r.id);
         }

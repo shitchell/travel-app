@@ -49,6 +49,12 @@ amended/`off` triggered Task; the `repeat` checks in `trip validate`).
   rule when a clean option exists, and avoids an unrelated unmet Requirement forcing the first
   option.
 - **Cost if wrong**: a different option is packed; seen in the `one_of` goldens.
+- **Amended (review round 1, CR7, CR9)**: a choice point's `at` is `<kit>#<item index>`; a
+  `one_of` that is itself an option of a `one_of` has `at` `<parent at>:<parent option
+label>/<index within the option>` (e.g. `power#0:0/0`), and its options' `oneOf` labels on vias
+  and exclusions use that `at`. A relation-form `one_of` with no options (the relation type lacks
+  `one-of-source`, no `prefer` label matches, `prefer: []`) is a warning `one-of-empty` at the kit
+  item's path and records no OneOfPick.
 
 ## C6-04 · When a Requirement is active and when it is met — medium
 
@@ -63,6 +69,12 @@ amended/`off` triggered Task; the `repeat` checks in `trip validate`).
 - **Rationale (Claude's)**: DESIGN §3.4 and §5.2 ("a role or model in the Loadout"; "the from role
   (or a model filling it)") applied to every source kind.
 - **Cost if wrong**: a Requirement switches on or off differently.
+- **Amended (review round 1, SF4, CR10)**: when a hard Requirement auto-includes a model target
+  and an entry `(role, no instance)` for that model's role exists with no model, the entry adopts
+  the model (met; `autoIncluded: true`; the `requires` via appended); if it has a different model,
+  the Requirement stays unmet, no via is appended, and a warning `requires-model-conflict` is
+  reported at `/<relation id>`. A model with no `roles` as a requirement target or a relation-form
+  option entity is a warning `model-no-roles` at `/<relation id>`.
 
 ## C6-05 · The Loadout's entries, dedupe, `qty` and exclusions — medium
 
@@ -77,6 +89,12 @@ amended/`off` triggered Task; the `repeat` checks in `trip validate`).
   `kit-cycle` and the cyclic reference is skipped. Refs: `design:D20`, `design:D11`.
 - **Rationale (Claude's)**: one phone listed by two kits is one phone; summing would double it.
 - **Cost if wrong**: quantities or the not-packed history change.
+- **Amended (review round 1, CR1, CR8, SF5)**: a relation-form `one_of` endpoint naming a kit
+  already on the chain is the same `kit-cycle` error (path: the `one_of` item,
+  `/<kit>/items/<i>`) and is skipped. A relation-form entity whose `qty` is 0 is excluded as
+  `qty-0`, as the list form is, and activates nothing. Kit cycles are found while flattening a
+  trip's kits; a cycle in a kit no trip uses is left to DESIGN §9's graph pass (review round 1,
+  SF5, accepted).
 
 ## C6-06 · Relation types reach the resolver as data, with a built-in table — medium
 
@@ -112,6 +130,20 @@ template}`; several Relations to one template give one Task listing them all in 
 - **Rationale (Claude's)**: D44 gives every combination one meaning; these fill in order, field
   precedence and the shape of the result.
 - **Cost if wrong**: a Task's text or due comes from a different layer, or the list order changes.
+- **Amended (review round 1, SF1, CR2, CR3, CR4, CR6)**: (1) a `triggers` whose `to` is a list
+  inserts every task entity of it; a `consumes` whose `to` is a list inserts a restock Task for
+  each role entity (`restock-target` if any entity isn't a role). (2) Before the preset merge, the
+  resolver gives every Task entry with a `template` and no `id`, in every layer's `tasks`,
+  `tasks=`, `tasks+`, `+tasks`, `tasks*`, `tasks-` and `tasks@`, `id: <template>`, so the merge
+  can key it; the merged `trip.tasks` shows that `id`. A layer whose merge still fails is reported
+  and skipped (the other presets still apply); the trip's own layer then applies its plain keys
+  only, so the merged trip never carries an operator key. (3) An entry naming an inserted Task by
+  `id` alone (`{"id": "refill.rinse", "amends": true}`) is not a `task-id-clash`; see C6-08.
+  (4) `off` wins for an inserted id whatever the order: the Task is absent from `tasks` and
+  appears once in `tasksOff`; later entries for it (a listing, a repeated `amends`/`off`) are inert
+  and are not `amends-untriggered`. (5) An id listed twice is an error `task-duplicate-id` at the
+  second entry; the second listing is merged over the first (fields replace) and the id appears
+  once.
 
 ## C6-08 · The validator rules the resolver reports — medium
 
@@ -127,6 +159,17 @@ template}`; several Relations to one template give one Task listing them all in 
 - **Rationale (Claude's)**: DESIGN states each as a validator rule on data only the resolver sees
   whole; one resolver (D79) means the validator runs it rather than re-deriving.
 - **Cost if wrong**: a finding moves between error and warning, or its path changes.
+- **Amended (review round 1)**: `task-id-clash` fires only when the explicit `id` names a
+  template different from the one the entry ends up using (its own `template`, else the inserted
+  Task's under that id); an id equal to an inserted Task's id is never a clash (SF1). New codes,
+  check `resolve`: errors `task-duplicate-id` (C6-07), `due-unreadable` (a literal `due` that
+  can't be read, e.g. in a zone `Intl` rejects, at the Task's `/due`; an impossible day stays
+  `impossible-date` only), `unknown-zone` (from `findResolveFindings`: a location `tz` `Intl`
+  rejects, at the location's file and `/<location id>/tz`), `internal` (an unexpected exception
+  while resolving a trip, at the trip's file and `/<trip id>`, the trip given with no Loadout or
+  Tasks; `resolveTrip` never throws on data); warnings `one-of-empty` (C6-03),
+  `model-no-roles` and `requires-model-conflict` (C6-04). A merge error in a preset is reported
+  at the preset's file and `/<preset id>…` (CR2, CR5, CR6, CR9, CR10, SF4).
 
 ## C6-09 · The `repeat` checks: the `CH1` subset and an authored `UNTIL` — medium
 
@@ -145,6 +188,11 @@ template}`; several Relations to one template give one Task listing them all in 
   that day"; RFC 5545 names are case-insensitive. The validator has no device zone, so a no-place
   Task's UTC `UNTIL` uses the trip's own end instant.
 - **Cost if wrong**: a rule accepted here fails phase 2's expansion, or the reverse.
+- **Amended (review round 1, SF3, CR5)**: for a Task with a non-empty `where`, a UTC `UNTIL` is
+  bounded by `trip.end` 23:59:59 in the zone of that Task's place chain
+  (`zoneFor(ctx, {kind: 'place', location: where}, trip.end)`), DESIGN §5.2's series zone; a Task
+  without `where` keeps the trip's end-date zone. A zone `Intl` rejects gives no `repeat` finding;
+  it is reported once as `unknown-zone` (C6-08), never thrown.
 
 ## C6-10 · The derived trip fields (D11) and the CEL `Trip` type — medium
 
@@ -216,3 +264,12 @@ template}`; several Relations to one template give one Task listing them all in 
   effect in C6. Refs: `design:D42`, `design:D51`.
 - **Rationale (Claude's)**: the plan's deliverable and DESIGN §21's phase split.
 - **Cost if wrong**: a phase-2 chunk adds the effect.
+
+## C6-16 · Visit and Activity `at` values are not shape-checked yet — low
+
+- **Proposed Decision**: A visit's and an Activity's `at` are still not shape-checked (C5-16):
+  `last_visit` skips a visit `at` it can't parse; the visits chunk adds the check (review round 1,
+  SF6, deferred). Refs: `design:D11`.
+- **Rationale (Claude's)**: C6 only reads visits for `visit_count` and `last_visit`; the
+  collection's own checks belong with the chunk that writes visits.
+- **Cost if wrong**: a malformed visit `at` silently doesn't count for `last_visit` until then.

@@ -14,14 +14,24 @@
         "kits": ["base"],
         "tasks": [
           {
+            "id": "refill.rinse",
             "template": "refill.rinse",
             "amends": true,
             "text": "Refill the rinse bottle at the sink"
           },
-          { "template": "check.rinse", "amends": true, "off": true },
-          { "template": "water.plants", "amends": true, "text": "Water the plants twice" },
-          { "template": "pack.snacks" },
-          { "template": "charge.phone", "text": "Charge the phone overnight" },
+          { "id": "check.rinse", "template": "check.rinse", "amends": true, "off": true },
+          {
+            "id": "water.plants",
+            "template": "water.plants",
+            "amends": true,
+            "text": "Water the plants twice"
+          },
+          { "id": "pack.snacks", "template": "pack.snacks" },
+          {
+            "id": "charge.phone",
+            "template": "charge.phone",
+            "text": "Charge the phone overnight"
+          },
           {
             "id": "restock.camera.battery",
             "amends": true,
@@ -119,6 +129,7 @@
         "kits": ["light"],
         "tasks": [
           {
+            "id": "refill.rinse",
             "template": "refill.rinse",
             "amends": true,
             "text": "Refill the rinse bottle at the sink"

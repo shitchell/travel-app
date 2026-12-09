@@ -10,6 +10,7 @@ import {
   evalCel,
   evalWhen,
   fileOf,
+  impossibleDay,
   isObject,
   own,
   relationsWith,
@@ -19,7 +20,6 @@ import type { Obj, Scope, Where } from './resolve-common.js';
 import { present } from './resolve-loadout.js';
 import type { Packed } from './resolve-loadout.js';
 import type { ResolvedTime } from './time.js';
-import { TimeError } from './time.js';
 import { resolveDue, zoneFor } from './zones.js';
 import type { Owner } from './zones.js';
 
@@ -111,13 +111,16 @@ function insert(s: Scope, packed: Packed): Map<string, Draft> {
       });
       continue;
     }
+    // A list `to` inserts every task entity of it (review round 1, CR4).
     const target = endpoint(own(rel, 'to'));
-    const task = Array.isArray(target) ? target.find((e) => e.kind === 'task') : undefined;
-    if (!Array.isArray(source) || task === undefined) continue;
+    const tasks = Array.isArray(target) ? target.filter((e) => e.kind === 'task') : [];
+    if (!Array.isArray(source) || tasks.length === 0) continue;
     if (!present(s, packed, source) || !evalWhen(s, own(rel, 'when'), at)) continue;
-    const d = inserted.get(task.id) ?? draft(s, task.id, task.id, 'triggered');
-    addBy(d, id);
-    inserted.set(task.id, d);
+    for (const task of tasks) {
+      const d = inserted.get(task.id) ?? draft(s, task.id, task.id, 'triggered');
+      addBy(d, id);
+      inserted.set(task.id, d);
+    }
   }
   for (const id of relationsWith(s, 'restock-task')) {
     const rel = s.relations[id];
@@ -125,24 +128,25 @@ function insert(s: Scope, packed: Packed): Map<string, Draft> {
     const source = endpoint(own(rel, 'from'));
     if (!Array.isArray(source) || !present(s, packed, source)) continue;
     if (!evalWhen(s, own(rel, 'when'), at)) continue;
+    // Each role entity of a list `to` gets its restock Task (review round 1, CR4).
     const target = endpoint(own(rel, 'to'));
-    const role = Array.isArray(target) && target.length === 1 ? target[0] : undefined;
-    if (role?.kind !== 'role') {
+    if (!Array.isArray(target) || target.some((e) => e.kind !== 'role')) {
       s.warnings.push({
         check: 'resolve',
         code: 'restock-target',
         ...at,
         message: `${id}: a restock Task needs a role as the consumes target`,
       });
-      continue;
     }
-    const taskId = `restock.${role.id}`;
-    const template = templateOf(s, taskId) === undefined ? 'restock' : taskId;
-    const d = inserted.get(taskId) ?? draft(s, taskId, template, 'restock');
-    const record = Object.hasOwn(s.roles, role.id) ? s.roles[role.id] : undefined;
-    d.role = { ...(isObject(record) ? record : {}), id: role.id };
-    addBy(d, id);
-    inserted.set(taskId, d);
+    for (const role of Array.isArray(target) ? target.filter((e) => e.kind === 'role') : []) {
+      const taskId = `restock.${role.id}`;
+      const template = templateOf(s, taskId) === undefined ? 'restock' : taskId;
+      const d = inserted.get(taskId) ?? draft(s, taskId, template, 'restock');
+      const record = Object.hasOwn(s.roles, role.id) ? s.roles[role.id] : undefined;
+      d.role = { ...(isObject(record) ? record : {}), id: role.id };
+      addBy(d, id);
+      inserted.set(taskId, d);
+    }
   }
   return inserted;
 }
@@ -181,9 +185,20 @@ function evalDue(s: Scope, v: unknown, where: unknown, at: Where, vars: Vars) {
     const due = { due: v, where: placeList(where) };
     return resolveDue(s.ctx, due, s.evaluator, s.nowMs, vars) ?? null;
   } catch (err) {
-    // An unreadable literal (an impossible day) is findResolveFindings' impossible-date (pinned
-    // item 13); a CEL due that fails is cel-eval.
-    if (typeof v === 'string' && err instanceof TimeError) return null;
+    // An impossible day is findResolveFindings' impossible-date (pinned item 13); any other
+    // literal that can't be read (a zone Intl rejects, say) is due-unreadable (review round 1,
+    // CR5); a CEL due that fails is cel-eval.
+    if (typeof v === 'string') {
+      if (!impossibleDay(v)) {
+        s.errors.push({
+          check: 'resolve',
+          code: 'due-unreadable',
+          ...at,
+          message: `the due ${JSON.stringify(v)} can't be read: ${err instanceof Error ? err.message : String(err)}`,
+        });
+      }
+      return null;
+    }
     s.errors.push({
       check: 'resolve',
       code: 'cel-eval',
@@ -212,31 +227,40 @@ function finish(s: Scope, d: Draft): ResolvedTask {
   return out;
 }
 
-interface TripEnd {
-  date: string;
-  zone: string;
-}
-
-/** A resolved Task's `repeat` findings (C6-09; pinned item 13). */
-function repeatFindings(s: Scope, d: Draft, end: TripEnd, listingAt?: Where): void {
+/**
+ * A resolved Task's `repeat` findings (C6-09; pinned item 13). `repeat-unsupported` only for a
+ * rule from the trip's own list (a template's is reported once, by findResolveFindings). A UTC
+ * `UNTIL` is bounded by `trip.end` 23:59:59 in the zone of the Task's `where` chain, or of the
+ * trip's end date without a `where` (review round 1, SF3). A zone Intl rejects gives no finding
+ * here; findResolveFindings reports it as `unknown-zone` (review round 1, CR5).
+ */
+function repeatFindings(s: Scope, d: Draft, file: string): void {
   const rule = d.fields['repeat'];
   const at = d.from['repeat'];
   if (typeof rule !== 'string' || at === undefined) return;
-  const fromListing = listingAt !== undefined && at.path.startsWith(`${listingAt.path}/`);
+  const fromTrip = at.file === file && at.path.startsWith(`/${token(s.tripId)}/tasks/`);
   const check = checkRepeat(rule);
   if (!check.ok) {
-    // A template's own rule is reported once, by findResolveFindings.
-    if (fromListing) {
+    if (fromTrip) {
       s.errors.push({ check: 'repeat', code: 'repeat-unsupported', ...at, message: check.message });
     }
     return;
   }
-  if (untilAfterEnd(rule, end.date, end.zone)) {
+  const end = s.ctx.trip.end;
+  const where = placeList(d.fields['where']);
+  const owner: Owner = where.length > 0 ? { kind: 'place', location: where } : { kind: 'place' };
+  let after: boolean;
+  try {
+    after = untilAfterEnd(rule, end, zoneFor(s.ctx, owner, end));
+  } catch {
+    return;
+  }
+  if (after) {
     s.errors.push({
       check: 'repeat',
       code: 'repeat-until-after-trip',
       ...at,
-      message: `the repeat's UNTIL is after the trip's end (${end.date} 23:59:59)`,
+      message: `the repeat's UNTIL is after the trip's end (${end} 23:59:59)`,
     });
   }
 }
@@ -246,13 +270,17 @@ export interface TasksResult {
   tasksOff: TaskOff[];
 }
 
-/** The trip's Tasks (C6-07): `tasks` is the merged trip's list, `file` the trip's file. */
+/**
+ * The trip's Tasks (C6-07): `tasks` is the merged trip's list, `file` the trip's file. Review
+ * round 1: an id-only entry over an inserted Task is never a `task-id-clash` (SF1); `off` wins for
+ * an inserted id whatever the order, and later entries for it are inert (CR3); an id listed twice
+ * is `task-duplicate-id` at the second listing, which is merged over the first (CR6).
+ */
 export function assembleTasks(s: Scope, packed: Packed, tasks: unknown, file: string): TasksResult {
   const inserted = insert(s, packed);
-  const listed: { d: Draft; at: Where }[] = [];
+  const listed = new Map<string, Draft>();
+  const offIds = new Set<string>();
   const tasksOff: TaskOff[] = [];
-  const end = { date: s.ctx.trip.end, zone: zoneFor(s.ctx, { kind: 'place' }, s.ctx.trip.end) };
-  const listedIds = new Set<string>();
 
   (Array.isArray(tasks) ? tasks : []).forEach((entry: unknown, i) => {
     if (!isObject(entry)) return;
@@ -273,13 +301,21 @@ export function assembleTasks(s: Scope, packed: Packed, tasks: unknown, file: st
       fail('off-without-amends', `${id}: off needs amends: true; the entry is ignored`);
       return;
     }
-    if (explicit !== undefined && explicit !== template && templateOf(s, explicit) !== undefined) {
+    const ins = inserted.get(id);
+    // The entry's template is its own, else the inserted Task's; an id an inserted Task has is
+    // never a clash.
+    if (
+      explicit !== undefined &&
+      ins === undefined &&
+      explicit !== template &&
+      templateOf(s, explicit) !== undefined
+    ) {
       fail('task-id-clash', `${explicit} is another Task template's ID`);
     }
-    const ins = inserted.get(id);
     if (template === 'restock' && ins?.source !== 'restock') {
       fail('restock-unrelated', `${id} lists the restock template with no consumes behind it`);
     }
+    if (ins !== undefined && offIds.has(id)) return;
     if (amends) {
       if (ins === undefined) {
         s.warnings.push({
@@ -292,31 +328,35 @@ export function assembleTasks(s: Scope, packed: Packed, tasks: unknown, file: st
       }
       layer(ins, entry, fieldAt);
       ins.amended = true;
-      repeatFindings(s, ins, end, at);
       if (entry['off'] === true) {
-        inserted.delete(id);
+        offIds.add(id);
+        listed.delete(id);
         tasksOff.push({ id, by: [...(ins.by ?? [])].sort() });
       }
+      return;
+    }
+    const prior = listed.get(id);
+    if (prior !== undefined) {
+      fail('task-duplicate-id', `${id} is listed twice; this listing is merged over the first`);
+      layer(prior, entry, fieldAt);
       return;
     }
     if (ins !== undefined) {
       ins.listed = true;
       layer(ins, entry, fieldAt);
-      listedIds.add(id);
-      listed.push({ d: ins, at });
+      listed.set(id, ins);
       return;
     }
     const d = draft(s, id, template, template === undefined ? 'one-off' : 'listed');
     layer(d, entry, fieldAt);
-    listed.push({ d, at });
+    listed.set(id, d);
   });
 
-  for (const { d, at } of listed) repeatFindings(s, d, end, at);
   const rest = [...inserted.values()]
-    .filter((d) => !listedIds.has(d.id))
+    .filter((d) => !listed.has(d.id) && !offIds.has(d.id))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  for (const d of rest) if (!d.amended) repeatFindings(s, d, end);
-
-  const ordered = [...listed.map((x) => x.d), ...rest];
+  const off = [...inserted.values()].filter((d) => offIds.has(d.id));
+  const ordered = [...listed.values(), ...rest];
+  for (const d of [...ordered, ...off]) repeatFindings(s, d, file);
   return { tasks: ordered.map((d) => finish(s, d)), tasksOff };
 }

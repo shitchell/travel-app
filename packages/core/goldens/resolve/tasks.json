@@ -32,7 +32,7 @@
           { "template": "call.home", "id": "call.home-first" },
           { "template": "call.home", "id": "call.home-second", "text": "Call home again" },
           { "id": "call.home", "text": "Not the template" },
-          { "template": "restock", "text": "Restock by hand" },
+          { "id": "restock", "template": "restock", "text": "Restock by hand" },
           { "text": "No id here" },
           { "id": "skip-this", "text": "Skip this", "off": true },
           { "id": "water-plants", "text": "Water the plants", "repeat": "FREQ=DAILY;BYHOUR=20" },

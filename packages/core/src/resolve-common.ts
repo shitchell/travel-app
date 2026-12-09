@@ -5,6 +5,7 @@
  */
 import type { CelScope, Evaluator } from './cel.js';
 import type { LoadOk } from './loader.js';
+import { isCalendarDate } from './time.js';
 import type { Finding } from './validator.js';
 import type { Owner, TimeContext } from './zones.js';
 
@@ -108,6 +109,15 @@ export interface Scope {
   activities: ReadonlySet<string>;
   errors: Finding[];
   warnings: Finding[];
+}
+
+/** Whether a time literal names an impossible calendar day (`2026-02-30`; C6-14). */
+export function impossibleDay(text: unknown): boolean {
+  if (typeof text !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (m === null) return false;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return month >= 1 && month <= 12 && day >= 1 && day <= 31 && !isCalendarDate(year, month, day);
 }
 
 /** The file a record came from, as `load.files` names it. */

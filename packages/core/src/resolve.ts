@@ -13,13 +13,20 @@ import type { CelHost } from './cel.js';
 import type { LoadOk } from './loader.js';
 import { MergeError, expandPresets, identityFor, merge } from './merge.js';
 import { checkRepeat } from './repeat.js';
-import { BUILTIN_RELATION_TYPES, fileOf, isObject, own, token } from './resolve-common.js';
+import {
+  BUILTIN_RELATION_TYPES,
+  fileOf,
+  impossibleDay,
+  isObject,
+  own,
+  token,
+} from './resolve-common.js';
 import type { Obj, RelationType, Scope } from './resolve-common.js';
 import { buildLoadout } from './resolve-loadout.js';
 import type { Excluded, LoadoutEntry, OneOfPick, RequirementState } from './resolve-loadout.js';
 import { assembleTasks } from './resolve-tasks.js';
 import type { ResolvedTask, TaskOff } from './resolve-tasks.js';
-import { isCalendarDate, parseTime, utcMs } from './time.js';
+import { parseTime, utcMs } from './time.js';
 import type { Finding } from './validator.js';
 import { isUnder, resolvedLocation, tripLocationIds } from './zones.js';
 import type { TimeContext } from './zones.js';
@@ -171,48 +178,91 @@ interface Merged {
   fields: Record<string, string>;
 }
 
-/** The trip with its presets applied, and which layer set each leaf (C6-12). */
+/** The trip-list keys whose entries name Tasks: `tasks` and its merge operators. */
+const TASK_KEYS = ['tasks', 'tasks=', 'tasks+', '+tasks', 'tasks*', 'tasks-', 'tasks@'];
+
+/**
+ * A layer with every Task entry that has a `template` and no `id` given `id: <template>` (DESIGN:
+ * the id defaults to the template), so the merge can key it (review round 1, CR2).
+ */
+function withTaskIds(layer: unknown): unknown {
+  if (!isObject(layer)) return layer;
+  const out: Obj = { ...layer };
+  for (const key of TASK_KEYS) {
+    const list = out[key];
+    if (!Array.isArray(list)) continue;
+    out[key] = list.map((entry: unknown) =>
+      isObject(entry) && typeof entry['template'] === 'string' && !Object.hasOwn(entry, 'id')
+        ? { id: entry['template'], ...entry }
+        : entry,
+    );
+  }
+  return out;
+}
+
+/** A layer's plain keys only, recursively through objects: no merge operator can fail on it. */
+function plainOnly(layer: unknown): unknown {
+  if (!isObject(layer)) return layer;
+  const out: Obj = {};
+  for (const [k, v] of Object.entries(layer)) {
+    if (/^[+]|[-+=*@]$/.test(k)) continue;
+    out[k] = plainOnly(v);
+  }
+  return out;
+}
+
+/**
+ * The trip with its presets applied, and which layer set each leaf (C6-12). A layer whose merge
+ * fails is reported and skipped, so the others still apply; the trip's own layer then applies
+ * its plain keys only, and the result never carries an operator key (review round 1, CR2).
+ */
 function mergeTrip(load: LoadOk, id: string, raw: unknown, errors: Finding[]): Merged {
-  const file = fileOf(load, 'trips', id);
+  const tripFile = fileOf(load, 'trips', id);
   const opts = { identity: identityFor(load.manifest.collections['trips']) };
-  try {
-    const presets = expandPresets(raw, collection(load, 'presets'));
-    const named = [
-      ...presets.map((p) => ({ name: `preset:${p.id}`, layer: p.layer })),
-      { name: 'trip', layer: raw },
-    ];
-    const steps: unknown[] = [{}];
-    let acc: unknown = {};
-    for (const { layer } of named) {
-      acc = merge(acc, layer, opts);
-      steps.push(acc);
-    }
-    const trip = isObject(acc) ? acc : {};
-    const fields: Record<string, string> = {};
-    for (const pointer of leaves(trip).sort()) {
-      named.forEach(({ name }, i) => {
-        if (!same(valueAt(steps[i], pointer), valueAt(steps[i + 1], pointer)))
-          fields[pointer] = name;
-      });
-    }
-    return { trip, layers: named.map((n) => n.name), fields };
-  } catch (err) {
-    if (!(err instanceof MergeError)) throw err;
+  const report = (err: MergeError, file: string, record: string): void => {
     errors.push({
       check: 'resolve',
       code: err.code,
       file,
-      path: `/${token(id)}${err.path}`,
+      path: `/${token(record)}${err.path}`,
       message: err.message,
     });
-    const trip = isObject(raw) ? raw : {};
-    const fields = Object.fromEntries(
-      leaves(trip)
-        .sort()
-        .map((p) => [p, 'trip']),
-    );
-    return { trip, layers: ['trip'], fields };
+  };
+  let presets: { id: string; layer: unknown }[] = [];
+  try {
+    presets = expandPresets(raw, collection(load, 'presets'));
+  } catch (err) {
+    if (!(err instanceof MergeError)) throw err;
+    report(err, tripFile, id);
   }
+  const named = [
+    ...presets.map((p) => ({ name: `preset:${p.id}`, record: p.id, layer: withTaskIds(p.layer) })),
+    { name: 'trip', record: id, layer: withTaskIds(raw) },
+  ];
+  const applied: string[] = [];
+  const steps: unknown[] = [{}];
+  let acc: unknown = {};
+  for (const { name, record, layer } of named) {
+    try {
+      acc = merge(acc, layer, opts);
+    } catch (err) {
+      if (!(err instanceof MergeError)) throw err;
+      const isTrip = name === 'trip';
+      report(err, isTrip ? tripFile : fileOf(load, 'presets', record), record);
+      if (!isTrip) continue;
+      acc = merge(acc, plainOnly(layer), opts);
+    }
+    applied.push(name);
+    steps.push(acc);
+  }
+  const trip = isObject(acc) ? acc : {};
+  const fields: Record<string, string> = {};
+  for (const pointer of leaves(trip).sort()) {
+    applied.forEach((name, i) => {
+      if (!same(valueAt(steps[i], pointer), valueAt(steps[i + 1], pointer))) fields[pointer] = name;
+    });
+  }
+  return { trip, layers: applied, fields };
 }
 
 // ---- one trip ----
@@ -354,12 +404,49 @@ function resolveOne(env: Env, id: string): ResolvedTrip {
   };
 }
 
+/**
+ * `resolveOne`, guarded: no exception from data escapes. An unexpected one gives the trip with no
+ * Loadout or Tasks and one `resolve`/`internal` error naming its message (review round 1, CR5).
+ */
+function resolveSafely(env: Env, id: string): ResolvedTrip {
+  try {
+    return resolveOne(env, id);
+  } catch (err) {
+    return {
+      id,
+      trip: {},
+      derived: {
+        nights: 0,
+        locations: [],
+        countries: [],
+        languages: [],
+        events: [],
+        loadout: [],
+        tasks: [],
+      },
+      explain: { layers: [], fields: {}, oneOf: [], requirements: [], excluded: [], tasksOff: [] },
+      findings: {
+        errors: [
+          {
+            check: 'resolve',
+            code: 'internal',
+            file: fileOf(env.input.load, 'trips', id),
+            path: `/${token(id)}`,
+            message: `resolving ${id} failed: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        ],
+        warnings: [],
+      },
+    };
+  }
+}
+
 /** One trip, resolved (contract "Core API"). */
 export function resolveTrip(input: ResolveInput, tripId: string): ResolvedTrip {
   if (!Object.hasOwn(collection(input.load, 'trips'), tripId)) {
     throw new Error(`there is no trip ${tripId}`);
   }
-  return resolveOne(makeEnv(input), tripId);
+  return resolveSafely(makeEnv(input), tripId);
 }
 
 /** Every trip, resolved with one evaluator, keyed by ID in sorted order. */
@@ -367,20 +454,21 @@ export function resolveTrips(input: ResolveInput): Record<string, ResolvedTrip> 
   const env = makeEnv(input);
   const out: Record<string, ResolvedTrip> = {};
   for (const id of Object.keys(collection(input.load, 'trips')).sort()) {
-    out[id] = resolveOne(env, id);
+    out[id] = resolveSafely(env, id);
   }
   return out;
 }
 
 // ---- trip validate's view (C6-08, C6-09, C6-14) ----
 
-/** Whether a time literal names an impossible calendar day (`2026-02-30`; C6-14). */
-function impossibleDay(text: unknown): boolean {
-  if (typeof text !== 'string') return false;
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
-  if (m === null) return false;
-  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31 && !isCalendarDate(year, month, day);
+/** Whether `Intl` knows the zone. */
+function knownZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -423,6 +511,19 @@ export function findResolveFindings(input: ResolveInput): {
       message: `${value} is not a calendar date`,
     });
   };
+  const locations = collection(load, 'locations');
+  for (const id of Object.keys(locations)) {
+    const tz = own(locations[id], 'tz');
+    if (typeof tz === 'string' && !knownZone(tz)) {
+      errors.push({
+        check: 'resolve',
+        code: 'unknown-zone',
+        file: fileOf(load, 'locations', id),
+        path: `/${token(id)}/tz`,
+        message: `${tz} is not a time zone this platform knows`,
+      });
+    }
+  }
   const calendar = collection(load, 'calendar');
   for (const id of Object.keys(calendar)) {
     for (const field of ['at', 'end']) {
