@@ -48,12 +48,25 @@ export const githubFixtures = {
     etag: '"<blob sha>"',
     notModifiedStatus: 304,
   },
-  /** §2: above 1 MB the JSON form has no content; the raw form still works. */
+  /** §2: a 1.5 MB file's JSON form has no content; the raw form still works. */
   jsonFormLimit: {
     transcribed: true,
     source: 'spike 1 §2 ETag and 304 with the raw media type (1.5 MB file, JSON form)',
-    maxContentBytes: 1_048_576,
+    recordedBytes: 1_500_012,
     above: { encoding: 'none', content: '' },
+  },
+  /** Not recorded: the exact cutoff; spike 1 saw only a 1.5 MB file. */
+  jsonFormBoundary: {
+    transcribed: false,
+    source: 'mock choice: the JSON form keeps its content up to 1,048,576 bytes',
+    maxContentBytes: 1_048_576,
+  },
+  /** Not recorded: the JSON form's `type`, `name`, `path` and `size` fields and its wrapping. */
+  jsonFormFields: {
+    transcribed: false,
+    source: 'mock choice: GitHub documented JSON form fields, base64 wrapped at 60 columns',
+    fields: ['type', 'name', 'path', 'size'],
+    wrapColumns: 60,
   },
   /** §2: a PUT's new blob sha is `content.sha`; its ETag is a weak tag that isn't the blob sha. */
   putResponse: {
@@ -74,7 +87,19 @@ export const githubFixtures = {
     transcribed: true,
     source: 'spike 1 §3 two tabs putting at once (stale sha)',
     status: 409,
+    message: '... does not match <blob sha>',
+  },
+  /** Not recorded: what precedes "does not match"; the mock puts the path there. */
+  staleShaPathPrefix: {
+    transcribed: false,
+    source: 'mock choice: the stale-sha message starts with the path',
     message: '<path> does not match <blob sha>',
+  },
+  /** Not recorded: a `sha` sent for a path that doesn't exist. */
+  staleShaMissingPath: {
+    transcribed: false,
+    source: 'mock choice: a sha for a missing path is stale, so the stale-sha 409',
+    status: 409,
   },
   /** §3: a PUT with no `sha` to a file that exists. */
   noSha422: {
@@ -82,6 +107,24 @@ export const githubFixtures = {
     source: 'spike 1 §3 two tabs putting at once (no sha)',
     status: 422,
     message: 'Invalid request.\n\n"sha" wasn\'t supplied.',
+  },
+  /** Not recorded: which check wins when a race is pending and the PUT has no `sha`. */
+  raceBeforeNoSha: {
+    transcribed: false,
+    source: 'mock choice: a pending race is checked before the missing sha',
+  },
+  /** Not recorded: a PUT that creates a file. */
+  putCreate: {
+    transcribed: false,
+    source: 'mock choice: a create returns 201, in GitHub documented shape',
+    status: 201,
+  },
+  /** Not recorded: a PUT whose body has no `content`. */
+  contentMissing422: {
+    transcribed: false,
+    source: 'mock choice: modelled on the recorded no-sha 422',
+    status: 422,
+    message: 'Invalid request.\n\n"content" wasn\'t supplied.',
   },
   /** Not recorded: the error body's fields beside `message`, in GitHub's documented shape. */
   errorBody: {

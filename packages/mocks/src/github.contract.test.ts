@@ -10,8 +10,11 @@ import { createGitHubMock, githubFixtures } from './github.js';
  * Contract tests: the GitHub contents mock against the responses transcribed from spike 1
  * (.ai/spikes/1-github-round-trip.md 1-3), then the 409/422 retry rule (DESIGN 11.4,
  * design:D103) driven against it, "keys on status, not message text" included.
- * Handlers run in msw's Node server (residue R4-20). Per-branch behaviour (residue R4-03) and the
- * error bodies' extra fields have no recorded response, so their tests say "not transcribed".
+ * Handlers run in msw's Node server (residue R4-20). Per-branch behaviour (residue R4-03), the
+ * error bodies' extra fields, the JSON form's fields, wrapping and exact 1,048,576-byte cutoff, the
+ * 201 create, the race-before-no-sha order, a sha for a missing path, the no-content 422 and the
+ * path prefix on the stale-sha message have no recorded response, so their tests say
+ * "not transcribed" (their fixtures carry `transcribed: false`).
  */
 
 const API = 'https://api.github.com';
@@ -302,8 +305,27 @@ describe('§2 raw reads, ETag and 304 (transcribed)', () => {
   });
 });
 
-describe('§2 the JSON form and the 1 MB limit (transcribed)', () => {
-  it('a JSON GET returns type, name, path, sha, size, base64 encoding and the content', async () => {
+describe('§2 the JSON form and the 1.5 MB file (transcribed)', () => {
+  it('a JSON GET returns the blob sha, base64 encoding and the content', async () => {
+    const sha = await mock.seed('main', PATH, LINE_1);
+    const res = await getJson(PATH);
+    expect(res.status).toBe(200);
+    const body = await readJson<ContentsJson>(res);
+    expect(body).toMatchObject({ sha, encoding: 'base64' });
+    expect(decodeB64(body.content)).toBe(LINE_1);
+  });
+
+  it('a 1.5 MB file in the JSON form has encoding none and an empty content, with its sha', async () => {
+    const sha = await mock.seed('main', BUNDLE, bigText(1_500_012));
+    const body = await readJson<ContentsJson>(await getJson(BUNDLE));
+    expect(body.encoding).toBe('none');
+    expect(body.content).toBe('');
+    expect(body.sha).toBe(sha);
+  });
+});
+
+describe('not transcribed: the JSON form fields and wrapping', () => {
+  it('not transcribed: a JSON GET returns type, name, path, sha, size, base64 encoding and the content', async () => {
     const sha = await mock.seed('main', PATH, LINE_1);
     const res = await getJson(PATH);
     expect(res.status).toBe(200);
@@ -319,23 +341,33 @@ describe('§2 the JSON form and the 1 MB limit (transcribed)', () => {
     expect(decodeB64(body.content)).toBe(LINE_1);
   });
 
-  it('a 1.5 MB file in the JSON form has encoding none and an empty content, with sha and size', async () => {
-    const sha = await mock.seed('main', BUNDLE, bigText(1_500_012));
+  it('not transcribed: a 1.5 MB file in the JSON form reports its size', async () => {
+    await mock.seed('main', BUNDLE, bigText(1_500_012));
     const body = await readJson<ContentsJson>(await getJson(BUNDLE));
-    expect(body.encoding).toBe('none');
-    expect(body.content).toBe('');
-    expect(body.sha).toBe(sha);
     expect(body.size).toBe(1_500_012);
   });
 
-  it('exactly 1,048,576 bytes is still returned as base64 content', async () => {
+  it('not transcribed: the JSON form wraps base64 at 60 columns, each line ending in \\n', async () => {
+    const text = bigText(1_000);
+    await mock.seed('main', PATH, text);
+    const body = await readJson<ContentsJson>(await getJson(PATH));
+    expect(body.content.endsWith('\n')).toBe(true);
+    const lines = body.content.slice(0, -1).split('\n');
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines.slice(0, -1)) expect(line).toHaveLength(60);
+    expect(lines.join('')).toBe(b64(text));
+  });
+});
+
+describe('not transcribed: the JSON form 1,048,576-byte boundary', () => {
+  it('not transcribed: exactly 1,048,576 bytes is still returned as base64 content', async () => {
     await mock.seed('main', BUNDLE, bigText(ONE_MB));
     const body = await readJson<ContentsJson>(await getJson(BUNDLE));
     expect(body.encoding).toBe('base64');
     expect(decodeB64(body.content).length).toBe(ONE_MB);
   });
 
-  it('1,048,577 bytes is returned with encoding none and empty content', async () => {
+  it('not transcribed: 1,048,577 bytes is returned with encoding none and empty content', async () => {
     await mock.seed('main', BUNDLE, bigText(ONE_MB + 1));
     const body = await readJson<ContentsJson>(await getJson(BUNDLE));
     expect(body.encoding).toBe('none');
@@ -355,14 +387,6 @@ describe('§2 the PUT response (transcribed)', () => {
     expect(mock.file('main', PATH)?.text).toBe(LINE_1 + LINE_2);
   });
 
-  it('a create returns 201 with content.sha', async () => {
-    const res = await put(PATH, { content: b64(LINE_1) });
-    expect(res.status).toBe(201);
-    const body = await readJson<PutJson>(res);
-    expect(body.content.sha).toBe(blobSha(utf8(LINE_1)));
-    expect(mock.file('main', PATH)?.sha).toBe(body.content.sha);
-  });
-
   it('the PUT ETag is weak and is not the blob sha', async () => {
     const res = await put(PATH, { content: b64(LINE_1) });
     const etag = res.headers.get('ETag') ?? '';
@@ -374,6 +398,65 @@ describe('§2 the PUT response (transcribed)', () => {
   it('the PUT response carries Cache-Control private', async () => {
     const res = await put(PATH, { content: b64(LINE_1) });
     expect(res.headers.get('Cache-Control')).toBe(CACHE_CONTROL);
+  });
+});
+
+describe('not transcribed: PUT outcomes spike 1 did not record', () => {
+  it('not transcribed: a create returns 201 with content.sha', async () => {
+    const res = await put(PATH, { content: b64(LINE_1) });
+    expect(res.status).toBe(201);
+    const body = await readJson<PutJson>(res);
+    expect(body.content.sha).toBe(blobSha(utf8(LINE_1)));
+    expect(mock.file('main', PATH)?.sha).toBe(body.content.sha);
+  });
+
+  it('not transcribed: a pending race is checked first and wins over a missing sha', async () => {
+    await putOk(LINE_1);
+    mock.raceNext('main', PATH, OTHER);
+    const res = await put(PATH, { content: b64(LINE_1 + PENDING_1) });
+    expect(res.status).toBe(409);
+    expect((await readJson<ErrorJson>(res)).message).toMatch(/^is at [0-9a-f]{40} but expected/);
+  });
+
+  it('not transcribed: a sha sent for a path that does not exist gets the stale-sha 409', async () => {
+    const res = await put(PATH, { content: b64(LINE_1), sha: blobSha(utf8(LINE_2)) });
+    expect(res.status).toBe(409);
+    expect((await readJson<ErrorJson>(res)).message).toMatch(/does not match $/);
+    expect(mock.file('main', PATH)).toBeUndefined();
+  });
+
+  it('not transcribed: a PUT with no content gets 422 "content" wasn\'t supplied', async () => {
+    const res = await fetch(contentsUrl(PATH), {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'ops: append' }),
+    });
+    expect(res.status).toBe(422);
+    expect((await readJson<ErrorJson>(res)).message).toBe(githubFixtures.contentMissing422.message);
+    expect(mock.file('main', PATH)).toBeUndefined();
+  });
+
+  it('not transcribed: the stale-sha message starts with the path', async () => {
+    const current = await mock.seed('main', PATH, LINE_1);
+    const res = await put(PATH, { content: b64(LINE_1 + PENDING_1), sha: blobSha(utf8(LINE_2)) });
+    expect((await readJson<ErrorJson>(res)).message).toBe(`${PATH} does not match ${current}`);
+  });
+
+  it('marks each mock-only behaviour transcribed: false in the fixtures', () => {
+    expect(githubFixtures.putCreate).toMatchObject({ transcribed: false, status: 201 });
+    expect(githubFixtures.raceBeforeNoSha.transcribed).toBe(false);
+    expect(githubFixtures.staleShaMissingPath.transcribed).toBe(false);
+    expect(githubFixtures.jsonFormFields.transcribed).toBe(false);
+    expect(githubFixtures.jsonFormFields.wrapColumns).toBe(60);
+    expect(githubFixtures.contentMissing422).toMatchObject({ transcribed: false, status: 422 });
+    expect(githubFixtures.staleShaPathPrefix.transcribed).toBe(false);
+    expect(githubFixtures.staleSha409.message).toBe('... does not match <blob sha>');
+    expect(githubFixtures.jsonFormBoundary).toMatchObject({
+      transcribed: false,
+      maxContentBytes: ONE_MB,
+    });
+    expect(githubFixtures.jsonFormLimit.transcribed).toBe(true);
+    expect('maxContentBytes' in githubFixtures.jsonFormLimit).toBe(false);
   });
 });
 
@@ -401,14 +484,6 @@ describe('§3 conflicts (transcribed)', () => {
     const fresh = blobSha(utf8(LINE_1 + OTHER));
     const res = await put(PATH, { content: b64(LINE_1 + OTHER + PENDING_1), sha: fresh });
     expect(res.status).toBe(200);
-  });
-
-  it('the race is checked first: a pending race wins over a missing sha', async () => {
-    await putOk(LINE_1);
-    mock.raceNext('main', PATH, OTHER);
-    const res = await put(PATH, { content: b64(LINE_1 + PENDING_1) });
-    expect(res.status).toBe(409);
-    expect((await readJson<ErrorJson>(res)).message).toMatch(/^is at [0-9a-f]{40} but expected/);
   });
 
   it('a stale sha gets 409 "... does not match <current blob sha>"', async () => {
@@ -632,6 +707,55 @@ describe('retry contract: appendLinesWithRetry against the mock', () => {
     expect(result).toMatchObject({ ok: true, attempts: 2, content: PENDING_1 + PENDING_2 });
     expect(r.sent.map((s) => s.status)).toEqual([409, 404, 201]);
     expect(mock.file('main', PATH)?.text).toBe(PENDING_1 + PENDING_2);
+  });
+
+  it('a no-sha 422 whose re-GET is 404 is reported as rejected after one PUT', async () => {
+    server.use(
+      http.put(
+        contentsUrl(PATH),
+        () => HttpResponse.json({ message: 'Invalid request.' }, { status: 422 }),
+        { once: true },
+      ),
+    );
+    const r = recorder();
+    const result = await appendLinesWithRetry(retryOptions(r, { base: null }));
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'rejected',
+      status: 422,
+      body: { message: 'Invalid request.' },
+      attempts: 1,
+    });
+    expect(r.sent.map((s) => `${s.method} ${String(s.status)}`)).toEqual(['PUT 422', 'GET 404']);
+    expect(mock.file('main', PATH)).toBeUndefined();
+  });
+});
+
+describe('spike 1 §3: two writers at once from the same base sha (transcribed)', () => {
+  it('two raw PUTs started together get exactly one 200 and one 409, and the winner alone lands', async () => {
+    const sha = await mock.seed('main', PATH, LINE_1);
+    const [a, b] = await Promise.all([
+      put(PATH, { content: b64(LINE_1 + PENDING_1), sha }),
+      put(PATH, { content: b64(LINE_1 + PENDING_2), sha }),
+    ]);
+    expect([a.status, b.status].sort((x, y) => x - y)).toEqual([200, 409]);
+    const winner = a.status === 200 ? PENDING_1 : PENDING_2;
+    expect(mock.file('main', PATH)?.text).toBe(LINE_1 + winner);
+  });
+
+  it('two appendLinesWithRetry calls started together both end ok, each line once', async () => {
+    const sha = await mock.seed('main', PATH, LINE_1);
+    const base = { content: LINE_1, sha };
+    const [a, b] = await Promise.all([
+      appendLinesWithRetry(retryOptions(recorder(), { base, lines: [PENDING_1] })),
+      appendLinesWithRetry(retryOptions(recorder(), { base, lines: [PENDING_2] })),
+    ]);
+    expect(a.ok).toBe(true);
+    expect(b.ok).toBe(true);
+    const text = mock.file('main', PATH)?.text ?? '';
+    expect(text.split('\n')).toHaveLength(4);
+    expect(text.startsWith(LINE_1)).toBe(true);
+    expectEachLineOnce(text, [LINE_1, PENDING_1, PENDING_2]);
   });
 });
 

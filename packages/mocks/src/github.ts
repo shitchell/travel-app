@@ -57,7 +57,7 @@ interface Branch {
 
 const DEFAULT_API_BASE = 'https://api.github.com';
 const DEFAULT_BRANCH = fx.refs.defaultBranch;
-const JSON_WRAP = 60;
+const JSON_WRAP = fx.jsonFormFields.wrapColumns;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -144,6 +144,15 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
   let branches = new Map<string, Branch>();
   let races = new Map<string, Uint8Array<ArrayBuffer>>();
   let commits = 0;
+  /** The tail of the chain every PUT and seed runs on, one at a time. */
+  let queue: Promise<unknown> = Promise.resolve();
+
+  /** Runs `task` after every earlier PUT and seed has finished, so each one is atomic. */
+  function serial<T>(task: () => Promise<T>): Promise<T> {
+    const run = queue.then(task, task);
+    queue = run.catch(() => undefined);
+    return run;
+  }
 
   function init(): void {
     branches = new Map(knownBranches.map((name) => [name, { files: new Map(), head: undefined }]));
@@ -210,7 +219,7 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
         return new HttpResponse(file.bytes, { status: 200, headers });
       }
 
-      const readable = file.bytes.byteLength <= fx.jsonFormLimit.maxContentBytes;
+      const readable = file.bytes.byteLength <= fx.jsonFormBoundary.maxContentBytes;
       return HttpResponse.json(
         {
           type: 'file',
@@ -229,63 +238,77 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
     http.put(route, async ({ request }) => {
       const path = pathOf(request);
       const body: unknown = await request.json().catch(() => null);
-      if (!isRecord(body) || typeof body['content'] !== 'string') {
-        return errorResponse(422, 'Invalid request.\n\n"content" wasn\'t supplied.');
-      }
-      const sha = typeof body['sha'] === 'string' ? body['sha'] : undefined;
-      const name = typeof body['branch'] === 'string' ? body['branch'] : DEFAULT_BRANCH;
-      const branch = branchOf(name, false);
-      if (branch === undefined) return notFound();
-      const current = branch.files.get(path);
-
-      const raceKey = `${name}\0${path}`;
-      const other = races.get(raceKey);
-      if (other !== undefined) {
-        races.delete(raceKey);
-        const expected = await headOf(name, branch);
-        const landed = await commit(
-          name,
-          branch,
-          path,
-          concat(current?.bytes ?? new Uint8Array(), other),
-        );
-        return errorResponse(fx.race409.status, `is at ${landed.commit} but expected ${expected}`);
-      }
-      if (current !== undefined && sha === undefined) {
-        return errorResponse(fx.noSha422.status, fx.noSha422.message);
-      }
-      if (sha !== undefined && sha !== current?.sha) {
-        // Mock choice (not transcribed): a sha for a path that doesn't exist is stale too.
-        return errorResponse(fx.staleSha409.status, `${path} does not match ${current?.sha ?? ''}`);
-      }
-
-      const written = await commit(name, branch, path, fromBase64(body['content']));
-      const etag = (await sha1Hex(encoder.encode(`put\0${written.commit}`))).slice(0, 32);
-      return HttpResponse.json(
-        {
-          content: {
-            type: 'file',
-            name: path.slice(path.lastIndexOf('/') + 1),
-            path,
-            sha: written.file.sha,
-            size: written.file.bytes.byteLength,
-          },
-          commit: { sha: written.commit, message: body['message'] },
-        },
-        {
-          status: current === undefined ? 201 : 200,
-          headers: corsHeaders({ ETag: `W/"${etag}"`, 'Cache-Control': fx.cacheControl.value }),
-        },
-      );
+      return serial(() => putFile(path, body));
     }),
   ];
 
+  /**
+   * One PUT's check and write, run under `serial` so no other PUT or seed interleaves between the
+   * sha check and the write: of two PUTs from the same base sha one wins and the other gets 409
+   * (spike 1 §3).
+   */
+  async function putFile(path: string, body: unknown): Promise<Response> {
+    if (!isRecord(body) || typeof body['content'] !== 'string') {
+      return errorResponse(fx.contentMissing422.status, fx.contentMissing422.message);
+    }
+    const sha = typeof body['sha'] === 'string' ? body['sha'] : undefined;
+    const name = typeof body['branch'] === 'string' ? body['branch'] : DEFAULT_BRANCH;
+    const branch = branchOf(name, false);
+    if (branch === undefined) return notFound();
+    const current = branch.files.get(path);
+
+    const raceKey = `${name}\0${path}`;
+    const other = races.get(raceKey);
+    if (other !== undefined) {
+      // fx.raceBeforeNoSha (not transcribed): a pending race is checked first.
+      races.delete(raceKey);
+      const expected = await headOf(name, branch);
+      const landed = await commit(
+        name,
+        branch,
+        path,
+        concat(current?.bytes ?? new Uint8Array(), other),
+      );
+      return errorResponse(fx.race409.status, `is at ${landed.commit} but expected ${expected}`);
+    }
+    if (current !== undefined && sha === undefined) {
+      return errorResponse(fx.noSha422.status, fx.noSha422.message);
+    }
+    if (sha !== undefined && sha !== current?.sha) {
+      // fx.staleShaMissingPath and fx.staleShaPathPrefix (not transcribed): a sha for a missing
+      // path is stale too, and the message starts with the path.
+      return errorResponse(fx.staleSha409.status, `${path} does not match ${current?.sha ?? ''}`);
+    }
+
+    const written = await commit(name, branch, path, fromBase64(body['content']));
+    const etag = (await sha1Hex(encoder.encode(`put\0${written.commit}`))).slice(0, 32);
+    return HttpResponse.json(
+      {
+        content: {
+          type: 'file',
+          name: path.slice(path.lastIndexOf('/') + 1),
+          path,
+          sha: written.file.sha,
+          size: written.file.bytes.byteLength,
+        },
+        commit: { sha: written.commit, message: body['message'] },
+      },
+      {
+        // fx.putCreate (not transcribed): a create is 201.
+        status: current === undefined ? fx.putCreate.status : 200,
+        headers: corsHeaders({ ETag: `W/"${etag}"`, 'Cache-Control': fx.cacheControl.value }),
+      },
+    );
+  }
+
   return {
     handlers,
-    async seed(branchName, path, content) {
-      const branch = branchOf(branchName, true);
-      if (branch === undefined) throw new Error(`no branch ${branchName}`);
-      return (await commit(branchName, branch, path, toBytes(content))).file.sha;
+    seed(branchName, path, content) {
+      return serial(async () => {
+        const branch = branchOf(branchName, true);
+        if (branch === undefined) throw new Error(`no branch ${branchName}`);
+        return (await commit(branchName, branch, path, toBytes(content))).file.sha;
+      });
     },
     file(branchName, path) {
       const stored = branches.get(branchName)?.files.get(path);
