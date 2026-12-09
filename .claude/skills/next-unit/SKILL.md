@@ -58,9 +58,16 @@ command. On exit 3, write `stop: no-run <owner/repo> <sha>` and end the session.
 
 Take `next:` from STATE.md.
 
-- `driver <unit>`: run it (route chunks to L1 chunk supervisors by tier; merge serially per
-  BUILD 6, "L0's merge procedure"). After every push of main, `wait-ci` on its sha and update
-  `lastPushed:` before the next push in that repo.
+- `driver <unit>`: run it; merge serially per BUILD 6, "L0's merge procedure". After every push
+  of main, `wait-ci` on its sha and update `lastPushed:` before the next push in that repo.
+  **A chunk you supervise yourself** (build:D19): read `.claude/agents/chunk-supervisor.md` and
+  follow it in this session, dispatching the L2 workers directly. Don't dispatch a
+  `chunk-supervisor` agent. Subagents get a 5-minute prompt cache; you get a 1-hour one. A
+  supervisor subagent that waits more than 5 minutes for a worker or CI writes its whole context
+  to the cache again on the next turn. In C0–C11 that was about 15% of build spend. Your prompt
+  is the chunk's plan item; you don't need to extract an earlier L1 brief from a transcript.
+  If STATE.md's Next action says to resume a chunk partway, continue from the step it names in
+  the worktree it names.
 - `interactive <unit>`: only with the owner present (`TRIP_DRIVER` unset); the driver never starts
   one.
 - `await-approval`: check the `waiting:` branches (`scripts/gates/approval-check --matches
@@ -74,7 +81,10 @@ isn't an approval, with no unblocked work, is
 
 ## 5. Hand off
 
-Before ~60% of your context window is used, or when the unit is done: update STATE.md (the
+Hand off when the unit is done, or when the `[context-ceiling]` hook says your context is past
+150k tokens (build:D19). If that happens partway through a chunk, do it at the next step boundary,
+and make Next action say how to resume: the chunk, the step reached, the worktree and branch, the
+commits so far, and what the next step needs. Either way: update STATE.md (the
 fields, Next action, Where we are, Open questions), add the unit to Recent units tagged
 `driver` or `interactive`, keep only the current state plus the last 3 units (move older
 entries to `.ai/state-archive/<yyyy-mm>.md`), and end the session. Batch any ntfy push into one

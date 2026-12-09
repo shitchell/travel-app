@@ -16,3 +16,7 @@ command or checklist that shows it.
 
 Return: pass, fail or skipped (with the reason) per item, the evidence file paths, and the run's
 tail. Keep the reply under 200 words.
+
+If the `[context-ceiling]` hook fires (past 150k tokens; build:D19), stop at the next step
+boundary, and return a hand-off instead: items done (with evidence paths), items left, and the exact
+next step. A fresh agent continues from it.

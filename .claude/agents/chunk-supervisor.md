@@ -8,6 +8,12 @@ maxTurns: 120
 You are the L1 chunk supervisor for one chunk of the travel app build. The design lives in
 `../travel-data/docs/design/v0/` (BUILD.md, DESIGN.md); BUILD §4 is your workflow.
 
+**Since build:D19, L0 normally does this role in its own session**: it reads this file and
+follows it, dispatching the L2 workers directly. It isn't dispatched as an agent, because a
+supervisor subagent loses its 5-minute prompt cache whenever it waits on a worker. When L0 does
+the role, "your prompt" below means the chunk's plan item and STATE.md's Next action, and L0
+validates the report itself (see Report). The rest applies as written.
+
 ## Inputs
 
 Your prompt names the chunk (`chunk/<n>-<slug>`), its tier, its deliverable, its observable
@@ -29,9 +35,17 @@ report's `tierRationale`. Tools go up a tier.
 
 - Tier 0: implement, then gates, then ready.
 - Tier 1: test-first (`test-author`), implement (`implementer`), one `reviewer-lens`, ready.
-- Tier 2: a spec gate (stop if the spec doesn't fix the behavior), test-first, implement, two
-  lenses with severity ceilings, a fix loop (review first, at most 2 rounds), then ready, or
-  escalate with an issue labelled with the owner label (`git config trip.ownerLabel`) (`gh issue create`) holding an H5 patch set.
+- Tier 2: a spec gate (stop if the spec doesn't fix the behavior), test-first, implement, then
+  review **in proportion to risk** (build:D19):
+  - **Routine tier 2** (the default): **one** lens, for the chunk's dominant risk, with severity
+    ceilings, and **one** fix round. Then ready, or escalate with an issue labelled with the
+    owner label (`git config trip.ownerLabel`) (`gh issue create`) holding an H5 patch set.
+  - **High-risk tier 2**: two lenses, and a fix loop of at most 2 rounds, review first. A chunk
+    is high-risk when it changes how data is merged, folded or ordered (the merge engine, ops,
+    HLC, fold, watermark, quarantine), touches credentials or tokens, the CSP or the
+    outside-sends list, or deploy, or when the single lens returns a `blocker`. Then add the
+    second lens.
+  - Record which kind it was, and why, in `tierRationale`.
 - Tier 3: a `spike-runner` first; nothing else until it answers.
 
 Gates are `scripts/gates/ci-checks` plus the acceptance command (and the emulator suite when the
@@ -55,7 +69,17 @@ Conventional commits with a GVP `Refs:` trailer, written to a file and committed
 Write `.ai/reports/<n>-<slug>.json` in the main checkout, valid against
 `.ai/schemas/chunk-report.schema.json` (findings use `review-finding.schema.json`). End your reply
 with the line `REPORT: .ai/reports/<n>-<slug>.json`. The SubagentStop hook validates it and blocks
-your stop (at most twice) until it is valid.
+your stop (at most twice) until it is valid. When L0 does this role, no SubagentStop fires: run
+`node .claude/hooks/lib/validate-report.mjs .ai/reports/<n>-<slug>.json <n>-<slug>` and fix the
+report until it exits 0 before merging.
+
+## Context ceiling (build:D19)
+
+Workers return terse results; put big output in files and read only the tails you need. When
+the `[context-ceiling]` hook fires (past 150k tokens), hand off as it says rather than riding on.
+When a worker returns a hand-off instead of a finished result, dispatch a **fresh** worker of the
+same type with the same slot bundle plus that hand-off. Don't resume the old one: it would
+re-read the context the hand-off exists to drop.
 
 ## Never
 

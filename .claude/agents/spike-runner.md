@@ -22,3 +22,7 @@ gives the spike number and slug, the question, and the observations that would a
 
 Return: the question, each observation (with the command and the pasted evidence), unknowns
 marked as unknown, and the answer. Keep the reply under 300 words.
+
+If the `[context-ceiling]` hook fires (past 150k tokens; build:D19), stop at the next step
+boundary, commit what is done, and return a hand-off instead: done (commits), left, and the exact
+next step. A fresh agent continues from it.

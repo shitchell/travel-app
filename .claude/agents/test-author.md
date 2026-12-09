@@ -16,3 +16,7 @@ criterion. The tests you write are the spec in executable form.
 
 Return: the test files, the count of tests per behavior, the failing run's tail, and any part of
 the spec too vague to test. Keep the reply under 300 words.
+
+If the `[context-ceiling]` hook fires (past 150k tokens; build:D19), stop at the next step
+boundary, commit what is done, and return a hand-off instead: done (commits), left, and the exact
+next step. A fresh agent continues from it.

@@ -685,3 +685,25 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D19
+    name: L0 supervises chunks itself, agents hand off past 150k context, and tier-2 review scales with risk
+    status: active
+    tags:
+      - owner-rationale
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:G1
+      - travel-app:V1
+    summary: Chunks are supervised by L0 in its own session (no chunk-supervisor subagent); a PostToolUse hook tells any agent past 150k tokens of context to hand off to a fresh one; routine tier-2 chunks run one review lens and one fix round, high-risk ones two lenses and up to two rounds.
+    rationale: 'Owner direction (2026-12-09, interactive session, after a measured usage review): "i don''t care *as* much about seeing stuff... mostly just the token cost / inefficiency :p the fact that i can''t see anything is mostly a pain since it has cost soo much for no observable gain. would you mind implementing fixes 1-3?" Context, also his: "i was at ~35% weekly usage after my last design session. i am now at 75%, and this is *basically* the only thing that''s been running." The three fixes were Claude''s proposals from measuring the C0-C11 transcripts (spend weighted by relative API price; build phase from 2026-12-08T17:36Z): (1) chunk supervisors ran as subagents with a 5-minute prompt cache and waited longer than 5 minutes on workers or CI (median 592s) 95 times, writing their whole 200-450k context to the cache again each time: 12.6% of build spend for supervisors, 15% overall. Claude''s call: L0 does the supervisor role itself, because the main session gets the 1-hour cache. Setting CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=1h for every subagent was considered and rejected: modelled on the same transcripts it saved only ~3% net, since 1-hour writes cost more and would add 5-25% to the short-lived workers. (2) Supervisors at 22% of build spend outran the implementers (15%), riding to 455k context. Claude''s call: every agent hands off past 150k context, enforced by the context-ceiling hook, not by instruction. (3) Tier-2 chunks ran two lenses and up to two fix rounds whatever their risk. Claude''s call: one lens and one fix round by default, the full panel only for the named high-risk areas or after a blocker. This overrides BUILD-v51 §4.2''s tier-2 pipeline and §10''s ''proportionality stays in MEASURE until a maximal review comes back clean''. Cost if wrong: a defect a second lens would have caught reaches main; detected by CI, the next chunk''s tests, or the pre-tag e2e and phone run.'
+    refs:
+      - file: .claude/hooks/context-ceiling.sh
+        identifier: ceiling
+        role: implements
+    origin:
+      - id: d3923f88-2cb8-455e-9c09-98d60f3821ab
+        date: '2026-12-09T20:53:31.986Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com

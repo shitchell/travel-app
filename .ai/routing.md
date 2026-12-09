@@ -13,12 +13,12 @@ table, BUILD §2 and §8's stage headings, and ai-infra's `phases/06-build.md` s
 
 ## Tiers and their pipelines (BUILD §4.2)
 
-| Tier | ai-infra name                              | Pipeline                                                                                                                                |
-| ---- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | forced (branch factor 1)                   | implement → gates → ready                                                                                                               |
-| 1    | bounded (2–3 readings)                     | test-first → implement → one lens → ready                                                                                               |
-| 2    | open (many readings)                       | spec gate → test-first → implement → two lenses (severity ceilings) → fix loop (review-first, cap 2) → ready, or escalate (owner label) |
-| 3    | novel (nobody knows what right looks like) | spike first; nothing else until it answers                                                                                              |
+| Tier | ai-infra name                              | Pipeline                                                                                                                                                                |
+| ---- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | forced (branch factor 1)                   | implement → gates → ready                                                                                                                                               |
+| 1    | bounded (2–3 readings)                     | test-first → implement → one lens → ready                                                                                                                               |
+| 2    | open (many readings)                       | spec gate → test-first → implement → one lens (severity ceilings) → one fix round → ready, or escalate (owner label); high-risk: two lenses, fix loop cap 2 (build:D19) |
+| 3    | novel (nobody knows what right looks like) | spike first; nothing else until it answers                                                                                                                              |
 
 - **Gates** = `scripts/gates/ci-checks` + the chunk's acceptance command (+ the emulator suite when
   the criterion needs a device), all run in the worktree; **ready** = the report is written and
@@ -44,7 +44,10 @@ table, BUILD §2 and §8's stage headings, and ai-infra's `phases/06-build.md` s
   recorded in `hypotheses` (`.ai/implementer-brief.md` "On an open question"); success is stated as
   "`buildable: true` with medium and low findings outstanding" (bounding.md). A choice that changes
   an observable result and has no residue entry stops the chunk and goes to the report.
-- **Lenses:** tier 1 runs "**one** review lens chosen for the dominant risk"; tier 2 "two
+- **Lenses (build:D19 overrides the tier-2 count):** routine tier 2 runs one lens and one fix
+  round, like tier 1; high-risk tier 2 (merge/ops/HLC/fold/watermark/quarantine, credentials,
+  CSP or the outside-sends list, deploy, or a `blocker` from the first lens) runs two lenses and a
+  fix loop capped at 2 (`.claude/agents/chunk-supervisor.md`). Before D19: tier 1 runs "**one** review lens chosen for the dominant risk"; tier 2 "two
   adversarial lenses" (validation-spectrum.md "The tiers"; ai-infra `phases/06-build.md` step 1).
   Which two at tier 2: residue `.ai/residue/stage4.md` R4-14.
 - **Severity ceilings** cap a finding by when it would surface (validation-spectrum.md

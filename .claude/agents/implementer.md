@@ -17,3 +17,7 @@ define done (written by the test author; don't weaken them).
 
 Return: the commits (sha and subject), the test and gate tails, and any deviation from the spec
 with its reason. Keep the reply under 300 words; big output goes to files in the worktree.
+
+If the `[context-ceiling]` hook fires (past 150k tokens; build:D19), stop at the next step
+boundary, commit what is done, and return a hand-off instead: done (commits), left, and the exact
+next step. A fresh agent continues from it.
