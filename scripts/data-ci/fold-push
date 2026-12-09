@@ -1,0 +1,323 @@
+#!/usr/bin/env bash
+# fold-push: the data repo's committing job (residue C10-07; DESIGN §11.4 "CI" steps 1-2 and
+# "Push races"; spike 1's push form). Run as `bash scripts/data-ci/fold-push …` inside a data-repo
+# checkout whose remote is `origin`; the caller sets the committer identity.
+#
+#   fold-push --cli <trip cli> [--schema-dir <dir>] [--branch <b>] [--bundle-branch <b>]
+#             [--pause <s>] [--attempts <n>] [--report <file>]
+#
+# Each attempt: validate a data view (authored files), `apply-ops --write`, validate the folded
+# view, check fold-ran (every op file's watermark equals its `\n`-terminated line count), commit
+# the fold, `trip build` into a scratch dir, then either "nothing to fold" or an orphan commit
+# holding only bundle.json pushed atomically with the branch under a lease read by `git ls-remote`.
+# A `fetch first` or `non-fast-forward` rejection resets to origin's branch and tries again (up to
+# --attempts); any other rejection fails. Exit 0 pushed or nothing to fold; 1 failed; 2 usage.
+set -uo pipefail
+
+usage() {
+    echo "usage: fold-push --cli <trip cli> [--schema-dir <dir>] [--branch <b>] [--bundle-branch <b>] [--pause <s>] [--attempts <n>] [--report <file>]" >&2
+    exit 2
+}
+
+cli= schema_dir= branch=main bundle_branch=bundle pause=0 max_attempts=5 report=
+while (($#)); do
+    case $1 in
+    --cli | --schema-dir | --branch | --bundle-branch | --pause | --attempts | --report)
+        (($# >= 2)) || { echo "fold-push: $1 needs a value" >&2; usage; }
+        case $1 in
+        --cli) cli=$2 ;;
+        --schema-dir) schema_dir=$2 ;;
+        --branch) branch=$2 ;;
+        --bundle-branch) bundle_branch=$2 ;;
+        --pause) pause=$2 ;;
+        --attempts) max_attempts=$2 ;;
+        --report) report=$2 ;;
+        esac
+        shift 2
+        ;;
+    -h | --help) usage ;;
+    *)
+        echo "fold-push: unknown argument: $1" >&2
+        usage
+        ;;
+    esac
+done
+[[ -n $cli ]] || { echo "fold-push: --cli is required" >&2; usage; }
+[[ $pause =~ ^[0-9]+$ ]] || { echo "fold-push: --pause must be a whole number of seconds" >&2; usage; }
+[[ $max_attempts =~ ^[1-9][0-9]*$ ]] || { echo "fold-push: --attempts must be at least 1" >&2; usage; }
+[[ -z $report || $report == /* ]] || report="$PWD/$report"
+[[ $cli == /* ]] || cli="$PWD/$cli"
+[[ -z $schema_dir || $schema_dir == /* ]] || schema_dir="$PWD/$schema_dir"
+
+if [[ -n ${GITHUB_RUN_ID:-} ]]; then
+    run_id="$GITHUB_RUN_ID/${GITHUB_RUN_ATTEMPT:-1}"
+else
+    run_id=local
+fi
+
+attempts_json='[]'
+bundle_commit=
+main_sha=
+
+# finish <result> <reason> <status>: writes the report and exits.
+finish() {
+    local result=$1 reason=$2 status=$3
+    [[ -n $main_sha ]] || main_sha=$(git rev-parse -q --verify HEAD 2>/dev/null || true)
+    if [[ -n $report ]]; then
+        jq -n --arg run "$run_id" --arg result "$result" --arg reason "$reason" \
+            --arg main "$main_sha" --arg bundle "$bundle_commit" --argjson attempts "$attempts_json" \
+            '{run: $run, result: $result} + (if $reason == "" then {} else {reason: $reason} end)
+             + {main: (if $main == "" then null else $main end),
+                bundleCommit: (if $bundle == "" then null else $bundle end),
+                attempts: $attempts}' >"$report" ||
+            echo "fold-push: could not write the report to $report" >&2
+    fi
+    if [[ $result == failed ]]; then
+        echo "fold-push: FAILED: $reason" >&2
+    else
+        echo "fold-push: $result (main $main_sha${bundle_commit:+, bundle $bundle_commit})"
+    fi
+    exit "$status"
+}
+
+top=$(git rev-parse --show-toplevel 2>/dev/null) || {
+    echo "fold-push: not inside a git checkout" >&2
+    exit 2
+}
+cd "$top" || exit 2
+scratch=$(mktemp -d) || finish failed "could not create a scratch dir" 1
+trap 'rm -rf "$scratch"' EXIT
+
+trip() { node "$cli" "$@"; }
+
+# overlay_dirs: sets $overlays to the checkout's top-level ~*/ directories (and symlinks).
+overlay_dirs() {
+    local d
+    overlays=()
+    for d in ./~*; do
+        if [[ -d $d || -L $d ]]; then overlays+=("$d"); fi
+    done
+}
+
+# make_view <dir>: a data view of the checkout (travel.json, catalog/, every top-level ~*/),
+# symlinks copied as symlinks so the CLI reports them (as travel-data's trip-validate).
+make_view() {
+    local view=$1 d
+    rm -rf "$view"
+    mkdir -p "$view" || return 1
+    if [[ -e travel.json || -L travel.json ]]; then cp -P travel.json "$view/" || return 1; fi
+    if [[ -e catalog || -L catalog ]]; then cp -RP catalog "$view/" || return 1; fi
+    overlay_dirs
+    for d in "${overlays[@]}"; do
+        cp -RP "$d" "$view/" || return 1
+    done
+}
+
+# validate_view <label>: `trip validate --json` on a fresh view; sets $invalid_reason on failure.
+validate_view() {
+    local label=$1 view="$scratch/view" out status detail
+    invalid_reason=
+    make_view "$view" || { invalid_reason="$label: could not build the data view"; return 1; }
+    local args=(validate --json)
+    [[ -n $schema_dir ]] && args+=(--schema-dir "$schema_dir")
+    out=$(trip "${args[@]}" "$view")
+    status=$?
+    if ((status == 0)); then
+        echo "validate ($label): valid"
+        return 0
+    fi
+    detail=$(jq -r '[(.error | select(. != null) | "\(.code): \(.message)"),
+        (.errors[]? | "\(.file // "")\(if .path then " " + .path else "" end): \(.message)")]
+        | .[0:3] | join("; ")' <<<"$out" 2>/dev/null)
+    [[ -n $detail ]] || detail="exit $status"
+    invalid_reason="$label: trip validate failed: $detail"
+    echo "validate ($label): INVALID: $detail" >&2
+    return 1
+}
+
+# fold_ran: compares every op file's line count with its overlay's watermark entry; sets
+# $op_lines, $watermark_sum, $op_files; returns 1 on any mismatch.
+fold_ran() {
+    local f overlay rel lines mark ok=0 wm
+    op_lines=0 watermark_sum=0 op_files=0
+    for f in ./~*/ops/*/*.jsonl; do
+        [[ -f $f ]] || continue
+        f=${f#./}
+        overlay=${f%%/*}
+        rel=${f#"$overlay"/}
+        lines=$(wc -l <"$f")
+        lines=$((lines + 0))
+        wm="$overlay/state/watermark.json"
+        mark=0
+        if [[ -f $wm ]]; then
+            mark=$(jq -r --arg k "$rel" '(.files // {})[$k] // 0' "$wm" 2>/dev/null) || mark=0
+            [[ $mark =~ ^[0-9]+$ ]] || mark=0
+        fi
+        op_files=$((op_files + 1))
+        op_lines=$((op_lines + lines))
+        watermark_sum=$((watermark_sum + mark))
+        if ((lines != mark)); then
+            echo "fold-ran: $f: op_lines=$lines watermark=$mark" >&2
+            ok=1
+        fi
+    done
+    return "$ok"
+}
+
+# remote_sha <branch>: the branch's sha on origin from `git ls-remote` (empty when absent).
+remote_sha() {
+    local out
+    out=$(git ls-remote origin "refs/heads/$1") || return 1
+    awk -v r="refs/heads/$1" '$2 == r { print $1 }' <<<"$out"
+}
+
+add() { attempt=$(jq -c "$@" <<<"$attempt"); }
+record() { attempts_json=$(jq -c --argjson a "$attempt" '. + [$a]' <<<"$attempts_json"); }
+
+n=0
+while :; do
+    n=$((n + 1))
+    head=$(git rev-parse HEAD) || finish failed "no HEAD in the checkout" 1
+    echo "== attempt $n (run $run_id) at $head"
+    attempt=$(jq -cn --argjson n "$n" --arg head "$head" '{n: $n, head: $head}')
+
+    # 1. Authored files.
+    validate_view "authored files" || { record; finish failed "$invalid_reason" 1; }
+
+    # 2. The fold.
+    fold_out=$(trip apply-ops --write --json "$top")
+    fold_status=$?
+    if ((fold_status != 0)) || [[ $(jq -r '.ok' <<<"$fold_out" 2>/dev/null) != true ]]; then
+        record
+        finish failed "trip apply-ops --write failed (exit $fold_status): ${fold_out:0:400}" 1
+    fi
+    add --argjson f "$fold_out" '.applyOps = {
+        applied: ([$f.users[]?.diagnostics.applied // 0] | add // 0),
+        skipped: ([$f.users[]?.diagnostics.skipped.count // 0] | add // 0),
+        quarantined: ([$f.users[]?.diagnostics.quarantined.count // 0] | add // 0),
+        changed: ([$f.users[]?.changed | length] | add // 0)}'
+    echo "apply-ops: $(jq -c .applyOps <<<"$attempt")"
+
+    # 3. The folded tree.
+    validate_view "folded tree" || { record; finish failed "$invalid_reason (a fold defect)" 1; }
+
+    # 4. fold-ran.
+    fold_ran
+    fr=$?
+    add --argjson l "$op_lines" --argjson w "$watermark_sum" --argjson f "$op_files" \
+        '.foldRan = {opLines: $l, watermark: $w, files: $f}'
+    if ((fr == 0)); then
+        echo "fold-ran: run $run_id attempt $n: op_lines=$op_lines watermark=$watermark_sum PASS"
+    else
+        echo "fold-ran: run $run_id attempt $n: op_lines=$op_lines watermark=$watermark_sum FAIL"
+        add '.committed = false'
+        record
+        finish failed "fold-ran: the watermark ($watermark_sum) does not match the op line count ($op_lines)" 1
+    fi
+
+    # 5. Commit the fold.
+    overlay_dirs
+    committed=false
+    if ((${#overlays[@]} > 0)); then
+        git add -A -- "${overlays[@]}" || { record; finish failed "git add failed" 1; }
+        if ! git diff --cached --quiet -- "${overlays[@]}"; then
+            git commit -q -m "chore(fold): fold ops" -- "${overlays[@]}" ||
+                { record; finish failed "git commit of the fold failed" 1; }
+            committed=true
+            echo "committed: $(git rev-parse HEAD) chore(fold): fold ops"
+        fi
+    fi
+    add --argjson c "$committed" '.committed = $c'
+
+    # 6. The bundle.
+    make_view "$scratch/view" || { record; finish failed "could not build the data view" 1; }
+    build_out=$(trip build --json --out "$scratch/bundle.json" "$scratch/view")
+    build_status=$?
+    if ((build_status != 0)) || [[ $(jq -r '.ok' <<<"$build_out" 2>/dev/null) != true ]]; then
+        record
+        finish failed "trip build failed (exit $build_status): ${build_out:0:400}" 1
+    fi
+    version=$(jq -r .version <<<"$build_out")
+    add --argjson b "$build_out" '.bundle = {version: $b.version, bytes: $b.bytes}'
+    echo "build: $(jq -r '"\(.bytes) bytes, \(.version)"' <<<"$build_out")"
+
+    # 7. Nothing to fold, or an orphan commit. The bundle branch is read only when ls-remote
+    # shows it (fetching a missing ref fails).
+    remote_bundle=$(remote_sha "$bundle_branch") || { record; finish failed "git ls-remote origin failed" 1; }
+    remote_branch=$(remote_sha "$branch") || { record; finish failed "git ls-remote origin failed" 1; }
+    head=$(git rev-parse HEAD)
+    if [[ -n $remote_bundle && $head == "$remote_branch" ]]; then
+        git fetch -q origin "refs/heads/$bundle_branch" || { record; finish failed "fetching $bundle_branch failed" 1; }
+        remote_version=$(git show FETCH_HEAD:bundle.json 2>/dev/null | jq -r '.version // empty' 2>/dev/null)
+        if [[ $remote_version == "$version" ]]; then
+            add '.push = "nothing-to-fold"'
+            record
+            main_sha=$head
+            bundle_commit=$remote_bundle
+            echo "nothing to fold: $branch and $bundle_branch already hold $version"
+            finish nothing-to-fold "" 0
+        fi
+    fi
+    blob=$(git hash-object -w "$scratch/bundle.json") &&
+        tree=$(printf '100644 blob %s\tbundle.json\n' "$blob" | git mktree) &&
+        orphan=$(git commit-tree "$tree" -m "bundle for $head") ||
+        { record; finish failed "could not create the orphan bundle commit" 1; }
+    echo "orphan: $orphan (bundle for $head)"
+
+    # 8. The race test's window.
+    if ((n == 1 && pause > 0)); then
+        echo "pause: sleeping $pause s before the push (attempt 1)"
+        sleep "$pause"
+    fi
+
+    # 9. The atomic push under a lease read now.
+    lease=$(remote_sha "$bundle_branch") || { record; finish failed "git ls-remote origin failed" 1; }
+    echo "push: lease refs/heads/$bundle_branch:'$lease'"
+    push_out=$(git push --atomic --force-with-lease="refs/heads/$bundle_branch:$lease" \
+        origin "HEAD:refs/heads/$branch" "$orphan:refs/heads/$bundle_branch" 2>&1)
+    push_status=$?
+    printf '%s\n' "$push_out"
+    if ((push_status == 0)); then
+        add '.push = "pushed"'
+        record
+        main_sha=$head
+        bundle_commit=$orphan
+        git fetch -q origin "refs/heads/$bundle_branch" ||
+            finish failed "pushed, but fetching $bundle_branch back failed" 1
+        fetched=$(git rev-parse FETCH_HEAD)
+        count=$(git rev-list --count FETCH_HEAD)
+        parents=$(git log -1 --format=%P FETCH_HEAD)
+        if [[ $fetched != "$orphan" || $count != 1 || -n $parents ]]; then
+            finish failed "$bundle_branch is not one parentless commit after the push ($fetched, $count commit(s))" 1
+        fi
+        echo "pushed on attempt $n: $branch $head, $bundle_branch $orphan (one parentless commit)"
+        finish pushed "" 0
+    fi
+
+    # 10. Classify the rejection: only a race is tried again.
+    if grep -q 'fetch first' <<<"$push_out"; then
+        kind="fetch first"
+    elif grep -q 'non-fast-forward' <<<"$push_out"; then
+        kind=non-fast-forward
+    else
+        kind=other
+    fi
+    add --arg k "$kind" --arg m "$push_out" '.push = {rejected: $k, message: $m}'
+    if [[ $kind == other ]]; then
+        record
+        first=$(grep -m1 -E '^ ?!|error' <<<"$push_out")
+        finish failed "push rejected, not a race: ${first:-exit $push_status}" 1
+    fi
+    if ((n >= max_attempts)); then
+        record
+        finish failed "push rejected ($kind) and the cap of $max_attempts attempts is reached" 1
+    fi
+    echo "rejected ($kind): fetch origin $branch, reset --hard, fold again"
+    if ! git fetch -q origin "refs/heads/$branch" || ! git reset -q --hard FETCH_HEAD; then
+        record
+        finish failed "fetch and reset to origin's $branch failed" 1
+    fi
+    add --arg r "$(git rev-parse HEAD)" '.resetTo = $r'
+    record
+    echo "reset to $(git rev-parse HEAD)"
+done

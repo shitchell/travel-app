@@ -1,0 +1,437 @@
+#!/usr/bin/env bash
+# race-test: the data CI's push race, driven in one job (residue C10-10; BUILD §4.5; DESIGN §11.4
+# "Push races"; spike 1 §4). Run as `bash scripts/e2e/race-test …`, usually by scripts/e2e/run.
+#
+#   race-test --cli <trip cli> [--schema-dir <dir>] --repo <checkout> [--branch-prefix <p>]
+#             [--pause <s>] [--gap <s>] [--settle <s>] [--result <file>]
+#
+# Against <checkout>'s origin, with the checkout's own credentials, each actor in its own clone:
+# seed a scratch branch (the synthetic race-fixture/ on top of the checkout's HEAD); R1 runs
+# scripts/data-ci/fold-push with --pause in the background; c1, c2, c3 push op lines
+# (race-fixture-ops/) during the pause; c2's run is the cancelled one and never runs; R3 runs
+# fold-push at c3's commit after R1 ends. Then it asserts, from fold-push's reports and the
+# branches, that the fold ran on every attempt, R1 was rejected, reset, folded again and pushed,
+# R3 converged, and the bundle holds every op once with nothing left over; and, in Actions, that
+# no workflow run exists for any branch or sha the race pushed. Each check is printed with the run
+# id and written to --result. Scratch branches are deleted on a pass, kept on a fail.
+# Exit 0 pass, 1 fail, 2 usage.
+set -uo pipefail
+
+usage() {
+    echo "usage: race-test --cli <trip cli> [--schema-dir <dir>] --repo <checkout> [--branch-prefix <p>] [--pause <s>] [--gap <s>] [--settle <s>] [--result <file>]" >&2
+    exit 2
+}
+
+cli= schema_dir= repo= prefix=${RACE_BRANCH_PREFIX:-e2e-race} pause=30 gap=4 settle=20 result_file=
+while (($#)); do
+    case $1 in
+    --cli | --schema-dir | --repo | --branch-prefix | --pause | --gap | --settle | --result)
+        (($# >= 2)) || { echo "race-test: $1 needs a value" >&2; usage; }
+        case $1 in
+        --cli) cli=$2 ;;
+        --schema-dir) schema_dir=$2 ;;
+        --repo) repo=$2 ;;
+        --branch-prefix) prefix=$2 ;;
+        --pause) pause=$2 ;;
+        --gap) gap=$2 ;;
+        --settle) settle=$2 ;;
+        --result) result_file=$2 ;;
+        esac
+        shift 2
+        ;;
+    -h | --help) usage ;;
+    *)
+        echo "race-test: unknown argument: $1" >&2
+        usage
+        ;;
+    esac
+done
+[[ -n $cli ]] || { echo "race-test: --cli is required" >&2; usage; }
+[[ -n $repo ]] || { echo "race-test: --repo is required" >&2; usage; }
+[[ -n $prefix ]] || { echo "race-test: the branch prefix is empty" >&2; usage; }
+for v in "$pause" "$gap" "$settle"; do
+    [[ $v =~ ^[0-9]+$ ]] || { echo "race-test: --pause, --gap and --settle are whole seconds" >&2; usage; }
+done
+abs() { if [[ $1 == /* ]]; then printf '%s\n' "$1"; else printf '%s\n' "$PWD/$1"; fi; }
+cli=$(abs "$cli")
+[[ -z $schema_dir ]] || schema_dir=$(abs "$schema_dir")
+[[ -z $result_file ]] || result_file=$(abs "$result_file")
+repo=$(cd "$repo" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) ||
+    { echo "race-test: --repo is not a git checkout" >&2; usage; }
+[[ -f $cli ]] || { echo "race-test: no CLI at $cli" >&2; usage; }
+
+here=$(cd "$(dirname "$0")" && pwd)
+fold_push="$here/../data-ci/fold-push"
+fixture="$here/race-fixture"
+fixture_ops="$here/race-fixture-ops"
+
+in_actions=false
+[[ ${GITHUB_ACTIONS:-} == true ]] && in_actions=true
+if [[ -n ${GITHUB_RUN_ID:-} ]]; then
+    run_label="$GITHUB_RUN_ID/${GITHUB_RUN_ATTEMPT:-1}"
+    branch="$prefix-$GITHUB_RUN_ID-${GITHUB_RUN_ATTEMPT:-1}"
+else
+    run_label=local
+    branch="$prefix-local-$(date +%s)"
+fi
+bundle_branch="$branch-bundle"
+
+url=$(git -C "$repo" remote get-url origin) || { echo "race-test: $repo has no origin" >&2; exit 2; }
+# A local path relative to the checkout.
+if [[ $url != *:* && $url != /* ]]; then url="$repo/$url"; fi
+
+# The checkout's credentials (actions/checkout's http.<url>.extraheader), for every clone.
+clone_cfg=()
+while IFS= read -r line; do
+    [[ -n $line ]] || continue
+    clone_cfg+=(-c "${line%% *}=${line#* }")
+done < <(git -C "$repo" config --get-regexp '^http\..*\.extraheader$' 2>/dev/null)
+
+work=$(mktemp -d) || { echo "race-test: no scratch dir" >&2; exit 1; }
+trap 'rm -rf "$work"' EXIT
+
+echo "race-test: run $run_label, branch $branch, bundle branch $bundle_branch"
+echo "race-test: origin $url; ${#clone_cfg[@]} credential option(s) copied from the checkout"
+
+CHECK_NAMES=(seed-pushed r1-fold-ran r1-rejected-reset-refold-pushed r3-fold-ran r3-converged
+    tip-fold-ran bundle-parentless bundle-has-every-id c2-only-line-in-bundle repeated-id-once
+    tail-empty quarantine-empty bundle-files-equal-tip no-run-for-token-pushes)
+declare -A checks
+for c in "${CHECK_NAMES[@]}"; do checks[$c]=fail; done
+details='{}'
+detail() { details=$(jq -c "$@" <<<"$details"); }
+check() { checks[$1]=$2; }
+# pass_if <name> <command...>: pass when the command succeeds.
+pass_if() {
+    local name=$1
+    shift
+    if "$@"; then check "$name" pass; else check "$name" fail; fi
+}
+
+# clone_actor <name>: its own clone of origin, with the committer identity an Actions job lacks.
+clone_actor() {
+    local dir="$work/$1"
+    git clone -q "${clone_cfg[@]}" "$url" "$dir" || return 1
+    git -C "$dir" config user.name trip-e2e
+    git -C "$dir" config user.email e2e@example.org
+}
+
+# fold_push_in <dir> <report> [args...]: fold-push for the race's branches in a clone.
+fold_push_in() {
+    local dir=$1 report=$2
+    shift 2
+    local args=(--cli "$cli" --branch "$branch" --bundle-branch "$bundle_branch" --report "$report")
+    [[ -n $schema_dir ]] && args+=(--schema-dir "$schema_dir")
+    (cd "$dir" && exec bash "$fold_push" "${args[@]}" "$@")
+}
+
+# fixture_files <dir>: the files under a race-fixture-ops/ dir, relative, sorted.
+fixture_files() { (cd "$1" && find . -type f -print | sed 's|^\./||' | sort); }
+
+# append_ops <clone> <cN>: appends race-fixture-ops/<cN>'s files to the same paths in the clone.
+append_ops() {
+    local dir=$1 src="$fixture_ops/$2" f
+    while IFS= read -r f; do
+        mkdir -p "$(dirname "$dir/$f")" || return 1
+        cat "$src/$f" >>"$dir/$f" || return 1
+    done < <(fixture_files "$src")
+}
+
+# push_ops <cN>: the writer appends cN's lines, commits and pushes to the race branch (on top of
+# a fold commit if one landed first, by a rebase); prints the pushed sha.
+push_ops() {
+    local w="$work/writer" i
+    append_ops "$w" "$1" || return 1
+    git -C "$w" add -A || return 1
+    git -C "$w" commit -q --no-verify -m "test(e2e): $1 ops" || return 1
+    for i in 1 2 3 4 5; do
+        if git -C "$w" push -q origin "HEAD:refs/heads/$branch" 2>"$work/$1.push"; then
+            git -C "$w" rev-parse HEAD
+            return 0
+        fi
+        echo "race-test: $1's push was rejected (try $i); rebase onto origin's branch" >&2
+        git -C "$w" fetch -q origin "refs/heads/$branch" && git -C "$w" rebase -q FETCH_HEAD || return 1
+    done
+    return 1
+}
+
+# op_ids <dir> <paths...>: every op id in the files' lines, one per line.
+op_ids() {
+    local dir=$1
+    shift
+    (($#)) || return 0
+    (cd "$dir" && cat -- "$@") | jq -R -r 'fromjson? | .id // empty'
+}
+
+# fixture_ids <cN>: every op id in race-fixture-ops/<cN>'s lines.
+fixture_ids() {
+    local src="$fixture_ops/$1" files=() f
+    while IFS= read -r f; do files+=("$f"); done < <(fixture_files "$src")
+    op_ids "$src" "${files[@]}"
+}
+
+# fold_ran_report <report>: every attempt's fold-ran passed and some attempt saw op lines.
+fold_ran_report() {
+    [[ -s $1 ]] && jq -e '(.attempts | length) > 0
+        and all(.attempts[]; .foldRan != null and .foldRan.opLines == .foldRan.watermark)
+        and any(.attempts[]; .foldRan.opLines > 0)' "$1" >/dev/null
+}
+
+ok=true
+seed= c1= c2= c3= r1_status= r3_status=
+
+# 1. The seed: the fixture on top of the checkout's HEAD, on a new branch.
+head=$(git -C "$repo" rev-parse HEAD)
+if clone_actor writer &&
+    { git -C "$work/writer" cat-file -e "$head^{commit}" 2>/dev/null ||
+        git -C "$work/writer" fetch -q "$repo" HEAD; } &&
+    git -C "$work/writer" checkout -q --detach "$head" &&
+    cp -R "$fixture/." "$work/writer/" &&
+    git -C "$work/writer" add -A &&
+    git -C "$work/writer" commit -q --no-verify -m "test(e2e): seed the race fixture" &&
+    git -C "$work/writer" push -q origin "HEAD:refs/heads/$branch"; then
+    seed=$(git -C "$work/writer" rev-parse HEAD)
+    remote=$(git -C "$work/writer" ls-remote origin "refs/heads/$branch" | awk '{ print $1 }')
+    [[ $remote == "$seed" ]] && check seed-pushed pass
+    echo "race-test: seed $seed on $branch (on top of $head)"
+else
+    echo "race-test: the seed could not be pushed" >&2
+    ok=false
+fi
+detail --arg s "$seed" --arg h "$head" '.seed = $s | .base = $h'
+
+# 2. R1, the running fold, paused; 3. c1, c2, c3 during its pause.
+if $ok && clone_actor r1 && git -C "$work/r1" checkout -q --detach "$seed"; then
+    fold_push_in "$work/r1" "$work/r1.json" --pause "$pause" >"$work/r1.log" 2>&1 &
+    r1_pid=$!
+    deadline=$((SECONDS + 300))
+    until grep -q '^pause: sleeping' "$work/r1.log" 2>/dev/null; do
+        if ! kill -0 "$r1_pid" 2>/dev/null || ((SECONDS >= deadline)); then
+            echo "race-test: R1 did not reach its pause" >&2
+            break
+        fi
+        sleep 0.2
+    done
+    echo "race-test: R1 is in its ${pause}s pause; pushing c1, c2, c3 ${gap}s apart"
+    for c in c1 c2 c3; do
+        [[ $c == c1 ]] || sleep "$gap"
+        if sha=$(push_ops "$c"); then
+            printf -v "$c" '%s' "$sha"
+            echo "race-test: $c pushed $sha"
+        else
+            echo "race-test: $c could not be pushed" >&2
+            ok=false
+            break
+        fi
+    done
+    r1_status=0
+    wait "$r1_pid" || r1_status=$?
+    echo "race-test: R1 exited $r1_status; its log:"
+    sed 's/^/  R1 | /' "$work/r1.log"
+    # 4. R2 (c2's run) is cancelled: it never runs. 5. R3 at c3's commit, after R1.
+    if [[ -n $c3 ]] && clone_actor r3 && git -C "$work/r3" checkout -q --detach "$c3"; then
+        r3_status=0
+        fold_push_in "$work/r3" "$work/r3.json" >"$work/r3.log" 2>&1 || r3_status=$?
+        echo "race-test: R2 (c2's run) was cancelled and never ran; R3 exited $r3_status; its log:"
+        sed 's/^/  R3 | /' "$work/r3.log"
+    fi
+fi
+detail --arg a "$c1" --arg b "$c2" --arg c "$c3" '.c1 = $a | .c2 = $b | .c3 = $c'
+for r in r1 r3; do
+    if [[ -s $work/$r.json ]]; then
+        detail --slurpfile rep "$work/$r.json" --arg r "$r" '.[$r] = $rep[0]'
+    fi
+done
+detail --arg a "$r1_status" --arg b "$r3_status" '.r1Exit = $a | .r3Exit = $b'
+
+# 6. Assertions.
+pass_if r1-fold-ran fold_ran_report "$work/r1.json"
+pass_if r3-fold-ran fold_ran_report "$work/r3.json"
+if [[ -s $work/r1.json ]] && jq -e '(.attempts | length) >= 2
+    and (.attempts[0].push | type == "object"
+         and (.rejected == "fetch first" or .rejected == "non-fast-forward"))
+    and ([.attempts[].resetTo // empty] | length) > 0
+    and .attempts[-1].push == "pushed" and .result == "pushed"' "$work/r1.json" >/dev/null; then
+    check r1-rejected-reset-refold-pushed pass
+fi
+if [[ -s $work/r3.json ]] && jq -e '.result == "pushed" or .result == "nothing-to-fold"' \
+    "$work/r3.json" >/dev/null; then
+    check r3-converged pass
+fi
+
+# The checker: a fresh clone at the branch tip and the bundle branch.
+checker="$work/check"
+tip= bundle_commit=
+if [[ -n $seed ]] && clone_actor check; then
+    tip=$(git -C "$checker" ls-remote origin "refs/heads/$branch" | awk '{ print $1 }')
+    bundle_commit=$(git -C "$checker" ls-remote origin "refs/heads/$bundle_branch" | awk '{ print $1 }')
+    [[ -n $tip ]] && git -C "$checker" checkout -q --detach "$tip"
+fi
+detail --arg t "$tip" --arg b "$bundle_commit" '.tip = $t | .bundleCommit = $b'
+
+op_files=()
+if [[ -n $tip ]]; then
+    for f in "$checker"/~*/ops/*/*.jsonl; do
+        [[ -f $f ]] && op_files+=("${f#"$checker"/}")
+    done
+fi
+
+# tip-fold-ran: every op file's watermark equals its line count at the tip.
+tip_lines=0 tip_mark=0 tip_ok=true
+for f in "${op_files[@]}"; do
+    overlay=${f%%/*}
+    rel=${f#"$overlay"/}
+    lines=$(($(wc -l <"$checker/$f") + 0))
+    mark=$(jq -r --arg k "$rel" '(.files // {})[$k] // 0' "$checker/$overlay/state/watermark.json" 2>/dev/null)
+    [[ $mark =~ ^[0-9]+$ ]] || mark=0
+    tip_lines=$((tip_lines + lines))
+    tip_mark=$((tip_mark + mark))
+    ((lines == mark)) || tip_ok=false
+done
+echo "race-test: fold-ran at the tip: run $run_label: op_lines=$tip_lines watermark=$tip_mark"
+detail --argjson l "$tip_lines" --argjson w "$tip_mark" --argjson n "${#op_files[@]}" \
+    '.tipFoldRan = {opLines: $l, watermark: $w, files: $n}'
+if [[ -n $tip ]] && $tip_ok && ((tip_lines > 0)); then check tip-fold-ran pass; fi
+
+# The bundle.
+bundle_json="$work/bundle.json"
+if [[ -n $bundle_commit ]] && git -C "$checker" fetch -q origin "refs/heads/$bundle_branch" &&
+    git -C "$checker" show "$bundle_commit:bundle.json" >"$bundle_json" 2>/dev/null &&
+    jq -e . "$bundle_json" >/dev/null 2>&1; then
+    count=$(git -C "$checker" rev-list --count "$bundle_commit")
+    parents=$(git -C "$checker" log -1 --format=%P "$bundle_commit")
+    names=$(git -C "$checker" ls-tree -r --name-only "$bundle_commit")
+    detail --argjson c "$count" --arg p "$parents" --arg n "$names" \
+        '.bundle = {commits: $c, parents: $p, files: $n}'
+    [[ $count == 1 && -z $parents && $names == bundle.json ]] && check bundle-parentless pass
+
+    clock_ids=$(jq -r '.files | to_entries[] | select(.key | test("^~[^/]+/state/clock\\.json$"))
+        | .value.fields // {} | .[] | .op // empty' "$bundle_json" | sort)
+    tip_ids=$(op_ids "$checker" "${op_files[@]}" | sort)
+    unique_ids=$(sort -u <<<"$tip_ids")
+    missing=$(comm -23 <(printf '%s\n' "$unique_ids") <(sort -u <<<"$clock_ids") | grep -v '^$')
+    detail --arg u "$unique_ids" --arg c "$clock_ids" --arg m "$missing" \
+        '.ids = {tip: ($u | split("\n") | map(select(. != ""))),
+                 clock: ($c | split("\n") | map(select(. != ""))),
+                 missing: ($m | split("\n") | map(select(. != "")))}'
+    [[ -n $unique_ids && -z $missing ]] && check bundle-has-every-id pass
+
+    # c2's line: the one only the cancelled run's push added.
+    c2_ids=$(fixture_ids c2)
+    c2_ok=true
+    [[ -n $c2_ids ]] || c2_ok=false
+    while IFS= read -r id; do
+        [[ -z $id ]] || grep -qxF "$id" <<<"$clock_ids" || c2_ok=false
+    done <<<"$c2_ids"
+    $c2_ok && check c2-only-line-in-bundle pass
+
+    # The repeated id: c3 appends a line c1 already pushed.
+    repeated=$(comm -12 <(fixture_ids c1 | sort -u) <(fixture_ids c3 | sort -u) | grep -v '^$')
+    rep_ok=true
+    [[ -n $repeated ]] || rep_ok=false
+    while IFS= read -r id; do
+        [[ -n $id ]] || continue
+        in_tip=$(grep -cxF "$id" <<<"$tip_ids")
+        in_clock=$(grep -cxF "$id" <<<"$clock_ids")
+        elsewhere=$(jq --arg id "$id" '[.overlays[] | (.quarantine.ops // {} | has($id)),
+            (.tail // {} | [.[].lines[]] | any(contains($id)))] | any' "$bundle_json")
+        detail --arg id "$id" --argjson t "$in_tip" --argjson c "$in_clock" --argjson e "$elsewhere" \
+            '.repeated[$id] = {tipLines: $t, clockEntries: $c, elsewhere: $e}'
+        if ! ((in_tip >= 2 && in_clock == 1)) || [[ $elsewhere != false ]]; then rep_ok=false; fi
+    done <<<"$repeated"
+    $rep_ok && check repeated-id-once pass
+
+    pass_if tail-empty jq -e '(.overlays | length) > 0 and all(.overlays[]; (.tail | length) == 0)' \
+        "$bundle_json"
+    pass_if quarantine-empty jq -e '(.overlays | length) > 0 and all(.overlays[];
+        (.quarantine.ops | length) == 0 and (.quarantine.lines | length) == 0)' "$bundle_json"
+
+    # The bundle's files equal the tip's data files (travel.json, catalog/, ~*/ JSON).
+    data_files=()
+    while IFS= read -r f; do
+        data_files+=("$f")
+    done < <(git -C "$checker" ls-tree -r --name-only "$tip" |
+        grep -E '^(travel\.json|catalog/.+\.json|~[^/]+/.+\.json)$')
+    if ((${#data_files[@]} > 0)) &&
+        (cd "$checker" && jq -n 'reduce inputs as $d ({}; . + {(input_filename): $d})' \
+            "${data_files[@]}") >"$work/tip-files.json" &&
+        jq -e --slurpfile tip "$work/tip-files.json" '.files == $tip[0]' "$bundle_json" >/dev/null; then
+        check bundle-files-equal-tip pass
+    fi
+    detail --argjson n "${#data_files[@]}" '.tipDataFiles = $n'
+else
+    echo "race-test: no bundle on $bundle_branch" >&2
+fi
+
+# no-run-for-token-pushes: GITHUB_TOKEN pushes start no workflow (Actions only).
+if $in_actions; then
+    echo "race-test: waiting ${settle}s before listing workflow runs"
+    sleep "$settle"
+    gh_repo=${GITHUB_REPOSITORY:-}
+    shas=()
+    for s in "$seed" "$c1" "$c2" "$c3"; do [[ -n $s ]] && shas+=("$s"); done
+    for r in r1 r3; do
+        if [[ -s $work/$r.json ]]; then
+            while IFS= read -r s; do [[ -n $s ]] && shas+=("$s"); done \
+                < <(jq -r '.main // empty, .bundleCommit // empty' "$work/$r.json")
+        fi
+    done
+    queries=("branch=$branch" "branch=$bundle_branch")
+    while IFS= read -r s; do
+        [[ -n $s ]] && queries+=("head_sha=$s")
+    done < <(printf '%s\n' "${shas[@]}" | sort -u)
+    runs_ok=true
+    [[ -n $gh_repo ]] || { echo "race-test: GITHUB_REPOSITORY is not set" >&2; runs_ok=false; }
+    runs='{}'
+    for q in "${queries[@]}"; do
+        $runs_ok || break
+        if out=$(gh api "repos/$gh_repo/actions/runs?$q" 2>"$work/gh.err") &&
+            n=$(jq -r '.total_count' <<<"$out") && [[ $n =~ ^[0-9]+$ ]]; then
+            runs=$(jq -c --arg q "$q" --argjson n "$n" '.[$q] = $n' <<<"$runs")
+            ((n == 0)) || runs_ok=false
+        else
+            echo "race-test: listing runs for $q failed: $(cat "$work/gh.err")" >&2
+            runs=$(jq -c --arg q "$q" '.[$q] = "error"' <<<"$runs")
+            runs_ok=false
+        fi
+    done
+    detail --argjson r "$runs" '.runs = $r'
+    if $runs_ok; then check no-run-for-token-pushes pass; else check no-run-for-token-pushes fail; fi
+else
+    check no-run-for-token-pushes skipped
+fi
+
+# The result.
+result=pass
+for c in "${CHECK_NAMES[@]}"; do
+    [[ ${checks[$c]} == fail ]] && result=fail
+done
+echo "race-test: run $run_label, branch $branch"
+for c in "${CHECK_NAMES[@]}"; do
+    printf 'race-test: run %s: %-34s %s\n' "$run_label" "$c" "${checks[$c]}"
+done
+echo "race-test: run $run_label: $result"
+
+checks_json='{}'
+for c in "${CHECK_NAMES[@]}"; do
+    checks_json=$(jq -c --arg k "$c" --arg v "${checks[$c]}" '.[$k] = $v' <<<"$checks_json")
+done
+if [[ -n $result_file ]]; then
+    jq -n --arg run "$run_label" --arg b "$branch" --arg bb "$bundle_branch" \
+        --argjson checks "$checks_json" --argjson details "$details" --arg result "$result" \
+        '{run: $run, branch: $b, bundleBranch: $bb, checks: $checks, details: $details,
+          result: $result}' >"$result_file" || echo "race-test: could not write $result_file" >&2
+fi
+
+if [[ $result == pass ]]; then
+    del=("refs/heads/$branch")
+    [[ -n $bundle_commit ]] && del+=("refs/heads/$bundle_branch")
+    if [[ -d $checker ]] && git -C "$checker" push -q origin --delete "${del[@]}"; then
+        echo "race-test: deleted the scratch branches"
+    else
+        echo "race-test: could not delete the scratch branches ${del[*]}" >&2
+    fi
+    exit 0
+fi
+echo "race-test: kept $branch${bundle_commit:+ and $bundle_branch} for inspection"
+exit 1

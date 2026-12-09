@@ -908,3 +908,7 @@ getuid
 
 # C10 trip build and data CI: the bundle budget's unit (2 MiB, 8 MiB)
 mib
+# C10 race test: the check name r1-rejected-reset-refold-pushed (folded again after the reset)
+refold
+# C10 race test: git's http.<url>.extraheader, where actions/checkout keeps the job's token
+extraheader

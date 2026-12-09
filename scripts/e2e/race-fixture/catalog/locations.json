@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:locations",
+  "example.harbor": { "name": "Harbor", "tz": "America/New_York" }
+}
