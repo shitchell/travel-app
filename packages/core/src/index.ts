@@ -75,6 +75,7 @@ export {
   findResolveFindings,
   resolveTrip,
   resolveTrips,
+  tripTimeContext,
 } from './resolve.js';
 export type {
   Excluded,

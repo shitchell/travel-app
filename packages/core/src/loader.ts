@@ -27,6 +27,11 @@ export interface Registration {
   /** Fields for every list, or a map from a dotted list path to its fields (residue C4-02). */
   identity?: string[] | Record<string, string[]>;
   behaviors?: string[];
+  /**
+   * Each matched file is one record: its ID is the file name's stem (the `*` part), its value the
+   * file's content without `$schema`; `idPattern` applies to that ID (residue C8-11).
+   */
+  recordPerFile?: boolean;
 }
 
 /** A manifest, built-in or `travel.json` (residue C3-02); other keys are kept and unread. */
@@ -142,6 +147,7 @@ function readManifest(value: unknown): Manifest {
     const identity = readIdentity(reg['identity']);
     if (identity !== undefined) r.identity = identity;
     if (Array.isArray(reg['behaviors'])) r.behaviors = strings(reg['behaviors']);
+    if (reg['recordPerFile'] === true) r.recordPerFile = true;
     out.collections[name] = r;
   }
   return out;
@@ -311,6 +317,28 @@ async function listPaths(mount: Mount, manifest: Manifest): Promise<[string, Lis
   return out;
 }
 
+/**
+ * A file's records as `[id, record, pointer]`: each key but `$schema`, or, under `recordPerFile`,
+ * the whole file (without `$schema`) as one record keyed by the file name's stem (residue C8-11).
+ */
+function recordsOf(
+  doc: Record<string, unknown>,
+  path: string,
+  reg: Registration,
+): [string, unknown, string][] {
+  if (reg.recordPerFile === true) {
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const record: Record<string, unknown> = dict<unknown>();
+    for (const [k, v] of Object.entries(doc)) if (k !== '$schema') record[k] = v;
+    return [[stem, { ...record }, '']];
+  }
+  return Object.entries(doc)
+    .filter(([id]) => id !== '$schema')
+    .map(([id, record]): [string, unknown, string] => [id, record, pointer(id)]);
+}
+
 const byPath = ([a]: [string, unknown], [b]: [string, unknown]): number =>
   a < b ? -1 : a > b ? 1 : 0;
 
@@ -423,9 +451,7 @@ export async function load(opts: LoadOptions): Promise<LoadResult> {
         );
         continue;
       }
-      for (const [id, record] of Object.entries(doc)) {
-        if (id === '$schema') continue;
-        const at = pointer(id);
+      for (const [id, record, at] of recordsOf(doc, path, reg)) {
         if (pattern !== undefined && !pattern.test(id)) {
           fail('bad-id', file, at, `${name} ID ${id} does not match ${reg.idPattern ?? ''}`);
           continue;

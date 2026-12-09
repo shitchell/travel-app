@@ -44,6 +44,10 @@
         "behaviors": {
           "type": "array",
           "items": { "enum": ["inherit", "flatten", "merge", "tickable", "annotatable"] }
+        },
+        "recordPerFile": {
+          "description": "Each matched file is one record: its ID is the file name's stem, its value the file's content without $schema; idPattern applies to that ID (residue C8-11).",
+          "type": "boolean"
         }
       },
       "required": ["paths", "schema", "roots"]

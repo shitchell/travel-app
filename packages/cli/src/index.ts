@@ -13,6 +13,12 @@ import {
 import type { Only, ValidateOptions } from './validate.js';
 import { ResolveInputError, resolve, resolveText } from './resolve.js';
 import type { ResolveOptions } from './resolve.js';
+import { applyOps, applyOpsText, parseApplyOpsOptions } from './apply-ops.js';
+import { fmt, fmtText, parseFmtOptions } from './fmt.js';
+import { now, nowText, parseNowOptions } from './now.js';
+import { UsageError, isZone, parseIsoDateTime } from './options.js';
+import type { ErrorCode } from './options.js';
+import { parseSetOptions, setField, setText } from './set.js';
 
 /** Package identity for `@trip/cli`. */
 export const packageName = '@trip/cli';
@@ -23,55 +29,21 @@ export interface RunResult {
   stderr: string;
 }
 
-type ErrorCode = 'bad-option' | 'bad-input' | 'missing-target' | 'unknown-command';
-
-/** An ISO 8601 date-time with its zone (Z or an offset). */
-const ISO_DATE_TIME =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2}):(\d{2}))$/;
-
-/**
- * Parses an ISO date-time with its zone to epoch ms, or `undefined` when it isn't one. The shape
- * must match and every field must be in range, so an impossible value (month 13, day 31 of a
- * 30-day month, hour 24, minute 60, an offset hour over 23) is refused rather than rolled over by
- * `Date.parse`.
- */
-function parseIsoDateTime(value: string): number | undefined {
-  const m = ISO_DATE_TIME.exec(value);
-  if (m === null) return undefined;
-  const n = (i: number): number => Number(m[i] ?? '0');
-  const [year, month, day] = [n(1), n(2), n(3)];
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const inRange =
-    month >= 1 &&
-    month <= 12 &&
-    day >= 1 &&
-    day <= daysInMonth &&
-    n(4) <= 23 &&
-    n(5) <= 59 &&
-    n(6) <= 59 &&
-    n(7) <= 23 &&
-    n(8) <= 59;
-  if (!inRange) return undefined;
-  const ms = Date.parse(value);
-  return Number.isNaN(ms) ? undefined : ms;
-}
-
 const USAGE =
   'usage: trip demo [--json] [--seed N] [--at <iso date-time>]\n' +
   '       trip validate [--json] [--schema-dir <dir>] [--only dialect|data] [--seed N]\n' +
   '                     [--at <iso date-time>] <demo | data dir>\n' +
   '       trip validate [--json] [--schema-dir <dir>] [--only data] --file <path>\n' +
   '       trip resolve [--json] [--explain] [--user ~name] [--seed N] [--at <iso date-time>]\n' +
-  '                    [--tz <zone>] <demo | data dir>\n';
-
-class UsageError extends Error {
-  constructor(
-    readonly code: ErrorCode,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+  '                    [--tz <zone>] <demo | data dir>\n' +
+  '       trip now [--json] [--at <iso date-time>] [--tz <zone>] [--seed N] [--user ~name]\n' +
+  '                [--trip <id>] [--cel <expr>] [<demo | data dir>]\n' +
+  '       trip fmt [--json] [--write] <data dir>\n' +
+  '       trip set [--json] [--user ~name] [--at <iso date-time>] [--config-dir <dir>]\n' +
+  '                --collection <name> --key <json object> --field <name>\n' +
+  '                (--value <json> | --unset) <data dir>\n' +
+  '       trip apply-ops [--json] [--dry-run | --write] [--user ~name] [--at <iso date-time>]\n' +
+  '                      <data dir>\n';
 
 interface DemoOptions {
   seed: number;
@@ -182,16 +154,6 @@ async function runValidate(json: boolean, rest: string[]): Promise<RunResult> {
   return { code: report.ok ? 0 : 1, stdout, stderr: '' };
 }
 
-/** Whether `zone` is an IANA zone this runtime knows. */
-function isZone(zone: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function parseResolveOptions(args: string[]): ResolveOptions {
   const demo: DemoOptions = { seed: 1, atMs: Date.now() };
   let user: string | undefined;
@@ -250,6 +212,45 @@ async function runResolve(json: boolean, rest: string[]): Promise<RunResult> {
   return out.ok ? { code, stdout: text, stderr: '' } : { code, stdout: '', stderr: text };
 }
 
+/** A command's JSON or text result: text on stdout when ok, else on stderr (C8-13). */
+function printed<T extends { ok: boolean }>(
+  json: boolean,
+  out: T,
+  text: (out: T) => string,
+): RunResult {
+  const code = out.ok ? 0 : 1;
+  if (json) return { code, stdout: `${JSON.stringify(out, null, 2)}\n`, stderr: '' };
+  return out.ok ? { code, stdout: text(out), stderr: '' } : { code, stdout: '', stderr: text(out) };
+}
+
+const COMMANDS = ['demo', 'validate', 'resolve', 'now', 'fmt', 'set', 'apply-ops'] as const;
+type Command = (typeof COMMANDS)[number];
+const isCommand = (value: string | undefined): value is Command =>
+  (COMMANDS as readonly (string | undefined)[]).includes(value);
+
+async function runCommand(command: Command, json: boolean, rest: string[]): Promise<RunResult> {
+  switch (command) {
+    case 'demo':
+      return runDemo(json, rest);
+    case 'validate':
+      return runValidate(json, rest);
+    case 'resolve':
+      return runResolve(json, rest);
+    case 'now':
+      return printed(json, await now(parseNowOptions(rest)), nowText);
+    case 'fmt': {
+      const out = await fmt(parseFmtOptions(rest));
+      // fmt's report goes to stdout either way: it is the command's result, not an error.
+      if (!json) return { code: out.ok ? 0 : 1, stdout: fmtText(out), stderr: '' };
+      return printed(json, out, fmtText);
+    }
+    case 'set':
+      return printed(json, setField(parseSetOptions(rest)), setText);
+    case 'apply-ops':
+      return printed(json, applyOps(parseApplyOpsOptions(rest)), applyOpsText);
+  }
+}
+
 function fail(json: boolean, code: ErrorCode, message: string): RunResult {
   if (json) {
     return { code: 2, stdout: `${JSON.stringify({ error: { code, message } })}\n`, stderr: '' };
@@ -261,7 +262,7 @@ function fail(json: boolean, code: ErrorCode, message: string): RunResult {
 export async function run(argv: string[]): Promise<RunResult> {
   const json = argv.includes('--json');
   const [command, ...rest] = argv;
-  if (command !== 'demo' && command !== 'validate' && command !== 'resolve') {
+  if (!isCommand(command)) {
     const message =
       command === undefined || command.startsWith('-')
         ? 'no command given'
@@ -269,11 +270,10 @@ export async function run(argv: string[]): Promise<RunResult> {
     return fail(json, 'unknown-command', message);
   }
   try {
-    if (command === 'demo') return runDemo(json, rest);
-    if (command === 'validate') return await runValidate(json, rest);
-    return await runResolve(json, rest);
+    return await runCommand(command, json, rest);
   } catch (err) {
     if (err instanceof UsageError) return fail(json, err.code, err.message);
+    if (err instanceof ResolveInputError) return fail(json, 'bad-input', err.message);
     throw err;
   }
 }

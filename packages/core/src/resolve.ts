@@ -322,6 +322,18 @@ function timeContext(load: LoadOk, id: string, trip: Obj, deviceZone: string): T
   };
 }
 
+/**
+ * The resolver's own time context for one trip (its presets applied), for a caller evaluating
+ * CEL as of a time and place, such as `trip now --cel` (residue C8-09; `travel-app:P24`). Throws
+ * when the load has no such trip.
+ */
+export function tripTimeContext(load: LoadOk, tripId: string, deviceZone: string): TimeContext {
+  const trips = collection(load, 'trips');
+  if (!Object.hasOwn(trips, tripId)) throw new Error(`there is no trip ${tripId}`);
+  const { trip } = mergeTrip(load, tripId, trips[tripId], []);
+  return timeContext(load, tripId, trip, deviceZone);
+}
+
 /** Calendar entries dated in `[start, end]`, under a Leg's location or with none; by `at`, ID. */
 function eventsOf(ctx: TimeContext): string[] {
   const legs = (ctx.trip.legs ?? []).map((l) => l.location);
