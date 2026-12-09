@@ -123,8 +123,26 @@ ops: {files: [path], count, skipped}}` (`device` and `ops` absent when there are
   files. The standing tests instead: a no-input import into an empty directory creates exactly the
   source-free files and they validate; over a copy of the repo's data it only adds files or, when
   it refuses (a direct edit is a conflict), leaves the copy byte-identical.
-- **Amends C9-11 (SF3)**: the read-back uses `trip apply-ops --json` (the dry run's folded files),
-  not R4-05's `trip resolve --json`, whose output carries no rating tables; C8-15 noted both faces.
+- **Amends C9-11 (SF3; reason corrected in round 2, SF2-1)**: the read-back uses `trip apply-ops
+--json` (the dry run's folded files), not R4-05's `trip resolve --json`. Both faces carry the
+  folded ratings (C8-15), but `resolve` reads the tables on disk, so it would need the fold written
+  first (`apply-ops --write`); the dry run shows the folded values without writing. The test also
+  writes the fold once to check that the folded result validates.
+
+## C9-16 · Review round 2 amendments — low
+
+- **Amends C9-12 (CR2-1, CR2-2, CR2-3)**: a counted kit table's header cells must each be one of
+  role, name, status, tags, model, u/i; an uncounted table holding a role id (in code quotes or
+  not) or a header cell naming a role is an error; a retro line holding an `n/n` rating outside
+  `[u:n]`/`[i:n]` marks is an error. Each names the line.
+- **Amends C9-12 (SF2-2)**: also not in this chunk: retro placements (markdown until phase 3), the
+  trip's per-place notes as `md:` notes on the trip, and per-role `restock.<role>` Task templates
+  (the printer cartridge's role id comes from the kit). Part (a) is complete for what DEPLOY
+  specifies without a source file, except that last template.
+- **Known limit, accepted**: the parser targets an assumed format; however many shapes it refuses,
+  the first real run over the owner's notes is where it is proven. That run needs the source notes
+  readable, and its output is reviewed against them (a lens over the import's created files and
+  op count) before it is committed.
 
 ## C9-05 · The pinned CLI's cache layout and invalidation (R-03) — medium
 
