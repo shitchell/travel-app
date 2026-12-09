@@ -13,6 +13,7 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
   C3's loader (manifest, mounts, path-to-collection) doesn't exist yet. Keying on `$schema` needs
   no manifest and stays true once C3 lands; C3 can add the manifest cross-check.
 - **Cost if wrong**: C3 swaps the lookup for the manifest's; schemas and fixtures stay.
+- **Recorded as**: `design:D214`.
 
 ## R3-02 · The restricted dialect's fixed format list — medium
 
@@ -24,6 +25,7 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
   until CI's both-validators run (F-08) can watch it.
 - **Cost if wrong**: a schema needing another format is refused by the lint; adding it is a
   stage-3 design change (gates.md row), as the gate's override says.
+- **Recorded as**: `design:D215`.
 
 ## R3-03 · The registered `x-*` keywords — low
 
@@ -33,6 +35,7 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
   `design:D98`, `design:D3`.
 - **Rationale (Claude's)**: one list means the lint and Ajv can't disagree about what is
   registered.
+- **Recorded as**: `design:D216`.
 
 ## R3-04 · `trip validate demo` validates a file projection of the demo dataset — low
 
@@ -44,6 +47,7 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
   tests); changing its shape is C3's business once the loader exists. A projection lets the demo
   be checked now without breaking C0.
 - **Cost if wrong**: C3 folds the projection into the demo's main output.
+- **Recorded as**: `design:D217`.
 
 ## R3-05 · Ajv build gates and the CSP-strict page are blocked on two dependencies — high
 
@@ -59,6 +63,7 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
 - **Interim formats**: until `ajv-formats` lands, R3-02's four formats are added to Ajv by
   `addFormat` in core (a pattern plus a calendar check for dates); the follow-up may swap them for
   `ajv-formats`' definitions.
+- **Recorded as**: not a Decision (a finding and an ask for a dependency install, not a proposed Decision); the follow-up unit that adds the bundle settles it.
 
 ## R3-06 · The `provides` entry form `{value, requires_with}` is a guess — medium
 
@@ -69,6 +74,7 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
   `requires_with` is the smallest form that carries both.
 - **Cost if wrong**: the `provides` shape in `schema/models.json` and the `valid/provides`
   fixture change; nothing reads the field yet.
+- **Recorded as**: `design:D218`.
 
 ## R3-07 · `trip validate --file <path>` checks one file, and only trip data — low
 
@@ -83,6 +89,7 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
   may hold comments) and the schemas themselves, and speak only on trip data. C1 reads no YAML.
 - **Cost if wrong**: the hook stays quiet on a file it should check; the check itself is
   `validate`'s, so only `isTripDataFile` changes.
+- **Recorded as**: `design:D219`.
 
 ## R3-08 · A data target with no data file is an error — low
 
@@ -93,6 +100,7 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
 - **Rationale (Claude's)**: a wrong path or an emptied fixture directory would otherwise pass, and
   a symlink skipped in silence lets an invalid record through.
 - **Cost if wrong**: a caller that validates an empty directory on purpose sees exit 1.
+- **Recorded as**: `design:D220`.
 
 ## R3-09 · `$ref` is restricted to local refs and `urn:trip:schema:` ids — medium
 
@@ -111,6 +119,7 @@ does not decide. Each is a proposed Decision for an interactive unit to add to `
   meta-schema's own regular-expression format isn't checked, since it isn't in the dialect's list).
 - **Cost if wrong**: a schema needing an outside `$ref` is refused; allowing it is a stage-3
   design change.
+- **Recorded as**: `design:D221`.
 
 ## The first implementer's calls (C1, before review)
 
