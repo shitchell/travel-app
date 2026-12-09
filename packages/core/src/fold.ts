@@ -46,7 +46,7 @@ export interface WatermarkFile {
 export interface QuarantineFile {
   $schema: 'urn:trip:schema:quarantine';
   ops: Record<string, { reason: QuarantineReason; file: string; line: number }>;
-  /** Lines with no usable op id, keyed `<file>:<line>` (1-based). */
+  /** Lines with no usable op id, or `device-mismatch` (C7-13), keyed `<file>:<line>` (1-based). */
   lines: Record<string, { reason: QuarantineReason }>;
 }
 
@@ -98,6 +98,19 @@ function byCodePoint(a: string, b: string): number {
 
 const byString = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/**
+ * Table data is read and written through own properties only (C7-13, review CR1): a plain
+ * `node[key] = value` with key `__proto__` would set the prototype instead of a key, and a plain
+ * read would reach `Object.prototype`. So an own `"__proto__"` key in table data survives.
+ */
+function getOwn(node: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(node, key) ? node[key] : undefined;
+}
+
+function setOwn(node: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(node, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
 /** Keys sorted by code point, `$schema` first, recursively: the same state gives the same bytes. */
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -106,8 +119,8 @@ function canonical(value: unknown): unknown {
     .filter((k) => k !== '$schema')
     .sort(byCodePoint);
   const out: Record<string, unknown> = {};
-  if (Object.hasOwn(value, '$schema')) out['$schema'] = canonical(value['$schema']);
-  for (const k of keys) out[k] = canonical(value[k]);
+  if (Object.hasOwn(value, '$schema')) setOwn(out, '$schema', canonical(value['$schema']));
+  for (const k of keys) setOwn(out, k, canonical(getOwn(value, k)));
   return out;
 }
 
@@ -157,16 +170,16 @@ function getAt(doc: unknown, parts: readonly string[]): unknown {
 function setAt(doc: Record<string, unknown>, parts: readonly string[], value: unknown): void {
   let node = doc;
   for (const p of parts.slice(0, -1)) {
-    const next = node[p];
+    const next = getOwn(node, p);
     if (isObject(next)) node = next;
     else {
       const created: Record<string, unknown> = {};
-      node[p] = created;
+      setOwn(node, p, created);
       node = created;
     }
   }
   const leaf = parts.at(-1);
-  if (leaf !== undefined) node[leaf] = value;
+  if (leaf !== undefined) setOwn(node, leaf, value);
 }
 
 /**
@@ -176,7 +189,8 @@ function setAt(doc: Record<string, unknown>, parts: readonly string[], value: un
 function unsetAt(doc: Record<string, unknown>, parts: readonly string[], keep: number): void {
   const chain: Record<string, unknown>[] = [doc];
   for (const p of parts.slice(0, -1)) {
-    const next = chain.at(-1)?.[p];
+    const top = chain.at(-1);
+    const next = top === undefined ? undefined : getOwn(top, p);
     if (!isObject(next)) return;
     chain.push(next);
   }
@@ -220,6 +234,8 @@ function check(raw: unknown, options: FoldOpsOptions): Checked | { reason: Quara
   // v0.1 registers no list fields, so only set and unset (C7-07).
   if (raw.op !== 'set' && raw.op !== 'unset') return { reason: 'unsupported-op' };
   if (raw.op === 'set' && !fitsType(where.registration, raw.value)) return { reason: 'bad-value' };
+  // C7-13: the fold never writes a file its schema rejects, so a required field is never unset.
+  if (raw.op === 'unset' && where.registration.required === true) return { reason: 'bad-value' };
   return { op: raw, ...where };
 }
 
@@ -235,16 +251,22 @@ function compareStamp(a: { hlc: string; id: string }, b: { hlc: string; id: stri
 }
 
 /**
- * Applies one located op to `tables` and `clock` (both already copies), by C7-05 and C7-06:
+ * Applies one located op to `tables` and `clock` (both already copies), by C7-05 and C7-06 as
+ * amended by C7-13:
  *
- * | field state                   | person op                           | machine op                     |
- * | ----------------------------- | ----------------------------------- | ------------------------------ |
- * | no entry, no value            | applies (authored: no base)         | applies                        |
- * | no entry, value (authored)    | base == file ? applies : stale-base | skipped                        |
- * | entry machine                 | applies (any HLC)                   | op earlier ? applies : skipped |
- * | entry person                  | op later ? applies : lost           | skipped                        |
- * | entry.op == op.id             | duplicate                           | duplicate                      |
- * | authored, file != entry.value | base == file ? applies : stale-base | skipped                        |
+ * | field state                         | person op                           | machine op                     |
+ * | ----------------------------------- | ----------------------------------- | ------------------------------ |
+ * | entry.op == op.id                   | duplicate                           | duplicate                      |
+ * | entry person, op not later          | lost                                | skipped                        |
+ * | entry person, op later              | (direct-edit check, below)          | skipped                        |
+ * | entry machine                       | (direct-edit check, below)          | op earlier ? (below) : skipped |
+ * | no entry, no value                  | applies (authored: no base)         | applies                        |
+ * | no entry, value (authored)          | base == file ? applies : stale-base | skipped                        |
+ * | authored, file != entry.value       | base == file ? applies : stale-base | skipped                        |
+ *
+ * C7-13: the entry's `(hlc, id)` decides first (duplicate, lost, skipped), so a late copy of an op
+ * that was folded and then superseded never reaches the direct-edit hold. A person's op over a
+ * machine entry counts as newer whatever its HLC (C7-05: a person beats a machine value).
  */
 function applyOne(
   tables: Record<string, unknown>,
@@ -255,8 +277,16 @@ function applyOne(
   const { op, file, pointer, registration } = checked;
   const { id } = op;
   const field = `${file}#${pointer}`;
-  const entry = clock.fields[field];
-  if (entry?.op === id) return { id, outcome: 'duplicate' };
+  const entry = Object.hasOwn(clock.fields, field) ? clock.fields[field] : undefined;
+  const machine = isMachine(op, machineDevices);
+  const later = entry === undefined || compareStamp(op, { hlc: entry.hlc, id: entry.op }) > 0;
+  if (entry !== undefined) {
+    if (entry.op === id) return { id, outcome: 'duplicate' };
+    // C7-05: a machine op never replaces a person's value, nor an earlier machine value.
+    if (machine && (entry.machine !== true || later)) return { id, outcome: 'skipped', field };
+    // C7-13: a person's op not later than a person's entry loses, before the direct-edit check.
+    if (!machine && entry.machine !== true && !later) return { id, outcome: 'lost', field };
+  }
 
   const authored = registration.kind === 'authored';
   const parts = fromPointer(pointer);
@@ -266,30 +296,27 @@ function applyOne(
     return { id, outcome: 'quarantined', reason: 'no-record' };
   }
   const current = getAt(doc, parts);
-  const machine = isMachine(op, machineDevices);
   // C7-06: no entry, or the file no longer holds the entry's value, is a direct edit.
   const edited =
     authored &&
     (entry === undefined || !sameJson(current, entry.unset === true ? undefined : entry.value));
-  const later = entry === undefined || compareStamp(op, { hlc: entry.hlc, id: entry.op }) > 0;
 
   if (machine) {
-    // C7-05: machine values fill only what is unset; the earliest machine value wins.
-    const fills =
-      entry === undefined ? current === undefined : !edited && entry.machine === true && !later;
+    // C7-05: machine values fill only what is unset (no entry), or replace a later machine value
+    // the file still holds.
+    const fills = entry === undefined ? current === undefined : !edited;
     if (!fills) return { id, outcome: 'skipped', field };
   } else if (edited) {
     // C7-06: the op applies only if it saw the file's value (absent equals absent).
     const base = Object.hasOwn(op, 'base') ? op.base : undefined;
     if (!sameJson(base, current)) return { id, outcome: 'quarantined', reason: 'stale-base' };
-  } else if (entry !== undefined && entry.machine !== true && !later) {
-    // C7-05: a person beats a machine value whatever the HLC; otherwise plain LWW.
-    return { id, outcome: 'lost', field };
   }
 
   const unset = op.op === 'unset';
   if (unset) {
-    if (isObject(doc)) unsetAt(doc, parts, authored ? 1 : 0);
+    // C7-13: a rating's `v` takes its whole leaf with it (a leaf is always `{v, note?}`).
+    const target = registration.unsetRemovesRecord === true ? parts.slice(0, -1) : parts;
+    if (isObject(doc)) unsetAt(doc, target, authored ? 1 : 0);
   } else {
     let table = doc;
     if (!isObject(table)) {
@@ -310,8 +337,9 @@ function applyOne(
 
 /**
  * Folds `ops` into a copy of `state` (DESIGN §13.3; C7-05..C7-07). Never mutates `state`.
- * Validates each op (reasons needing no file context), dedupes by id (the first occurrence in
- * input order wins; DESIGN §11.4), applies the valid ones one at a time in (hlc, id) order.
+ * Validates each op (reasons needing no file context), dedupes by id (the first valid occurrence
+ * in input order wins; DESIGN §11.4; a copy that fails validation claims nothing, C7-13), applies
+ * the valid ones one at a time in (hlc, id) order.
  * Outcomes are in input order, one per op; an op with no usable id is `quarantined`, `invalid`,
  * id ''.
  */
@@ -338,12 +366,13 @@ export function foldOps(
       outcomes[index] = { id, outcome: 'duplicate' };
       return;
     }
-    seen.add(id);
     const checked = check(raw, options);
     if ('reason' in checked) {
+      // C7-13: a copy that fails validation never claims its id; a later valid copy folds.
       outcomes[index] = { id, outcome: 'quarantined', reason: checked.reason };
       return;
     }
+    seen.add(id);
     valid.push({ index, checked });
   });
   valid.sort((a, b) => compareStamp(a.checked.op, b.checked.op));
@@ -422,25 +451,25 @@ export function importerDevices(paths: readonly string[]): string[] {
  * `folded_through` per device (DESIGN §13.1; C7-09): the largest op id on the lines below the
  * watermark in `ops/<d>/` files that are not `relayed-*` (quarantined lines included: retirement
  * excludes them separately). `import-*` files count: they are the importer's own. A device with
- * no such line gets no entry.
+ * no such line gets no entry. Keys are sorted, like every other output (C7-13, review CR6).
  */
 export function foldedThrough(
   files: Record<string, string>,
   watermark: WatermarkFile,
 ): Record<string, string> {
-  const out: Record<string, string> = {};
+  const best = new Map<string, string>();
   for (const [path, text] of Object.entries(files)) {
     const file = readOpFile(path, text);
     if (file === undefined || file.relayed) continue;
-    const count = watermark.files[path] ?? 0;
+    const count = Object.hasOwn(watermark.files, path) ? (watermark.files[path] ?? 0) : 0;
     for (const line of file.lines.slice(0, count)) {
       if (line.trim() === '') continue;
       const id = usableId(parseJson(line));
-      const best = out[file.device];
-      if (id !== undefined && (best === undefined || id > best)) out[file.device] = id;
+      const top = best.get(file.device);
+      if (id !== undefined && (top === undefined || id > top)) best.set(file.device, id);
     }
   }
-  return out;
+  return Object.fromEntries([...best].sort(([a], [b]) => byString(a, b)));
 }
 
 /** What the outbox reads from the bundle to retire ops (C7-09; C11 calls `isRetired`). */
@@ -502,6 +531,8 @@ interface Candidate {
  * `relayed-*` ones, then by path, then by line, so the first copy of an op id is the one folded.
  * A blank line counts toward the watermark and line numbers but is neither folded nor
  * quarantined; an unterminated last line is not folded and the watermark stops before it.
+ * A `device-mismatch` line is held under `lines`, and an id some copy folds in the run is not
+ * held under `ops` (C7-13).
  */
 export function foldFiles(input: FoldFilesInput): FoldFilesResult {
   const { user, nowMs, files } = input;
@@ -567,9 +598,10 @@ export function foldFiles(input: FoldFilesInput): FoldFilesResult {
       continue;
     }
     // C7-07: a device's own files hold only its own ops; relayed-* files hold others' (§11.4).
+    // C7-13: held by file and line, since its id may be another device's good op.
     const { dev } = raw;
     if (f !== undefined && !f.relayed && typeof dev === 'string' && dev !== f.device) {
-      newOps[id] ??= { reason: 'device-mismatch', file: at.file, line: at.line };
+      newLines[lineKey] = { reason: 'device-mismatch' };
       continue;
     }
     toFold.push({ raw, at });
@@ -598,9 +630,12 @@ export function foldFiles(input: FoldFilesInput): FoldFilesResult {
 
   let applied = 0;
   const skipped: FoldDiagnostics['skipped']['ops'] = [];
+  /** Ids some copy folded this run (applied, lost, duplicate or skipped; C7-13). */
+  const folded = new Set<string>();
   outcomes.forEach((o, i) => {
     const at = toFold[i]?.at;
     if (at === undefined) return;
+    if (o.outcome !== 'quarantined') folded.add(o.id);
     if (o.outcome === 'applied') applied++;
     else if (o.outcome === 'skipped') {
       skipped.push({ id: o.id, file: at.file, line: at.line, field: o.field ?? '' });
@@ -614,9 +649,11 @@ export function foldFiles(input: FoldFilesInput): FoldFilesResult {
   const watermarkFiles: Record<string, number> = { ...oldWatermark };
   for (const [path, f] of opFiles) watermarkFiles[path] = f.lines.length;
   const watermark: WatermarkFile = { $schema: WATERMARK_SCHEMA, files: watermarkFiles };
+  // C7-13: an id any copy folded this run is not held under `ops`.
+  const heldOps = Object.entries({ ...keptOps, ...newOps }).filter(([id]) => !folded.has(id));
   const quarantine: QuarantineFile = {
     $schema: QUARANTINE_SCHEMA,
-    ops: { ...keptOps, ...newOps },
+    ops: Object.fromEntries(heldOps),
     lines: { ...keptLines, ...newLines },
   };
 

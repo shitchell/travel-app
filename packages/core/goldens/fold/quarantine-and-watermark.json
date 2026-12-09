@@ -1,5 +1,5 @@
 {
-  "description": "Quarantine reasons and the line-count watermark (C7-01, C7-07, C7-08, C7-09) in one op file of phone PA01. now is 2026-11-25T12:00:00.000Z; the bound is 86400000 ms, so an HLC at 2026-11-26T12:00:00.000Z is exactly at it. Prior state: the watermark covers lines 1-2; line 1 was applied; line 2 (pack-bag, HLC 2026-11-26T08:00) was quarantined clock-skew by an earlier fold and is now 20 hours ahead, inside the bound: re-read from its file and line, applied, it leaves the quarantine. New lines: 3 is truncated JSON (unparseable, held under lines as '<file>:3'); 4 has no target (invalid); 5 has v 2 (unknown-version); 6 has an HLC with no counter or device (bad-hlc); 7 is 1 ms past the bound (clock-skew); 8 is exactly at the bound (applied); 9 targets ratings/dimensions, which ratings/* does not match (unknown-collection); 10 sets the tick field count (unknown-field); 11's tick key has no item (bad-key); 12 sets done to a string (bad-value); 13 uses op append (unsupported-op); 14 is PB01's op in PA01's own file (device-mismatch; its id has the time part 01M6000000 = 2026-10-28T00:54:06.080Z, so it is not the file's largest id); 15 has actor ~guest (actor-mismatch); 16 has no final newline (unterminated: not folded, not counted in the watermark or in foldedThrough). Op ids otherwise share the time part 01M82V7M00 (2026-11-23T00:00:00.000Z) and end in the line number. foldedThrough is the largest id on lines 1-15, quarantined ones included: PA15.",
+  "description": "Quarantine reasons and the line-count watermark (C7-01, C7-07, C7-08, C7-09) in one op file of phone PA01. now is 2026-11-25T12:00:00.000Z; the bound is 86400000 ms, so an HLC at 2026-11-26T12:00:00.000Z is exactly at it. Prior state: the watermark covers lines 1-2; line 1 was applied; line 2 (pack-bag, HLC 2026-11-26T08:00) was quarantined clock-skew by an earlier fold and is now 20 hours ahead, inside the bound: re-read from its file and line, applied, it leaves the quarantine. New lines: 3 is truncated JSON (unparseable, held under lines as '<file>:3'); 4 has no target (invalid); 5 has v 2 (unknown-version); 6 has an HLC with no counter or device (bad-hlc); 7 is 1 ms past the bound (clock-skew); 8 is exactly at the bound (applied); 9 targets ratings/dimensions, which ratings/* does not match (unknown-collection); 10 sets the tick field count (unknown-field); 11's tick key has no item (bad-key); 12 sets done to a string (bad-value); 13 uses op append (unsupported-op); 14 is PB01's op in PA01's own file (device-mismatch, held under lines as '<file>:14', not under ops by id, since the id may be PB01's good op (C7-13); its id has the time part 01M6000000 = 2026-10-28T00:54:06.080Z, so it is not the file's largest id); 15 has actor ~guest (actor-mismatch); 16 has no final newline (unterminated: not folded, not counted in the watermark or in foldedThrough). Op ids otherwise share the time part 01M82V7M00 (2026-11-23T00:00:00.000Z) and end in the line number. foldedThrough is the largest id on lines 1-15, quarantined ones included: PA15.",
   "user": "~demo",
   "now": "2026-11-25T12:00:00.000Z",
   "expected": {
@@ -24,14 +24,10 @@
       "state/quarantine.json": {
         "$schema": "urn:trip:schema:quarantine",
         "lines": {
+          "ops/01JC000000000000000000PA01/2026-11.jsonl:14": { "reason": "device-mismatch" },
           "ops/01JC000000000000000000PA01/2026-11.jsonl:3": { "reason": "unparseable" }
         },
         "ops": {
-          "01M6000000000000000000PB01": {
-            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
-            "line": 14,
-            "reason": "device-mismatch"
-          },
           "01M82V7M00000000000000PA04": {
             "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
             "line": 4,

@@ -20,9 +20,9 @@ const DEV_A = '01J0000000000000000000000A';
 const DEV_B = '01J0000000000000000000000B';
 const DEV_Z = '01J0000000000000000000000Z';
 const T0 = Date.UTC(2026, 10, 23, 8, 14, 3, 120);
-const DAY = 86_400_000;
-/** C7-01's value, written out so fixtures don't depend on the export under test. */
-const BOUND = 86_400_000;
+const DAY = 24 * 3_600_000;
+/** C7-01's bound, from the export: its value is asserted once, below (review SF4). */
+const BOUND = CLOCK_SKEW_BOUND_MS;
 
 /** An HLC's text form, by hand: ISO ms Z, a 4-digit counter, the device id. */
 const hlc = (ms: number, counter: number, dev: string): string =>
@@ -43,7 +43,7 @@ const HLC = fc.tuple(MS, COUNTER, DEV).map(([ms, c, d]) => hlc(ms, c, d));
 
 describe('CLOCK_SKEW_BOUND_MS (C7-01)', () => {
   it('is 24 hours in milliseconds', () => {
-    expect(CLOCK_SKEW_BOUND_MS).toBe(BOUND);
+    expect(CLOCK_SKEW_BOUND_MS).toBe(86_400_000);
   });
 });
 

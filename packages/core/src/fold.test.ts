@@ -18,6 +18,7 @@ import type {
   WatermarkFile,
 } from './index.js';
 import {
+  CLOCK_SKEW_BOUND_MS,
   EDITABLE_FIELDS,
   foldFiles,
   foldOps,
@@ -40,8 +41,8 @@ const TICKS = 'state/ticks.json';
 const USAGE = 'ratings/usage.json';
 const T0 = Date.UTC(2026, 10, 23, 8, 0, 0, 0);
 const NOW = T0 + 3_600_000;
-/** C7-01's value, written out so fixtures don't depend on the export under test. */
-const BOUND = 86_400_000;
+/** C7-01's bound, from the export (its value is asserted once, in hlc.test.ts; review SF4). */
+const BOUND = CLOCK_SKEW_BOUND_MS;
 
 // ---------- fixture builders (by hand, never through the code under test) ----------
 
@@ -229,15 +230,14 @@ function deepFreeze<T>(value: T): T {
 
 // ---------- the registry and locate() ----------
 
-describe('EDITABLE_FIELDS (C7-03)', () => {
-  it("registers exactly C7-03's v0.1 list", () => {
+describe('EDITABLE_FIELDS (C7-03, as amended by C7-13)', () => {
+  it("registers exactly C7-03's v0.1 list, minus ratings' note (C7-13)", () => {
     const got = EDITABLE_FIELDS.map(
       (r: FieldRegistration) => `${r.collection} ${r.field} ${r.type} ${r.kind} ${r.policy}`,
     ).sort();
     const want = [
       'state/ticks done boolean editable lww',
       'ratings/* v number editable lww',
-      'ratings/* note string editable lww',
       'visits activity string editable lww',
       'visits at string editable lww',
       'visits trip string editable lww',
@@ -259,6 +259,13 @@ describe('EDITABLE_FIELDS (C7-03)', () => {
       (r: FieldRegistration) => r.collection === 'trips' && r.field === 'notes',
     );
     expect(notes?.nullable).toBe(true);
+  });
+
+  it("marks trips' start and end required, and no other field (C7-13, CR2)", () => {
+    const required = EDITABLE_FIELDS.filter(
+      (r: FieldRegistration) => (r as FieldRegistration & { required?: boolean }).required === true,
+    ).map((r: FieldRegistration) => `${r.collection} ${r.field}`);
+    expect(required.sort()).toEqual(['trips end', 'trips start']);
   });
 });
 
@@ -297,10 +304,14 @@ describe('locate (C7-03)', () => {
       collection: 'ratings/usage',
       key: { trip: TRIP, role: 'power.bank.small', model: 'demo.model', instance: '2' },
     };
-    expect(where(rating(1, 'note', 'demo note', { target }))).toMatchObject({
+    expect(where(rating(1, 'v', 4, { target }))).toMatchObject({
       file: USAGE,
-      pointer: `/${TRIP}/power.bank.small/demo.model/2/note`,
+      pointer: `/${TRIP}/power.bank.small/demo.model/2/v`,
     });
+  });
+
+  it("a rating's note is not registered in v0.1: unknown-field (C7-13, CR3)", () => {
+    expect(where(rating(1, 'note', 'demo note'))).toEqual({ reason: 'unknown-field' });
   });
 
   it('ratings/dimensions is not a rating table: unknown-collection', () => {
@@ -345,6 +356,18 @@ describe('locate (C7-03)', () => {
       'bad-key',
     ],
     ['a visit key that is not a ULID', visit(1, 'demo-visit', 'note', 'x'), 'bad-key'],
+    [
+      'a tick trip named __proto__ (CR1)',
+      tick(1, {
+        target: { collection: 'state/ticks', key: { trip: '__proto__', item: TICK_KEY.item } },
+      }),
+      'bad-key',
+    ],
+    [
+      'a trip id named constructor (CR1)',
+      tripOp(1, 'name', 'x', { target: { collection: 'trips', key: { id: 'constructor' } } }),
+      'bad-key',
+    ],
   ])('%s: a reason', (_label, op, reason) => {
     expect(where(op)).toEqual({ reason });
   });
@@ -440,12 +463,12 @@ describe('foldFiles quarantines that need the file (C7-07, C7-08)', () => {
     expect(quarantineOf(r).lines).toEqual({ [`${file}:1`]: { reason: 'invalid' } });
   });
 
-  it("device-mismatch: in a device's own file, an op from another device, under ops by id", () => {
+  it("device-mismatch: in a device's own file, an op from another device, under lines by <file>:<line> (C7-13, CR5)", () => {
     const file = opFile(DEV_A);
     const r = run({ [file]: jsonl(tick(1, by(DEV_B, T0))) });
-    expect(quarantineOf(r).ops).toEqual({
-      [id(1)]: { reason: 'device-mismatch', file, line: 1 },
-    });
+    expect(quarantineOf(r).lines).toEqual({ [`${file}:1`]: { reason: 'device-mismatch' } });
+    expect(quarantineOf(r).ops).toEqual({});
+    expect(r.diagnostics.quarantined.count).toBe(1);
     expect(r.files[TICKS]).toBeUndefined();
   });
 
@@ -967,7 +990,16 @@ describe('output key order (C7-08)', () => {
         tickAt(2, T0 + 1, 'activity', 'demo-task-a'),
         'not json',
       ),
-      [opFile(DEV_A)]: jsonl(rating(4, 'v', 3), rating(3, 'note', 'demo note'), tick(5, { v: 2 })),
+      [opFile(DEV_A)]: jsonl(
+        rating(4, 'v', 3),
+        rating(3, 'v', 2, {
+          target: {
+            collection: 'ratings/usage',
+            key: { trip: TRIP, role: 'power.bank.big', model: 'demo.model', instance: '2' },
+          },
+        }),
+        tick(5, { v: 2 }),
+      ),
     });
     for (const path of [
       'state/clock.json',
@@ -1001,5 +1033,359 @@ describe('output key order (C7-08)', () => {
     expect(Object.keys(doc)).toEqual(['$schema', TRIP]);
     expect(Object.keys(doc[TRIP] as Obj)).toEqual(['start', 'end', 'name', 'notes']);
     expect(at(doc, `/${TRIP}/name`)).toBe('Renamed');
+  });
+});
+
+// ---------- review round 1 (C7-13) ----------
+
+/** Removes whatever a broken fold wrote onto Object.prototype, so one failure can't spread. */
+function scrubPrototype(): void {
+  for (const k of Object.keys(Object.prototype)) Reflect.deleteProperty(Object.prototype, k);
+}
+
+describe('review CR1: a key part named __proto__, constructor or prototype is bad-key; tables go through own properties only (C7-13)', () => {
+  const NAMES = ['__proto__', 'constructor', 'prototype'];
+  const item = TICK_KEY.item;
+  const tickKeys = (n: string): [string, Obj][] => [
+    ['trip', { trip: n, item }],
+    ['item.type', { trip: TRIP, item: { ...item, type: n } }],
+    ['item.id', { trip: TRIP, item: { ...item, id: n } }],
+    ['item.instance', { trip: TRIP, item: { ...item, instance: n } }],
+    ['item.occurrence', { trip: TRIP, item: { ...item, occurrence: n } }],
+  ];
+  const RATING_KEY = { trip: TRIP, role: 'power.bank.small', model: 'demo.model' };
+  const ratingKeys = (n: string): [string, Obj][] => [
+    ['trip', { ...RATING_KEY, trip: n }],
+    ['role', { ...RATING_KEY, role: n }],
+    ['model', { ...RATING_KEY, model: n }],
+    ['instance', { ...RATING_KEY, instance: n }],
+  ];
+  const cases: [string, Obj, FoldState][] = NAMES.flatMap((n) => [
+    ...tickKeys(n).map(([part, key]): [string, Obj, FoldState] => [
+      `a tick with ${part} ${n}`,
+      tick(1, { target: { collection: 'state/ticks', key } }),
+      emptyState(),
+    ]),
+    ...ratingKeys(n).map(([part, key]): [string, Obj, FoldState] => [
+      `a rating with ${part} ${n}`,
+      rating(1, 'v', 3, { target: { collection: 'ratings/usage', key } }),
+      emptyState(),
+    ]),
+    [
+      `a trip with id ${n}`,
+      tripOp(1, 'name', 'Renamed', { target: { collection: 'trips', key: { id: n } } }),
+      withTrip(),
+    ],
+  ]);
+
+  it.each(cases)(
+    '%s: quarantined bad-key, nothing written, Object.prototype untouched',
+    (_label, op, state) => {
+      try {
+        const before = structuredClone(state);
+        const { state: after, outcomes } = fold(state, [op]);
+        expect(outcomes[0]).toMatchObject({ id: id(1), outcome: 'quarantined', reason: 'bad-key' });
+        expect(after.tables).toEqual(before.tables);
+        expect(after.clock).toEqual(before.clock);
+        expect(Object.keys(Object.prototype)).toEqual([]);
+      } finally {
+        scrubPrototype();
+      }
+    },
+  );
+
+  it("the review's trace: a __proto__ trip is bad-key, ({}).task stays undefined, and a later legitimate tick lands in the table", () => {
+    const file = opFile(DEV_A);
+    const bad = tick(1, {
+      target: {
+        collection: 'state/ticks',
+        key: { trip: '__proto__', item: { type: 'task', id: 'x' } },
+      },
+    });
+    const good = tickOf('y', 2, by(DEV_A, T0 + 10));
+    try {
+      const r = run({ [file]: jsonl(bad, good) });
+      expect(({} as Obj)['task']).toBeUndefined();
+      expect(Object.keys(Object.prototype)).toEqual([]);
+      expect(quarantineOf(r).ops).toEqual({ [id(1)]: { reason: 'bad-key', file, line: 1 } });
+      expect(r.diagnostics.applied).toBe(1);
+      expect(r.files[TICKS]).toEqual({
+        $schema: 'urn:trip:schema:ticks',
+        [TRIP]: { task: { y: { _: { _: { done: true } } } } },
+      });
+    } finally {
+      scrubPrototype();
+    }
+  });
+
+  it('an own "__proto__" key already in a table survives the fold rewriting that table', () => {
+    try {
+      const r = run({
+        [TICKS]: '{"$schema":"urn:trip:schema:ticks","__proto__":{"kept":true}}\n',
+        [opFile(DEV_A)]: jsonl(tick(1)),
+      });
+      const out = r.files[TICKS] as Obj;
+      expect(out).toBeDefined();
+      expect(Object.hasOwn(out, '__proto__')).toBe(true);
+      expect(JSON.stringify(out)).toContain('"__proto__":{"kept":true}');
+      expect(at(out, TICK_POINTER)).toBe(true);
+    } finally {
+      scrubPrototype();
+    }
+  });
+});
+
+describe("review CR2: a person's unset of a required trip field is bad-value (C7-13)", () => {
+  const FILE_VALUE: Record<string, string> = { start: '2026-11-01', end: '2026-11-10' };
+
+  it.each(['start', 'end'])(
+    'foldOps: unset %s is quarantined bad-value, nothing changes',
+    (field) => {
+      const op = asUnset(tripOp(1, field, undefined, { base: FILE_VALUE[field] }));
+      const before = withTrip();
+      const { state, outcomes } = fold(before, [op]);
+      expect(outcomes[0]).toMatchObject({ id: id(1), outcome: 'quarantined', reason: 'bad-value' });
+      expect(state.tables).toEqual(withTrip().tables);
+      expect(state.clock).toEqual(emptyClock());
+    },
+  );
+
+  it.each(['start', 'end'])(
+    'foldFiles: unset %s leaves the trip file unwritten and holds the op bad-value',
+    (field) => {
+      const file = opFile(DEV_A);
+      const r = run({
+        [TRIP_FILE]: JSON.stringify(tripDoc(BASE_TRIP)),
+        [file]: jsonl(asUnset(tripOp(1, field, undefined, { base: FILE_VALUE[field] }))),
+      });
+      expect(r.files[TRIP_FILE]).toBeUndefined();
+      expect(quarantineOf(r).ops).toEqual({ [id(1)]: { reason: 'bad-value', file, line: 1 } });
+      expect(r.diagnostics.applied).toBe(0);
+    },
+  );
+
+  it('unset of notes (not required) still applies', () => {
+    const s1 = fold(withTrip(), [tripOp(1, 'notes', 'Demo notes')]).state;
+    const { state, outcomes } = fold(s1, [
+      asUnset(tripOp(2, 'notes', undefined, by(DEV_A, T0 + 10))),
+    ]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'applied' });
+    expect(Object.hasOwn(at(state.tables[TRIP_FILE], `/${TRIP}`) as Obj, 'notes')).toBe(false);
+  });
+});
+
+describe('review CR3/SF2: the fold never writes a value its table schema rejects (C7-13)', () => {
+  it("a rating's note set is quarantined unknown-field; no leaf {note} is written", () => {
+    const { state, outcomes } = fold(emptyState(), [rating(1, 'note', 'demo note')]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'quarantined', reason: 'unknown-field' });
+    expect(state.tables).toEqual({});
+  });
+
+  it("a person's unset of v removes the whole leaf, the table's own note included, and prunes empty parents; siblings stay", () => {
+    const table = {
+      $schema: 'urn:trip:schema:ratings',
+      [TRIP]: {
+        'power.bank.small': {
+          'demo.model': { _: { note: 'from the table', v: 3 }, '2': { v: 1 } },
+          'demo.other': { _: { v: 2 } },
+        },
+      },
+    };
+    const state: FoldState = { tables: { [USAGE]: table }, clock: emptyClock() };
+    const { state: after, outcomes } = fold(state, [asUnset(rating(1, 'v', undefined))]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'applied' });
+    expect(after.tables[USAGE]).toEqual({
+      $schema: 'urn:trip:schema:ratings',
+      [TRIP]: {
+        'power.bank.small': {
+          'demo.model': { '2': { v: 1 } },
+          'demo.other': { _: { v: 2 } },
+        },
+      },
+    });
+  });
+
+  it("a person's unset of v on a table's only leaf (with a note) prunes to the top level", () => {
+    const table = {
+      $schema: 'urn:trip:schema:ratings',
+      [TRIP]: { 'power.bank.small': { 'demo.model': { _: { note: 'from the table', v: 3 } } } },
+    };
+    const state: FoldState = { tables: { [USAGE]: table }, clock: emptyClock() };
+    const { state: after } = fold(state, [asUnset(rating(1, 'v', undefined))]);
+    expect(after.tables[USAGE]).toEqual({ $schema: 'urn:trip:schema:ratings' });
+  });
+
+  const VISIT = ulidAt(Date.UTC(2026, 10, 23, 8, 0), 1);
+
+  it.each(['foo', '', 'Manual', 'gps'])('visits source %j is bad-value', (value) => {
+    const { state, outcomes } = fold(emptyState(), [visit(1, VISIT, 'source', value)]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'quarantined', reason: 'bad-value' });
+    expect(state.tables).toEqual({});
+  });
+
+  it.each(['manual', 'geo-prompt', 'push', 'import'])('visits source %j applies', (value) => {
+    const { state, outcomes } = fold(emptyState(), [visit(1, VISIT, 'source', value)]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'applied' });
+    expect(valueIn(state, 'visits/2026.json', `/${VISIT}/source`)).toBe(value);
+  });
+
+  it.each([
+    [{ lat: 500 }],
+    [{ lat: 90.5 }],
+    [{ lat: -91 }],
+    [{ lon: 181 }],
+    [{ lon: -180.5 }],
+    [{ acc_m: -1 }],
+    [{ lat: '45' }],
+    [{ lat: 10, lon: 20, acc_m: -0.5 }],
+  ])('visits fix %j is bad-value', (value) => {
+    const { state, outcomes } = fold(emptyState(), [visit(1, VISIT, 'fix', value)]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'quarantined', reason: 'bad-value' });
+    expect(state.tables).toEqual({});
+  });
+
+  it.each([
+    [{ lat: 90, lon: 180, acc_m: 0 }],
+    [{ lat: -90, lon: -180, acc_m: 12.5 }],
+    [{ lat: 45.5 }],
+    [{}],
+  ])('visits fix %j applies', (value) => {
+    const { state, outcomes } = fold(emptyState(), [visit(1, VISIT, 'fix', value)]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'applied' });
+    expect(valueIn(state, 'visits/2026.json', `/${VISIT}/fix`)).toEqual(value);
+  });
+
+  it.each([
+    '2026-02-30',
+    '2026-11-31',
+    '2027-02-29',
+    '2026-13-01',
+    '2026-11-1',
+    '2026-11-01T00:00',
+  ])('a trip date %j that is not a real calendar day is bad-value', (value) => {
+    const op = tripOp(1, 'start', value, { base: '2026-11-01' });
+    const { state, outcomes } = fold(withTrip(), [op]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'quarantined', reason: 'bad-value' });
+    expect(state.tables).toEqual(withTrip().tables);
+  });
+
+  it('a leap day is a real calendar day: 2028-02-29 applies', () => {
+    const op = tripOp(1, 'start', '2028-02-29', { base: '2026-11-01' });
+    const { state, outcomes } = fold(withTrip(), [op]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'applied' });
+    expect(valueIn(state, TRIP_FILE, `/${TRIP}/start`)).toBe('2028-02-29');
+  });
+});
+
+describe('review CR4/SF1: a late copy of an op folded and then superseded is lost, never judged by the direct-edit hold (C7-13)', () => {
+  const NAME_FIELD = `${TRIP_FILE}#/${TRIP}/name`;
+  const A = tripOp(1, 'name', 'X', { ...by(DEV_A, T0), base: 'W' });
+  const B = tripOp(2, 'name', 'Z', { ...by(DEV_A, T0 + 1000), base: 'X' });
+  const tripText = (name: string): string => `${JSON.stringify(tripDoc({ ...BASE_TRIP, name }))}\n`;
+  const OWN = opFile(DEV_A);
+  const RELAYED = opFile(CLI, 'relayed-2026-11');
+
+  it.each([
+    ['Y', 'a relayed-* file'],
+    ['Y', "the phone's own file, appended again"],
+    ['W', 'a relayed-* file'],
+    ['W', "the phone's own file, appended again"],
+  ])(
+    'edited directly to %j, then a copy of A in %s: A is lost, the edit stays, the clock keeps B, quarantine empty',
+    (edit, where) => {
+      const files0 = { [TRIP_FILE]: tripText('W'), [OWN]: jsonl(A) };
+      const r1 = run(files0);
+      expect(r1.diagnostics.applied).toBe(1);
+      expect(at(r1.files[TRIP_FILE], `/${TRIP}/name`)).toBe('X');
+
+      const files1 = { ...carry(files0, r1), [OWN]: jsonl(A, B) };
+      const r2 = run(files1);
+      expect(r2.diagnostics.applied).toBe(1);
+      expect(at(r2.files[TRIP_FILE], `/${TRIP}/name`)).toBe('Z');
+
+      const files2 = { ...carry(files1, r2), [TRIP_FILE]: tripText(edit) };
+      const files3 = where.startsWith('a relayed')
+        ? { ...files2, [RELAYED]: jsonl(A) }
+        : { ...files2, [OWN]: jsonl(A, B, A) };
+      const r3 = run(files3);
+      expect(r3.diagnostics.applied).toBe(0);
+      expect(r3.files[TRIP_FILE]).toBeUndefined();
+      expect(quarantineOf(r3)).toEqual(EMPTY_QUARANTINE);
+      expect(clockOf(r3).fields[NAME_FIELD]).toEqual({ hlc: B['hlc'], op: id(2), value: 'Z' });
+    },
+  );
+
+  it.each(['Y', 'W'])(
+    "foldOps: A against B's entry, file edited to %j, is lost (not applied, not stale-base)",
+    (edit) => {
+      const state: FoldState = {
+        tables: { [TRIP_FILE]: tripDoc({ ...BASE_TRIP, name: edit }) },
+        clock: {
+          $schema: 'urn:trip:schema:clock',
+          fields: { [NAME_FIELD]: { hlc: B['hlc'] as string, op: id(2), value: 'Z' } },
+        },
+      };
+      const { state: after, outcomes } = fold(state, [A]);
+      expect(outcomes).toEqual([{ id: id(1), outcome: 'lost', field: NAME_FIELD }]);
+      expect(after.tables).toEqual(state.tables);
+      expect(after.clock).toEqual(state.clock);
+    },
+  );
+});
+
+describe('review CR5: a device-mismatch copy never puts a good op in quarantine.ops (C7-13)', () => {
+  // DEV_A's own file sorts before DEV_B's, so the mismatched copy is read first.
+  const HOLDER = opFile(DEV_A);
+  const OWNER = opFile(DEV_B);
+  const OWN_FILE = opFile(DEV_A);
+  const RELAYED_FILE = opFile(CLI, 'relayed-2026-11');
+
+  it("the mismatched line is held under lines; the owner's copy applies; the id is not under ops and retires", () => {
+    expect(HOLDER < OWNER).toBe(true);
+    const op = tick(1, by(DEV_B, T0));
+    const r = run({ [HOLDER]: jsonl(op), [OWNER]: jsonl(op) });
+    expect(quarantineOf(r).lines).toEqual({ [`${HOLDER}:1`]: { reason: 'device-mismatch' } });
+    expect(quarantineOf(r).ops).toEqual({});
+    expect(r.diagnostics.applied).toBe(1);
+    expect(at(r.files[TICKS], TICK_POINTER)).toBe(true);
+    expect(r.foldedThrough[DEV_B]).toBe(id(1));
+    const bundle = { foldedThrough: r.foldedThrough, quarantine: Object.keys(quarantineOf(r).ops) };
+    expect(isRetired(id(1), true, DEV_B, bundle)).toBe(true);
+  });
+
+  it('an id a copy folds is not under ops, though an earlier copy of it was quarantined for another reason in the same run', () => {
+    const good = tick(1, by(DEV_A, T0));
+    const corrupt = { ...good, v: 2 };
+    const r = run({ [OWN_FILE]: jsonl(corrupt), [RELAYED_FILE]: jsonl(good) });
+    expect(quarantineOf(r).ops).toEqual({});
+  });
+
+  it('that id is the one that applies: the good copy folds though the corrupt one came first', () => {
+    const good = tick(1, by(DEV_A, T0));
+    const corrupt = { ...good, v: 2 };
+    const r = run({ [OWN_FILE]: jsonl(corrupt), [RELAYED_FILE]: jsonl(good) });
+    expect(r.diagnostics.applied).toBe(1);
+    expect(at(r.files[TICKS], TICK_POINTER)).toBe(true);
+  });
+});
+
+describe("review CR6: foldedThrough's keys are sorted, whatever order the files come in (C7-13)", () => {
+  const files = (): Record<string, string> => ({
+    [opFile(DEV_B)]: jsonl(tickOf('demo-task-b', 2, by(DEV_B, T0))),
+    [opFile(IMPORTER, 'import-2026-11')]: jsonl(tickOf('demo-task-c', 3, by(IMPORTER, T0))),
+    [opFile(DEV_A)]: jsonl(tickOf('demo-task-a', 1)),
+  });
+
+  it('foldFiles', () => {
+    expect(Object.keys(files())[0]).toBe(opFile(DEV_B));
+    expect(Object.keys(run(files()).foldedThrough)).toEqual([DEV_A, DEV_B, IMPORTER]);
+  });
+
+  it('foldedThrough()', () => {
+    const watermark: WatermarkFile = {
+      $schema: 'urn:trip:schema:watermark',
+      files: { [opFile(DEV_B)]: 1, [opFile(IMPORTER, 'import-2026-11')]: 1, [opFile(DEV_A)]: 1 },
+    };
+    expect(Object.keys(foldedThrough(files(), watermark))).toEqual([DEV_A, DEV_B, IMPORTER]);
   });
 });

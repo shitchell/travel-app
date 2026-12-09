@@ -195,6 +195,41 @@ op.id ∉ quarantine`. Diagnostics are per fold run: `applied` (count), `skipped
 - **Rationale (Claude's)**: each is the reading closest to C7-01..C7-11; none changes a property.
 - **Cost if wrong**: the case named changes; goldens show it.
 
+## C7-13 · Review round 1 amendments — medium
+
+- **Amends C7-03 (CR2, CR3, SF2)**: the fold never writes a file `trip validate` rejects; an op
+  that would is quarantined `bad-value`. So: (1) `ratings/*` registers `v` only; `note` is left out
+  of v0.1 (DESIGN §4.1's leaf is always `{v, note?}`, so a note set before `v`, or `v` unset under
+  a note, would leave an invalid leaf, and phase 1's trip page has u/i steppers, not notes,
+  DESIGN §21); a person's `unset` of `v` removes the whole leaf, a note from table data included;
+  (2) a registration can be `required` (`trips` · `start`, `end`): an `unset` of it is `bad-value`;
+  (3) a registration can carry the schema's own constraints: `visits` · `source` its `enum`,
+  `visits` · `fix` the `lat`/`lon`/`acc_m` ranges; a `date` must be a real calendar day. A property
+  checks every `foldFiles` output against the collection schemas. Refs: `design:D106`,
+  `design:D126`.
+- **Amends C7-05/C7-06 (CR4, SF1)**: on every field, an op whose `(hlc, id)` is not later than the
+  clock entry's loses (or is a `duplicate` when its id is the entry's `op`) before the direct-edit
+  check, so a late copy of an op that was folded and then superseded never undoes a direct edit or
+  lands in the quarantine. The direct-edit check applies only to an op newer than the entry (or to
+  a field with no entry). Rationale (Claude's): DESIGN §13.3 "an op is shown to be newer when its
+  HLC is later than the HLC of the value it would replace"; an op older than the entry was made
+  before the value the direct edit replaced. Refs: `design:D128`, `design:D210`.
+- **Amends C7-07/C7-12 (CR5)**: a `device-mismatch` line is held under `lines` (by file and line),
+  not under `ops` by id, since its id may be another device's good op; and an id that any copy folds
+  (applied, lost, duplicate or skipped) in a run is not listed under `ops`. A copy that fails
+  validation never claims its id in the dedupe: the first valid copy (in the C7-12 line order) is
+  the one folded. Refs: `design:D123`, `design:D124`.
+- **CR1**: a key part (at any depth of the key) or record id equal to `__proto__`, `constructor`
+  or `prototype` is `bad-key` (a field so named is already `unknown-field`), and the fold reads and
+  writes tables through own properties only.
+- **CR6**: `foldedThrough`'s keys are sorted, like every other output.
+- Settled while fixing (implementer's readings, accepted): a person's op over a machine-made entry
+  counts as newer whatever its HLC (C7-05), so it goes on to the direct-edit check; `duplicate`,
+  `lost` and `skipped` are decided before `no-record`, so a late copy never enters the quarantine
+  because its record was since deleted; an invalid copy after a valid one is a `duplicate`; a
+  carried-over `ops` entry is dropped when any copy of its id folds in the run. Registrations gain
+  `required`, `enum`, `ranges` and `unsetRemovesRecord` (rating `v`).
+
 ## Carried from earlier chunks (not acted on in C7)
 
 - C6: `during()` has no data behind it (DESIGN never says what it tests); visit and Activity `at`

@@ -9,6 +9,12 @@ import { isUlid, ulidTime } from './ulid.js';
 
 export type FieldType = 'boolean' | 'number' | 'string' | 'date' | 'object';
 
+/** A number's allowed range, both ends inclusive (the table schema's `minimum`/`maximum`). */
+export interface NumberRange {
+  min?: number;
+  max?: number;
+}
+
 export interface FieldRegistration {
   /** The op target's registered collection name; `ratings/*` matches `ratings/<dimension>`. */
   collection: string;
@@ -19,6 +25,20 @@ export interface FieldRegistration {
   policy: 'lww';
   /** `authored`: the field lives in a hand-written file and gets the direct-edit hold (C7-06). */
   kind: 'editable' | 'authored';
+  /** The table schema requires the field: an `unset` of it is `bad-value` (C7-13). */
+  required?: true;
+  /** The values the table schema allows (its `enum`); anything else is `bad-value` (C7-13). */
+  enum?: readonly unknown[];
+  /**
+   * For an `object` field: members that, when present, must be numbers in range (the table
+   * schema's own constraints, C7-13); other members are free, as in the schema.
+   */
+  ranges?: Readonly<Record<string, NumberRange>>;
+  /**
+   * An `unset` removes the record holding the field, not just the field (C7-13: a rating leaf is
+   * always `{v, note?}`, so an unset of `v` removes the leaf, a note in the table data included).
+   */
+  unsetRemovesRecord?: true;
 }
 
 /** Why an op is held in `state/quarantine.json` (residue C7-07). */
@@ -54,30 +74,33 @@ export interface Op {
   [extra: string]: unknown;
 }
 
-const editable = (collection: string, field: string, type: FieldType): FieldRegistration => ({
-  collection,
-  field,
-  type,
-  policy: 'lww',
-  kind: 'editable',
-});
+const editable = (
+  collection: string,
+  field: string,
+  type: FieldType,
+  extra: Partial<FieldRegistration> = {},
+): FieldRegistration => ({ collection, field, type, policy: 'lww', kind: 'editable', ...extra });
 
 /**
- * The v0.1 registry, exactly C7-03's list. Settings and layouts are C13's (C7-03), and so is the
- * per-widget position field (C7-04).
+ * The v0.1 registry: C7-03's list as amended by C7-13. A rating's `note` is not registered in
+ * v0.1 (C7-13: a note set before `v` would leave a leaf `schema/ratings.json` rejects), and each
+ * registration carries its table schema's own constraints (`required`, `enum`, `ranges`), so the
+ * fold never writes a file `trip validate` rejects. Settings and layouts are C13's (C7-03), and
+ * so is the per-widget position field (C7-04).
  */
 export const EDITABLE_FIELDS: readonly FieldRegistration[] = Object.freeze([
   editable('state/ticks', 'done', 'boolean'),
-  editable('ratings/*', 'v', 'number'),
-  editable('ratings/*', 'note', 'string'),
+  editable('ratings/*', 'v', 'number', { unsetRemovesRecord: true }),
   editable('visits', 'activity', 'string'),
   editable('visits', 'at', 'string'),
   editable('visits', 'trip', 'string'),
   editable('visits', 'user', 'string'),
-  editable('visits', 'source', 'string'),
+  editable('visits', 'source', 'string', { enum: ['manual', 'geo-prompt', 'push', 'import'] }),
   editable('visits', 'note', 'string'),
   editable('visits', 'enjoyment', 'number'),
-  editable('visits', 'fix', 'object'),
+  editable('visits', 'fix', 'object', {
+    ranges: { lat: { min: -90, max: 90 }, lon: { min: -180, max: 180 }, acc_m: { min: 0 } },
+  }),
   { collection: 'trips', field: 'name', type: 'string', policy: 'lww', kind: 'authored' },
   {
     collection: 'trips',
@@ -87,16 +110,37 @@ export const EDITABLE_FIELDS: readonly FieldRegistration[] = Object.freeze([
     policy: 'lww',
     kind: 'authored',
   },
-  { collection: 'trips', field: 'start', type: 'date', policy: 'lww', kind: 'authored' },
-  { collection: 'trips', field: 'end', type: 'date', policy: 'lww', kind: 'authored' },
+  {
+    collection: 'trips',
+    field: 'start',
+    type: 'date',
+    policy: 'lww',
+    kind: 'authored',
+    required: true,
+  },
+  {
+    collection: 'trips',
+    field: 'end',
+    type: 'date',
+    policy: 'lww',
+    kind: 'authored',
+    required: true,
+  },
 ]);
 
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** A key part usable as a path segment and a file name part. */
-const isPart = (value: unknown): value is string => typeof value === 'string' && value !== '';
+/**
+ * Names that reach `Object.prototype` through plain property access; as a key part or record id
+ * they are `bad-key` (C7-13, review CR1).
+ */
+const RESERVED_PARTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** A key part usable as a path segment and a file name part (C7-13: never a reserved name). */
+const isPart = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '' && !RESERVED_PARTS.has(value);
 const isFileName = (value: unknown): value is string =>
   isPart(value) && !value.includes('/') && value !== '.' && value !== '..';
 
@@ -227,10 +271,14 @@ function isDate(value: unknown): boolean {
   return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 }
 
-/** Whether a set op's value fits the registration's type (C7-07 `bad-value`). */
-export function fitsType(registration: FieldRegistration, value: unknown): boolean {
-  if (value === null) return registration.nullable === true;
-  switch (registration.type) {
+const inRange = (value: unknown, range: NumberRange): boolean =>
+  typeof value === 'number' &&
+  Number.isFinite(value) &&
+  (range.min === undefined || value >= range.min) &&
+  (range.max === undefined || value <= range.max);
+
+function fitsBaseType(type: FieldType, value: unknown): boolean {
+  switch (type) {
     case 'boolean':
       return typeof value === 'boolean';
     case 'number':
@@ -238,8 +286,26 @@ export function fitsType(registration: FieldRegistration, value: unknown): boole
     case 'string':
       return typeof value === 'string';
     case 'date':
+      // A real calendar day (C7-13): the round trip through Date rejects 2026-02-30.
       return isDate(value);
     case 'object':
       return isObject(value);
   }
+}
+
+/**
+ * Whether a set op's value fits the registration (C7-07 `bad-value`): its type, and the table
+ * schema's own constraints the registration carries (`enum`, `ranges`; C7-13).
+ */
+export function fitsType(registration: FieldRegistration, value: unknown): boolean {
+  if (value === null) return registration.nullable === true;
+  if (!fitsBaseType(registration.type, value)) return false;
+  if (registration.enum !== undefined && !registration.enum.includes(value)) return false;
+  const { ranges } = registration;
+  if (ranges !== undefined && isObject(value)) {
+    for (const [member, range] of Object.entries(ranges)) {
+      if (Object.hasOwn(value, member) && !inRange(value[member], range)) return false;
+    }
+  }
+  return true;
 }
