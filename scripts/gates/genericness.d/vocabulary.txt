@@ -115,6 +115,7 @@ endpoint
 endpoints
 english
 env
+equiv
 esac
 esbuild
 esc
@@ -130,6 +131,7 @@ extensible
 fallback
 fallbacks
 fallthrough
+favicon
 fbfc
 fff
 filtrex
@@ -236,6 +238,7 @@ osm
 otf
 outbox
 overridable
+pageerror
 paracord
 param
 params
