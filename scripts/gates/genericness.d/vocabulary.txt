@@ -890,3 +890,8 @@ bymonthday
 bysetpos
 # C6 resolver: Math.ceil (a fractional qty rounds up)
 ceil
+
+# C7 ops and fold: op-file line states, the ULID alphabet's name, and residue wording
+unterminated
+checkable
+crockford
