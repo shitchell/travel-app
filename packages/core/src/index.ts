@@ -3,8 +3,15 @@ export const packageName = '@trip/core';
 
 export { lintSchemaDialect } from './dialect.js';
 export type { DialectFinding } from './dialect.js';
-export { FORMATS } from './formats.js';
+export { FORMAT_NAMES } from './formats.js';
 export type { FormatName } from './formats.js';
 export { REGISTERED_X_KEYWORDS } from './keywords.js';
 export { createAjv, lintSchemas, validateDocuments } from './validator.js';
-export type { Check, DataDocument, Finding, Findings, SchemaFile } from './validator.js';
+export type {
+  Check,
+  CreateAjvOptions,
+  DataDocument,
+  Finding,
+  Findings,
+  SchemaFile,
+} from './validator.js';

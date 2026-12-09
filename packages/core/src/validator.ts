@@ -7,16 +7,17 @@
  * - `lintSchemas` runs the restricted-dialect lint over the schemas (DESIGN §10.1).
  * - `validateDocuments` checks each data file against the schema whose `$id` is the file's own
  *   `$schema` (residue R3-01), compiled by Ajv 2020 in strict mode with the registered `x-*`
- *   keywords (R3-03) and the fixed formats (R3-02, R3-05), and warns on unknown record fields
+ *   keywords (R3-03) and the fixed formats from `ajv-formats` (R3-02, R3-11), and warns on unknown record fields
  *   (DESIGN §2.1: an `x-` prefix silences the warning).
  *
  * Runtime compilation is for Node (the CLI and CI); the browser's standalone validators are the
- * build's (DESIGN §9; residue R3-05).
+ * build's (DESIGN §9; residue R3-10).
  */
 import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 import type { ErrorObject } from 'ajv/dist/2020.js';
 import { lintSchemaDialect } from './dialect.js';
-import { FORMATS } from './formats.js';
+import { FORMAT_NAMES } from './formats.js';
 import { X_KEYWORD_RULES } from './keywords.js';
 
 export type Check = 'dialect' | 'data';
@@ -58,15 +59,26 @@ export function lintSchemas(schemas: readonly SchemaFile[]): Finding[] {
   );
 }
 
-/** A fresh Ajv 2020 instance with the registered keywords and formats. */
-export function createAjv(): Ajv2020 {
-  const ajv = new Ajv2020({ strict: true, allErrors: true });
+/** What `createAjv` takes beyond its fixed options: only the standalone code options. */
+export interface CreateAjvOptions {
+  /** Ajv's `code` options, for the build's standalone validators (DESIGN §9; residue R3-10). */
+  code?: { source?: boolean; esm?: boolean };
+}
+
+/**
+ * A fresh Ajv 2020 instance with the registered keywords and `ajv-formats`' full-mode checks
+ * for exactly the fixed formats (residue R3-11).
+ */
+export function createAjv(opts: CreateAjvOptions = {}): Ajv2020 {
+  const ajv = new Ajv2020({
+    strict: true,
+    allErrors: true,
+    ...(opts.code === undefined ? {} : { code: { ...opts.code } }),
+  });
   for (const [keyword, metaSchema] of Object.entries(X_KEYWORD_RULES)) {
     ajv.addKeyword({ keyword, schemaType: 'string', metaSchema });
   }
-  for (const [name, validate] of Object.entries(FORMATS)) {
-    ajv.addFormat(name, { type: 'string', validate });
-  }
+  addFormats(ajv, { mode: 'full', formats: [...FORMAT_NAMES] });
   return ajv;
 }
 
