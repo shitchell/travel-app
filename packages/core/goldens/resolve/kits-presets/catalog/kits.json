@@ -1,0 +1,36 @@
+{
+  "$schema": "urn:trip:schema:kits",
+  "base": {
+    "name": "Every trip",
+    "items": [
+      "phone",
+      { "kit": "toiletries" },
+      { "role": "charger", "model": "generic.charger-small" },
+      { "role": "socks", "qty": 3 },
+      { "kit": "beach", "when": "'ZZ' in trip.countries" },
+      { "role": "umbrella", "when": "in_location('example.coast')" },
+      { "role": "towel", "qty": 0 }
+    ]
+  },
+  "toiletries": {
+    "name": "Toiletries",
+    "items": [
+      "toothbrush",
+      { "role": "toothpaste", "qty": "size(trip.legs) + 1" },
+      { "role": "earplugs", "qty": "0.5 + 1.0" }
+    ]
+  },
+  "beach": { "name": "Beach", "items": ["sunscreen", "swimsuit"] },
+  "clothes": {
+    "name": "Clothes",
+    "items": [
+      { "role": "socks", "qty": 5 },
+      { "role": "charger", "model": "generic.charger-large" },
+      "shirt",
+      { "role": "hat", "when": "in_location('example')" }
+    ]
+  },
+  "extra": { "name": "Extra", "items": [{ "kit": "cycle.a" }] },
+  "cycle.a": { "name": "Cycle A", "items": ["rain-jacket", { "kit": "cycle.b" }] },
+  "cycle.b": { "name": "Cycle B", "items": ["poncho", { "kit": "cycle.a" }] }
+}

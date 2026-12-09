@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:calendar",
+  "harbor-tour": { "name": "Harbor tour", "at": "2026-02-28T10:00" }
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "consumes.printer-cartridge": {
+    "type": "consumes",
+    "from": { "role": "printer.photo" },
+    "to": { "role": "printer.cartridge" }
+  },
+  "consumes.lens-solution": {
+    "type": "consumes",
+    "from": { "role": "lens.contact" },
+    "to": { "role": "lens.solution" }
+  },
+  "consumes.trimmer-blade": {
+    "type": "consumes",
+    "from": { "role": "trimmer" },
+    "to": { "role": "trimmer.blade" }
+  },
+  "consumes.stove-fuel": {
+    "type": "consumes",
+    "from": { "role": "stove" },
+    "to": { "role": "stove.fuel" }
+  }
+}

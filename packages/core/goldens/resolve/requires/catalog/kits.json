@@ -1,0 +1,7 @@
+{
+  "$schema": "urn:trip:schema:kits",
+  "base": {
+    "name": "Every trip",
+    "items": ["camera", "phone", "tent", { "role": "tent.peg", "qty": 4 }]
+  }
+}

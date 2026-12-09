@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:models",
+  "generic.razor.combo": { "roles": ["shaver", "trimmer"], "name": "Combo razor" }
+}

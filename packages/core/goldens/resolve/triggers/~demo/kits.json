@@ -1,0 +1,8 @@
+{
+  "$schema": "urn:trip:schema:kits",
+  "travel": {
+    "name": "Travel",
+    "items": [{ "role": "lamp", "model": "generic.lamp-solar" }, { "kit": "snorkel-set" }]
+  },
+  "snorkel-set": { "name": "Snorkel set", "items": ["snorkel", "fins"] }
+}

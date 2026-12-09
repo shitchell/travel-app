@@ -152,8 +152,9 @@ function readTarget(opts: ValidateOptions): Target {
 /**
  * Runs the checks `opts` asks for and returns the report. When the schema check finds no error
  * and the target is `demo` or a data dir, the target is loaded (once per overlay, or the catalog
- * alone) and its load errors, dangling references and CEL findings are reported too (residue
- * C3-08, C5-10; CEL warnings join the warnings, C5-11).
+ * alone) and its load errors, dangling references, CEL findings and resolver findings are
+ * reported too (residue C3-08, C5-10, C6-08, C6-09, C6-14; CEL and resolver warnings join the
+ * warnings, C5-11). The resolver runs at `--at` in zone `UTC` (C6-13).
  */
 export async function validate(opts: ValidateOptions): Promise<ValidateReport> {
   const refused = refusalReport(opts);
@@ -165,7 +166,7 @@ export async function validate(opts: ValidateOptions): Promise<ValidateReport> {
   // The schema pass has already reported any symlink (readDataDir), and found none.
   const files =
     opts.target === 'demo' ? demoFiles(opts.seed, opts.atMs) : readTree(opts.target).files;
-  const { errors, warnings } = await loadFindings(dataset(files), schemas);
+  const { errors, warnings } = await loadFindings(dataset(files), schemas, opts.atMs);
   return { ok: errors.length === 0, errors, warnings: [...report.warnings, ...warnings] };
 }
 

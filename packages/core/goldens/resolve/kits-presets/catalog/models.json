@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:models",
+  "generic.charger-small": { "name": "Small charger", "roles": ["charger"] },
+  "generic.charger-large": { "name": "Large charger", "roles": ["charger"] }
+}

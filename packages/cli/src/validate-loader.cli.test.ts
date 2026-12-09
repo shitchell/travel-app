@@ -96,7 +96,8 @@ describe('trip validate <dir>: dangling references (C3-08 bite test)', () => {
 });
 
 // C5's CEL-types check (residue C5-10; test-results/c5/contract.md "trip validate"). These
-// fixtures pass the schema and refs checks and fail only the cel check.
+// fixtures pass the schema and refs checks and fail only the cel check (and, from C6, the
+// resolver's runtime evaluation of the same due, residue C6-08).
 const CEL_TYPE = join(FIXTURES, 'cel', 'type-error');
 const CEL_RESULT = join(FIXTURES, 'cel', 'result-type');
 const CEL_PATH = '/2026-11-harbor-visit/tasks/0/due/cel';
@@ -128,13 +129,24 @@ describe('trip validate <dir>: CEL types (C5-10 bite test)', () => {
     );
   });
 
-  it('the cel fixtures fail nothing but the cel check', async () => {
+  // C6: `trip validate` also runs the resolver (residue C6-08), which evaluates the due and
+  // reports the evaluation failure as `resolve` / `cel-eval` at the Task's `due`; nothing else.
+  it('the cel fixtures fail nothing but the cel check and the resolver cel-eval at the due', async () => {
     for (const dir of [CEL_TYPE, CEL_RESULT]) {
       const { report } = await validate(dir);
       expect(
-        report.errors.filter((e) => e.check !== 'cel'),
+        report.errors
+          .filter((e) => e.check !== 'cel')
+          .map(({ check, code, file, path }) => ({ check, code, file, path })),
         dir,
-      ).toEqual([]);
+      ).toEqual([
+        {
+          check: 'resolve',
+          code: 'cel-eval',
+          file: TRIP_FILE,
+          path: '/2026-11-harbor-visit/tasks/0/due',
+        },
+      ]);
     }
   });
 

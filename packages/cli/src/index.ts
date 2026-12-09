@@ -61,8 +61,8 @@ const USAGE =
   '       trip validate [--json] [--schema-dir <dir>] [--only dialect|data] [--seed N]\n' +
   '                     [--at <iso date-time>] <demo | data dir>\n' +
   '       trip validate [--json] [--schema-dir <dir>] [--only data] --file <path>\n' +
-  '       trip resolve [--json] [--user ~name] [--seed N] [--at <iso date-time>]\n' +
-  '                    <demo | data dir>\n';
+  '       trip resolve [--json] [--explain] [--user ~name] [--seed N] [--at <iso date-time>]\n' +
+  '                    [--tz <zone>] <demo | data dir>\n';
 
 class UsageError extends Error {
   constructor(
@@ -182,23 +182,47 @@ async function runValidate(json: boolean, rest: string[]): Promise<RunResult> {
   return { code: report.ok ? 0 : 1, stdout, stderr: '' };
 }
 
+/** Whether `zone` is an IANA zone this runtime knows. */
+function isZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function parseResolveOptions(args: string[]): ResolveOptions {
   const demo: DemoOptions = { seed: 1, atMs: Date.now() };
   let user: string | undefined;
   let target: string | undefined;
+  // The process's zone by default (residue C6-13).
+  let tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let explain = false;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
     if (arg === '--json') continue;
+    if (arg === '--explain') {
+      explain = true;
+      continue;
+    }
     const used = parseDemoOption(args, i, demo);
     if (used > 0) {
       i += used - 1;
       continue;
     }
-    if (arg === '--user') {
+    if (arg === '--user' || arg === '--tz') {
       const value = args[i + 1];
       i++;
-      if (value === undefined) throw new UsageError('bad-option', '--user needs a value');
-      user = value;
+      if (value === undefined) throw new UsageError('bad-option', `${arg} needs a value`);
+      if (arg === '--user') {
+        user = value;
+      } else {
+        if (!isZone(value)) {
+          throw new UsageError('bad-option', `--tz must be an IANA time zone, not ${value}`);
+        }
+        tz = value;
+      }
       continue;
     }
     if (arg.startsWith('-')) throw new UsageError('bad-option', `unknown option ${arg}`);
@@ -208,7 +232,7 @@ function parseResolveOptions(args: string[]): ResolveOptions {
   if (target === undefined) {
     throw new UsageError('missing-target', 'resolve needs a target: demo or a data dir');
   }
-  return { target, user, seed: demo.seed, atMs: demo.atMs };
+  return { target, user, seed: demo.seed, atMs: demo.atMs, tz, explain };
 }
 
 async function runResolve(json: boolean, rest: string[]): Promise<RunResult> {

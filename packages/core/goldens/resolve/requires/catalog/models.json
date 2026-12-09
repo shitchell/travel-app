@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:models",
+  "generic.reader.usb": { "roles": ["card.reader", "adapter.usb"], "name": "USB card reader" }
+}

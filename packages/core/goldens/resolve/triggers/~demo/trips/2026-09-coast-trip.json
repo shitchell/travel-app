@@ -1,0 +1,14 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-09-coast-trip": {
+    "name": "Coast trip",
+    "start": "2026-09-10",
+    "end": "2026-09-15",
+    "legs": [
+      { "location": "land.coast.port", "from": "2026-09-10", "to": "2026-09-13" },
+      { "location": "other", "from": "2026-09-13", "to": "2026-09-15" }
+    ],
+    "kits": ["travel"],
+    "optional_activities": [{ "activity": "hike.ridge", "note": "if dry" }]
+  }
+}

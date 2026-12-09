@@ -159,10 +159,15 @@
       "expected": ["JP", "TW"]
     },
     {
-      "name": "trip.locations carry their id and inherit attributes down parent",
+      "name": "trip.locations carry their id and inherit attributes down parent, each Leg's location followed by its ancestors (C6-10)",
       "op": "eval",
       "expr": "trip.locations.map(l, l.id + ' ' + l.tz)",
-      "expected": ["jp.tokyo Asia/Tokyo", "tw.taipei Asia/Taipei"]
+      "expected": [
+        "jp.tokyo Asia/Tokyo",
+        "jp Asia/Tokyo",
+        "tw.taipei Asia/Taipei",
+        "tw Asia/Taipei"
+      ]
     },
     {
       "name": "trip.legs.size() is an int, rendered as a number",

@@ -1,0 +1,9 @@
+{
+  "$schema": "urn:trip:schema:tasks",
+  "refill.rinse": { "text": "Refill the rinse bottle", "repeat": "FREQ=DAILY;BYHOUR=21" },
+  "check.rinse": { "text": "Check the rinse level" },
+  "charge.phone": { "text": "Charge the phone", "priority": 2 },
+  "backup.phone": { "text": "Back up the phone" },
+  "pack.snacks": { "text": "Pack snacks" },
+  "water.plants": { "text": "Water the plants" }
+}

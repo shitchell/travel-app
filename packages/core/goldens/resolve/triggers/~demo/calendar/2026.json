@@ -1,0 +1,8 @@
+{
+  "$schema": "urn:trip:schema:calendar",
+  "ferry-in": { "name": "Ferry in", "at": "2026-09-10T09:00", "location": "land.coast.port" },
+  "tour-day": { "name": "Boat tour", "at": "2026-09-12T10:00", "activity": "tour.boat" },
+  "ferry-out": { "name": "Ferry out", "at": "2026-09-15T08:00", "location": "other" },
+  "early-call": { "name": "Early show", "at": "2026-09-01T10:00", "activity": "show.early" },
+  "far-show": { "name": "Far show", "at": "2026-09-14T20:00", "location": "elsewhere" }
+}

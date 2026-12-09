@@ -1,0 +1,11 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-05-city-break": {
+    "name": "City break",
+    "presets": ["city"],
+    "start": "2026-05-04",
+    "end": "2026-05-08",
+    "legs": [{ "location": "example.city", "from": "2026-05-04", "to": "2026-05-08" }],
+    "kits+": ["extra"]
+  }
+}

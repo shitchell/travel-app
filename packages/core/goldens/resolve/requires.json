@@ -1,0 +1,116 @@
+{
+  "description": "Requirements and auto-include (DESIGN 3.4; design:D28; residue C6-02, C6-04, pinned details 2-3). requires.photo-card auto-includes a role (card.memory); requires.card-reader, sourced by that auto-included card, is a transitive auto-include of a model target, packed under the model's first role on the next pass (its ID sorts first, so either reading of a pass gives this order); requires.trip-first-aid is {trip: *}, always active, and auto-includes first-aid; requires.tent-pegs-qty is a qty target (6) over a packed qty of 4, so the existing tent.peg entry takes qty 6 and appends the requires via. requires.phone-cable-soft is soft and left unmet; requires.phone-power has a capability target (evaluated false, met null); requires.tent-mallet-when has a false when (inactive, met null).",
+  "at": "2026-10-01T00:00:00Z",
+  "tz": "America/Los_Angeles",
+  "user": "~demo",
+  "expected": {
+    "2026-10-harbor-visit": {
+      "id": "2026-10-harbor-visit",
+      "trip": {
+        "name": "Harbor visit",
+        "start": "2026-10-10",
+        "end": "2026-10-14",
+        "legs": [{ "location": "example.harbor", "from": "2026-10-10" }],
+        "kits": ["base"]
+      },
+      "derived": {
+        "nights": 4,
+        "locations": ["example.harbor", "example"],
+        "countries": ["JP"],
+        "languages": [],
+        "events": [],
+        "loadout": [
+          { "role": "camera", "qty": 1, "via": [{ "kits": ["base"] }] },
+          { "role": "phone", "qty": 1, "via": [{ "kits": ["base"] }] },
+          { "role": "tent", "qty": 1, "via": [{ "kits": ["base"] }] },
+          {
+            "role": "tent.peg",
+            "qty": 6,
+            "via": [{ "kits": ["base"] }, { "requires": "requires.tent-pegs-qty" }]
+          },
+          { "role": "card.memory", "qty": 1, "via": [{ "requires": "requires.photo-card" }] },
+          { "role": "first-aid", "qty": 1, "via": [{ "requires": "requires.trip-first-aid" }] },
+          {
+            "role": "card.reader",
+            "model": "generic.reader.usb",
+            "qty": 1,
+            "via": [{ "requires": "requires.card-reader" }]
+          }
+        ],
+        "tasks": []
+      },
+      "explain": {
+        "layers": ["trip"],
+        "fields": {
+          "/end": "trip",
+          "/kits": "trip",
+          "/legs": "trip",
+          "/name": "trip",
+          "/start": "trip"
+        },
+        "oneOf": [],
+        "requirements": [
+          {
+            "relation": "requires.card-reader",
+            "strength": "hard",
+            "active": true,
+            "evaluated": true,
+            "met": true,
+            "autoIncluded": true
+          },
+          {
+            "relation": "requires.phone-cable-soft",
+            "strength": "soft",
+            "active": true,
+            "evaluated": true,
+            "met": false,
+            "autoIncluded": false
+          },
+          {
+            "relation": "requires.phone-power",
+            "strength": "hard",
+            "active": true,
+            "evaluated": false,
+            "met": null,
+            "autoIncluded": false
+          },
+          {
+            "relation": "requires.photo-card",
+            "strength": "hard",
+            "active": true,
+            "evaluated": true,
+            "met": true,
+            "autoIncluded": true
+          },
+          {
+            "relation": "requires.tent-mallet-when",
+            "strength": "hard",
+            "active": false,
+            "evaluated": true,
+            "met": null,
+            "autoIncluded": false
+          },
+          {
+            "relation": "requires.tent-pegs-qty",
+            "strength": "hard",
+            "active": true,
+            "evaluated": true,
+            "met": true,
+            "autoIncluded": true
+          },
+          {
+            "relation": "requires.trip-first-aid",
+            "strength": "hard",
+            "active": true,
+            "evaluated": true,
+            "met": true,
+            "autoIncluded": true
+          }
+        ],
+        "excluded": [],
+        "tasksOff": []
+      },
+      "findings": { "errors": [], "warnings": [] }
+    }
+  }
+}

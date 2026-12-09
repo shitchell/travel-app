@@ -1,0 +1,6 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "lamp": { "name": "Lamp" },
+  "snorkel": { "name": "Snorkel" },
+  "fins": { "name": "Fins" }
+}

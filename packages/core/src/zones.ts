@@ -3,7 +3,7 @@
  * Browser-safe, and generic: the caller (the resolver, C6) builds the `TimeContext` from the
  * loaded data and says which owner each value has, so no collection name appears here (P10).
  */
-import type { Evaluator } from './cel.js';
+import type { CelScope, Evaluator } from './cel.js';
 import {
   LocalDate,
   LocalDateTime,
@@ -64,8 +64,39 @@ function tzOf(ctx: TimeContext, id: string): string | undefined {
 }
 
 /** Whether `id` is `ancestor` or under it through `parent` (not `member_of`). */
-function isUnder(ctx: TimeContext, id: string, ancestor: string): boolean {
+export function isUnder(ctx: TimeContext, id: string, ancestor: string): boolean {
   return id === ancestor || ancestry(ctx, id).some(([at]) => at === ancestor);
+}
+
+/** `id`, then its ancestors up `parent` (nearest first); `id` is kept even when not loaded. */
+function chain(ctx: TimeContext, id: string): string[] {
+  return [id, ...ancestry(ctx, id).map(([at]) => at)].filter((at, i) => i === 0 || at !== id);
+}
+
+/**
+ * The trip's locations (design:D11; residue C6-10, contract pinned item 8): each Leg's location
+ * then its ancestors, in Leg order; then each `member_of` target of a location on that list, in
+ * list order, followed by its ancestors. First occurrence kept.
+ */
+export function tripLocationIds(ctx: TimeContext): string[] {
+  const out: string[] = [];
+  const add = (ids: readonly string[]): void => {
+    for (const id of ids) if (!out.includes(id)) out.push(id);
+  };
+  for (const leg of ctx.trip.legs ?? []) add(chain(ctx, leg.location));
+  for (const id of [...out]) {
+    const loc = Object.hasOwn(ctx.locations, id) ? ctx.locations[id] : undefined;
+    const targets = Array.isArray(loc?.member_of) ? loc.member_of : [];
+    for (const target of targets) if (typeof target === 'string') add(chain(ctx, target));
+  }
+  return out;
+}
+
+/** A location with its attributes inherited down `parent`, and its `id`. */
+export function resolvedLocation(ctx: TimeContext, id: string): Record<string, unknown> {
+  const inherited: Record<string, unknown> = {};
+  for (const [, loc] of ancestry(ctx, id).reverse()) Object.assign(inherited, loc);
+  return { ...inherited, id };
 }
 
 interface Span {
@@ -204,13 +235,15 @@ function inOwnerZone(
 /**
  * A record's `due`, resolved (design:D56; C5-06, C5-07): a non-empty `where` makes it a place
  * value, else a no-place value. A literal is read through `readTime`; a `{cel}` is evaluated and
- * a wall-clock result keeps its wall clock in the owner's zone, an instant is kept.
+ * a wall-clock result keeps its wall clock in the owner's zone, an instant is kept. `vars` are
+ * the CEL variables the expression sees (`role` for a restock Task; residue C6-07).
  */
 export function resolveDue(
   ctx: TimeContext,
   record: { due?: unknown; where?: readonly string[] },
   evaluator: Evaluator,
   nowMs: number,
+  vars?: CelScope['vars'],
 ): ResolvedTime | undefined {
   const { due, where } = record;
   if (due === undefined) return undefined;
@@ -220,7 +253,7 @@ export function resolveDue(
   const cel =
     typeof due === 'object' && due !== null ? (due as Record<string, unknown>)['cel'] : undefined;
   if (typeof cel !== 'string') throw new TimeError('a due is a time literal or {"cel": "…"}');
-  const value = evaluator.evaluate(cel, { ctx, owner, nowMs });
+  const value = evaluator.evaluate(cel, { ctx, owner, nowMs, vars });
   if (value instanceof Date) return describeTime(value);
   if (value instanceof LocalDate || value instanceof LocalDateTime) {
     return describeTime(inOwnerZone(ctx, owner, value));

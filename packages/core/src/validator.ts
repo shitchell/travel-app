@@ -22,9 +22,10 @@ import { X_KEYWORD_RULES } from './keywords.js';
 
 /**
  * `load` and `refs` are the loader's and the dangling-refs check's (residue C3-08); `cel` is the
- * CEL-types check's (residue C5-10).
+ * CEL-types check's (residue C5-10); `resolve`, `repeat` and `time` are the resolver's (residue
+ * C6-08, C6-09, C6-14).
  */
-export type Check = 'dialect' | 'data' | 'load' | 'refs' | 'cel';
+export type Check = 'dialect' | 'data' | 'load' | 'refs' | 'cel' | 'resolve' | 'repeat' | 'time';
 
 export interface Finding {
   check: Check;

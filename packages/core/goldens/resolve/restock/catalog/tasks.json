@@ -1,0 +1,7 @@
+{
+  "$schema": "urn:trip:schema:tasks",
+  "restock.lens.solution": {
+    "text": { "cel": "'Pack fresh ' + role.name" },
+    "due": { "cel": "days_before(trip.start, role.name == 'Lens solution' ? 3 : 1)" }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:tasks",
+  "restock": { "text": { "cel": "'Restock ' + role.name" } }
+}

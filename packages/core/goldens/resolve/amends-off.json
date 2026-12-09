@@ -1,0 +1,192 @@
+{
+  "description": "Triggered Tasks with amends and off (DESIGN 5.2; design:D44; residue C6-07, C6-08). On the harbor trip rinse, phone and camera are packed: refill.rinse is amended (its text replaced, amended: true, its repeat carried); check.rinse is switched off (in tasksOff, not in tasks); the water.plants amends has no trigger behind it (inert, amends-untriggered at its entry); pack.snacks is listed and triggered by nothing (source listed); charge.phone is listed over its triggered copy (listed: true, the listing's text, the template's priority); the restock Task for camera.battery is amended with CEL text over role. Listed Tasks come first in list order, then the inserted ones by id. On the river trip rinse isn't packed, so the refill.rinse amends is inert and the Task doesn't appear.",
+  "at": "2026-10-01T00:00:00Z",
+  "tz": "America/Los_Angeles",
+  "user": "~demo",
+  "expected": {
+    "2026-10-harbor-visit": {
+      "id": "2026-10-harbor-visit",
+      "trip": {
+        "name": "Harbor visit",
+        "start": "2026-10-10",
+        "end": "2026-10-14",
+        "legs": [{ "location": "example.harbor", "from": "2026-10-10" }],
+        "kits": ["base"],
+        "tasks": [
+          {
+            "id": "refill.rinse",
+            "template": "refill.rinse",
+            "amends": true,
+            "text": "Refill the rinse bottle at the sink"
+          },
+          { "id": "check.rinse", "template": "check.rinse", "amends": true, "off": true },
+          {
+            "id": "water.plants",
+            "template": "water.plants",
+            "amends": true,
+            "text": "Water the plants twice"
+          },
+          { "id": "pack.snacks", "template": "pack.snacks" },
+          {
+            "id": "charge.phone",
+            "template": "charge.phone",
+            "text": "Charge the phone overnight"
+          },
+          {
+            "id": "restock.camera.battery",
+            "amends": true,
+            "text": { "cel": "'Charge the spare ' + role.name" }
+          }
+        ]
+      },
+      "derived": {
+        "nights": 4,
+        "locations": ["example.harbor", "example"],
+        "countries": ["JP"],
+        "languages": [],
+        "events": [],
+        "loadout": [
+          { "role": "rinse", "qty": 1, "via": [{ "kits": ["base"] }] },
+          { "role": "phone", "qty": 1, "via": [{ "kits": ["base"] }] },
+          { "role": "camera", "qty": 1, "via": [{ "kits": ["base"] }] }
+        ],
+        "tasks": [
+          {
+            "id": "pack.snacks",
+            "template": "pack.snacks",
+            "source": "listed",
+            "text": "Pack snacks"
+          },
+          {
+            "id": "charge.phone",
+            "template": "charge.phone",
+            "source": "triggered",
+            "listed": true,
+            "by": ["triggers.phone-charge"],
+            "text": "Charge the phone overnight",
+            "priority": 2
+          },
+          {
+            "id": "backup.phone",
+            "template": "backup.phone",
+            "source": "triggered",
+            "by": ["triggers.phone-backup"],
+            "text": "Back up the phone"
+          },
+          {
+            "id": "refill.rinse",
+            "template": "refill.rinse",
+            "source": "triggered",
+            "amended": true,
+            "by": ["triggers.rinse-refill"],
+            "text": "Refill the rinse bottle at the sink",
+            "repeat": "FREQ=DAILY;BYHOUR=21"
+          },
+          {
+            "id": "restock.camera.battery",
+            "template": "restock",
+            "source": "restock",
+            "amended": true,
+            "by": ["consumes.camera-battery"],
+            "text": "Charge the spare Camera battery"
+          }
+        ]
+      },
+      "explain": {
+        "layers": ["trip"],
+        "fields": {
+          "/end": "trip",
+          "/kits": "trip",
+          "/legs": "trip",
+          "/name": "trip",
+          "/start": "trip",
+          "/tasks": "trip"
+        },
+        "oneOf": [],
+        "requirements": [],
+        "excluded": [],
+        "tasksOff": [{ "id": "check.rinse", "by": ["triggers.rinse-check"] }]
+      },
+      "findings": {
+        "errors": [],
+        "warnings": [
+          {
+            "check": "resolve",
+            "code": "amends-untriggered",
+            "file": "~demo/trips/2026-10-harbor-visit.json",
+            "path": "/2026-10-harbor-visit/tasks/2"
+          }
+        ]
+      }
+    },
+    "2026-10-river-visit": {
+      "id": "2026-10-river-visit",
+      "trip": {
+        "name": "River visit",
+        "start": "2026-10-20",
+        "end": "2026-10-22",
+        "legs": [{ "location": "example.harbor", "from": "2026-10-20" }],
+        "kits": ["light"],
+        "tasks": [
+          {
+            "id": "refill.rinse",
+            "template": "refill.rinse",
+            "amends": true,
+            "text": "Refill the rinse bottle at the sink"
+          }
+        ]
+      },
+      "derived": {
+        "nights": 2,
+        "locations": ["example.harbor", "example"],
+        "countries": ["JP"],
+        "languages": [],
+        "events": [],
+        "loadout": [{ "role": "phone", "qty": 1, "via": [{ "kits": ["light"] }] }],
+        "tasks": [
+          {
+            "id": "backup.phone",
+            "template": "backup.phone",
+            "source": "triggered",
+            "by": ["triggers.phone-backup"],
+            "text": "Back up the phone"
+          },
+          {
+            "id": "charge.phone",
+            "template": "charge.phone",
+            "source": "triggered",
+            "by": ["triggers.phone-charge"],
+            "text": "Charge the phone",
+            "priority": 2
+          }
+        ]
+      },
+      "explain": {
+        "layers": ["trip"],
+        "fields": {
+          "/end": "trip",
+          "/kits": "trip",
+          "/legs": "trip",
+          "/name": "trip",
+          "/start": "trip",
+          "/tasks": "trip"
+        },
+        "oneOf": [],
+        "requirements": [],
+        "excluded": [],
+        "tasksOff": []
+      },
+      "findings": {
+        "errors": [],
+        "warnings": [
+          {
+            "check": "resolve",
+            "code": "amends-untriggered",
+            "file": "~demo/trips/2026-10-river-visit.json",
+            "path": "/2026-10-river-visit/tasks/0"
+          }
+        ]
+      }
+    }
+  }
+}

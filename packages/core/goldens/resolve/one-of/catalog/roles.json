@@ -1,0 +1,14 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "power.bank.large": { "name": "Large power bank" },
+  "power.bank.small": { "name": "Small power bank" },
+  "power.wall": { "name": "Wall charger" },
+  "laptop": { "name": "Laptop" },
+  "bag.day": { "name": "Day bag" },
+  "bag.sling": { "name": "Sling bag" },
+  "stove.gas": { "name": "Gas stove" },
+  "stove.wood": { "name": "Wood stove" },
+  "fuel.gas": { "name": "Gas canister" },
+  "lighter": { "name": "Lighter" },
+  "knife": { "name": "Knife" }
+}

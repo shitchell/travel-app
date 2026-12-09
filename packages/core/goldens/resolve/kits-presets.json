@@ -1,0 +1,93 @@
+{
+  "description": "Kits and presets (DESIGN §3.2, §8; residue C6-05, C6-12). Two stacked presets (city extends common; city appends clothes with kits+) and a trip that appends extra with kits+: explain.fields names each layer (preset:common for /notes, preset:city for /bagging/style, trip for the rest). The Loadout flattens nested kits depth-first: toiletries under base; a CEL qty (size(trip.legs) + 1 = 2) and a fractional one (0.5 + 1.0 = 1.5, rounded up to 2); socks in base (3) and clothes (5) is one entry with qty 5 and both vias; charger with the small model in base and the large one in clothes keeps the first model and warns loadout-model-conflict at the repeat; a kit (beach) and an item (umbrella) with a false when, and an item with qty 0 (towel), are excluded; hat's true when keeps it; cycle.b naming cycle.a again is a kit-cycle error at that reference, which is skipped.",
+  "at": "2026-04-01T12:00:00Z",
+  "tz": "America/New_York",
+  "user": "~demo",
+  "expected": {
+    "2026-05-city-break": {
+      "id": "2026-05-city-break",
+      "trip": {
+        "name": "City break",
+        "notes": "from common",
+        "kits": ["base", "clothes", "extra"],
+        "bagging": { "style": "carry" },
+        "presets": ["city"],
+        "start": "2026-05-04",
+        "end": "2026-05-08",
+        "legs": [{ "location": "example.city", "from": "2026-05-04", "to": "2026-05-08" }]
+      },
+      "derived": {
+        "nights": 4,
+        "locations": ["example.city", "example"],
+        "countries": ["US"],
+        "languages": [],
+        "events": [],
+        "loadout": [
+          { "role": "phone", "qty": 1, "via": [{ "kits": ["base"] }] },
+          { "role": "toothbrush", "qty": 1, "via": [{ "kits": ["base", "toiletries"] }] },
+          { "role": "toothpaste", "qty": 2, "via": [{ "kits": ["base", "toiletries"] }] },
+          { "role": "earplugs", "qty": 2, "via": [{ "kits": ["base", "toiletries"] }] },
+          {
+            "role": "charger",
+            "model": "generic.charger-small",
+            "qty": 1,
+            "via": [{ "kits": ["base"] }, { "kits": ["clothes"] }]
+          },
+          { "role": "socks", "qty": 5, "via": [{ "kits": ["base"] }, { "kits": ["clothes"] }] },
+          { "role": "shirt", "qty": 1, "via": [{ "kits": ["clothes"] }] },
+          { "role": "hat", "qty": 1, "via": [{ "kits": ["clothes"] }] },
+          { "role": "rain-jacket", "qty": 1, "via": [{ "kits": ["extra", "cycle.a"] }] },
+          { "role": "poncho", "qty": 1, "via": [{ "kits": ["extra", "cycle.a", "cycle.b"] }] }
+        ],
+        "tasks": []
+      },
+      "explain": {
+        "layers": ["preset:common", "preset:city", "trip"],
+        "fields": {
+          "/bagging/style": "preset:city",
+          "/end": "trip",
+          "/kits": "trip",
+          "/legs": "trip",
+          "/name": "trip",
+          "/notes": "preset:common",
+          "/presets": "trip",
+          "/start": "trip"
+        },
+        "oneOf": [],
+        "requirements": [],
+        "excluded": [
+          {
+            "kits": ["base"],
+            "item": { "kit": "beach", "when": "'ZZ' in trip.countries" },
+            "reason": "when"
+          },
+          {
+            "kits": ["base"],
+            "item": { "role": "umbrella", "when": "in_location('example.coast')" },
+            "reason": "when"
+          },
+          { "kits": ["base"], "item": { "role": "towel", "qty": 0 }, "reason": "qty-0" }
+        ],
+        "tasksOff": []
+      },
+      "findings": {
+        "errors": [
+          {
+            "check": "resolve",
+            "code": "kit-cycle",
+            "file": "catalog/kits.json",
+            "path": "/cycle.b/items/1"
+          }
+        ],
+        "warnings": [
+          {
+            "check": "resolve",
+            "code": "loadout-model-conflict",
+            "file": "catalog/kits.json",
+            "path": "/clothes/items/1"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -880,3 +880,13 @@ keyof
 nullable
 ctor
 trunc
+
+# C6 resolver goldens: an IANA zone area name (Europe/London), and a month named in a description
+europe
+july
+# C6 repeat tests: RFC 5545 RRULE part names outside the CH1 subset, which checkRepeat refuses
+byminute
+bymonthday
+bysetpos
+# C6 resolver: Math.ceil (a fractional qty rounds up)
+ceil

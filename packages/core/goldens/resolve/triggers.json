@@ -1,0 +1,115 @@
+{
+  "description": "Trigger sources and derived trip fields (DESIGN §2.4, §3.3, §5.2, §5.3; residue C6-07, C6-08, C6-10). Active triggers: a model in the Loadout (generic.lamp-solar), a kit resolved into it (snorkel-set), a location that is a Leg's ancestor via parent (land), a member_of target of a listed location (region.islands), an activity in optional_activities (hike.ridge) and one named by a calendar entry in range (tour.boat). Inactive: an activity named only by an entry before the trip (show.early) and a location on no Leg (elsewhere). A task source and a trip source are trigger-source errors and insert nothing. derived.locations: each Leg's location then its ancestors, then the member_of target with its ancestor; countries and languages are attribute-resolved (the port inherits land.coast's languages and land's country); events keep the entries in [start, end] under a Leg or with no location (not the one before the trip, nor the one at elsewhere), by at.",
+  "at": "2026-08-01T00:00:00Z",
+  "tz": "Asia/Tokyo",
+  "user": "~demo",
+  "expected": {
+    "2026-09-coast-trip": {
+      "id": "2026-09-coast-trip",
+      "trip": {
+        "name": "Coast trip",
+        "start": "2026-09-10",
+        "end": "2026-09-15",
+        "legs": [
+          { "location": "land.coast.port", "from": "2026-09-10", "to": "2026-09-13" },
+          { "location": "other", "from": "2026-09-13", "to": "2026-09-15" }
+        ],
+        "kits": ["travel"],
+        "optional_activities": [{ "activity": "hike.ridge", "note": "if dry" }]
+      },
+      "derived": {
+        "nights": 5,
+        "locations": ["land.coast.port", "land.coast", "land", "other", "region.islands", "region"],
+        "countries": ["LA", "OT"],
+        "languages": ["es", "en", "fr"],
+        "events": ["ferry-in", "tour-day", "ferry-out"],
+        "loadout": [
+          {
+            "role": "lamp",
+            "model": "generic.lamp-solar",
+            "qty": 1,
+            "via": [{ "kits": ["travel"] }]
+          },
+          { "role": "snorkel", "qty": 1, "via": [{ "kits": ["travel", "snorkel-set"] }] },
+          { "role": "fins", "qty": 1, "via": [{ "kits": ["travel", "snorkel-set"] }] }
+        ],
+        "tasks": [
+          {
+            "id": "book.tour",
+            "template": "book.tour",
+            "source": "triggered",
+            "by": ["triggers.activity-tour"],
+            "text": "Book the tour"
+          },
+          {
+            "id": "buy.sim",
+            "template": "buy.sim",
+            "source": "triggered",
+            "by": ["triggers.location-sim"],
+            "text": "Buy a SIM"
+          },
+          {
+            "id": "charge.lamp",
+            "template": "charge.lamp",
+            "source": "triggered",
+            "by": ["triggers.model-charge"],
+            "text": "Charge the lamp"
+          },
+          {
+            "id": "check.ferry",
+            "template": "check.ferry",
+            "source": "triggered",
+            "by": ["triggers.group-ferry"],
+            "text": "Check the ferry times"
+          },
+          {
+            "id": "pack.hike",
+            "template": "pack.hike",
+            "source": "triggered",
+            "by": ["triggers.activity-hike"],
+            "text": "Pack for the hike"
+          },
+          {
+            "id": "rinse.snorkel",
+            "template": "rinse.snorkel",
+            "source": "triggered",
+            "by": ["triggers.kit-snorkel"],
+            "text": "Rinse the snorkel"
+          }
+        ]
+      },
+      "explain": {
+        "layers": ["trip"],
+        "fields": {
+          "/end": "trip",
+          "/kits": "trip",
+          "/legs": "trip",
+          "/name": "trip",
+          "/optional_activities": "trip",
+          "/start": "trip"
+        },
+        "oneOf": [],
+        "requirements": [],
+        "excluded": [],
+        "tasksOff": []
+      },
+      "findings": {
+        "errors": [
+          {
+            "check": "resolve",
+            "code": "trigger-source",
+            "file": "~demo/relations.json",
+            "path": "/triggers.from-task"
+          },
+          {
+            "check": "resolve",
+            "code": "trigger-source",
+            "file": "~demo/relations.json",
+            "path": "/triggers.from-trip"
+          }
+        ],
+        "warnings": []
+      }
+    }
+  }
+}

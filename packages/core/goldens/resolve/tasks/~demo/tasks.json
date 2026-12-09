@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:tasks",
+  "call.home": { "text": "Call home" }
+}

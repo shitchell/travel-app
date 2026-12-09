@@ -1,0 +1,7 @@
+{
+  "$schema": "urn:trip:schema:kits",
+  "base": {
+    "name": "Every trip",
+    "items": ["printer.photo", "lens.contact", { "role": "shaver", "model": "generic.razor.combo" }]
+  }
+}

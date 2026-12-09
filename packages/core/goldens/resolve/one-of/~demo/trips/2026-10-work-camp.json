@@ -1,0 +1,10 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-10-work-camp": {
+    "name": "Work camp",
+    "start": "2026-10-10",
+    "end": "2026-10-14",
+    "legs": [{ "location": "example.harbor", "from": "2026-10-10" }],
+    "kits": ["power", "camp", "work"]
+  }
+}

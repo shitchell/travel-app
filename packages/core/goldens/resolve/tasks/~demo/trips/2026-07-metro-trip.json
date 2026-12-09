@@ -1,0 +1,47 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-07-metro-trip": {
+    "name": "Metro trip",
+    "start": "2026-07-10",
+    "end": "2026-07-14",
+    "legs": [{ "location": "metro", "from": "2026-07-10", "to": "2026-07-14" }],
+    "tasks": [
+      { "id": "buy.tickets", "text": "Buy tickets", "where": ["metro"], "due": "2026-07-11T09:00" },
+      {
+        "id": "pack.bags",
+        "text": "Pack the bags",
+        "due": { "cel": "days_before(trip.start, 2)" }
+      },
+      {
+        "id": "confirm.stay",
+        "text": "Confirm the stay",
+        "where": ["metro"],
+        "due": { "cel": "days_before(trip.start, 3)" }
+      },
+      { "template": "call.home", "id": "call.home-first" },
+      { "template": "call.home", "id": "call.home-second", "text": "Call home again" },
+      { "id": "call.home", "text": "Not the template" },
+      { "template": "restock", "text": "Restock by hand" },
+      { "text": "No id here" },
+      { "id": "skip-this", "text": "Skip this", "off": true },
+      { "id": "water-plants", "text": "Water the plants", "repeat": "FREQ=DAILY;BYHOUR=20" },
+      { "id": "check-mail", "text": "Check mail", "repeat": "FREQ=MONTHLY" },
+      { "id": "stretch", "text": "Stretch", "repeat": "FREQ=DAILY;BYHOUR=7;UNTIL=20260715" },
+      {
+        "id": "journal",
+        "text": "Write the journal",
+        "repeat": "FREQ=DAILY;BYHOUR=21;UNTIL=20260714"
+      },
+      {
+        "id": "stretch-utc",
+        "text": "Stretch again",
+        "repeat": "FREQ=DAILY;BYHOUR=7;UNTIL=20260714T150000Z"
+      },
+      {
+        "id": "journal-utc",
+        "text": "Write the journal again",
+        "repeat": "FREQ=DAILY;BYHOUR=21;UNTIL=20260714T145959Z"
+      }
+    ]
+  }
+}

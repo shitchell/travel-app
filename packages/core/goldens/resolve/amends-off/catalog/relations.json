@@ -1,0 +1,28 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "triggers.rinse-refill": {
+    "type": "triggers",
+    "from": { "role": "rinse" },
+    "to": { "task": "refill.rinse" }
+  },
+  "triggers.rinse-check": {
+    "type": "triggers",
+    "from": { "role": "rinse" },
+    "to": { "task": "check.rinse" }
+  },
+  "triggers.phone-charge": {
+    "type": "triggers",
+    "from": { "role": "phone" },
+    "to": { "task": "charge.phone" }
+  },
+  "triggers.phone-backup": {
+    "type": "triggers",
+    "from": { "role": "phone" },
+    "to": { "task": "backup.phone" }
+  },
+  "consumes.camera-battery": {
+    "type": "consumes",
+    "from": { "role": "camera" },
+    "to": { "role": "camera.battery" }
+  }
+}

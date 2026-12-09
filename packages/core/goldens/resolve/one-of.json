@@ -1,0 +1,241 @@
+{
+  "description": "one_of picks (DESIGN 3.2, 3.4; design:D21; residue C6-03, pinned details 1-2). power#0 is the relation form with prefer [b, a]; camp#0 the relation form with the default prefer [a, b]; camp#1 the list form (labels 0, 1). On the work trip laptop is packed by a later kit, so it counts in the Loadout so far: b (small banks) leaves requires.laptop-large-bank unmet and a is picked. On the light trip no laptop, so the preferred b is clean and picked. camp#1 has no clean option: stove.gas leaves two Requirements unmet, stove.wood one, so 1 wins despite preference; its unmet knife is then auto-included. stove.gas is unpacked, so its Requirements are inactive (met null).",
+  "at": "2026-10-01T00:00:00Z",
+  "tz": "America/Los_Angeles",
+  "user": "~demo",
+  "expected": {
+    "2026-10-work-camp": {
+      "id": "2026-10-work-camp",
+      "trip": {
+        "name": "Work camp",
+        "start": "2026-10-10",
+        "end": "2026-10-14",
+        "legs": [{ "location": "example.harbor", "from": "2026-10-10" }],
+        "kits": ["power", "camp", "work"]
+      },
+      "derived": {
+        "nights": 4,
+        "locations": ["example.harbor", "example"],
+        "countries": ["JP"],
+        "languages": [],
+        "events": [],
+        "loadout": [
+          {
+            "role": "power.bank.large",
+            "qty": 1,
+            "via": [{ "kits": ["power"], "oneOf": "power#0:a" }]
+          },
+          { "role": "power.wall", "qty": 1, "via": [{ "kits": ["power"] }] },
+          { "role": "bag.day", "qty": 1, "via": [{ "kits": ["camp"], "oneOf": "camp#0:a" }] },
+          { "role": "stove.wood", "qty": 1, "via": [{ "kits": ["camp"], "oneOf": "camp#1:1" }] },
+          { "role": "laptop", "qty": 1, "via": [{ "kits": ["work"] }] },
+          { "role": "knife", "qty": 1, "via": [{ "requires": "requires.stove-wood-knife" }] }
+        ],
+        "tasks": []
+      },
+      "explain": {
+        "layers": ["trip"],
+        "fields": {
+          "/end": "trip",
+          "/kits": "trip",
+          "/legs": "trip",
+          "/name": "trip",
+          "/start": "trip"
+        },
+        "oneOf": [
+          {
+            "at": "power#0",
+            "kits": ["power"],
+            "options": ["b", "a"],
+            "unmet": { "a": [], "b": ["requires.laptop-large-bank"] },
+            "picked": "a"
+          },
+          {
+            "at": "camp#0",
+            "kits": ["camp"],
+            "options": ["a", "b"],
+            "unmet": { "a": [], "b": [] },
+            "picked": "a"
+          },
+          {
+            "at": "camp#1",
+            "kits": ["camp"],
+            "options": ["0", "1"],
+            "unmet": {
+              "0": ["requires.stove-gas-fuel", "requires.stove-gas-lighter"],
+              "1": ["requires.stove-wood-knife"]
+            },
+            "picked": "1"
+          }
+        ],
+        "requirements": [
+          {
+            "relation": "requires.laptop-large-bank",
+            "strength": "hard",
+            "active": true,
+            "evaluated": true,
+            "met": true,
+            "autoIncluded": false
+          },
+          {
+            "relation": "requires.stove-gas-fuel",
+            "strength": "hard",
+            "active": false,
+            "evaluated": true,
+            "met": null,
+            "autoIncluded": false
+          },
+          {
+            "relation": "requires.stove-gas-lighter",
+            "strength": "hard",
+            "active": false,
+            "evaluated": true,
+            "met": null,
+            "autoIncluded": false
+          },
+          {
+            "relation": "requires.stove-wood-knife",
+            "strength": "hard",
+            "active": true,
+            "evaluated": true,
+            "met": true,
+            "autoIncluded": true
+          }
+        ],
+        "excluded": [
+          {
+            "kits": ["power"],
+            "item": { "role": "power.bank.small", "qty": 2 },
+            "reason": "one_of",
+            "oneOf": "power#0:b"
+          },
+          {
+            "kits": ["camp"],
+            "item": { "role": "bag.sling" },
+            "reason": "one_of",
+            "oneOf": "camp#0:b"
+          },
+          { "kits": ["camp"], "item": "stove.gas", "reason": "one_of", "oneOf": "camp#1:0" }
+        ],
+        "tasksOff": []
+      },
+      "findings": { "errors": [], "warnings": [] }
+    },
+    "2026-10-light-camp": {
+      "id": "2026-10-light-camp",
+      "trip": {
+        "name": "Light camp",
+        "start": "2026-10-20",
+        "end": "2026-10-22",
+        "legs": [{ "location": "example.harbor", "from": "2026-10-20" }],
+        "kits": ["power", "camp"]
+      },
+      "derived": {
+        "nights": 2,
+        "locations": ["example.harbor", "example"],
+        "countries": ["JP"],
+        "languages": [],
+        "events": [],
+        "loadout": [
+          {
+            "role": "power.bank.small",
+            "qty": 2,
+            "via": [{ "kits": ["power"], "oneOf": "power#0:b" }]
+          },
+          { "role": "power.wall", "qty": 1, "via": [{ "kits": ["power"] }] },
+          { "role": "bag.day", "qty": 1, "via": [{ "kits": ["camp"], "oneOf": "camp#0:a" }] },
+          { "role": "stove.wood", "qty": 1, "via": [{ "kits": ["camp"], "oneOf": "camp#1:1" }] },
+          { "role": "knife", "qty": 1, "via": [{ "requires": "requires.stove-wood-knife" }] }
+        ],
+        "tasks": []
+      },
+      "explain": {
+        "layers": ["trip"],
+        "fields": {
+          "/end": "trip",
+          "/kits": "trip",
+          "/legs": "trip",
+          "/name": "trip",
+          "/start": "trip"
+        },
+        "oneOf": [
+          {
+            "at": "power#0",
+            "kits": ["power"],
+            "options": ["b", "a"],
+            "unmet": { "a": [], "b": [] },
+            "picked": "b"
+          },
+          {
+            "at": "camp#0",
+            "kits": ["camp"],
+            "options": ["a", "b"],
+            "unmet": { "a": [], "b": [] },
+            "picked": "a"
+          },
+          {
+            "at": "camp#1",
+            "kits": ["camp"],
+            "options": ["0", "1"],
+            "unmet": {
+              "0": ["requires.stove-gas-fuel", "requires.stove-gas-lighter"],
+              "1": ["requires.stove-wood-knife"]
+            },
+            "picked": "1"
+          }
+        ],
+        "requirements": [
+          {
+            "relation": "requires.laptop-large-bank",
+            "strength": "hard",
+            "active": false,
+            "evaluated": true,
+            "met": null,
+            "autoIncluded": false
+          },
+          {
+            "relation": "requires.stove-gas-fuel",
+            "strength": "hard",
+            "active": false,
+            "evaluated": true,
+            "met": null,
+            "autoIncluded": false
+          },
+          {
+            "relation": "requires.stove-gas-lighter",
+            "strength": "hard",
+            "active": false,
+            "evaluated": true,
+            "met": null,
+            "autoIncluded": false
+          },
+          {
+            "relation": "requires.stove-wood-knife",
+            "strength": "hard",
+            "active": true,
+            "evaluated": true,
+            "met": true,
+            "autoIncluded": true
+          }
+        ],
+        "excluded": [
+          {
+            "kits": ["power"],
+            "item": { "role": "power.bank.large", "qty": 1 },
+            "reason": "one_of",
+            "oneOf": "power#0:a"
+          },
+          {
+            "kits": ["camp"],
+            "item": { "role": "bag.sling" },
+            "reason": "one_of",
+            "oneOf": "camp#0:b"
+          },
+          { "kits": ["camp"], "item": "stove.gas", "reason": "one_of", "oneOf": "camp#1:0" }
+        ],
+        "tasksOff": []
+      },
+      "findings": { "errors": [], "warnings": [] }
+    }
+  }
+}

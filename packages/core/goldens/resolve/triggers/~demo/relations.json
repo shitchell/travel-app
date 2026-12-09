@@ -1,0 +1,53 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "triggers.model-charge": {
+    "type": "triggers",
+    "from": { "model": "generic.lamp-solar" },
+    "to": { "task": "charge.lamp" }
+  },
+  "triggers.kit-snorkel": {
+    "type": "triggers",
+    "from": { "kit": "snorkel-set" },
+    "to": { "task": "rinse.snorkel" }
+  },
+  "triggers.location-sim": {
+    "type": "triggers",
+    "from": { "location": "land" },
+    "to": { "task": "buy.sim" }
+  },
+  "triggers.group-ferry": {
+    "type": "triggers",
+    "from": { "location": "region.islands" },
+    "to": { "task": "check.ferry" }
+  },
+  "triggers.activity-hike": {
+    "type": "triggers",
+    "from": { "activity": "hike.ridge" },
+    "to": { "task": "pack.hike" }
+  },
+  "triggers.activity-tour": {
+    "type": "triggers",
+    "from": { "activity": "tour.boat" },
+    "to": { "task": "book.tour" }
+  },
+  "triggers.activity-show": {
+    "type": "triggers",
+    "from": { "activity": "show.early" },
+    "to": { "task": "book.show" }
+  },
+  "triggers.location-far": {
+    "type": "triggers",
+    "from": { "location": "elsewhere" },
+    "to": { "task": "visit.far" }
+  },
+  "triggers.from-task": {
+    "type": "triggers",
+    "from": { "task": "buy.sim" },
+    "to": { "task": "check.ferry" }
+  },
+  "triggers.from-trip": {
+    "type": "triggers",
+    "from": { "trip": "*" },
+    "to": { "task": "pack.hike" }
+  }
+}
