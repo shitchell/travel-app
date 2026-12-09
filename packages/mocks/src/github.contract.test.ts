@@ -731,8 +731,10 @@ describe('retry contract: appendLinesWithRetry against the mock', () => {
   });
 });
 
-describe('spike 1 §3: two writers at once from the same base sha (transcribed)', () => {
-  it('two raw PUTs started together get exactly one 200 and one 409, and the winner alone lands', async () => {
+// The statuses are spike 1's; the loser's message is not: the mock runs PUTs one at a time, so the
+// loser fails the sha check and gets the stale-sha text, where spike 1 recorded the race text.
+describe('spike 1 §3: two writers at once from the same base sha (statuses transcribed)', () => {
+  it('two raw PUTs started together get exactly one 200 and one 409, and the winner alone lands (the 409 message is not transcribed)', async () => {
     const sha = await mock.seed('main', PATH, LINE_1);
     const [a, b] = await Promise.all([
       put(PATH, { content: b64(LINE_1 + PENDING_1), sha }),
