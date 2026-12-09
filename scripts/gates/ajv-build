@@ -3,9 +3,11 @@
 #   DESIGN 9; residue R3-12).
 # Trigger: C1 (C16 points its CSP-strict call at the generated CSP).
 # Defends against: unresolved imports; an import left external; a `require(<expression>)` that
-#   builds silently; runtime code generation under CSP.
+#   builds silently; an `import(<expression>)` esbuild leaves in place; runtime code generation
+#   under CSP.
 # Met when: no build error; no metafile `external: true` import; no `Dynamic require of` in the
-#   bundle. The fourth check, every validator passing a CSP-strict call on the fixed test page
+#   bundle; a static scan of the bundle finds no dynamic `import(` call and no `eval(`,
+#   `Function(` or `new Function` (residue R3-14). The fourth check, every validator passing a CSP-strict call on the fixed test page
 #   with the eval control blocked, is tests/e2e/csp-strict.spec.ts in `pnpm test:e2e`.
 # Out of scope: performance; whether a validator accepts the right data.
 # Cap: blocks on any finding.
@@ -19,10 +21,15 @@
 #   ajv-build --check <metafile> <bundle>
 #                                      check only: no import with "external": true in the
 #                                      metafile's inputs[*].imports or outputs[*].imports, and no
-#                                      `Dynamic require of` (esbuild's require(<expr>) stub) in the
-#                                      bundle. Every failing check is reported.
+#                                      `Dynamic require of` (esbuild's require(<expr>) stub), no
+#                                      dynamic `import(` and no `eval(`/`Function(`/`new Function`
+#                                      in the bundle. Every failing check is reported.
 # Exit: 0 clean; 1 a finding, a build error or a missing/unreadable file; 2 bad usage.
 set -euo pipefail
+
+# A call, word-bounded, so isFunction( / import.meta don't match.
+DYNAMIC_IMPORT_RE='\<import[[:space:]]*\('
+CODE_GEN_RE='\<new[[:space:]]+Function[[:space:]]*\(|\<new[[:space:]]+Function\>|\<(eval|Function)[[:space:]]*\('
 
 usage() {
     echo "usage: ajv-build [--check <metafile> <bundle>]" >&2
@@ -58,8 +65,26 @@ check() {
         failed=1
     fi
 
+    # Static scan (residue R3-14): esbuild leaves an import(<expression>) in place with no metafile
+    # import and no stub, and `new Function` on a path the page test doesn't take passes it.
+    local hits
+    hits=$(grep -noE "$DYNAMIC_IMPORT_RE" "$bundle" || true)
+    if [[ -n $hits ]]; then
+        while IFS= read -r hit; do
+            echo "ajv-build: $bundle:${hit%%:*}: dynamic '${hit#*:}' left in (not bundled)" >&2
+        done <<<"$hits"
+        failed=1
+    fi
+    hits=$(grep -noE "$CODE_GEN_RE" "$bundle" || true)
+    if [[ -n $hits ]]; then
+        while IFS= read -r hit; do
+            echo "ajv-build: $bundle:${hit%%:*}: runtime code generation '${hit#*:}'" >&2
+        done <<<"$hits"
+        failed=1
+    fi
+
     ((failed == 0)) || return 1
-    echo "ajv-build: ok (no external imports in $meta, no Dynamic require in $bundle)"
+    echo "ajv-build: ok (no external imports in $meta; no Dynamic require, dynamic import or runtime code generation in $bundle)"
 }
 
 case $# in

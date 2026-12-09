@@ -155,6 +155,69 @@ gate() { run --separate-stderr scripts/gates/ajv-build "$@"; echo "status: $stat
     [[ $stderr == *"Dynamic require of"* ]]
 }
 
+# --- the static scan: dynamic import and runtime code generation (residue R3-14) ---------------
+
+# bundle_with <file> <line>: a bundle whose validator carries <line> on a path `{}` doesn't take.
+bundle_with() {
+    printf 'var validators = Object.freeze({\n  a: (d) => {\n    if (d && d.deep) {\n      %s\n    }\n    return true;\n  }\n});\nexport { validators };\n' "$2" >"$1"
+}
+
+@test "--check: a non-literal import(x) left in the bundle fails, naming it and its line" {
+    clean_meta "$FIX/meta.json"
+    bundle_with "$FIX/bundle.js" 'import(d.deep);'
+    gate --check "$FIX/meta.json" "$FIX/bundle.js"
+    [ "$status" -eq 1 ]
+    [[ $stderr == *"import("* ]]
+    [[ $stderr == *":4:"* || $stderr == *"line 4"* ]]
+    [[ $output != *"ajv-build: ok"* ]]
+}
+
+@test "--check: new Function( in the bundle fails, naming it" {
+    clean_meta "$FIX/meta.json"
+    bundle_with "$FIX/bundle.js" 'new Function("return 1")();'
+    gate --check "$FIX/meta.json" "$FIX/bundle.js"
+    [ "$status" -eq 1 ]
+    [[ $stderr == *"Function("* ]]
+    [[ $output != *"ajv-build: ok"* ]]
+}
+
+@test "--check: a bare Function( call in the bundle fails" {
+    clean_meta "$FIX/meta.json"
+    bundle_with "$FIX/bundle.js" 'Function ("return 1")();'
+    gate --check "$FIX/meta.json" "$FIX/bundle.js"
+    [ "$status" -eq 1 ]
+    [[ $stderr == *"Function"* ]]
+    [[ $output != *"ajv-build: ok"* ]]
+}
+
+@test "--check: eval( in the bundle fails, naming it" {
+    clean_meta "$FIX/meta.json"
+    bundle_with "$FIX/bundle.js" 'eval(d.deep);'
+    gate --check "$FIX/meta.json" "$FIX/bundle.js"
+    [ "$status" -eq 1 ]
+    [[ $stderr == *"eval("* ]]
+    [[ $output != *"ajv-build: ok"* ]]
+}
+
+@test "--check: words like isFunction( / retrieval( / import.meta still pass" {
+    clean_meta "$FIX/meta.json"
+    bundle_with "$FIX/bundle.js" 'isFunction(d); retrieval(d); toFunction(d); var u = import.meta.url; var e = "evaluate";'
+    gate --check "$FIX/meta.json" "$FIX/bundle.js"
+    [ "$status" -eq 0 ]
+    [[ $output == "ajv-build: ok"* ]]
+}
+
+@test "--check: a scan finding and an external import together report both" {
+    meta_with "$FIX/meta.json" \
+        '[{"path":"scan-ext-path","kind":"require-call","external":true}]' '[]'
+    bundle_with "$FIX/bundle.js" 'import(d.deep); new Function("return 1")();'
+    gate --check "$FIX/meta.json" "$FIX/bundle.js"
+    [ "$status" -eq 1 ]
+    [[ $stderr == *"scan-ext-path"* ]]
+    [[ $stderr == *"import("* ]]
+    [[ $stderr == *"Function("* ]]
+}
+
 @test "--check: a missing metafile fails, naming it" {
     clean_bundle "$FIX/bundle.js"
     gate --check "$FIX/no-such-meta.json" "$FIX/bundle.js"

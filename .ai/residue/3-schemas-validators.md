@@ -192,3 +192,18 @@ connect-src 'self'` (DESIGN §10's policy with no hosts; no boot-script hash, as
   first makes a weakened CSP fail on the control, which is what the gate's bite (c) is meant to
   prove.
 - **Cost if wrong**: C16 swaps the fixed page's policy for the generated one.
+
+## R3-14 · `ajv-build` also scans the bundle for dynamic `import(` and runtime code generation — low
+
+- **Proposed Decision**: `scripts/gates/ajv-build`'s checks also fail on any `import(` call left in
+  the bundle (an ESM bundle with no code splitting has none once bundled) and on any `eval(`,
+  `Function(` or `new Function`, matched as word-bounded calls so `isFunction(` and the like pass.
+  Each hit is reported with its line, alongside the other checks. `.ai/gates.md`'s `ajv-build` row
+  should name the scan in its "met when" (L0's wording). Refs: `design:D74`.
+- **Rationale (Claude's)**: the review lens found that an `import(<expression>)` and a
+  `new Function` on a path the CSP-strict page's `{}` call doesn't take pass every other check:
+  esbuild records no metafile import and emits no `Dynamic require of` stub for the first, and the
+  page only sees code that runs. DESIGN §9's "no runtime code generation" is the property; the scan
+  is a tightening beyond the gates.md bar.
+- **Cost if wrong**: a dependency that legitimately contains such text fails the gate and needs a
+  reviewed allow.
