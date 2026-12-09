@@ -1,8 +1,94 @@
+import { deflateSync } from 'node:zlib';
 import { defineConfig } from 'vite';
+import type { Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+/** The generic icon sizes the manifest names (residue C11-12). */
+const ICON_SIZES = [192, 512] as const;
+const BACKGROUND: readonly [number, number, number] = [31, 78, 121];
+const FOREGROUND: readonly [number, number, number] = [245, 247, 250];
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+/** The CRC-32 polynomial, reversed. */
+const CRC_POLY = 3988292384;
+const ALL_ONES = 4294967295;
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? CRC_POLY ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+function crc32(bytes: Buffer): number {
+  let c = ALL_ONES;
+  for (const b of bytes) c = (CRC_TABLE[(c ^ b) & 255] ?? 0) ^ (c >>> 8);
+  return (c ^ ALL_ONES) >>> 0;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(data.length, 0);
+  head.write(type, 4, 'ascii');
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0);
+  return Buffer.concat([head, data, crc]);
+}
+
+/**
+ * A square RGB PNG, `size` pixels wide: a plain background with a lighter square in the middle,
+ * generic by construction (no image file carried in the repo).
+ */
+function iconPng(size: number): Buffer {
+  const row = 1 + size * 3;
+  const pixels = Buffer.alloc(row * size);
+  const lo = Math.round(size * 0.3);
+  const hi = Math.round(size * 0.7);
+  for (let y = 0; y < size; y++) {
+    pixels[y * row] = 0; // the row's filter: none
+    for (let x = 0; x < size; x++) {
+      const inner = x >= lo && x < hi && y >= lo && y < hi;
+      const [r, g, b] = inner ? FOREGROUND : BACKGROUND;
+      const at = y * row + 1 + x * 3;
+      pixels[at] = r;
+      pixels[at + 1] = g;
+      pixels[at + 2] = b;
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // color type: RGB
+  return Buffer.concat([
+    Buffer.from(PNG_SIGNATURE),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', deflateSync(pixels)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+const iconPath = (size: number): string => `icons/icon-${String(size)}.png`;
+
+/** Emits the manifest's icons into the build, so the manifest and the precache find them. */
+function icons(): Plugin {
+  return {
+    name: 'trip-icons',
+    apply: 'build',
+    generateBundle() {
+      for (const size of ICON_SIZES) {
+        this.emitFile({ type: 'asset', fileName: iconPath(size), source: iconPng(size) });
+      }
+    },
+  };
+}
 
 /**
  * `--mode test` is the test build (BUILD-v2 5.2): `__TRIP_TEST__` turns the test bridge on, and the
  * output goes to `dist-test/`. Every other mode defines it false, so production drops the bridge.
+ *
+ * The service worker is the app's own `src/sw.ts`, built by vite-plugin-pwa's `injectManifest`
+ * (residue C11-04) with the same `define`, and registered by the generated `registerSW.js` (a
+ * script with a `src`, never an inline one, so the strict CSP holds). The manifest is the generic
+ * one of residue C11-12; C16 replaces it with the config-generated one.
  */
 export default defineConfig(({ mode }) => {
   const test = mode === 'test';
@@ -13,5 +99,33 @@ export default defineConfig(({ mode }) => {
       outDir: test ? 'dist-test' : 'dist',
       emptyOutDir: true,
     },
+    plugins: [
+      icons(),
+      VitePWA({
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.ts',
+        injectRegister: 'script',
+        injectManifest: {
+          rollupFormat: 'iife',
+          globPatterns: ['**/*.{js,css,html}'],
+        },
+        manifest: {
+          name: 'Trip',
+          short_name: 'Trip',
+          start_url: './',
+          scope: './',
+          display: 'standalone',
+          background_color: '#1f4e79',
+          theme_color: '#1f4e79',
+          icons: ICON_SIZES.map((size) => ({
+            src: iconPath(size),
+            sizes: `${String(size)}x${String(size)}`,
+            type: 'image/png',
+            purpose: 'any',
+          })),
+        },
+      }),
+    ],
   };
 });

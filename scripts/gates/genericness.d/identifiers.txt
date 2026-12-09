@@ -35,6 +35,10 @@ climate-api.open-meteo.com
 registry.npmjs.org
 json-schema.org
 
+# A public npm maintainer's address in glob 11's deprecation notice, which pnpm copies into
+# pnpm-lock.yaml (glob comes in through workbox-build, under vite-plugin-pwa, C11)
+i@izs.me
+
 # The push service a Chromium browser on Android subscribes to (stage 2 spike 3)
 fcm.googleapis.com
 
