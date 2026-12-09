@@ -83,6 +83,10 @@ importers:
       '@trip/core-plugins':
         specifier: workspace:*
         version: link:../core-plugins
+    devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
 
   packages/core:
     dependencies:

@@ -14,6 +14,7 @@ import type { Only, ValidateOptions } from './validate.js';
 import { ResolveInputError, resolve, resolveText } from './resolve.js';
 import type { ResolveOptions } from './resolve.js';
 import { applyOps, applyOpsText, parseApplyOpsOptions } from './apply-ops.js';
+import { build, buildText, parseBuildOptions } from './build.js';
 import { fmt, fmtText, parseFmtOptions } from './fmt.js';
 import { importData, importText, parseImportOptions } from './import.js';
 import { now, nowText, parseNowOptions } from './now.js';
@@ -46,7 +47,8 @@ const USAGE =
   '       trip apply-ops [--json] [--dry-run | --write] [--user ~name] [--at <iso date-time>]\n' +
   '                      <data dir>\n' +
   '       trip import [--json] [--dry-run] [--user ~name] [--at <iso date-time>]\n' +
-  '                   [--input <path>]... <adapter module> <data dir>\n';
+  '                   [--input <path>]... <adapter module> <data dir>\n' +
+  '       trip build [--json] [--out <file>] [--at <iso date-time>] <data dir>\n';
 
 interface DemoOptions {
   seed: number;
@@ -235,6 +237,7 @@ const COMMANDS = [
   'set',
   'apply-ops',
   'import',
+  'build',
 ] as const;
 type Command = (typeof COMMANDS)[number];
 const isCommand = (value: string | undefined): value is Command =>
@@ -258,6 +261,8 @@ async function runCommand(command: Command, json: boolean, rest: string[]): Prom
       return printed(json, applyOps(parseApplyOpsOptions(rest)), applyOpsText);
     case 'import':
       return printed(json, await importData(parseImportOptions(rest)), importText);
+    case 'build':
+      return printed(json, await build(parseBuildOptions(rest)), buildText);
   }
 }
 

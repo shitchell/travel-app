@@ -1,0 +1,256 @@
+/**
+ * The bundle (plan v0.1 C10; DESIGN §10 "Bundle", "Bundle size"; design:D80, design:D84,
+ * design:D85; residue C10-02, C10-04, C10-05): the pure assembly from a data dir's files, and the
+ * size budget. The CLI reads the tree, loads, enforces the budget and writes (`trip build`).
+ *
+ * `{format: 1, schema, version, built, files, overlays}`:
+ * - `files`: every `*.json` file that is `travel.json`, under `catalog/` or under a top-level
+ *   `~<name>/`, parsed, keyed by its data-dir path (op logs are `.jsonl`, so left out);
+ * - `overlays["~name"]`: `foldedThrough`, `quarantine` (`state/quarantine.json`'s `{ops, lines}`)
+ *   and `tail` (per op file, the `\n`-terminated lines past the watermark);
+ * - `version`: `sha256-<hex>` of the canonical JSON of `{format, schema, files, overlays}`, so the
+ *   same data gives the same version whatever `built` is.
+ */
+import { OP_FILE_RE, foldedThrough } from './fold.js';
+import type { QuarantineFile, WatermarkFile } from './fold.js';
+
+/** Over this many bytes a bundle warns (`bundle-large`): 2 MiB (C10-04). */
+export const BUNDLE_WARN_BYTES = 2097152;
+/** Over this many bytes a bundle fails (`bundle-too-large`): 8 MiB (C10-04). */
+export const BUNDLE_FAIL_BYTES = 8388608;
+
+export interface BundleBudget {
+  status: 'ok' | 'warn' | 'fail';
+  bytes: number;
+  /** The limit passed: the warn limit for `warn`, the fail limit for `fail`. */
+  limit?: number;
+}
+
+/** Where `bytes` stands against the budget; equal to a limit is within it (C10-04). */
+export function bundleBudget(bytes: number): BundleBudget {
+  if (bytes > BUNDLE_FAIL_BYTES) return { status: 'fail', bytes, limit: BUNDLE_FAIL_BYTES };
+  if (bytes > BUNDLE_WARN_BYTES) return { status: 'warn', bytes, limit: BUNDLE_WARN_BYTES };
+  return { status: 'ok', bytes };
+}
+
+export interface BundleTail {
+  /** The watermark's count for the file (0 when absent). */
+  from: number;
+  /** The raw text of every `\n`-terminated line past it, in order. */
+  lines: string[];
+}
+
+export interface BundleOverlay {
+  foldedThrough: Record<string, string>;
+  quarantine: Omit<QuarantineFile, '$schema'>;
+  /** Keyed by data-dir path (`~name/ops/<device>/<file>.jsonl`). */
+  tail: Record<string, BundleTail>;
+}
+
+export interface Bundle {
+  format: 1;
+  schema: number;
+  version: string;
+  built: string;
+  files: Record<string, unknown>;
+  overlays: Record<string, BundleOverlay>;
+}
+
+export interface AssembleBundleInput {
+  /** Every file of the data dir, `/`-separated path to its text. */
+  files: Record<string, string>;
+  /** The data's schema version, as the loader read it. */
+  schema: number;
+  /** Stamped as `built`. */
+  builtMs: number;
+}
+
+export interface AssembledBundle {
+  bundle: Bundle;
+  /** `JSON.stringify(bundle)` and one `\n`: the bytes `trip build` writes. */
+  text: string;
+  /** `text`'s UTF-8 length. */
+  bytes: number;
+  version: string;
+}
+
+const WATERMARK_FILE = 'state/watermark.json';
+const QUARANTINE_FILE = 'state/quarantine.json';
+
+const byString = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parsed(text: string | undefined): unknown {
+  if (text === undefined) return undefined;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The top-level `~<name>` a path sits under, or `undefined`. */
+function overlayOf(path: string): string | undefined {
+  const slash = path.indexOf('/');
+  if (slash < 0) return undefined;
+  const top = path.slice(0, slash);
+  return top.startsWith('~') ? top : undefined;
+}
+
+/** Whether a data-dir path is a JSON file the bundle carries. */
+function inFiles(path: string): boolean {
+  if (!path.endsWith('.json')) return false;
+  return path === 'travel.json' || path.startsWith('catalog/') || overlayOf(path) !== undefined;
+}
+
+function watermarkOf(text: string | undefined): WatermarkFile {
+  const doc = parsed(text);
+  const files = isObject(doc) && isObject(doc['files']) ? doc['files'] : {};
+  const out: Record<string, number> = {};
+  for (const [path, n] of Object.entries(files)) {
+    if (typeof n === 'number' && Number.isInteger(n) && n >= 0) out[path] = n;
+  }
+  return { $schema: 'urn:trip:schema:watermark', files: out };
+}
+
+function quarantineOf(text: string | undefined): Omit<QuarantineFile, '$schema'> {
+  const doc = parsed(text);
+  const ops = isObject(doc) && isObject(doc['ops']) ? doc['ops'] : {};
+  const lines = isObject(doc) && isObject(doc['lines']) ? doc['lines'] : {};
+  return { ops: ops as QuarantineFile['ops'], lines: lines as QuarantineFile['lines'] };
+}
+
+function overlayEntry(name: string, files: Record<string, string>): BundleOverlay {
+  const watermark = watermarkOf(files[WATERMARK_FILE]);
+  const tail: Record<string, BundleTail> = {};
+  for (const path of Object.keys(files).sort(byString)) {
+    if (!OP_FILE_RE.test(path)) continue;
+    // The last piece is the unterminated line (or ''): the fold doesn't read it (C7).
+    const terminated = (files[path] ?? '').split('\n').slice(0, -1);
+    const from = watermark.files[path] ?? 0;
+    const lines = terminated.slice(from);
+    if (lines.length > 0) tail[`${name}/${path}`] = { from, lines };
+  }
+  return {
+    foldedThrough: foldedThrough(files, watermark),
+    quarantine: quarantineOf(files[QUARANTINE_FILE]),
+    tail,
+  };
+}
+
+/** Canonical JSON: object keys sorted at every depth, arrays in order, no whitespace. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (isObject(value)) {
+    const keys = Object.keys(value).sort(byString);
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * Assembles the bundle from a data dir's files (C10-02). A carried `.json` that doesn't parse
+ * throws: the CLI's load has refused it already.
+ */
+export function assembleBundle(input: AssembleBundleInput): AssembledBundle {
+  const files: Record<string, unknown> = {};
+  const byOverlay = new Map<string, Record<string, string>>();
+  for (const path of Object.keys(input.files).sort(byString)) {
+    const text = input.files[path] ?? '';
+    if (inFiles(path)) {
+      try {
+        files[path] = JSON.parse(text) as unknown;
+      } catch (err) {
+        throw new Error(
+          `bundle: ${path} is not JSON: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
+        );
+      }
+    }
+    const name = overlayOf(path);
+    if (name === undefined) continue;
+    const own = byOverlay.get(name) ?? {};
+    own[path.slice(name.length + 1)] = text;
+    byOverlay.set(name, own);
+  }
+  const overlays: Record<string, BundleOverlay> = {};
+  for (const name of [...byOverlay.keys()].sort(byString)) {
+    overlays[name] = overlayEntry(name, byOverlay.get(name) ?? {});
+  }
+  const format = 1 as const;
+  const version = `sha256-${sha256Hex(canonical({ format, schema: input.schema, files, overlays }))}`;
+  const bundle: Bundle = {
+    format,
+    schema: input.schema,
+    version,
+    built: new Date(input.builtMs).toISOString(),
+    files,
+    overlays,
+  };
+  const text = `${JSON.stringify(bundle)}\n`;
+  return { bundle, text, bytes: new TextEncoder().encode(text).length, version };
+}
+
+// ---------- SHA-256, synchronous and free of any runtime's crypto ----------
+
+/** The first `n` primes. */
+function primes(n: number): number[] {
+  const out: number[] = [];
+  for (let c = 2; out.length < n; c++) {
+    if (out.every((p) => c % p !== 0)) out.push(c);
+  }
+  return out;
+}
+
+/** The first 32 bits of the fractional part of `x`. */
+const fraction32 = (x: number): number => Math.floor((x - Math.floor(x)) * 2 ** 32) >>> 0;
+
+/** The round constants: cube roots of the first 64 primes; the initial hash: square roots of 8. */
+const ROUND = Uint32Array.from(primes(64), (p) => fraction32(p ** (1 / 3)));
+const INITIAL = Uint32Array.from(primes(8), (p) => fraction32(p ** 0.5));
+
+const rotate = (x: number, n: number): number => (x >>> n) | (x << (32 - n));
+
+/** The lowercase hex SHA-256 of `text`'s UTF-8 bytes. */
+export function sha256Hex(text: string): string {
+  const data = new TextEncoder().encode(text);
+  const padded = new Uint8Array(Math.ceil((data.length + 9) / 64) * 64);
+  padded.set(data);
+  padded[data.length] = 128;
+  const view = new DataView(padded.buffer);
+  const bits = data.length * 8;
+  view.setUint32(padded.length - 8, Math.floor(bits / 2 ** 32));
+  view.setUint32(padded.length - 4, bits >>> 0);
+  const h = Uint32Array.from(INITIAL);
+  const w = new Uint32Array(64);
+  const v = new Uint32Array(8);
+  for (let off = 0; off < padded.length; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const x = w[i - 15] ?? 0;
+      const y = w[i - 2] ?? 0;
+      const s0 = rotate(x, 7) ^ rotate(x, 18) ^ (x >>> 3);
+      const s1 = rotate(y, 17) ^ rotate(y, 19) ^ (y >>> 10);
+      w[i] = (w[i - 16] ?? 0) + s0 + (w[i - 7] ?? 0) + s1;
+    }
+    v.set(h);
+    for (let i = 0; i < 64; i++) {
+      const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, k = 0] = v;
+      const t1 =
+        k +
+        (rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25)) +
+        ((e & f) ^ (~e & g)) +
+        (ROUND[i] ?? 0) +
+        (w[i] ?? 0);
+      const t2 = (rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+      v.copyWithin(1, 0, 7);
+      v[0] = t1 + t2;
+      v[4] = d + t1;
+    }
+    for (let i = 0; i < 8; i++) h[i] = (h[i] ?? 0) + (v[i] ?? 0);
+  }
+  return Array.from(h, (x) => x.toString(16).padStart(8, '0')).join('');
+}

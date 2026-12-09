@@ -1,6 +1,21 @@
 /** Package identity for `@trip/core`. */
 export const packageName = '@trip/core';
 
+export {
+  BUNDLE_FAIL_BYTES,
+  BUNDLE_WARN_BYTES,
+  assembleBundle,
+  bundleBudget,
+  sha256Hex,
+} from './bundle.js';
+export type {
+  AssembleBundleInput,
+  AssembledBundle,
+  Bundle,
+  BundleBudget,
+  BundleOverlay,
+  BundleTail,
+} from './bundle.js';
 export { CEL_TABLE, CelTrip, createEvaluator } from './cel.js';
 export type { CelHost, CelScope, CheckResult, Evaluator } from './cel.js';
 export { findCelFindings } from './cel-check.js';

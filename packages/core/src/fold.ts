@@ -80,8 +80,8 @@ const WATERMARK_FILE = 'state/watermark.json';
 const QUARANTINE_FILE = 'state/quarantine.json';
 /** `schema/ops.json`'s `id` pattern. */
 const ID_RE = /^[0-9A-Z]{26}$/;
-/** An op file: `ops/<device>/<name>.jsonl` (DESIGN §13.1). */
-const OP_FILE_RE = /^ops\/([^/]+)\/([^/]+)\.jsonl$/;
+/** An op file: `ops/<device>/<name>.jsonl` (DESIGN §13.1); the bundle's tail uses it too (C10). */
+export const OP_FILE_RE = /^ops\/([^/]+)\/([^/]+)\.jsonl$/;
 
 // ---------- small helpers ----------
 

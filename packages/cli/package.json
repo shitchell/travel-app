@@ -15,10 +15,14 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json",
+    "bundle": "node scripts/bundle.mjs"
   },
   "dependencies": {
     "@trip/core": "workspace:*",
     "@trip/core-plugins": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
