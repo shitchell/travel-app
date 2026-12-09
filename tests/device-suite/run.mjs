@@ -149,8 +149,14 @@ async function installWebApk() {
     const item = findNodes(xml, /^(Install app|Add to home screen)$/i);
     // Chrome prefixes the menu button's label when it has news ("Update available. More options").
     const menu = findNodes(xml, /(Customize and control Google Chrome|More options)$/);
+    // A WebAPK left by an earlier run and uninstalled leaves Chrome asking "Trip also has data
+    // in Chrome": keep it (the suite clears the origin in-tab before pairing anyway).
+    const keep = findNodes(xml, /^keep data$/i);
     let step = 'wait';
-    if (confirm.length > 0) {
+    if (keep.length > 0) {
+      step = `tap ${keep[0].label}`;
+      await tap(keep[0].x, keep[0].y);
+    } else if (confirm.length > 0) {
       step = `tap ${confirm[0].label}`;
       await tap(confirm[0].x, confirm[0].y);
     } else if (item.length > 0) {
