@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "example.lamp": { "status": "keep", "tags": ["spare"], "x-detail": { "color": "blue" } },
+  "example.stove": { "name": "Stove", "category": "cooking", "status": "wanted" }
+}

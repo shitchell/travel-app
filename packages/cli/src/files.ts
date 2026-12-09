@@ -65,6 +65,25 @@ export function readDataDir(dir: string): DataDir {
   return { documents, symlinks };
 }
 
+/**
+ * Every file under `dir`, recursively, as bytes keyed by its `/`-separated path relative to
+ * `dir`: what the loader mounts (residue C3-05). Symlinks are not followed (`readDataDir`
+ * reports them).
+ */
+export function readTree(dir: string): Record<string, Uint8Array> {
+  const out: Record<string, Uint8Array> = {};
+  const visit = (d: string): void => {
+    const entries = readdirSync(d, { withFileTypes: true }).sort((a, b) => byName(a.name, b.name));
+    for (const e of entries) {
+      const full = join(d, e.name);
+      if (e.isDirectory()) visit(full);
+      else if (e.isFile()) out[relative(dir, full).split(sep).join('/')] = readFileSync(full);
+    }
+  };
+  visit(dir);
+  return out;
+}
+
 /** One file, parsed or with its read error (`trip validate --file`). */
 export function readDataFile(path: string): DataDocument {
   return readJson(path);

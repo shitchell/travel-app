@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:locations",
+  "example": { "name": "Example" }
+}

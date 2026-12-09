@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:models",
+  "generic.twine": { "name": "Twine" }
+}

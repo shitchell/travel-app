@@ -11,6 +11,8 @@ import {
   validateText,
 } from './validate.js';
 import type { Only, ValidateOptions } from './validate.js';
+import { ResolveInputError, resolve, resolveText } from './resolve.js';
+import type { ResolveOptions } from './resolve.js';
 
 /** Package identity for `@trip/cli`. */
 export const packageName = '@trip/cli';
@@ -58,7 +60,9 @@ const USAGE =
   'usage: trip demo [--json] [--seed N] [--at <iso date-time>]\n' +
   '       trip validate [--json] [--schema-dir <dir>] [--only dialect|data] [--seed N]\n' +
   '                     [--at <iso date-time>] <demo | data dir>\n' +
-  '       trip validate [--json] [--schema-dir <dir>] [--only data] --file <path>\n';
+  '       trip validate [--json] [--schema-dir <dir>] [--only data] --file <path>\n' +
+  '       trip resolve [--json] [--user ~name] [--seed N] [--at <iso date-time>]\n' +
+  '                    <demo | data dir>\n';
 
 class UsageError extends Error {
   constructor(
@@ -159,7 +163,7 @@ function runDemo(json: boolean, rest: string[]): RunResult {
   return { code: 0, stdout, stderr: '' };
 }
 
-function runValidate(json: boolean, rest: string[]): RunResult {
+async function runValidate(json: boolean, rest: string[]): Promise<RunResult> {
   const opts = parseValidateOptions(rest);
   // `--file` on something that isn't trip data (the hook's every edited JSON file): say nothing.
   if (opts.file !== undefined && !isTripDataFile(opts.file)) {
@@ -167,13 +171,59 @@ function runValidate(json: boolean, rest: string[]): RunResult {
   }
   let report;
   try {
-    report = validate(opts);
+    report = await validate(opts);
   } catch (err) {
-    if (err instanceof ValidateInputError) throw new UsageError('bad-input', err.message);
+    if (err instanceof ValidateInputError || err instanceof ResolveInputError) {
+      throw new UsageError('bad-input', err.message);
+    }
     throw err;
   }
   const stdout = json ? `${JSON.stringify(report, null, 2)}\n` : validateText(report);
   return { code: report.ok ? 0 : 1, stdout, stderr: '' };
+}
+
+function parseResolveOptions(args: string[]): ResolveOptions {
+  const demo: DemoOptions = { seed: 1, atMs: Date.now() };
+  let user: string | undefined;
+  let target: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (arg === '--json') continue;
+    const used = parseDemoOption(args, i, demo);
+    if (used > 0) {
+      i += used - 1;
+      continue;
+    }
+    if (arg === '--user') {
+      const value = args[i + 1];
+      i++;
+      if (value === undefined) throw new UsageError('bad-option', '--user needs a value');
+      user = value;
+      continue;
+    }
+    if (arg.startsWith('-')) throw new UsageError('bad-option', `unknown option ${arg}`);
+    if (target !== undefined) throw new UsageError('bad-option', `unexpected argument ${arg}`);
+    target = arg;
+  }
+  if (target === undefined) {
+    throw new UsageError('missing-target', 'resolve needs a target: demo or a data dir');
+  }
+  return { target, user, seed: demo.seed, atMs: demo.atMs };
+}
+
+async function runResolve(json: boolean, rest: string[]): Promise<RunResult> {
+  const opts = parseResolveOptions(rest);
+  let out;
+  try {
+    out = await resolve(opts);
+  } catch (err) {
+    if (err instanceof ResolveInputError) throw new UsageError('bad-input', err.message);
+    throw err;
+  }
+  const code = out.ok ? 0 : 1;
+  if (json) return { code, stdout: `${JSON.stringify(out, null, 2)}\n`, stderr: '' };
+  const text = resolveText(out);
+  return out.ok ? { code, stdout: text, stderr: '' } : { code, stdout: '', stderr: text };
 }
 
 function fail(json: boolean, code: ErrorCode, message: string): RunResult {
@@ -184,20 +234,22 @@ function fail(json: boolean, code: ErrorCode, message: string): RunResult {
 }
 
 /** Runs the CLI on `argv` (the arguments after `trip`) and returns its exit code and output. */
-export function run(argv: string[]): Promise<RunResult> {
+export async function run(argv: string[]): Promise<RunResult> {
   const json = argv.includes('--json');
   const [command, ...rest] = argv;
-  if (command !== 'demo' && command !== 'validate') {
+  if (command !== 'demo' && command !== 'validate' && command !== 'resolve') {
     const message =
       command === undefined || command.startsWith('-')
         ? 'no command given'
         : `unknown command ${command}`;
-    return Promise.resolve(fail(json, 'unknown-command', message));
+    return fail(json, 'unknown-command', message);
   }
   try {
-    return Promise.resolve(command === 'demo' ? runDemo(json, rest) : runValidate(json, rest));
+    if (command === 'demo') return runDemo(json, rest);
+    if (command === 'validate') return await runValidate(json, rest);
+    return await runResolve(json, rest);
   } catch (err) {
-    if (err instanceof UsageError) return Promise.resolve(fail(json, err.code, err.message));
+    if (err instanceof UsageError) return fail(json, err.code, err.message);
     throw err;
   }
 }

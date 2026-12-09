@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:profiles",
+  "desk-planning": { "kind": "context" },
+  "travel-day": { "kind": "context" }
+}
