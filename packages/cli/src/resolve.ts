@@ -134,9 +134,16 @@ function isDirectory(path: string): boolean {
   }
 }
 
-/** The target's files: `demo` (residue R4-19) or a data dir. */
-export function targetFiles(target: string, seed: number, atMs: number): Record<string, unknown> {
-  if (target === 'demo') return demoFiles(seed, atMs);
+/**
+ * The target's files: `demo` (residue R4-19) or a data dir, with the data dir's symlinks, which
+ * are not followed (residue C3-09 (10)).
+ */
+export function targetFiles(
+  target: string,
+  seed: number,
+  atMs: number,
+): { files: Record<string, unknown>; symlinks: string[] } {
+  if (target === 'demo') return { files: demoFiles(seed, atMs), symlinks: [] };
   if (!isDirectory(target)) {
     throw new ResolveInputError(`target ${target} is neither demo nor a directory`);
   }
@@ -168,7 +175,17 @@ export type ResolveOutput =
 
 /** Runs `trip resolve` and returns what it prints as JSON (residue C3-07). */
 export async function resolve(opts: ResolveOptions): Promise<ResolveOutput> {
-  const data = dataset(targetFiles(opts.target, opts.seed, opts.atMs));
+  const { files, symlinks } = targetFiles(opts.target, opts.seed, opts.atMs);
+  const data = dataset(files);
+  for (const link of symlinks) {
+    data.problems.push({
+      check: 'load',
+      code: 'symlink',
+      file: link,
+      path: '',
+      message: `${link} is a symlink; symlinks in a data dir are not followed`,
+    });
+  }
   const res = await loadDataset(data, pickUser(data, opts.user));
   if (res.ok) return { ok: true, schema: res.schema, collections: res.collections };
   if (res.refusal !== undefined) return { ok: false, refusal: res.refusal };

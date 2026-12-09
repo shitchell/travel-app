@@ -161,7 +161,9 @@ export async function validate(opts: ValidateOptions): Promise<ValidateReport> {
   if (!report.ok || opts.file !== undefined || opts.only === 'dialect') return report;
   if (opts.target === undefined) return report;
   const { schemas } = parsedSchemas(readSchemas(opts.schemaDir));
-  const files = opts.target === 'demo' ? demoFiles(opts.seed, opts.atMs) : readTree(opts.target);
+  // The schema pass has already reported any symlink (readDataDir), and found none.
+  const files =
+    opts.target === 'demo' ? demoFiles(opts.seed, opts.atMs) : readTree(opts.target).files;
   const errors = await loadFindings(dataset(files), schemas);
   return { ok: errors.length === 0, errors, warnings: report.warnings };
 }
@@ -176,7 +178,8 @@ function refusalReport(opts: ValidateOptions): ValidateReport | undefined {
     return undefined;
   }
   if (opts.target !== 'demo' && !isDirectory(opts.target)) return undefined;
-  const files = opts.target === 'demo' ? demoFiles(opts.seed, opts.atMs) : readTree(opts.target);
+  const files =
+    opts.target === 'demo' ? demoFiles(opts.seed, opts.atMs) : readTree(opts.target).files;
   const { manifest } = dataset(files);
   const refusal = manifest === undefined ? undefined : newerSchemaRefusal(manifest);
   if (refusal === undefined) return undefined;
