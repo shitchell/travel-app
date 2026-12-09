@@ -10,7 +10,7 @@
  */
 import type { Finding } from './validator.js';
 import { parserFor } from './sources.js';
-import type { Source } from './sources.js';
+import type { ReadResult, Source } from './sources.js';
 
 /** The data schema version this app reads (DESIGN §9; residue C3-04). */
 export const SCHEMA_VERSION = 1;
@@ -232,11 +232,29 @@ function collectionsFor(manifest: Manifest, path: string): string[] {
   return literal.length > 0 ? literal : patterned;
 }
 
+/** An empty map with no prototype, so an ID such as `constructor` or `__proto__` is just a key. */
+function dict<T>(): Record<string, T> {
+  return Object.create(null) as Record<string, T>;
+}
+
+/** Sets `key` as an own data property, even `__proto__`. */
+function put(target: Record<string, unknown>, key: string, value: unknown): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
 /** Deep merge for annotations (residue C3-06): plain objects recursively, anything else replaced. */
 function deepMerge(base: unknown, over: unknown): unknown {
   if (!isObject(base) || !isObject(over)) return over;
-  const out: Record<string, unknown> = { ...base };
-  for (const [k, v] of Object.entries(over)) out[k] = k in out ? deepMerge(out[k], v) : v;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(base)) put(out, k, v);
+  for (const [k, v] of Object.entries(over)) {
+    put(out, k, Object.hasOwn(out, k) ? deepMerge(out[k], v) : v);
+  }
   return out;
 }
 
@@ -253,17 +271,36 @@ interface Placed {
   file: string;
 }
 
-async function listPaths(mount: Mount, manifest: Manifest): Promise<string[]> {
-  if (mount.source.list === undefined) {
-    // A list-less source: the manifest's literal paths are the ones to try (DESIGN §11.1).
+/** A path a mount yields: its source and, for a list-less source, the bytes already probed. */
+interface Listed {
+  source: Source;
+  probed?: ReadResult;
+}
+
+/**
+ * The paths a mount yields. A list-less source is probed at each of the manifest's literal paths
+ * (DESIGN §11.1), and only the paths that read are yielded, with what was read, so a missing
+ * file is neither a collision nor read twice (residue C3-09 (9)).
+ */
+async function listPaths(mount: Mount, manifest: Manifest): Promise<[string, Listed][]> {
+  const source = mount.source;
+  if (source.list === undefined) {
     const literal = new Set<string>();
     for (const reg of Object.values(manifest.collections)) {
       for (const g of reg.paths) if (isLiteral(g)) literal.add(g);
     }
-    return [...literal];
+    const out: [string, Listed][] = [];
+    for (const path of literal) {
+      try {
+        out.push([path, { source, probed: await source.read(path) }]);
+      } catch {
+        // Not there: a list-less source simply lacks most of the literal paths.
+      }
+    }
+    return out;
   }
-  const out: string[] = [];
-  for await (const entry of mount.source.list()) out.push(entry.path);
+  const out: [string, Listed][] = [];
+  for await (const entry of source.list()) out.push([entry.path, { source }]);
   return out;
 }
 
@@ -291,17 +328,17 @@ export async function load(opts: LoadOptions): Promise<LoadResult> {
   };
 
   // Each root's paths, a later override mount winning a path (DESIGN §11.1; residue C3-05).
-  const byRoot = new Map<string, Map<string, Source>>();
+  const byRoot = new Map<string, Map<string, Listed>>();
   for (const mount of opts.mounts) {
-    const paths = byRoot.get(mount.root) ?? new Map<string, Source>();
+    const paths = byRoot.get(mount.root) ?? new Map<string, Listed>();
     byRoot.set(mount.root, paths);
     const name = mount.root.replace(/^\//, '');
-    for (const path of await listPaths(mount, manifest)) {
+    for (const [path, listed] of await listPaths(mount, manifest)) {
       if (paths.has(path) && mount.override !== true) {
         fail('mount-collision', `${name}/${path}`, '', `two mounts at ${mount.root} yield ${path}`);
         continue;
       }
-      paths.set(path, mount.source);
+      paths.set(path, listed);
     }
   }
 
@@ -311,7 +348,7 @@ export async function load(opts: LoadOptions): Promise<LoadResult> {
     const owner = root.replace(/^\//, '');
     const kind: Root | undefined =
       owner === 'catalog' ? 'catalog' : owner.startsWith('~') ? 'user' : undefined;
-    for (const [path, source] of [...paths].sort(byPath)) {
+    for (const [path, { source, probed }] of [...paths].sort(byPath)) {
       const file = `${owner}/${path}`;
       const parser = parserFor(path);
       if (parser === undefined) continue;
@@ -343,12 +380,10 @@ export async function load(opts: LoadOptions): Promise<LoadResult> {
       }
       let doc: unknown;
       try {
-        const res = await source.read(path);
+        const res = probed ?? (await source.read(path));
         if (res === 'not-modified') continue;
         doc = parser.parse(res.bytes, path);
       } catch (err) {
-        // A list-less source simply lacks most of the literal paths it was asked for.
-        if (source.list === undefined) continue;
         fail('unreadable', file, '', err instanceof Error ? err.message : String(err));
         continue;
       }
@@ -398,15 +433,16 @@ export async function load(opts: LoadOptions): Promise<LoadResult> {
     }
   }
 
-  const collections: Record<string, Record<string, unknown>> = {};
-  const owners: Record<string, Record<string, string>> = {};
-  const files: Record<string, Record<string, string>> = {};
-  const layered: Record<string, Record<string, Layer[]>> = {};
+  // Every map keyed by a collection name or an ID has no prototype (see `dict`).
+  const collections = dict<Record<string, unknown>>();
+  const owners = dict<Record<string, string>>();
+  const files = dict<Record<string, string>>();
+  const layered = dict<Record<string, Layer[]>>();
   for (const [name, reg] of Object.entries(manifest.collections)) {
-    const records: Record<string, unknown> = {};
-    const own: Record<string, string> = {};
-    const from: Record<string, string> = {};
-    const stack: Record<string, Layer[]> = {};
+    const records = dict<unknown>();
+    const own = dict<string>();
+    const from = dict<string>();
+    const stack = dict<Layer[]>();
     const ids = placed.get(name) ?? new Map<string, Map<string, Placed>>();
     // The catalog first, then each overlay in mount order (annotations layer on top).
     const order = [...ids.keys()].sort((a, b) => (a === 'catalog' ? -1 : b === 'catalog' ? 1 : 0));

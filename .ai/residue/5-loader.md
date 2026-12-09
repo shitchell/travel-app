@@ -124,11 +124,23 @@ under `tests/fixtures/`), R4-21 (what `trip resolve demo --json` prints before t
   still the refusal, checked first. (7) The load keeps, per collection and ID, each contributing
   `{file, record}` layer (`LoadOk.layers`); the refs check walks each layer and reports a dangling
   ref against the file that holds it, so a ref an overlay annotation adds is the overlay's.
+  (8) The refs check walks a merge-operator key (`<name>+`, `<name>-`, `<name>*`, `<name>@`,
+  `<name>=`, `+<name>`) whose `<name>` is a declared property against that property's schema, at
+  the operator key's own pointer (`/<id>/kits+/0`). (9) A source without `list` is probed at each
+  of the manifest's literal paths; only the paths that read are yielded (so two list-less mounts
+  at one root collide only on a file both hold), and a file that reads but doesn't parse is
+  `unreadable`, as on any source. (10) `trip resolve` reports each symlink in a data dir as a
+  `load` error, code `symlink` (exit 1), as `trip validate` does; a top-level `.git` is not data
+  and is skipped.
   Refs: `design:D100`, `design:D1`, `design:D77`.
 - **Rationale (Claude's)**: (1) DESIGN §11.1 says "a path collision", not a root collision. (2) and
   (4): a name or file that resolves to nothing must not pass silently. (3) `trip validate` is the
   gate's face, so a refused dataset must fail it. (5) §2.3's names; the literal-path rule lets
-  `ratings/dimensions.json` and `ratings/*.json` both be registered.
+  `ratings/dimensions.json` and `ratings/*.json` both be registered. (8) DESIGN §8's operators
+  hold values of the property they act on (§2.4's `"kits+": ["formal"]`), so a ref there must
+  resolve too. (9) DESIGN §11.1's list-less sources try literal paths; a path that isn't there is
+  not yielded, but a broken file must not pass silently. (10) the same symlink must not pass one
+  face and fail the other.
 - **Cost if wrong**: one rule each, in the loader or the CLI's overlay selection.
 
 ## C3-10 · `profiles` records are objects keyed by ID — low

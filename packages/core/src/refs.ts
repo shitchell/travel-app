@@ -15,6 +15,13 @@ function escape(token: string): string {
   return token.replace(/~/g, '~0').replace(/\//g, '~1');
 }
 
+/** The property a merge-operator key names (`<name>+`, `-`, `*`, `@`, `=`, or `+<name>`). */
+function operand(key: string): string | undefined {
+  if (key.length < 2) return undefined;
+  if (key.startsWith('+')) return key.slice(1);
+  return '+-*@='.includes(key.charAt(key.length - 1)) ? key.slice(0, -1) : undefined;
+}
+
 interface Ref {
   path: string;
   target: string;
@@ -53,6 +60,11 @@ function collect(root: unknown, node: unknown, data: unknown, path: string, out:
         collect(root, props[key], value, at, out);
         continue;
       }
+      // A merge-operator key (DESIGN §8: `kits+`, `+kits`, `kits-`…) holds values of the
+      // property it operates on, so it is walked against that property's schema.
+      const base = operand(key);
+      if (base !== undefined && Object.hasOwn(props, base))
+        collect(root, props[base], value, at, out);
       const matched = patterns.filter(([re]) => re.test(key));
       for (const [, s] of matched) collect(root, s, value, at, out);
       if (matched.length === 0 && isObject(additional)) collect(root, additional, value, at, out);

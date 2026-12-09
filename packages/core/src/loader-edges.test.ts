@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { findDanglingRefs, load, memorySource } from './index.js';
+import type { Source } from './index.js';
 
 const DOT = '^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$';
 
@@ -219,6 +220,141 @@ describe('a dangling ref is reported against the layer that added it (C3-09 (7))
         path: '/widget/role',
       }),
     ]);
+  });
+});
+
+describe('a merge-operator key is walked as its property (C3-09 (8); DESIGN §8)', () => {
+  it('"kits+": ["no-such-kit"] is one dangling-ref at /<tripId>/kits+/0', async () => {
+    const manifest = {
+      $schema: 'urn:trip:schema:manifest',
+      schema: 1,
+      collections: {
+        trips: { paths: ['trips.json'], schema: 'urn:trip:schema:trips', roots: ['user'] },
+        kits: { paths: ['kits.json'], schema: 'urn:trip:schema:kits', roots: ['catalog'] },
+      },
+    };
+    // The shape of schema/trips.json: operator keys match a `true` patternProperties schema.
+    const schema = {
+      $id: 'urn:trip:schema:trips',
+      type: 'object',
+      additionalProperties: { $ref: '#/$defs/trip' },
+      $defs: {
+        trip: {
+          type: 'object',
+          properties: {
+            kits: { type: ['array', 'null'], items: { type: 'string', 'x-ref': 'kits' } },
+          },
+          patternProperties: { '^([+][a-z_]+|[a-z_]+[+*@=-])$': true },
+        },
+      },
+    };
+    const res = await load({
+      builtin: BUILTIN,
+      manifest,
+      mounts: [
+        catalogMount({ 'kits.json': { $schema: 'urn:trip:schema:kits', formal: {} } }),
+        demoMount({
+          'trips.json': {
+            $schema: 'urn:trip:schema:trips',
+            '2026-11-trip': { kits: ['formal'], 'kits+': ['no-such-kit'] },
+          },
+        }),
+      ],
+    });
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    if (!res.ok) return;
+    const found = findDanglingRefs(res, [{ file: 'trips.json', schema }], res.manifest);
+    expect(found).toEqual([
+      expect.objectContaining({
+        check: 'refs',
+        code: 'dangling-ref',
+        file: '~demo/trips.json',
+        path: '/2026-11-trip/kits+/0',
+      }),
+    ]);
+  });
+});
+
+/** A source over `files` with no `list`: the loader must probe the manifest's literal paths. */
+function listless(files: Record<string, unknown>): Source {
+  const m = memorySource(files);
+  return {
+    id: m.id,
+    kind: 'listless',
+    caps: { ...m.caps, list: false },
+    head: () => m.head(),
+    read: (path, opts) => m.read(path, opts),
+  };
+}
+
+describe('a list-less source (DESIGN §11.1; C3-09 (9))', () => {
+  it('invalid JSON in a literal path is an unreadable load error', async () => {
+    const res = await load({
+      builtin: BUILTIN,
+      mounts: [{ root: '/catalog', source: listless({ 'roles.json': '{ not json' }) }],
+    });
+    expect(res.ok, JSON.stringify(res)).toBe(false);
+    if (res.ok) return;
+    expect(res.errors).toContainEqual(
+      expect.objectContaining({ check: 'load', code: 'unreadable', file: 'catalog/roles.json' }),
+    );
+  });
+
+  it('two list-less mounts at one root with different files coexist', async () => {
+    const res = await load({
+      builtin: BUILTIN,
+      mounts: [
+        {
+          root: '/catalog',
+          source: listless({ 'roles.json': { $schema: 'urn:trip:schema:roles', lamp: {} } }),
+        },
+        {
+          root: '/catalog',
+          source: listless({ 'presets.json': { $schema: 'urn:trip:schema:presets', short: {} } }),
+        },
+      ],
+    });
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    if (!res.ok) return;
+    expect(res.collections['roles']).toEqual({ lamp: {} });
+    expect(res.collections['presets']).toEqual({ short: {} });
+  });
+});
+
+describe('IDs that name Object.prototype members load as records (C3-09)', () => {
+  it('constructor, toString and __proto__ are each a record, with no duplicate-id', async () => {
+    const res = await load({
+      builtin: BUILTIN,
+      mounts: [
+        catalogMount({
+          'presets.json':
+            '{"$schema":"urn:trip:schema:presets","constructor":{"n":1},' +
+            '"toString":{"n":2},"__proto__":{"n":3}}',
+        }),
+      ],
+    });
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    if (!res.ok) return;
+    const presets = res.collections['presets'] ?? {};
+    expect(Object.keys(presets).sort()).toEqual(['__proto__', 'constructor', 'toString']);
+    expect(Object.getOwnPropertyDescriptor(presets, '__proto__')?.value).toEqual({ n: 3 });
+  });
+
+  it('an annotation carrying a __proto__ key merges it as data', async () => {
+    const res = await load({
+      builtin: BUILTIN,
+      mounts: [
+        catalogMount({ 'roles.json': { $schema: 'urn:trip:schema:roles', lamp: { a: 1 } } }),
+        demoMount({
+          'roles.json': '{"$schema":"urn:trip:schema:roles","lamp":{"__proto__":{"x":1}}}',
+        }),
+      ],
+    });
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    if (!res.ok) return;
+    const lamp = res.collections['roles']?.['lamp'] as Record<string, unknown>;
+    expect(Object.keys(lamp).sort()).toEqual(['__proto__', 'a']);
+    expect(Object.getPrototypeOf(lamp)).toBe(Object.prototype);
   });
 });
 
