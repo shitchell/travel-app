@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:manifest",
+  "title": "Collection manifest",
+  "description": "The built-in defaults/manifest.json and a data repo's travel.json (DESIGN §2.1, §2.5, §9, §10.1; residue C3-02): the data schema version and each collection's paths (globs relative to a mount root), schema $id, allowed mount roots, ID pattern, identity and behaviors. expr, users and mounts are read by later chunks.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" },
+    "schema": { "type": "integer", "minimum": 1 },
+    "collections": {
+      "type": "object",
+      "propertyNames": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+      "additionalProperties": { "$ref": "#/$defs/collection" }
+    },
+    "expr": { "type": "string" },
+    "users": { "type": "array", "items": { "type": "string" } },
+    "mounts": { "type": "array" }
+  },
+  "required": ["$schema", "schema"],
+  "$defs": {
+    "collection": {
+      "type": "object",
+      "properties": {
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "schema": { "type": "string", "minLength": 1 },
+        "roots": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "enum": ["catalog", "user"] }
+        },
+        "idPattern": { "type": "string", "minLength": 1 },
+        "identity": { "type": "array", "items": { "type": "string" } },
+        "behaviors": {
+          "type": "array",
+          "items": { "enum": ["inherit", "flatten", "merge", "tickable", "annotatable"] }
+        }
+      },
+      "required": ["paths", "schema", "roots"]
+    }
+  }
+}
