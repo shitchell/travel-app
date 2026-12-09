@@ -905,3 +905,6 @@ kolkata
 utimes
 # C8 trip set tests: node's process.getuid (a read-only dir can't fail a write for root)
 getuid
+
+# C10 trip build and data CI: the bundle budget's unit (2 MiB, 8 MiB)
+mib
