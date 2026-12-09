@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as core from './index.js';
-import { MergeError, merge, mergeLayers, registerMergeOp } from './merge.js';
+import { MergeError, identityFor, merge, mergeLayers, registerMergeOp } from './merge.js';
 
 type Path = readonly string[];
 type Identity = (path: Path) => string[] | undefined;
@@ -338,10 +338,24 @@ describe('key* upsert by identity (DESIGN §8, §15; C4-04, C4-05)', () => {
     expect(notices.map((n) => n.code)).toEqual(['missing-anchor']);
   });
 
-  it('an existing item anchored on an absent item stays where it is, with a missing-anchor notice', () => {
+  it('an existing item anchored on an absent item goes last, with a missing-anchor notice (C4-05; DESIGN §15)', () => {
     const { notices, opts } = watched();
-    const out = merge({ w: w('a', 'b', 'c') }, { 'w*': [{ id: 'a', before: 'zz', n: 1 }] }, opts);
-    expect(out).toEqual({ w: [{ id: 'a', n: 1 }, { id: 'b' }, { id: 'c' }] });
+    const layer = { 'w*': [{ id: 'a', before: 'zz', n: 1 }] };
+    const out = merge({ w: w('a', 'b', 'c') }, layer, opts);
+    expect(out).toEqual({ w: [{ id: 'b' }, { id: 'c' }, { id: 'a', n: 1 }] });
+    expect(notices.map((n) => n.code)).toEqual(['missing-anchor']);
+    expect(merge(out, layer, opts)).toEqual(out);
+  });
+
+  it('a new item anchored on an absent item goes last even when other new items follow it (C4-05)', () => {
+    const out = merge({ w: w('a', 'b') }, { 'w*': [{ id: 'c', after: 'zz' }, { id: 'd' }] }, byId);
+    expect(idsAt(out, 'w')).toEqual(['a', 'b', 'd', 'c']);
+  });
+
+  it('an existing item anchored on itself goes last (C4-05)', () => {
+    const { notices, opts } = watched();
+    const out = merge({ w: w('a', 'b', 'c') }, { 'w*': [{ id: 'a', after: 'a' }] }, opts);
+    expect(idsAt(out, 'w')).toEqual(['b', 'c', 'a']);
     expect(notices.map((n) => n.code)).toEqual(['missing-anchor']);
   });
 
@@ -419,18 +433,32 @@ describe('key@ reorder by identity (DESIGN §8, §15; C4-05, C4-06)', () => {
     expect(notices.map((n) => n.code)).toEqual(['missing-target']);
   });
 
-  it('an absent anchor leaves the entry where it is, with a missing-anchor notice', () => {
+  it('an absent anchor places the item last, with a missing-anchor notice (C4-05; DESIGN §15)', () => {
     const { notices, opts } = watched();
-    const out = merge({ w: w('a', 'b') }, { 'w@': [{ id: 'a', after: 'zz' }] }, opts);
-    expect(out).toEqual({ w: w('a', 'b') });
+    const layer = { 'w@': [{ id: 'a', after: 'zz' }] };
+    const out = merge({ w: w('a', 'b') }, layer, opts);
+    expect(out).toEqual({ w: w('b', 'a') });
+    expect(notices.map((n) => n.code)).toEqual(['missing-anchor']);
+    expect(merge(out, layer, opts)).toEqual(out);
+  });
+
+  it('an entry anchored on itself counts as a missing anchor, so the item goes last', () => {
+    const { notices, opts } = watched();
+    const out = merge({ w: w('a', 'b', 'c') }, { 'w@': [{ id: 'b', before: 'b' }] }, opts);
+    expect(out).toEqual({ w: w('a', 'c', 'b') });
     expect(notices.map((n) => n.code)).toEqual(['missing-anchor']);
   });
 
-  it('an entry anchored on itself counts as a missing anchor', () => {
-    const { notices, opts } = watched();
-    const out = merge({ w: w('a', 'b', 'c') }, { 'w@': [{ id: 'b', before: 'b' }] }, opts);
-    expect(out).toEqual({ w: w('a', 'b', 'c') });
-    expect(notices.map((n) => n.code)).toEqual(['missing-anchor']);
+  it('an entry anchored on an item whose own anchor is missing lands next to it, at the end', () => {
+    const layer = {
+      'w@': [
+        { id: 'b', after: 'a' },
+        { id: 'a', after: 'zz' },
+      ],
+    };
+    const once = merge({ w: w('a', 'b', 'c') }, layer, byId);
+    expect(idsAt(once, 'w')).toEqual(['c', 'a', 'b']);
+    expect(merge(once, layer, byId)).toEqual(once);
   });
 
   it('on an absent list, leaves the key absent', () => {
@@ -846,5 +874,250 @@ describe('mergeLayers (C4-01)', () => {
 
   it('no layers gives {}', () => {
     expect(mergeLayers([])).toEqual({});
+  });
+});
+
+describe('duplicate identities already in a list: the operators act on every match (C4-03)', () => {
+  /** `merge(base, layer)` and asserts applying the layer again changes nothing. */
+  const twice = (base: unknown, layer: unknown, opts: object = byId): unknown => {
+    const once = merge(base, layer, opts);
+    expect(merge(once, layer, opts)).toEqual(once);
+    return once;
+  };
+
+  it('key- removes every duplicate string', () => {
+    expect(mergeLayers([{ kits: ['a', 'a', 'b'] }, { 'kits-': ['a'] }])).toEqual({ kits: ['b'] });
+    expect(twice({ kits: ['a', 'b', 'a'] }, { 'kits-': ['a'] })).toEqual({ kits: ['b'] });
+  });
+
+  it('key- removes every object with the identity', () => {
+    const base = { w: [{ id: 'a', n: 1 }, { id: 'b' }, { id: 'a', n: 2 }] };
+    expect(twice(base, { 'w-': ['a'] })).toEqual({ w: [{ id: 'b' }] });
+    expect(twice(base, { 'w-': [{ id: 'a' }] })).toEqual({ w: [{ id: 'b' }] });
+  });
+
+  it('key- keeps every duplicate when the same layer adds the item back (C4-04)', () => {
+    expect(twice({ tags: ['a', 'x', 'a'] }, { 'tags-': ['a'], 'tags+': ['a'] }, {})).toEqual({
+      tags: ['a', 'x', 'a'],
+    });
+  });
+
+  it('key@ moves every duplicate as one block, keeping their relative order', () => {
+    const base = { w: [{ id: 'a', n: 1 }, 'x-item', { id: 'a', n: 2 }, { id: 'b' }] };
+    expect(twice(base, { 'w@': [{ id: 'a', last: true }] })).toEqual({
+      w: ['x-item', { id: 'b' }, { id: 'a', n: 1 }, { id: 'a', n: 2 }],
+    });
+    expect(twice(base, { 'w@': [{ id: 'a', after: 'b' }] })).toEqual({
+      w: ['x-item', { id: 'b' }, { id: 'a', n: 1 }, { id: 'a', n: 2 }],
+    });
+    expect(twice(base, { 'w@': [{ id: 'b', first: true }] })).toEqual({
+      w: [{ id: 'b' }, { id: 'a', n: 1 }, 'x-item', { id: 'a', n: 2 }],
+    });
+  });
+
+  it('key@ on a base holding two items of one identity is idempotent (review case CR1)', () => {
+    const base = { w: [{ id: 'a', n: 1 }, 'x-item', { id: 'a', n: 2 }] };
+    expect(twice(base, { 'w@': [{ id: 'a', last: true }] })).toEqual({
+      w: ['x-item', { id: 'a', n: 1 }, { id: 'a', n: 2 }],
+    });
+  });
+
+  it('key* merges its patch into every duplicate', () => {
+    const base = { w: [{ id: 'a', n: 1 }, { id: 'b' }, { id: 'a', n: 2 }] };
+    expect(twice(base, { 'w*': [{ id: 'a', m: 9 }] })).toEqual({
+      w: [{ id: 'a', n: 1, m: 9 }, { id: 'b' }, { id: 'a', n: 2, m: 9 }],
+    });
+  });
+
+  it('a key* anchor moves every duplicate as one block', () => {
+    const base = { w: [{ id: 'a', n: 1 }, { id: 'b' }, { id: 'a', n: 2 }, { id: 'c' }] };
+    expect(twice(base, { 'w*': [{ id: 'a', after: 'c' }] })).toEqual({
+      w: [{ id: 'b' }, { id: 'c' }, { id: 'a', n: 1 }, { id: 'a', n: 2 }],
+    });
+  });
+
+  it('an anchor matching several items refers to the first', () => {
+    const base = { w: [{ id: 'b', n: 1 }, { id: 'x' }, { id: 'b', n: 2 }, { id: 'a' }] };
+    expect(idsAt(twice(base, { 'w@': [{ id: 'a', after: 'b' }] }), 'w')).toEqual([
+      'b',
+      'a',
+      'x',
+      'b',
+    ]);
+    expect(idsAt(twice(base, { 'w*': [{ id: 'c', before: 'b' }] }), 'w')).toEqual([
+      'c',
+      'b',
+      'x',
+      'b',
+      'a',
+    ]);
+  });
+
+  it('key+ and +key leave existing duplicates alone and add nothing for them', () => {
+    expect(twice({ tags: ['a', 'a'] }, { 'tags+': ['a', 'b'], '+tags': ['a'] }, {})).toEqual({
+      tags: ['a', 'a', 'b'],
+    });
+  });
+
+  it('a bare anchor in a list mixing a scalar and an object of that value refers to the object (C4-12)', () => {
+    const layer = { 'w@': [{ id: 'c', after: 'a' }] };
+    const out = twice({ w: ['a', { id: 'x' }, { id: 'a' }, { id: 'c' }] }, layer);
+    expect(out).toEqual({ w: ['a', { id: 'x' }, { id: 'a' }, { id: 'c' }] });
+    const moved = twice({ w: [{ id: 'c' }, 'a', { id: 'x' }, { id: 'a' }] }, layer);
+    expect(moved).toEqual({ w: ['a', { id: 'x' }, { id: 'a' }, { id: 'c' }] });
+  });
+});
+
+describe('an object carrying none of its identity fields is no-identity (C4-03; review SF4, CR5)', () => {
+  const layouts = { identity: identityFor({ identity: ['id'] }) };
+
+  it('operand items under key+ do not collapse into one: no-identity', () => {
+    const e = denial(() =>
+      merge({}, { 'order_by+': [{ scorer: 'time' }, { field: 'due' }] }, layouts),
+    );
+    expect(e.code).toBe('no-identity');
+    expect(e.path).toMatch(/^\/order_by\+(\/0)?$/);
+  });
+
+  it('every identity operator denies an id-less operand item', () => {
+    const layers: [string, Record<string, unknown>][] = [
+      ['+w', { '+w': [{ label: 'b' }] }],
+      ['w+', { 'w+': [{ label: 'b' }] }],
+      ['w-', { 'w-': [{ label: 'b' }] }],
+      ['w*', { 'w*': [{ label: 'b' }] }],
+      ['w@', { 'w@': [{ label: 'b', first: true }] }],
+    ];
+    for (const [key, layer] of layers) {
+      const e = denial(() => merge({ w: w('a') }, layer, layouts));
+      expect(e.code, key).toBe('no-identity');
+      expect(e.path.startsWith(`/${key}`), key).toBe(true);
+    }
+  });
+
+  it('an id-less operand item is denied at its own operator even when the same layer has a key-', () => {
+    const e = denial(() => merge({ w: w('a') }, { 'w-': ['a'], 'w+': [{ label: 'b' }] }, layouts));
+    expect(e.code).toBe('no-identity');
+    expect(e.path.startsWith('/w+')).toBe(true);
+  });
+
+  it('a list item the operator compares against, carrying no identity field, is no-identity', () => {
+    const base = { options: [{ label: 'a' }] };
+    expect(denial(() => merge(base, { 'options-': [{ id: 'b' }] }, layouts)).code).toBe(
+      'no-identity',
+    );
+    expect(denial(() => merge(base, { 'options+': [{ id: 'b' }] }, layouts)).code).toBe(
+      'no-identity',
+    );
+  });
+
+  it('options- with an id-less reference no longer removes an unrelated item: no-identity', () => {
+    const e = denial(() =>
+      merge({ options: [{ id: 'a', label: 'a' }] }, { 'options-': [{ label: 'b' }] }, layouts),
+    );
+    expect(e.code).toBe('no-identity');
+  });
+
+  it('an anchor reference carrying no identity field is no-identity', () => {
+    const e = denial(() =>
+      merge({ w: w('a', 'b') }, { 'w@': [{ id: 'a', after: { label: 'b' } }] }, layouts),
+    );
+    expect(e.code).toBe('no-identity');
+    expect(e.path.startsWith('/w@')).toBe(true);
+  });
+
+  it('a missing field counts as null when at least one identity field is present', () => {
+    const legs = { identity: (): string[] => ['location', 'from'] };
+    const out = merge(
+      { legs: [{ location: 'example-a' }, { location: 'example-b', from: '2026-01-02' }] },
+      { 'legs*': [{ location: 'example-a', note: 'x' }], 'legs+': [{ location: 'example-b' }] },
+      legs,
+    );
+    expect(out).toEqual({
+      legs: [
+        { location: 'example-a', note: 'x' },
+        { location: 'example-b', from: '2026-01-02' },
+        { location: 'example-b' },
+      ],
+    });
+  });
+
+  it('a plain replace stores id-less objects as given', () => {
+    expect(merge({}, { order_by: [{ scorer: 'time' }, { field: 'due' }] }, layouts)).toEqual({
+      order_by: [{ scorer: 'time' }, { field: 'due' }],
+    });
+  });
+});
+
+describe('registerMergeOp: parsing and names (C4-08; review CR2, CR3)', () => {
+  const concat = (current: unknown[] | undefined, operand: unknown[]): unknown[] => [
+    ...(current ?? []),
+    ...operand,
+    'example-marker',
+  ];
+
+  it('a key is parsed by the longest matching suffix: a custom += beats the built-in =', () => {
+    const remove = registerMergeOp({
+      name: 'example-add',
+      affix: 'suffix',
+      symbol: '+=',
+      rank: 35,
+      apply: concat,
+    });
+    try {
+      expect(merge({ tags: ['a'] }, { 'tags+=': ['b'] })).toEqual({
+        tags: ['a', 'b', 'example-marker'],
+      });
+      expect(merge({ tags: ['a'] }, { 'tags=': ['b'] })).toEqual({ tags: ['b'] });
+    } finally {
+      remove();
+    }
+  });
+
+  it('a key is parsed by the longest matching prefix: a custom ++ beats the built-in +', () => {
+    const remove = registerMergeOp({
+      name: 'example-front',
+      affix: 'prefix',
+      symbol: '++',
+      rank: 35,
+      apply: concat,
+    });
+    try {
+      expect(merge({ tags: ['a'] }, { '++tags': ['b'] })).toEqual({
+        tags: ['a', 'b', 'example-marker'],
+      });
+      expect(merge({ tags: ['a'] }, { '+tags': ['b'] })).toEqual({ tags: ['b', 'a'] });
+    } finally {
+      remove();
+    }
+  });
+
+  it("registering a taken name throws, so a custom op can't change how the built-ins behave", () => {
+    const apply = (current: unknown[] | undefined): unknown[] => current ?? [];
+    for (const name of ['replace', 'remove', 'prepend', 'append', 'upsert', 'reorder']) {
+      expect(
+        () => registerMergeOp({ name, affix: 'prefix', symbol: '^', rank: 60, apply }),
+        name,
+      ).toThrow();
+    }
+    const out = merge(
+      { w: w('a', 'b') },
+      { 'w*': [{ id: 'c', after: 'a' }], '^w': [] },
+      { identity: () => ['id'] },
+    );
+    expect(out).toEqual({ w: w('a', 'c', 'b'), '^w': [] });
+    const remove = registerMergeOp({
+      name: 'example-name',
+      affix: 'prefix',
+      symbol: '^',
+      rank: 60,
+      apply,
+    });
+    try {
+      expect(() =>
+        registerMergeOp({ name: 'example-name', affix: 'suffix', symbol: '^', rank: 61, apply }),
+      ).toThrow();
+    } finally {
+      remove();
+    }
   });
 });

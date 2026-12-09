@@ -50,8 +50,17 @@ export interface MergeOpContext {
   identity: () => readonly string[] | undefined;
   /** An item's identity key; `at` is the operand index for error paths. Throws `no-identity`. */
   identityOf: (item: unknown, at?: number) => string;
-  /** The index in `list` of the item `ref` names (an item, an object reference or a bare value). */
+  /**
+   * The index in `list` of the first item `ref` names (an item, an object reference or a bare
+   * value). A bare value in a one-field identity list names the objects carrying it if any are
+   * present, else the scalars equal to it (C4-12).
+   */
   find: (list: readonly unknown[], ref: unknown, at?: number) => number;
+  /**
+   * The indices in `list` of every item `ref` names, ascending (C4-03); a bare value names both
+   * the objects carrying it and the scalars equal to it.
+   */
+  findAll: (list: readonly unknown[], ref: unknown, at?: number) => number[];
   /** §8-merges `layer` onto `base`; `at` is the operand index the layer came from. */
   merge: (base: unknown, layer: unknown, at?: number) => unknown;
   /** Reports a notice; `at` is the operand index it concerns. */
@@ -115,9 +124,14 @@ const escapeToken = (key: string): string => key.replace(/~/g, '~0').replace(/\/
 
 const registry: MergeOp[] = [];
 
-/** Adds an operator and returns a function that removes it (C4-08). */
+/**
+ * Adds an operator and returns a function that removes it (C4-08). A taken affix and symbol, or a
+ * taken name, throws: the engine keys operands by name and the built-ins look each other up by it.
+ */
 export function registerMergeOp(op: MergeOp): () => void {
   if (op.symbol.length === 0) throw new Error(`merge operator ${op.name} needs a symbol`);
+  const named = registry.find((o) => o.name === op.name);
+  if (named !== undefined) throw new Error(`the merge operator name ${op.name} is taken`);
   const taken = registry.find((o) => o.affix === op.affix && o.symbol === op.symbol);
   if (taken !== undefined) {
     throw new Error(`the ${op.affix} ${op.symbol} is taken by the merge operator ${taken.name}`);
@@ -129,20 +143,28 @@ export function registerMergeOp(op: MergeOp): () => void {
   };
 }
 
-/** The operator a key carries and the list name, or `undefined` for a plain key. */
+/**
+ * The operator a key carries and the list name, or `undefined` for a plain key. The longest
+ * matching symbol wins (C4-08); at equal length a suffix beats a prefix (C4-12).
+ */
 function parseKey(key: string): { op: MergeOp; name: string } | undefined {
-  for (const affix of ['suffix', 'prefix'] as const) {
-    for (const op of registry) {
-      if (op.affix !== affix || key.length <= op.symbol.length) continue;
-      if (affix === 'suffix' && key.endsWith(op.symbol)) {
-        return { op, name: key.slice(0, -op.symbol.length) };
-      }
-      if (affix === 'prefix' && key.startsWith(op.symbol)) {
-        return { op, name: key.slice(op.symbol.length) };
-      }
+  let best: { op: MergeOp; name: string } | undefined;
+  for (const op of registry) {
+    const n = op.symbol.length;
+    if (key.length <= n) continue;
+    const matches = op.affix === 'suffix' ? key.endsWith(op.symbol) : key.startsWith(op.symbol);
+    if (!matches) continue;
+    const longer = best === undefined || n > best.op.symbol.length;
+    const tieToSuffix =
+      best !== undefined &&
+      n === best.op.symbol.length &&
+      op.affix === 'suffix' &&
+      best.op.affix === 'prefix';
+    if (longer || tieToSuffix) {
+      best = { op, name: op.affix === 'suffix' ? key.slice(0, -n) : key.slice(n) };
     }
   }
-  return undefined;
+  return best;
 }
 
 interface Group {
@@ -261,20 +283,43 @@ function makeContext(
     if (declared === undefined) {
       return fail('no-identity', `${listPath.join('.')} has object items but no identity`, at);
     }
+    // An object carrying none of the fields would share one identity with every other such
+    // object; a missing field counts as null only beside a present one (C4-03).
+    if (!declared.some((k) => Object.hasOwn(item, k))) {
+      return fail(
+        'no-identity',
+        `an item in ${listPath.join('.')} carries none of its identity fields (${declared.join(', ')})`,
+        at,
+      );
+    }
     return `o:${JSON.stringify(declared.map((k) => (Object.hasOwn(item, k) ? item[k] : null)))}`;
   };
   const identityOf = (item: unknown, at?: number): string =>
     isObject(item) ? objectKey(item, at) : `s:${JSON.stringify(item)}`;
-  /** The keys a reference may name: an object's, or a bare value's as a scalar or one-field object. */
+  /**
+   * The keys a reference may name, the object key first: an object's, or a bare value's as a
+   * one-field object and as a scalar.
+   */
   const refKeys = (ref: unknown, at?: number): string[] => {
     if (isObject(ref)) return [objectKey(ref, at)];
-    const keys = [`s:${JSON.stringify(ref)}`];
-    if (identity()?.length === 1) keys.push(`o:${JSON.stringify([ref])}`);
-    return keys;
+    const scalar = `s:${JSON.stringify(ref)}`;
+    return identity()?.length === 1 ? [`o:${JSON.stringify([ref])}`, scalar] : [scalar];
+  };
+  const findAll = (list: readonly unknown[], ref: unknown, at?: number): number[] => {
+    const keys = refKeys(ref, at);
+    const out: number[] = [];
+    list.forEach((item, i) => {
+      if (keys.includes(identityOf(item, at))) out.push(i);
+    });
+    return out;
   };
   const find = (list: readonly unknown[], ref: unknown, at?: number): number => {
-    const keys = refKeys(ref, at);
-    return list.findIndex((item) => keys.includes(identityOf(item, at)));
+    const keys = list.map((item) => identityOf(item, at));
+    for (const key of refKeys(ref, at)) {
+      const i = keys.indexOf(key);
+      if (i >= 0) return i;
+    }
+    return -1;
   };
   return {
     path,
@@ -282,6 +327,7 @@ function makeContext(
     identity,
     identityOf,
     find,
+    findAll,
     merge: (base, layer, at) =>
       isObject(layer)
         ? mergeObject(isObject(base) ? base : {}, layer, listPath, where(at), opts)
@@ -320,6 +366,11 @@ interface Move {
   /** The context and operand index of the entry, for notices and errors. */
   context: MergeOpContext;
   at: number;
+}
+
+/** Throws `no-identity` for a reference naming no identity, whether or not anything is searched. */
+function checkRef(context: MergeOpContext, ref: unknown, at: number): void {
+  context.find([], ref, at);
 }
 
 /** A `key*` item without its `after`/`before`. */
@@ -366,7 +417,10 @@ function reorderMoves(operand: readonly unknown[], context: MergeOpContext): Mov
     if (seen.has(key)) return context.fail('bad-operand', 'a reorder names one item twice', at);
     seen.add(key);
     const move: Move = { target, where, context, at };
-    if (where === 'after' || where === 'before') move.anchor = entry[where];
+    if (where === 'after' || where === 'before') {
+      move.anchor = entry[where];
+      checkRef(context, move.anchor, at);
+    }
     return move;
   });
 }
@@ -374,14 +428,18 @@ function reorderMoves(operand: readonly unknown[], context: MergeOpContext): Mov
 interface Planned {
   move: Move;
   target: string;
+  /** The move's position; `last` for a missing anchor (C4-05). */
+  where: Where;
   anchor?: string;
 }
 
 /**
- * The positional pass (C4-06): each move removes its item and reinserts it next to its anchor, or
- * at the front or end. Moves apply in dependency order (one anchored on another move's item
- * applies after it), else in pass order. A missing target or anchor skips the move with a notice
- * (C4-05); a dependency cycle is `reorder-cycle`.
+ * The positional pass (C4-06): each move removes every item with its target's identity and
+ * reinserts them, as one block in their relative order (C4-03), next to its anchor's first match,
+ * or at the front or end. Moves apply in dependency order (one anchored on another move's item
+ * applies after it), else in pass order. A missing target skips the move, and a missing anchor
+ * (or one naming the target itself) places the item last, each with a notice (C4-05); a
+ * dependency cycle is `reorder-cycle`.
  */
 function positionalPass(list: readonly unknown[], moves: readonly Move[]): unknown[] {
   const out = [...list];
@@ -395,15 +453,21 @@ function positionalPass(list: readonly unknown[], moves: readonly Move[]): unkno
     }
     const target = keyOf(m, out[targetIndex]);
     if (m.where === 'first' || m.where === 'last') {
-      planned.push({ move: m, target });
+      planned.push({ move: m, target, where: m.where });
       continue;
     }
     const anchorIndex = m.context.find(out, m.anchor, m.at);
-    if (anchorIndex < 0 || anchorIndex === targetIndex) {
-      m.context.notice('missing-anchor', `the ${m.where} anchor is not in the list`, m.at);
+    const anchor = anchorIndex < 0 ? undefined : keyOf(m, out[anchorIndex]);
+    if (anchor === undefined || anchor === target) {
+      m.context.notice(
+        'missing-anchor',
+        `the ${m.where} anchor is not in the list, so the item goes last`,
+        m.at,
+      );
+      planned.push({ move: m, target, where: 'last' });
       continue;
     }
-    planned.push({ move: m, target, anchor: keyOf(m, out[anchorIndex]) });
+    planned.push({ move: m, target, where: m.where, anchor });
   }
 
   const byTarget = new Map<string, Planned>();
@@ -424,16 +488,18 @@ function positionalPass(list: readonly unknown[], moves: readonly Move[]): unkno
   };
   for (const p of planned) visit(p);
 
-  const indexOf = (p: Planned, key: string): number =>
-    out.findIndex((item) => keyOf(p.move, item) === key);
   for (const p of order) {
-    const [item] = out.splice(indexOf(p, p.target), 1);
-    if (p.move.where === 'first') out.splice(0, 0, item);
-    else if (p.move.where === 'last') out.push(item);
-    else {
-      const anchorIndex = indexOf(p, p.anchor ?? '');
-      out.splice(p.move.where === 'after' ? anchorIndex + 1 : anchorIndex, 0, item);
+    const block: unknown[] = [];
+    const rest: unknown[] = [];
+    for (const item of out) (keyOf(p.move, item) === p.target ? block : rest).push(item);
+    let at = rest.length;
+    if (p.where === 'first') at = 0;
+    else if (p.where === 'after' || p.where === 'before') {
+      const anchorIndex = rest.findIndex((item) => keyOf(p.move, item) === p.anchor);
+      at = p.where === 'after' ? anchorIndex + 1 : anchorIndex;
     }
+    rest.splice(at, 0, ...block);
+    out.splice(0, out.length, ...rest);
   }
   return out;
 }
@@ -470,25 +536,37 @@ registerMergeOp({
   symbol: '-',
   rank: 10,
   apply: (current, operand, context) => {
+    // Every reference is checked (no-identity) even when there is nothing to search, so a layer
+    // that merges once merges again (C4-03).
+    operand.forEach((ref, at) => {
+      checkRef(context, ref, at);
+    });
     if (current === undefined) return undefined;
     // A removal of an item the same layer adds back is dropped, so the layer stays idempotent
-    // (C4-04). Items the adding operators would reject are left to them.
+    // (C4-04). Items the adding operators would reject are left to them, so the denial names
+    // their key.
     const added = new Set<string>();
     for (const name of ['prepend', 'append', 'upsert']) {
       for (const item of context.operands.get(name) ?? []) {
-        if (isObject(item) && context.identity() === undefined) continue;
         if (!isObject(item) && name === 'upsert') continue;
-        added.add(context.identityOf(isObject(item) ? withoutAnchor(item) : item));
+        try {
+          added.add(context.identityOf(isObject(item) ? withoutAnchor(item) : item));
+        } catch (err) {
+          if (err instanceof MergeError && err.code === 'no-identity') continue;
+          throw err;
+        }
       }
     }
-    const out = [...current];
+    let out = [...current];
     operand.forEach((ref, at) => {
-      const i = context.find(out, ref, at);
-      if (i < 0) {
+      const matches = context.findAll(out, ref, at);
+      if (matches.length === 0) {
         context.notice('missing-target', 'the item to remove is not in the list', at);
         return;
       }
-      if (!added.has(context.identityOf(out[i], at))) out.splice(i, 1);
+      // Every match goes (C4-03), but not one the same layer adds back.
+      const gone = new Set(matches.filter((i) => !added.has(context.identityOf(out[i], at))));
+      out = out.filter((_, i) => !gone.has(i));
     });
     return out;
   },
@@ -529,9 +607,10 @@ registerMergeOp({
         return context.fail('bad-position', 'an upsert item has after or before, not both', at);
       }
       const patch = withoutAnchor(item);
-      const i = context.find(out, patch, at);
-      if (i >= 0) out[i] = context.merge(out[i], patch, at);
-      else out.push(context.merge({}, patch, at));
+      // The patch goes into every item with its identity (C4-03), or onto {} for a new one.
+      const matches = context.findAll(out, patch, at);
+      for (const i of matches) out[i] = context.merge(out[i], patch, at);
+      if (matches.length === 0) out.push(context.merge({}, patch, at));
     });
     // With a key@ on this list in the same layer, its pass covers these anchors (C4-06).
     if (context.operands.has('reorder')) return out;

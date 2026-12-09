@@ -44,9 +44,21 @@ proposed Decision for an interactive unit to add to `.gvp/`. All are Claude's ca
   identity is an error, `no-identity`. A **reference** to an item (a `key-` entry, an
   `after`/`before` anchor) is either an object carrying the identity fields, or, when the
   identity has exactly one field (or the list holds scalars), the bare value:
-  `"after": "todo-main"`, as in DESIGN §15's example. Refs: `design:D72`, `design:D144`.
+  `"after": "todo-main"`, as in DESIGN §15's example. **An object item carrying none of its
+  list's identity fields is `no-identity` under an identity operator** (a missing field counts as
+  `null` only when at least one field is present), so id-less objects never collapse into one.
+  **Duplicate identities already in a list are tolerated, and the operators act on every match**:
+  `key-` removes all of them, `key*` merges its patch into each, a move (`key@`, or a `key*`
+  anchor) moves all of them as one block, keeping their relative order, and an anchor that
+  matches several items refers to the first. A replace operand is stored as given, duplicates
+  included; DESIGN §9's graph pass reports duplicate identities after the merge.
+  Refs: `design:D72`, `design:D144`.
 - **Rationale (Claude's)**: DESIGN §8's rule, plus the bare-value anchors its own `key@` example
-  uses.
+  uses. Review round 1 found two problems. An array identity applies to every object list, so
+  with null-for-missing, `order_by+: [{scorer:…},{field:…}]` under a layout's `["id"]` collapsed
+  to one item (SF4, CR5). And acting only on the first duplicate left one behind and wasn't
+  idempotent (CR1). The validator, not the merge, is where duplicates are rejected (DESIGN §9
+  pass 3).
 - **Cost if wrong**: the matching rule changes in one function.
 
 ## C4-04 · Operand shapes, and the within-layer order — medium
@@ -76,18 +88,25 @@ proposed Decision for an interactive unit to add to `.gvp/`. All are Claude's ca
   item in one layer isn't idempotent: base `["a","x"]` with `{"tags-":["x"],"tags+":["x","c"]}`
   gives `[a,x,c]` once and `[a,c,x]` twice. Dropping the removal keeps it idempotent. Moving the
   item with `key@` is the way to move it.
+- **Amends D71** (review finding SF2): D71 and DESIGN §8 state the order replace → `-` → `+` →
+  `*` → `@`. Dropping a removal that the same layer adds back changes that order's result for
+  this one case, so the next stage-3 DESIGN round should restate §8's order with this exception.
+  It is put forward as an amendment to D71 (a Decision, Claude's call; not a guiding element), not
+  as filling a gap.
 - **Cost if wrong**: one operator's handler changes, with its tests.
 
-## C4-05 · Missing targets and anchors are no-ops with a notice, not errors — medium
+## C4-05 · Missing targets are no-ops; a missing anchor places the item last; both with a notice — medium
 
 - **Proposed Decision**: a `key-` or `key@` naming an item that isn't in the list skips that
-  entry. A `key@` or `key*` anchor naming an absent item skips the move: a `key@` entry stays
-  where it is, and a new `key*` item is appended at the end. An entry anchored on itself counts
-  as a missing anchor. Each skip reports a notice to `opts.onNotice` (`missing-target`,
-  `missing-anchor`). Refs: `design:D144`.
-- **Rationale (Claude's)**: layout and settings are stored as changes over defaults (DESIGN §15).
-  A stored `widgets@` must keep working after a built-in widget it names is removed, and a no-op
-  keeps the merge idempotent.
+  entry. **A `key@` or `key*` anchor naming an absent item places the item last** (DESIGN §15:
+  "A missing anchor places the widget last and marks it stale"), as though the entry said
+  `last: true`. This applies to an existing item and to a new one. An entry anchored on itself
+  counts as a missing anchor. Each case reports a notice to `opts.onNotice` (`missing-target`,
+  or `missing-anchor`, which is the "stale" mark a later face shows). Refs: `design:D144`.
+- **Rationale (Claude's)**: DESIGN §15 and D144 fix the missing anchor. For a missing target, a
+  stored `widgets@` must keep working after a built-in widget it names is removed, and a no-op
+  keeps the merge idempotent. (Round 1 of review, finding SF1: the first version kept the item in
+  place, which contradicted D144.)
 - **Cost if wrong**: the notices become `MergeError`s, and each stored change has to be repaired.
 
 ## C4-06 · Positional entries apply anchor-first, so reorders are idempotent — high
@@ -99,8 +118,8 @@ proposed Decision for an interactive unit to add to `.gvp/`. All are Claude's ca
   in dependency order: an entry whose anchor is itself an entry in the pass applies after that
   entry; otherwise the pass's order holds. Each move removes the item and reinserts it
   immediately after or before its anchor, or at the front (`first`) or the end (`last`). A
-  dependency cycle (`a after b`, `b after a`) is `reorder-cycle`. An existing `key*` item whose
-  anchor is missing stays where it is.
+  dependency cycle (`a after b`, `b after a`) is `reorder-cycle`. A missing anchor places the
+  item last (C4-05).
 - **Rationale (Claude's)**: in operand order, `[{a after b}, {b after c}]` gives a different
   result when applied twice, which would break the "merging is idempotent" property (BUILD §5.6).
   When anchors go first, the result depends only on the pass's entries and the relative order of
@@ -108,6 +127,10 @@ proposed Decision for an interactive unit to add to `.gvp/`. All are Claude's ca
   author found that separate `key*` and `key@` passes break the property: base `[a,x]` with
   `{"w*":[{id:c,after:a}],"w@":[{id:a,last:true}]}` gives `[c,x,a]` once and `[x,c,a]` twice.
   One pass fixes it.
+- **Amends D71** (review finding SF3): with one pass, a `key*` anchor can apply after a `key@`
+  move when it depends on it, which departs from D71's "`*` then `@`" for that case. As with
+  C4-04, this is put forward as an amendment to D71 and DESIGN §8. DESIGN §15's per-widget
+  position field (`widgets@.<id>`, for LWW) is op storage (C7/C13), not engine behaviour.
 - **Cost if wrong**: a reorder layer that relied on operand order gets a different result.
 
 ## C4-07 · What reaches the output — low
@@ -130,7 +153,8 @@ apply(current, operand, context) })` adds an operator and returns a function tha
   to leave the key absent. `context` provides `identityOf`, `find(list, ref)`, `merge`, `path` and
   `notice`. The built-ins register through the same call, with ranks `=` 0, `-` 10, prefix `+`
   20, suffix `+` 30, `*` 40, `@` 50. A plain key is replace and is not an operator. Registering a
-  taken affix and symbol throws. Refs: `design:D72`.
+  taken affix and symbol, or a taken `name`, throws. A key is parsed by the **longest** matching
+  symbol (a custom suffix `+=` beats the built-in `=`). Refs: `design:D72`.
 - **Rationale (Claude's)**: DESIGN §8 "Operators are a registry". The rank gives the within-layer
   order, and the returned remover keeps tests isolated.
 - **Cost if wrong**: the registration shape changes, with its one test.
@@ -183,7 +207,19 @@ apply(current, operand, context) })` adds an operator and returns a function tha
   layer arrives, the loader merges the first layer onto `{}` (C4-01's fold from `{}`), so its
   operators and nulls are processed too; a `MergeError` there names the first layer's file. (4)
   A trip's `presets` that isn't a list, and non-string `presets`/`extends` entries, are ignored.
-  (5) A key matching both a prefix and a suffix operator (`+a+`) takes the suffix one.
+  (5) A key matching both a prefix and a suffix operator with symbols of equal length (`+a+`)
+  takes the suffix one; a longer symbol wins first (C4-08). (6) In a one-field identity list that
+  holds both a scalar and an object with the same value, a bare-value anchor names the object
+  (scalars only when no object matches), while a bare-value `key-` entry removes both. The
+  `apply` context gains `findAll(list, ref)`, the indices of every match. (7) `key-` references
+  and `key@` anchors are checked for `no-identity` even when the list is absent or the entry is
+  otherwise skipped.
 - **Rationale (Claude's)**: each is the smallest rule that keeps the engine pure and generic and
-  keeps idempotence; (3) makes a layered record equal `mergeLayers` of its layers.
+  keeps idempotence; (3) makes a layered record equal `mergeLayers` of its layers. (6) and (7)
+  came out of review round 1's wider idempotence property. For (6), an anchor that named
+  whichever kind came first could land next to a scalar on the first run and next to the object
+  on the second, once the pass moved the object ahead; preferring the object gives one answer,
+  and DESIGN §15's bare anchors name objects. Removing both kinds is what "act on every match"
+  (C4-03) gives. For (7), a `key-` with an id-less reference on an absent list merged once, left
+  an empty list behind (from the same layer's `key*`), and then threw on the second run.
 - **Cost if wrong**: one branch each, with its test.
