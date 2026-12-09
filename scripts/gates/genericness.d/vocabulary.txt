@@ -237,6 +237,7 @@ org
 osm
 otf
 outbox
+outfile
 overridable
 pageerror
 paracord
@@ -312,6 +313,7 @@ shas
 shortcodes
 slurpfile
 sortable
+sourcefile
 src
 sri
 ssh
