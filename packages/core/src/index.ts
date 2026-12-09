@@ -10,6 +10,14 @@ export { FORMAT_NAMES } from './formats.js';
 export type { FormatName } from './formats.js';
 export { appendLinesWithRetry } from './github-put.js';
 export type { AppendLinesOptions, AppendLinesResult, GitHubFileState } from './github-put.js';
+export { checkImportResult, importOpFiles, importPathProblem, stampImportOps } from './import.js';
+export type {
+  ImportAdapter,
+  ImportContext,
+  ImportInput,
+  ImportOpIntent,
+  ImportResult,
+} from './import.js';
 export { REGISTERED_X_KEYWORDS } from './keywords.js';
 export { SCHEMA_VERSION, load, newerSchemaRefusal } from './loader.js';
 export type {

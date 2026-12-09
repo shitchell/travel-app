@@ -95,19 +95,21 @@ export interface Parsed {
   values: Map<string, string>;
   /** Each boolean flag given (`--json` included). */
   flags: Set<string>;
+  /** Each repeatable value flag given, with its values in order (C9-01's `--input`). */
+  lists: Map<string, string[]>;
   positionals: string[];
 }
 
 /**
- * Parses `args` by `spec` (flag → `value` or `bool`); `--json` is always a known boolean. An
- * unknown option, a repeated flag or a value flag with no value is a usage error. A value flag
- * takes the next argument whatever it looks like (`--value -3`).
+ * Parses `args` by `spec` (flag → `value`, `list` or `bool`); `--json` is always a known boolean.
+ * An unknown option, a repeated flag (other than a `list` one) or a value flag with no value is a
+ * usage error. A value or list flag takes the next argument whatever it looks like (`--value -3`).
  */
 export function parseFlags(
   args: readonly string[],
-  spec: Record<string, 'value' | 'bool'>,
+  spec: Record<string, 'value' | 'list' | 'bool'>,
 ): Parsed {
-  const out: Parsed = { values: new Map(), flags: new Set(), positionals: [] };
+  const out: Parsed = { values: new Map(), flags: new Set(), lists: new Map(), positionals: [] };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
     const kind = arg === '--json' ? 'bool' : Object.hasOwn(spec, arg) ? spec[arg] : undefined;
@@ -125,7 +127,8 @@ export function parseFlags(
     }
     const value = args[i + 1];
     if (value === undefined) throw new UsageError('bad-option', `${arg} needs a value`);
-    out.values.set(arg, value);
+    if (kind === 'list') out.lists.set(arg, [...(out.lists.get(arg) ?? []), value]);
+    else out.values.set(arg, value);
     i++;
   }
   return out;
