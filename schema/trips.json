@@ -66,9 +66,16 @@
         }
       ]
     },
-    "cel": {
+    "celTime": {
       "type": "object",
-      "properties": { "cel": { "type": "string" } },
+      "properties": {
+        "cel": { "type": "string", "x-cel": "LocalDate|LocalDateTime|google.protobuf.Timestamp" }
+      },
+      "required": ["cel"]
+    },
+    "celString": {
+      "type": "object",
+      "properties": { "cel": { "type": "string", "x-cel": "string" } },
       "required": ["cel"]
     },
     "task": {
@@ -76,8 +83,8 @@
       "properties": {
         "id": { "type": "string" },
         "template": { "type": "string", "x-ref": "tasks" },
-        "text": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/cel" }] },
-        "due": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/cel" }] },
+        "text": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/celString" }] },
+        "due": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/celTime" }] },
         "repeat": { "type": "string" },
         "window": { "type": "object" },
         "where": { "type": "array", "items": { "type": "string", "x-ref": "locations" } },

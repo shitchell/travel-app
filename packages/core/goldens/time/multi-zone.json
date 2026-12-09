@@ -1,0 +1,216 @@
+{
+  "description": "Two Legs in zones one hour apart (Asia/Tokyo +09:00, then Asia/Taipei +08:00, boundary 2026-11-10, no transfer Event). trip.start is Tokyo-zoned by the place chain; date() literals evaluated for an owner located in tw.taipei are Taipei-zoned. Same-type comparison is wall-clock; cross-zone comparison needs instant() (DESIGN §5.5; spike 2 section 2; residue C5-12).",
+  "context": {
+    "trip": {
+      "id": "2026-11-two-zones",
+      "name": "Two zones",
+      "start": "2026-11-06",
+      "end": "2026-11-20",
+      "legs": [
+        { "location": "jp.tokyo", "from": "2026-11-06", "to": "2026-11-10" },
+        { "location": "tw.taipei", "from": "2026-11-10", "to": "2026-11-20" }
+      ]
+    },
+    "locations": {
+      "jp": { "tz": "Asia/Tokyo", "country": "JP" },
+      "jp.tokyo": { "parent": "jp" },
+      "tw": { "tz": "Asia/Taipei", "country": "TW" },
+      "tw.taipei": { "parent": "tw" }
+    },
+    "deviceZone": "America/Los_Angeles"
+  },
+  "now": "2026-11-01T00:00:00.000Z",
+  "cases": [
+    {
+      "name": "same-type comparison is wall-clock: Tokyo trip.start equals a Taipei date",
+      "op": "eval",
+      "owner": { "kind": "place", "location": "tw.taipei" },
+      "expr": "trip.start == date('2026-11-06')",
+      "expected": true
+    },
+    {
+      "name": "instant() comparison sees the hour between the zones",
+      "op": "eval",
+      "owner": { "kind": "place", "location": "tw.taipei" },
+      "expr": "instant(trip.start) == instant(date('2026-11-06'))",
+      "expected": false
+    },
+    {
+      "name": "Tokyo midnight is before Taipei midnight on the same date",
+      "op": "eval",
+      "owner": { "kind": "place", "location": "tw.taipei" },
+      "expr": "instant(trip.start) < instant(date('2026-11-06'))",
+      "expected": true
+    },
+    {
+      "name": "!= on two different wall dates is true",
+      "op": "eval",
+      "owner": { "kind": "place", "location": "tw.taipei" },
+      "expr": "trip.start != date('2026-11-07')",
+      "expected": true
+    },
+    {
+      "name": "!= on the same wall date in different zones is false",
+      "op": "eval",
+      "owner": { "kind": "place", "location": "tw.taipei" },
+      "expr": "trip.start != date('2026-11-06')",
+      "expected": false
+    },
+    {
+      "name": "registered == works inside a macro",
+      "op": "eval",
+      "owner": { "kind": "place", "location": "tw.taipei" },
+      "expr": "[trip.start, trip.end].exists(d, d == date('2026-11-20'))",
+      "expected": true
+    },
+    {
+      "name": "days_before keeps the wall-clock date for comparison",
+      "op": "eval",
+      "owner": { "kind": "place", "location": "tw.taipei" },
+      "expr": "days_before(trip.start, 14) == date('2026-10-23')",
+      "expected": true
+    },
+    {
+      "name": "< <= > >= on dates compare wall-clock dates",
+      "op": "eval",
+      "owner": { "kind": "place", "location": "tw.taipei" },
+      "expr": "[trip.start < trip.end, trip.start <= date('2026-11-06'), trip.start >= date('2026-11-06'), trip.start > date('2026-11-06')]",
+      "expected": [true, true, true, false]
+    },
+    {
+      "name": "a date compares with a timestamp by its instant, in both orders",
+      "op": "eval",
+      "expr": "[now < trip.start, trip.start > now, trip.start <= now, now >= trip.start]",
+      "expected": [true, true, false, false]
+    },
+    {
+      "name": "instant(trip.start) is Tokyo midnight",
+      "op": "eval",
+      "expr": "instant(trip.start)",
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-11-05T15:00:00.000Z"
+      }
+    },
+    {
+      "name": "date() for an owner located in tw.taipei is Taipei-zoned",
+      "op": "eval",
+      "owner": { "kind": "place", "location": "tw.taipei" },
+      "expr": "date('2026-11-06')",
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-06",
+        "zone": "Asia/Taipei",
+        "instant": "2026-11-05T16:00:00.000Z"
+      }
+    },
+    {
+      "name": "date() for an owner with no location is zoned by the Leg covering it",
+      "op": "eval",
+      "owner": { "kind": "place" },
+      "expr": "date('2026-11-06')",
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-06",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-05T15:00:00.000Z"
+      }
+    },
+    {
+      "name": "date() for a no-place owner is zoned by the device",
+      "op": "eval",
+      "owner": { "kind": "none" },
+      "expr": "date('2026-11-06')",
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-06",
+        "zone": "America/Los_Angeles",
+        "instant": "2026-11-06T08:00:00.000Z"
+      }
+    },
+    {
+      "name": "trip.end is zoned by the Leg covering it: Taipei",
+      "op": "eval",
+      "expr": "trip.end",
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-20",
+        "zone": "Asia/Taipei",
+        "instant": "2026-11-19T16:00:00.000Z"
+      }
+    },
+    {
+      "name": "a Leg's from is zoned by the Leg's own location",
+      "op": "eval",
+      "expr": "trip.legs[1].from",
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-10",
+        "zone": "Asia/Taipei",
+        "instant": "2026-11-09T16:00:00.000Z"
+      }
+    },
+    {
+      "name": "trip.countries are the distinct inherited countries of the Legs' locations",
+      "op": "eval",
+      "expr": "trip.countries",
+      "expected": ["JP", "TW"]
+    },
+    {
+      "name": "trip.locations carry their id and inherit attributes down parent",
+      "op": "eval",
+      "expr": "trip.locations.map(l, l.id + ' ' + l.tz)",
+      "expected": ["jp.tokyo Asia/Tokyo", "tw.taipei Asia/Taipei"]
+    },
+    {
+      "name": "trip.legs.size() is an int, rendered as a number",
+      "op": "eval",
+      "expr": "trip.legs.size()",
+      "expected": 2
+    },
+    {
+      "name": "in_location matches a Leg's location's ancestor, and not an absent one",
+      "op": "eval",
+      "expr": "[in_location('tw'), in_location('tw.taipei'), in_location('ph')]",
+      "expected": [true, true, false]
+    },
+    {
+      "name": "a time on the boundary day with no transfer reads in the departing Leg's zone",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-10T08:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-10T08:00",
+        "zone": "Asia/Tokyo",
+        "instant": "2026-11-09T23:00:00.000Z"
+      }
+    },
+    {
+      "name": "the same time with its own location in tw.taipei reads in Taipei",
+      "op": "read",
+      "owner": { "kind": "place", "location": "tw.taipei" },
+      "text": "2026-11-10T08:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-10T08:00",
+        "zone": "Asia/Taipei",
+        "instant": "2026-11-10T00:00:00.000Z"
+      }
+    },
+    {
+      "name": "the day after the boundary reads in Taipei",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-11T08:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-11T08:00",
+        "zone": "Asia/Taipei",
+        "instant": "2026-11-11T00:00:00.000Z"
+      }
+    }
+  ]
+}

@@ -167,3 +167,31 @@ spec gate unless marked otherwise.
 - **Rationale (Claude's)**: DESIGN §20 lists the seam as the flex point for switching library or
   dialect; a registry is the smallest form that does it.
 - **Cost if wrong**: none beyond renaming.
+
+## C5-14 · cel-js types an overloaded call with a `dyn` argument by its first overload — medium (found in implementation)
+
+- **Proposed Decision**: keep the typed overloads (`days_before`/`days_after`/`instant` on
+  `LocalDate`, then `LocalDateTime`) and document the limit: in cel-js 8.0.0 a call whose argument
+  is `dyn` (a `row`, `params` or `role` field, a `legs` element) is checked as returning the
+  **first** overload's type (`LocalDate`), so `days_before(row.at, 1) < row.at` with a
+  `LocalDateTime` fails at evaluation (`no such overload: LocalDate < dyn<LocalDateTime>`).
+  Wrapping the call in `dyn(…)` works. C6, which defines the typed row and Leg records, should
+  give time fields their own types where it can, so expressions avoid `dyn` arguments. A pnpm
+  patch to cel-js (unify overload return types for `dyn` arguments, as it does for method
+  receivers) is the alternative, not taken. Refs: `design:D58`, `design:D67`.
+- **Rationale (Claude's)**: the bug is in the library's checker (`Candidates.findFunction`);
+  patching a pinned dependency for an input shape no v0 data has yet costs more than the
+  workaround. Evidence: the implementer's reproduction (4 cases) and the `cel.test.ts`
+  LocalDateTime comparison case, which uses `dyn(…)`.
+- **Cost if wrong**: expressions over `dyn` LocalDateTime values need `dyn(…)` until a patch.
+
+## C5-15 · `duration + timestamp` is typed as a duration by cel-js — low (found in implementation)
+
+- **Proposed Decision**: record, don't work around. cel-js 8.0.0 types `duration + timestamp` as
+  `google.protobuf.Duration` (the spec says timestamp), so `duration('1h') + instant(trip.start) >
+now` gets a false `cel-type` error; `instant(trip.start) + duration('1h')` checks. The D57
+  warning (C5-11) is still reported for any expression that parses, even one that fails the type
+  check, so the warning isn't lost behind the false error. Refs: `design:D57`, `design:D67`.
+- **Rationale (Claude's)**: the operand order is the user's to swap, and the error names the
+  operator.
+- **Cost if wrong**: an author writing the duration first sees a confusing error.

@@ -20,8 +20,11 @@ import { lintSchemaDialect } from './dialect.js';
 import { FORMAT_NAMES } from './formats.js';
 import { X_KEYWORD_RULES } from './keywords.js';
 
-/** `load` and `refs` are the loader's and the dangling-refs check's (residue C3-08). */
-export type Check = 'dialect' | 'data' | 'load' | 'refs';
+/**
+ * `load` and `refs` are the loader's and the dangling-refs check's (residue C3-08); `cel` is the
+ * CEL-types check's (residue C5-10).
+ */
+export type Check = 'dialect' | 'data' | 'load' | 'refs' | 'cel';
 
 export interface Finding {
   check: Check;

@@ -21,7 +21,7 @@
       "geo": { "type": "object" },
       "window": { "type": "object" },
       "priority": { "type": "number" },
-      "when": { "type": "string" },
+      "when": { "type": "string", "x-cel": "bool" },
       "tags": { "type": "array", "items": { "type": "string" } },
       "notes": { "type": "string" }
     }

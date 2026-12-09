@@ -25,7 +25,10 @@
   },
   "$defs": {
     "qty": {
-      "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "string" }]
+      "anyOf": [
+        { "type": "integer", "minimum": 0 },
+        { "type": "string", "x-cel": "int|double" }
+      ]
     },
     "item": {
       "anyOf": [
@@ -37,7 +40,7 @@
             "qty": { "$ref": "#/$defs/qty" },
             "model": { "type": "string", "x-ref": "models" },
             "instance": { "type": "string" },
-            "when": { "type": "string" },
+            "when": { "type": "string", "x-cel": "bool" },
             "both": { "type": "boolean" }
           },
           "required": ["role"]
@@ -46,7 +49,7 @@
           "type": "object",
           "properties": {
             "kit": { "type": "string", "x-ref": "kits" },
-            "when": { "type": "string" }
+            "when": { "type": "string", "x-cel": "bool" }
           },
           "required": ["kit"]
         },

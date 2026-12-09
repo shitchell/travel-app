@@ -1,0 +1,227 @@
+{
+  "description": "Calendar-day arithmetic and wall-clock reads across DST in America/New_York (-04:00 until 2026-11-01 02:00, then -05:00; DST began 2026-03-08 02:00). days_before/days_after land on midnight where duration('336h') lands at 01:00 (DESIGN §5.5; spike 2 section 3). A time in the spring-forward gap moves forward by the gap; a time in the fall-back overlap takes the earlier instant (residue C5-02). date() literals outside the Legs fall to the first Leg, New York.",
+  "context": {
+    "trip": {
+      "id": "2026-11-dst",
+      "name": "Across DST",
+      "start": "2026-11-08",
+      "end": "2026-11-12",
+      "legs": [{ "location": "us.nyc", "from": "2026-11-08", "to": "2026-11-12" }]
+    },
+    "locations": {
+      "us": { "country": "US" },
+      "us.nyc": { "parent": "us", "tz": "America/New_York" }
+    },
+    "deviceZone": "America/New_York"
+  },
+  "now": "2026-11-08T03:00:00.000Z",
+  "cases": [
+    {
+      "name": "days_before 14 across the fall-back change lands on midnight EDT",
+      "op": "eval",
+      "expr": "instant(days_before(date('2026-11-08'), 14))",
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-10-25T04:00:00.000Z"
+      }
+    },
+    {
+      "name": "duration('336h') across the fall-back change lands at 01:00 EDT (the absolute-duration trap)",
+      "op": "eval",
+      "expr": "instant(date('2026-11-08')) - duration('336h')",
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-10-25T05:00:00.000Z"
+      }
+    },
+    {
+      "name": "days_before(trip.start, 14) is a date in New York",
+      "op": "eval",
+      "expr": "days_before(trip.start, 14)",
+      "expected": {
+        "type": "date",
+        "wall": "2026-10-25",
+        "zone": "America/New_York",
+        "instant": "2026-10-25T04:00:00.000Z"
+      }
+    },
+    {
+      "name": "days_after onto the spring-forward day: midnight is still EST",
+      "op": "eval",
+      "expr": "instant(days_after(date('2026-03-07'), 1))",
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-03-08T05:00:00.000Z"
+      }
+    },
+    {
+      "name": "days_after past the spring-forward day: midnight is EDT",
+      "op": "eval",
+      "expr": "instant(days_after(date('2026-03-07'), 2))",
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-03-09T04:00:00.000Z"
+      }
+    },
+    {
+      "name": "midnight on the fall-back day is still EDT",
+      "op": "eval",
+      "expr": "instant(date('2026-11-01'))",
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-11-01T04:00:00.000Z"
+      }
+    },
+    {
+      "name": "days_after past the fall-back day: midnight is EST",
+      "op": "eval",
+      "expr": "instant(days_after(date('2026-10-31'), 2))",
+      "expected": {
+        "type": "instant",
+        "wall": null,
+        "zone": null,
+        "instant": "2026-11-02T05:00:00.000Z"
+      }
+    },
+    {
+      "name": "today is the device's wall date after the change",
+      "op": "eval",
+      "expr": "today",
+      "expected": {
+        "type": "date",
+        "wall": "2026-11-07",
+        "zone": "America/New_York",
+        "instant": "2026-11-07T05:00:00.000Z"
+      }
+    },
+    {
+      "name": "a no-where relative due across the change is midnight in the device's zone",
+      "op": "due",
+      "record": { "due": { "cel": "days_before(trip.start, 14)" } },
+      "expected": {
+        "type": "date",
+        "wall": "2026-10-25",
+        "zone": "America/New_York",
+        "instant": "2026-10-25T04:00:00.000Z"
+      }
+    },
+    {
+      "name": "the minute before the spring-forward gap is EST",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-03-08T01:59",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-03-08T01:59",
+        "zone": "America/New_York",
+        "instant": "2026-03-08T06:59:00.000Z"
+      }
+    },
+    {
+      "name": "the start of the spring-forward gap moves forward to 03:00 EDT",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-03-08T02:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-03-08T02:00",
+        "zone": "America/New_York",
+        "instant": "2026-03-08T07:00:00.000Z"
+      }
+    },
+    {
+      "name": "a time inside the spring-forward gap moves forward by the gap",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-03-08T02:30",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-03-08T02:30",
+        "zone": "America/New_York",
+        "instant": "2026-03-08T07:30:00.000Z"
+      }
+    },
+    {
+      "name": "the end of the spring-forward gap is EDT",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-03-08T03:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-03-08T03:00",
+        "zone": "America/New_York",
+        "instant": "2026-03-08T07:00:00.000Z"
+      }
+    },
+    {
+      "name": "midnight on the spring-forward day is EST",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-03-08",
+      "expected": {
+        "type": "date",
+        "wall": "2026-03-08",
+        "zone": "America/New_York",
+        "instant": "2026-03-08T05:00:00.000Z"
+      }
+    },
+    {
+      "name": "the minute before the fall-back overlap is EDT",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-01T00:59",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-01T00:59",
+        "zone": "America/New_York",
+        "instant": "2026-11-01T04:59:00.000Z"
+      }
+    },
+    {
+      "name": "the start of the fall-back overlap takes the earlier instant",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-01T01:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-01T01:00",
+        "zone": "America/New_York",
+        "instant": "2026-11-01T05:00:00.000Z"
+      }
+    },
+    {
+      "name": "a time inside the fall-back overlap takes the earlier instant",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-01T01:30",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-01T01:30",
+        "zone": "America/New_York",
+        "instant": "2026-11-01T05:30:00.000Z"
+      }
+    },
+    {
+      "name": "the end of the fall-back overlap is EST",
+      "op": "read",
+      "owner": { "kind": "place" },
+      "text": "2026-11-01T02:00",
+      "expected": {
+        "type": "local-datetime",
+        "wall": "2026-11-01T02:00",
+        "zone": "America/New_York",
+        "instant": "2026-11-01T07:00:00.000Z"
+      }
+    }
+  ]
+}
