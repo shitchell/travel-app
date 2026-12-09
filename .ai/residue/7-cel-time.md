@@ -211,9 +211,12 @@ now` gets a false `cel-type` error; `instant(trip.start) + duration('1h')` check
 - **Proposed Decision**: a Scheduled Activity's `at` and `end` and the string form of a trip
   Task's `due` must match one of the three time shapes (`date`, `local-datetime`, or an instant
   with `Z` or `±HH:MM`, seconds and a 1-9 digit fraction optional), by a schema `pattern`, so
-  `trip validate` reports a malformed value as a data error. `readTime` accepts fractional
-  seconds (kept to the millisecond). The transfer-Event search still skips an `at` it can't
-  parse, which the schema now rules out. An Activity's `at` and a visit's `at` are not yet
+  `trip validate` reports a malformed value as a data error. The pattern also bounds each field's
+  range (month, day 01-31, hour 00-23, minute and second 00-59, offset hour 00-23; review round
+  2, CR2-1). `readTime` accepts fractional seconds (kept to the millisecond). The transfer-Event
+  search still skips an `at` it can't parse; the one such value the schema can't catch is an
+  impossible calendar day (`2026-02-30`, `2026-04-31`), which a later chunk that reads calendar
+  entries (C6) should report. An Activity's `at` and a visit's `at` are not yet
   shape-checked (C6 and the visits chunk read them). Refs: `design:D54`, `design:D55`.
 - **Rationale (Claude's)**: a timed `at` the zone chain silently dropped moved boundary-day times
   into the departing zone, and the instant form `toISOString()` emits (with milliseconds) was
