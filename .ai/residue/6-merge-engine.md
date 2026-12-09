@@ -71,7 +71,11 @@ proposed Decision for an interactive unit to add to `.gvp/`. All are Claude's ca
   `bad-position`). These keys are removed before the item is stored, and the rest is
   §8-merged onto the existing item, or onto `{}` for a new one. `key@` takes objects, each
   holding the identity and exactly one of `after`, `before`, `first: true` or `last: true`
-  (anything else is `bad-position`); naming one item twice in one `key@` is `bad-operand`. Within
+  (anything else is `bad-position`); naming one item twice in one `key@` or one `key*` is
+  `bad-operand`. A `key*` patch is matched by the identity of the patch **after** it is
+  §8-merged onto `{}` (so `{"id": null}` or nulls and operators inside an identity field can't
+  match one item and store another), and every `key*` anchor is checked as a reference, even
+  when a `key@` entry replaces the move (review round 2, CR2-1, CR2-2, CR2-3). Within
   one layer, a key's groups apply as replace (`key` / `key=`) → `key-` → `+key` → `key+` →
   `key*` → `key@`. `key` and `key=` together in one layer is `conflicting-replace`. A replace
   with `null` deletes the key, and the operators then start from an absent list. On an absent
@@ -101,7 +105,8 @@ proposed Decision for an interactive unit to add to `.gvp/`. All are Claude's ca
   entry. **A `key@` or `key*` anchor naming an absent item places the item last** (DESIGN §15:
   "A missing anchor places the widget last and marks it stale"), as though the entry said
   `last: true`. This applies to an existing item and to a new one. An entry anchored on itself
-  counts as a missing anchor. Each case reports a notice to `opts.onNotice` (`missing-target`,
+  is a one-item cycle, `reorder-cycle` (DESIGN §15: "Cycles are rejected"; review round 2,
+  SF2-1). Each case reports a notice to `opts.onNotice` (`missing-target`,
   or `missing-anchor`, which is the "stale" mark a later face shows). Refs: `design:D144`.
 - **Rationale (Claude's)**: DESIGN §15 and D144 fix the missing anchor. For a missing target, a
   stored `widgets@` must keep working after a built-in widget it names is removed, and a no-op
@@ -213,7 +218,9 @@ apply(current, operand, context) })` adds an operator and returns a function tha
   (scalars only when no object matches), while a bare-value `key-` entry removes both. The
   `apply` context gains `findAll(list, ref)`, the indices of every match. (7) `key-` references
   and `key@` anchors are checked for `no-identity` even when the list is absent or the entry is
-  otherwise skipped.
+  otherwise skipped. (8) A self-anchor (C4-05) is found from the entry alone, the anchor naming
+  the entry's own identity, so it is `reorder-cycle` even when the target is missing or the list
+  is absent (review round 2, SF2-1).
 - **Rationale (Claude's)**: each is the smallest rule that keeps the engine pure and generic and
   keeps idempotence; (3) makes a layered record equal `mergeLayers` of its layers. (6) and (7)
   came out of review round 1's wider idempotence property. For (6), an anchor that named

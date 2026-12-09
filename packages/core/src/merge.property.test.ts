@@ -10,7 +10,10 @@
  * what keeps those layers idempotent. Base lists may hold duplicate identities (C4-03), `w` mixes
  * scalar items in with its objects, `k` has a two-field identity whose second field is optional,
  * and the loose domain generates objects carrying none of their list's identity fields
- * (`no-identity`, C4-03).
+ * (`no-identity`, C4-03). Some `key*` targets carry an identity that merging onto `{}` changes (a
+ * null inside an object id, an operator beside a list id, a null id), since a patch is matched by
+ * its merged identity (C4-04). Each `key*` or `key@` operand names an item once (C4-04), and
+ * self-anchors (`reorder-cycle`, C4-05) are drawn rarely, so most layers still merge.
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -136,25 +139,58 @@ function domain(loose: boolean): { base: fc.Arbitrary<Obj>; layer: fc.Arbitrary<
       ref: fc.Arbitrary<Json>;
       /** A target: an identity object, as `key*` and `key@` entries carry. */
       target: fc.Arbitrary<Obj>;
+      /** A `key*` target: `target`, or one whose identity changes when merged onto `{}`. */
+      upsertTarget?: fc.Arbitrary<Obj>;
       patch: fc.Arbitrary<Obj>;
+      /** A target's identity after it is merged onto `{}` (C4-04). */
       targetKey: (t: Obj) => string;
     },
-  ): fc.Arbitrary<Obj> =>
-    fc
+  ): fc.Arbitrary<Obj> => {
+    /** Whether a position names its own target, a one-item cycle (`reorder-cycle`, C4-05). */
+    const isSelf = (t: Obj, position: Obj | undefined): boolean => {
+      const ref = position?.['after'] ?? position?.['before'];
+      if (ref === undefined) return false;
+      const key =
+        typeof ref === 'object' && ref !== null && !Array.isArray(ref)
+          ? g.targetKey(ref as Obj)
+          : JSON.stringify(ref);
+      return key === g.targetKey(t);
+    };
+    /**
+     * An entry that names its own target only now and then (1 draw in 20 skips the filter), so
+     * self-anchors stay in the domain without making most layers throw.
+     */
+    const rarelySelf = <T extends [Obj, ...unknown[]]>(
+      gen: fc.Arbitrary<T>,
+      position: (entry: T) => Obj | undefined,
+    ): fc.Arbitrary<T> =>
+      fc.oneof(
+        { arbitrary: gen.filter((e) => !isSelf(e[0], position(e))), weight: 19 },
+        { arbitrary: gen, weight: 1 },
+      );
+    return fc
       .record(
         {
           replace: replaceOf(g.list),
           remove: fc.array(g.ref, { maxLength: 3 }),
           prepend: fc.array(g.item, { maxLength: 2 }),
           append: fc.array(g.item, { maxLength: 2 }),
+          // One key* operand names each item once (C4-04): unique by merged identity.
           upsert: fc.uniqueArray(
-            fc.tuple(g.target, g.patch, fc.option(anchorOf(g.ref), { nil: undefined })),
+            rarelySelf(
+              fc.tuple(
+                g.upsertTarget ?? g.target,
+                g.patch,
+                fc.option(anchorOf(g.ref), { nil: undefined }),
+              ),
+              (e) => e[2],
+            ),
             { selector: ([t]) => g.targetKey(t), maxLength: 3 },
           ),
-          reorder: fc.uniqueArray(fc.tuple(g.target, positionOf(g.ref)), {
-            selector: ([t]) => g.targetKey(t),
-            maxLength: 3,
-          }),
+          reorder: fc.uniqueArray(
+            rarelySelf(fc.tuple(g.target, positionOf(g.ref)), (e) => e[1]),
+            { selector: ([t]) => g.targetKey(t), maxLength: 3 },
+          ),
         },
         { requiredKeys: ['replace'], ...plain },
       )
@@ -172,13 +208,41 @@ function domain(loose: boolean): { base: fc.Arbitrary<Obj>; layer: fc.Arbitrary<
         }
         return out;
       });
+  };
 
   const W_TARGET = maybeLoose(ID.map((id): Obj => ({ id })));
+  /**
+   * A `key*` target whose raw identity differs from its merged one (review CR2-1): an object id
+   * with a null inside, a list id with an operator beside it, and, in the loose domain, a null id
+   * (merged, it carries no identity field: `no-identity`).
+   */
+  const W_UPSERT_TARGET = fc.oneof(
+    { arbitrary: W_TARGET, weight: 12 },
+    { arbitrary: ID.map((id): Obj => ({ id: { v: id, k: null } })), weight: 1 },
+    { arbitrary: fc.constant<Obj>({ id: { k: null } }), weight: 1 },
+    { arbitrary: ID.map((id): Obj => ({ id: [id], 'id+': ['b'] })), weight: 1 },
+    ...(loose ? [{ arbitrary: fc.constant<Obj>({ id: null }), weight: 1 }] : []),
+  );
+  /** A `w` target's identity after merging onto `{}`, by hand (C4-04). */
+  const wTargetKey = (t: Obj): string => {
+    const id = t['id'];
+    const more = t['id+'];
+    if (Array.isArray(id) && Array.isArray(more)) {
+      const list: unknown[] = id;
+      const added: unknown[] = more;
+      return JSON.stringify([...list, ...added.filter((x) => !list.includes(x))]);
+    }
+    if (typeof id === 'object' && id !== null && !Array.isArray(id)) {
+      return JSON.stringify(Object.fromEntries(Object.entries(id).filter(([, v]) => v !== null)));
+    }
+    return JSON.stringify(id ?? null);
+  };
   const W_OPS = opsOf('w', {
     list: W,
     item: W_ITEM,
     ref: W_REF,
     target: W_TARGET,
+    upsertTarget: W_UPSERT_TARGET,
     patch: fc.record(
       {
         n: fc.oneof(fc.integer({ min: 0, max: 3 }), fc.constant(null)),
@@ -186,7 +250,7 @@ function domain(loose: boolean): { base: fc.Arbitrary<Obj>; layer: fc.Arbitrary<
       },
       { requiredKeys: [], ...plain },
     ),
-    targetKey: (t) => JSON.stringify(t['id'] ?? null),
+    targetKey: wTargetKey,
   });
   const K_OPS = opsOf('k', {
     list: K,

@@ -352,11 +352,41 @@ describe('key* upsert by identity (DESIGN §8, §15; C4-04, C4-05)', () => {
     expect(idsAt(out, 'w')).toEqual(['a', 'b', 'd', 'c']);
   });
 
-  it('an existing item anchored on itself goes last (C4-05)', () => {
-    const { notices, opts } = watched();
-    const out = merge({ w: w('a', 'b', 'c') }, { 'w*': [{ id: 'a', after: 'a' }] }, opts);
-    expect(idsAt(out, 'w')).toEqual(['b', 'c', 'a']);
-    expect(notices.map((n) => n.code)).toEqual(['missing-anchor']);
+  it('an item anchored on itself is a one-item cycle: reorder-cycle (C4-05; DESIGN §15; review SF2-1)', () => {
+    const layers: Record<string, unknown>[] = [
+      { 'w*': [{ id: 'a', after: 'a' }] },
+      { 'w*': [{ id: 'a', before: { id: 'a' }, n: 1 }] },
+      { 'w*': [{ id: 'zz', after: 'zz' }] },
+    ];
+    for (const layer of layers) {
+      const e = denial(() => merge({ w: w('a', 'b', 'c') }, layer, byId));
+      expect(e.code, JSON.stringify(layer)).toBe('reorder-cycle');
+      expect(e.path, JSON.stringify(layer)).toMatch(/^\/w\*(\/0)?$/);
+    }
+    expect(denial(() => merge({}, layers[0], byId)).code).toBe('reorder-cycle');
+  });
+
+  it('a patch is matched by its identity after merging onto {}: an object id with a null inside (C4-04; review CR2-1)', () => {
+    const layer = { 'w*': [{ id: { k: null } }] };
+    const once = merge({}, layer, byId);
+    expect(once).toEqual({ w: [{ id: {} }] });
+    expect(merge(once, layer, byId)).toEqual(once);
+    expect(merge({ w: [{ id: {}, n: 1 }] }, { 'w*': [{ id: { k: null }, m: 2 }] }, byId)).toEqual({
+      w: [{ id: {}, n: 1, m: 2 }],
+    });
+  });
+
+  it('a patch is matched by its identity after merging onto {}: an operator on the id (C4-04; review CR2-1)', () => {
+    const layer = { 'w*': [{ id: ['a'], 'id+': ['b'] }] };
+    const once = merge({}, layer, byId);
+    expect(once).toEqual({ w: [{ id: ['a', 'b'] }] });
+    expect(merge(once, layer, byId)).toEqual(once);
+  });
+
+  it('a patch whose merged form has no identity is no-identity on the first merge (C4-04; review CR2-1)', () => {
+    const e = denial(() => merge({}, { 'w*': [{ id: null }] }, byId));
+    expect(e.code).toBe('no-identity');
+    expect(e.path).toMatch(/^\/w\*(\/0)?$/);
   });
 
   it('anchored items apply anchor-first (C4-06): an item anchored on another new item lands after it', () => {
@@ -442,11 +472,19 @@ describe('key@ reorder by identity (DESIGN §8, §15; C4-05, C4-06)', () => {
     expect(merge(out, layer, opts)).toEqual(out);
   });
 
-  it('an entry anchored on itself counts as a missing anchor, so the item goes last', () => {
-    const { notices, opts } = watched();
-    const out = merge({ w: w('a', 'b', 'c') }, { 'w@': [{ id: 'b', before: 'b' }] }, opts);
-    expect(out).toEqual({ w: w('a', 'c', 'b') });
-    expect(notices.map((n) => n.code)).toEqual(['missing-anchor']);
+  it('an entry anchored on itself is a one-item cycle: reorder-cycle (C4-05; DESIGN §15; review SF2-1)', () => {
+    const layers: Record<string, unknown>[] = [
+      { 'w@': [{ id: 'a', after: 'a' }] },
+      { 'w@': [{ id: 'b', before: 'b' }] },
+      { 'w@': [{ id: 'b', after: { id: 'b' } }] },
+      { 'w@': [{ id: 'zz', after: 'zz' }] },
+    ];
+    for (const layer of layers) {
+      const e = denial(() => merge({ w: w('a', 'b', 'c') }, layer, byId));
+      expect(e.code, JSON.stringify(layer)).toBe('reorder-cycle');
+      expect(e.path, JSON.stringify(layer)).toMatch(/^\/w@(\/0)?$/);
+    }
+    expect(denial(() => merge({}, layers[0], byId)).code).toBe('reorder-cycle');
   });
 
   it('an entry anchored on an item whose own anchor is missing lands next to it, at the end', () => {
@@ -681,6 +719,37 @@ describe('denials: MergeError with code and a JSON-pointer path (C4-04, C4-06, C
     );
     expect(e.code).toBe('bad-operand');
     expect(e.path).toMatch(/^\/w@(\/1)?$/);
+  });
+
+  it('bad-operand: the same item named twice in one key* (C4-04; review CR2-3)', () => {
+    const layers: Record<string, unknown>[] = [
+      {
+        'w*': [
+          { id: 'a', after: 'b' },
+          { id: 'b', after: 'a' },
+          { id: 'b', after: 'c' },
+        ],
+      },
+      { 'w*': [{ id: 'b' }, { id: 'a', n: 1 }, { id: 'a', m: 2 }] },
+      { 'w*': [{ id: 'q' }, { id: { k: null } }, { id: {} }] },
+    ];
+    for (const layer of layers) {
+      const e = denial(() => merge({ w: w('a', 'b', 'c') }, layer, byId));
+      expect(e.code, JSON.stringify(layer)).toBe('bad-operand');
+      expect(e.path, JSON.stringify(layer)).toMatch(/^\/w\*(\/2)?$/);
+    }
+  });
+
+  it('no-identity: a key* anchor naming no identity, even when a key@ entry moves the item (review CR2-2)', () => {
+    const e = denial(() =>
+      merge(
+        { w: w('a') },
+        { 'w*': [{ id: 'a', after: { label: 'x' } }], 'w@': [{ id: 'a', first: true }] },
+        byId,
+      ),
+    );
+    expect(e.code).toBe('no-identity');
+    expect(e.path).toMatch(/^\/w\*(\/0)?$/);
   });
 
   it('no-identity: object items under key+ in a list with no declared identity', () => {

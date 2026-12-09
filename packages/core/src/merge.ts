@@ -373,11 +373,29 @@ function checkRef(context: MergeOpContext, ref: unknown, at: number): void {
   context.find([], ref, at);
 }
 
+/**
+ * Checks an anchor as a reference (`no-identity`), and throws `reorder-cycle` when it names the
+ * entry's own target, a one-item cycle (C4-05), whatever the list holds.
+ */
+function checkAnchor(context: MergeOpContext, target: Obj, anchor: unknown, at: number): void {
+  if (context.find([target], anchor, at) === 0) {
+    context.fail('reorder-cycle', 'a positional entry is anchored on its own item', at);
+  }
+}
+
 /** A `key*` item without its `after`/`before`. */
 function withoutAnchor(item: Obj): Obj {
   const out: Obj = {};
   for (const [k, v] of Object.entries(item)) if (k !== 'after' && k !== 'before') put(out, k, v);
   return out;
+}
+
+/**
+ * A `key*` item as stored when new: its patch §8-merged onto `{}`. Its identity is the one the
+ * item is matched by (C4-04).
+ */
+function upsertTarget(item: Obj, context: MergeOpContext, at?: number): Obj {
+  return context.merge({}, withoutAnchor(item), at) as Obj;
 }
 
 /** A `key*` operand's anchored items as moves (the upsert has validated them). */
@@ -387,7 +405,8 @@ function upsertMoves(operand: readonly unknown[], context: MergeOpContext): Move
     if (!isObject(item)) return;
     for (const where of ['after', 'before'] as const) {
       if (Object.hasOwn(item, where)) {
-        moves.push({ target: withoutAnchor(item), where, anchor: item[where], context, at });
+        const target = upsertTarget(item, context, at);
+        moves.push({ target, where, anchor: item[where], context, at });
       }
     }
   });
@@ -419,7 +438,7 @@ function reorderMoves(operand: readonly unknown[], context: MergeOpContext): Mov
     const move: Move = { target, where, context, at };
     if (where === 'after' || where === 'before') {
       move.anchor = entry[where];
-      checkRef(context, move.anchor, at);
+      checkAnchor(context, target, move.anchor, at);
     }
     return move;
   });
@@ -438,8 +457,8 @@ interface Planned {
  * reinserts them, as one block in their relative order (C4-03), next to its anchor's first match,
  * or at the front or end. Moves apply in dependency order (one anchored on another move's item
  * applies after it), else in pass order. A missing target skips the move, and a missing anchor
- * (or one naming the target itself) places the item last, each with a notice (C4-05); a
- * dependency cycle is `reorder-cycle`.
+ * places the item last, each with a notice (C4-05); a dependency cycle is `reorder-cycle` (a
+ * self-anchor was denied when the entry was read).
  */
 function positionalPass(list: readonly unknown[], moves: readonly Move[]): unknown[] {
   const out = [...list];
@@ -458,7 +477,7 @@ function positionalPass(list: readonly unknown[], moves: readonly Move[]): unkno
     }
     const anchorIndex = m.context.find(out, m.anchor, m.at);
     const anchor = anchorIndex < 0 ? undefined : keyOf(m, out[anchorIndex]);
-    if (anchor === undefined || anchor === target) {
+    if (anchor === undefined) {
       m.context.notice(
         'missing-anchor',
         `the ${m.where} anchor is not in the list, so the item goes last`,
@@ -482,7 +501,7 @@ function positionalPass(list: readonly unknown[], moves: readonly Move[]): unkno
     }
     state.set(p, 'visiting');
     const first = p.anchor === undefined ? undefined : byTarget.get(p.anchor);
-    if (first !== undefined && first !== p) visit(first);
+    if (first !== undefined) visit(first);
     state.set(p, 'done');
     order.push(p);
   };
@@ -545,14 +564,17 @@ registerMergeOp({
     // A removal of an item the same layer adds back is dropped, so the layer stays idempotent
     // (C4-04). Items the adding operators would reject are left to them, so the denial names
     // their key.
+    // A key* item counts by its merged identity, as the upsert matches it (C4-04).
+    const upsert = context.sibling('upsert') ?? context;
     const added = new Set<string>();
     for (const name of ['prepend', 'append', 'upsert']) {
       for (const item of context.operands.get(name) ?? []) {
         if (!isObject(item) && name === 'upsert') continue;
         try {
-          added.add(context.identityOf(isObject(item) ? withoutAnchor(item) : item));
+          const keyed = name === 'upsert' && isObject(item) ? upsertTarget(item, upsert) : item;
+          added.add(context.identityOf(keyed));
         } catch (err) {
-          if (err instanceof MergeError && err.code === 'no-identity') continue;
+          if (err instanceof MergeError) continue;
           throw err;
         }
       }
@@ -601,16 +623,26 @@ registerMergeOp({
   rank: 40,
   apply: (current, operand, context) => {
     const out = [...(current ?? [])];
+    const seen = new Set<string>();
     operand.forEach((item, at) => {
       if (!isObject(item)) return context.fail('bad-operand', 'an upsert item is an object', at);
       if (Object.hasOwn(item, 'after') && Object.hasOwn(item, 'before')) {
         return context.fail('bad-position', 'an upsert item has after or before, not both', at);
       }
       const patch = withoutAnchor(item);
-      // The patch goes into every item with its identity (C4-03), or onto {} for a new one.
-      const matches = context.findAll(out, patch, at);
+      // Matched by the identity of the patch merged onto {}, the item it stores (C4-04).
+      const stored = upsertTarget(item, context, at);
+      const key = context.identityOf(stored, at);
+      if (seen.has(key)) return context.fail('bad-operand', 'an upsert names one item twice', at);
+      seen.add(key);
+      // Every anchor is checked, even one a key@ entry replaces (C4-04, C4-05).
+      for (const where of ['after', 'before'] as const) {
+        if (Object.hasOwn(item, where)) checkAnchor(context, stored, item[where], at);
+      }
+      // The patch goes into every item with its identity (C4-03), or is stored as a new one.
+      const matches = context.findAll(out, stored, at);
       for (const i of matches) out[i] = context.merge(out[i], patch, at);
-      if (matches.length === 0) out.push(context.merge({}, patch, at));
+      if (matches.length === 0) out.push(stored);
     });
     // With a key@ on this list in the same layer, its pass covers these anchors (C4-06).
     if (context.operands.has('reorder')) return out;
