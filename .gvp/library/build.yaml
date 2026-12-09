@@ -471,3 +471,217 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D11
+    name: Rigor follows uncertainty and the cost of being wrong
+    status: active
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C24
+      - travel-app:C18
+      - travel-app:P11
+    summary: 'Each chunk''s supervisor asks how uncertain the chunk is and what being wrong would cost, and picks a tier: 0 implement then gates; 1 tests first, implement, one review lens; 2 a spec gate, tests first, implement, two lenses whose findings above a severity ceiling block, at most two fix rounds with review first, else escalate as an issue labelled for the owner that holds the candidate patches and a recommendation; 3 a throwaway spike before anything else. Tools that other work runs on (the CLI, the test bridge, the human-like driver, the mocks, gate scripts) go up a tier.'
+    rationale: 'Claude''s call (stage 5, G-PI/4 round 1, residue G5-2): review effort is spent where a wrong result is likely or expensive. Decides, besides this chunk''s tier: C9''s tier (plan D-01) and every mock and tool chunk''s minimum tier.'
+    refs:
+      - file: .ai/routing.md
+        identifier: Tiers and their pipelines (BUILD §4.2)
+        role: defines
+      - file: .ai/routing.md
+        identifier: Spec gate, lenses and severity ceilings (hand-off run 2, Q1)
+        role: defines
+      - file: .claude/agents/chunk-supervisor.md
+        identifier: 'Pipeline (BUILD 4.2): ask the routing question first'
+        role: implements
+    origin:
+      - id: 280e22d2-df96-4be9-bee3-b38c4484892c
+        date: '2026-12-09T00:04:27.554Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D12
+    name: Three agent layers, and reviewers see only the diff
+    status: active
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:P38
+    summary: L0 is the one main session (merges, writes state); per chunk, a short-lived L1 supervisor owns a worktree, routes the tier pipeline and writes a schema-checked report; L2 workers (test author, implementer, review lens, spike runner, device tester) do one task each and return structured results. A review lens gets the diff and the spec, never the implementer's transcript or the supervisor's conclusions. No long-lived supervisors; one writer per shared file.
+    rationale: 'Claude''s call (stage 5, G-PI/4 round 2, residue G5-3): a reviewer anchored on the author''s reasoning stops catching what the author missed; one writer per shared file removes races between agents. Decides: the reviewer brief''s contents, who writes .ai/STATE.md and the reports, and the workers'' turn limits.'
+    refs:
+      - file: .claude/agents/chunk-supervisor.md
+        identifier: Workers
+        role: implements
+      - file: .claude/agents/chunk-supervisor.md
+        identifier: Report (your only write outside the worktree)
+        role: implements
+      - file: .ai/schemas/chunk-report.schema.json
+        identifier: properties
+        role: defines
+    origin:
+      - id: ee1bb6c9-1612-4b52-8984-c450976a973e
+        date: '2026-12-09T00:04:28.259Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D13
+    name: Test runners and the assertion tally
+    status: active
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:P5
+      - travel-app:R24
+    summary: vitest runs the unit, golden and CLI tiers as projects picked by file suffix, and every test must assert (expect.hasAssertions); Playwright runs the browser tier with a reporter that fails a passing test with no assertions; bats runs the machinery suites in parallel through one timed runner, whose duration budget warns because a shared machine is slow without anything being wrong. A tier with no files reports skipped, never passed. The mutation tool is not chosen yet.
+    rationale: 'Claude''s call (stage 5, G-PI/4 round 1, residue G5-4): a run that asserted nothing is a failure, so every runner keeps a tally. The bats budget warns rather than fails because, in BUILD 7.1''s words, "a run that shares the machine with other work is slow without anything being wrong". Decides: which runner a new test goes in, the e2e reporter, and how a skipped tier is reported.'
+    refs:
+      - file: vitest.config.ts
+        identifier: setupFiles
+        role: implements
+      - file: tests/e2e/support/assertion-tally.ts
+        identifier: AssertionTally
+        role: implements
+      - file: scripts/test-bats
+        identifier: budget
+        role: implements
+      - file: scripts/test-tier
+        identifier: tier
+        role: implements
+    origin:
+      - id: 214e321e-0936-4dac-aa7c-da3dc7fec76a
+        date: '2026-12-09T00:04:28.911Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D14
+    name: 'The seam''s three faces: in-process CLI run, a window.__trip bridge stub, and a library-only driver session'
+    status: active
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:P4
+      - travel-app:P29
+    summary: 'Face A: packages/cli exports run(argv) returning { code, stdout, stderr } in-process; the trip bin is a committed shim over dist; JSON errors are { error: { code: bad-option | unknown-command, message } } with exit 2. The demo dataset is { dataset, seed, at, mount: ~demo, users[], trips[{ id, name, start, end, legs[{ id, name, zone, start, end }] }] } with YYYY-MM-DD dates; the upcoming trip keeps its id (trip-upcoming) as --at moves and the multi-zone trip (trip-multi-zone) is in the past. Face B stub: window.__trip = { version: 0, marker, token: { set, get }, sw: { startInfo } }, the token in the origin''s IndexedDB, get returning the plain value (test builds only). Face C: openSession({ browser, baseURL, path? }) with screen, offline, online, kill, clearStorage, injectToken, close; a screen() diff prints only changed lines, each ''+ '' or ''- '' and the tree line verbatim, or exactly (no change). World verbs are library calls only.'
+    rationale: 'Claude''s call (chunk 2-seam-skeleton, residue C0-01; plan C0 names the faces'' interfaces only as trip demo --json, trip-drive screen and the verb names). run(argv) is in-process so the cli tier needs no build. World verbs have no trip-drive command line, since a standalone call is a one-step session (R4-17) and journeys are C12''s. Cost if wrong: C11/C12 rename a call or change its shape; rework in the seam packages only. Detected by C11''s journeys and C12''s trip-drive journey runner.'
+    refs:
+      - file: packages/cli/src/index.ts
+        identifier: run
+        role: implements
+      - file: packages/cli/src/demo.ts
+        identifier: demoDataset
+        role: implements
+      - file: packages/test-bridge/src/index.ts
+        identifier: installBridge
+        role: implements
+      - file: packages/trip-drive/src/index.ts
+        identifier: openSession
+        role: implements
+      - file: packages/trip-drive/src/index.ts
+        identifier: diffScreens
+        role: implements
+    origin:
+      - id: fbcc33dc-8f42-40c8-982d-079cb1f134cb
+        date: '2026-12-09T00:04:29.594Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D15
+    name: A Vite define flag turns the test bridge on only in the test build
+    status: active
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:P4
+      - travel-app:P5
+    summary: Vite defines __TRIP_TEST__, true only under --mode test; the production build drops the bridge import by dead-code elimination. The test-build command is pnpm run build:test (output packages/app/dist-test/, gitignored). An e2e test scans both outputs for BRIDGE_MARKER; the genericness gate's no-bridge-marker-in-production scan is not wired into scripts/gates/genericness yet.
+    rationale: 'Claude''s call (chunk 2-seam-skeleton, residue C0-02): the e2e test is the check for now. Cost if wrong: a later build path (C16''s per-config build) ships the bridge without the e2e test noticing. Detected by C16''s deploy build review and the genericness row''s own met-when.'
+    refs:
+      - file: packages/app/vite.config.ts
+        identifier: test
+        role: implements
+      - file: packages/test-bridge/src/index.ts
+        identifier: BRIDGE_MARKER
+        role: implements
+    origin:
+      - id: 5945e8e2-6ded-4594-94e0-39bb9b91730a
+        date: '2026-12-09T00:04:30.303Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D16
+    name: kill restarts the page and stops every service worker; clearStorage clears all origin storage and cookies
+    status: active
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:U4
+      - travel-app:C15
+      - travel-app:H18
+    summary: kill opens the new page first, then closes every other page, then stops all service workers over CDP (ServiceWorker.enable + stopAllWorkers). clearStorage is CDP Storage.clearDataForOrigin with all storage types, plus context.clearCookies().
+    rationale: 'Claude''s call (chunk 2-seam-skeleton, residue C0-03): stopping the workers means the next navigation cold-starts the worker. Cost if wrong: the Playwright half differs from the emulator half C11 builds (am kill); C11''s reinstall/kill journeys catch it.'
+    refs:
+      - file: packages/trip-drive/src/index.ts
+        identifier: openSession
+        role: implements
+    origin:
+      - id: 17e18395-53df-4d80-ba07-b7ea74964fab
+        date: '2026-12-09T00:04:30.986Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D17
+    name: 'The e2e runner: one worker, a port derived from the checkout path, a self-building web server'
+    status: active
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:R26
+      - travel-app:V1
+    summary: Playwright runs with one worker; the web server's port is derived from the checkout path (20000-29999); the server is trip-drive serve-blank, built by the web server command itself.
+    rationale: 'Claude''s call (chunk 2-seam-skeleton, residue C0-04): one worker because some specs rebuild packages others load; the port comes from the checkout path so worktrees don''t share a server; the server builds itself so a bare pnpm run test:e2e works on a fresh checkout. Cost if wrong: a port collision between two checkouts in the same hash bucket (a flaky start); test:e2e time grows with the build step. C13 sets the tier''s budget (R-02).'
+    refs:
+      - file: playwright.config.ts
+        identifier: port
+        role: implements
+      - file: packages/trip-drive/src/serve.ts
+        identifier: serveBlank
+        role: implements
+    origin:
+      - id: 621a3e31-180a-43a6-a8cf-d4195d60824c
+        date: '2026-12-09T00:04:31.644Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D18
+    name: The root typecheck and lint resolve @trip/* to package sources
+    status: active
+    tags:
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:C18
+      - travel-app:R26
+      - travel-app:P19
+    summary: The root tsconfig.json maps @trip/* to ./packages/*/src/index.ts (compilerOptions.paths). The packages' tsconfig.build.json extend tsconfig.base.json, and Vite and Vitest don't read paths, so builds still resolve each package through its package.json exports (dist).
+    rationale: 'Claude''s call (chunk 2-seam-skeleton, residue C0-06, review finding W1): typecheck and the type-checked lint then pass on a fresh checkout before any build. Cost if wrong: Playwright honors the root paths too, so an e2e spec importing @trip/* by name loads src, not dist; a package whose entry is not src/index.ts, or an import of a deeper module path, needs its own paths line. Detected by typecheck or lint failing on a fresh checkout in CI.'
+    refs:
+      - file: tsconfig.json
+        identifier: paths
+        role: defines
+    origin:
+      - id: 2c1538c8-0f3d-4a76-ac2c-7fcda3d50d5e
+        date: '2026-12-09T00:04:32.324Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com

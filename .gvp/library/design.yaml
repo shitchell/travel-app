@@ -5602,7 +5602,7 @@ decisions:
         note: Reclassified per the GVP category tests (owner review 2026-12-01, sheet item 10); re-pointed references checked against the new ids.
   - id: D142
     name: The host renders states; containers are widgets; widgets fail safely
-    summary: The host renders loading, empty and error states; Stack, Columns, Collapsible and Tabs are ordinary widgets; each instance sits in an error boundary naming the failing prop; unknown widgets render as placeholders keeping their props; an invalid layout falls back to the default with a banner; a
+    summary: 'The host renders loading, empty and error states; Stack, Columns, Collapsible and Tabs are ordinary widgets; each instance sits in an error boundary naming the failing prop; unknown widgets render as placeholders keeping their props; an invalid layout falls back to the default with a banner; a #/safe boot route loads defaults only.'
     rationale: 'Claude''s call (review round 1): config can never break the app.'
     tags:
       - claude-call
@@ -5615,6 +5615,13 @@ decisions:
       - id: 27283083-6409-4757-8937-838012027561
         date: '2026-12-01T02:53:14.794Z'
         note: Imported from 2026-11-30-initial-import.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+    updated_by:
+      - id: 4f87db81-5c3c-41fe-a90b-4ab74a2bd8d5
+        date: '2026-12-09T00:04:47.458Z'
+        rationale: 'Restores the cut-off end of the summary (stage 5 G-PI/4 round 1, residue G5-1): the lost clause is DESIGN 15.2 "Robustness": "a #/safe boot route loads defaults only". Meaning unchanged; refs unchanged.'
         by:
           name: maintainer
           email: maintainer@example.com
@@ -8434,6 +8441,203 @@ decisions:
       - id: fb3741fd-fad4-460a-8319-1f9adefeb4a7
         date: '2026-12-02T18:32:39.703Z'
         note: Imported from 2026-12-02-owner-review-v2.yaml
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D214
+    name: A data file's schema is chosen by its own $schema
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:V1
+      - travel-app:R13
+    summary: trip validate <dir> validates each *.json file under the directory against the schema whose $id equals the file's $schema. A file with no $schema, or one naming an unknown $id, is an error. Refines design:D74 and design:D75.
+    rationale: 'Claude''s call (chunk 3-schemas-validators, residue R3-01): DESIGN 2.5 already requires "Every JSON file declares $schema", and C3''s loader (manifest, mounts, path-to-collection) doesn''t exist yet. Keying on $schema needs no manifest and stays true once C3 lands; C3 can add the manifest cross-check. Cost if wrong: C3 swaps the lookup for the manifest''s; schemas and fixtures stay.'
+    refs:
+      - file: packages/core/src/validator.ts
+        identifier: validateDocuments
+        role: implements
+      - file: packages/cli/src/validate.ts
+        identifier: validate
+        role: implements
+    origin:
+      - id: 4ab41c7c-092d-4e72-bbae-0e982d7acc09
+        date: '2026-12-09T00:04:32.974Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D215
+    name: The restricted dialect's fixed format list is date, time, date-time and uri
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:C8
+      - travel-app:G2
+      - travel-app:P6
+    summary: The format list DESIGN 10.1 calls "a fixed format list" is date, time, date-time, uri. Refines design:D98 and design:D74.
+    rationale: 'Claude''s call (chunk 3-schemas-validators, residue R3-02): DESIGN names no list. Spike 3 probed date and uri and found ajv-formats and @cfworker/json-schema agreeing on every probe; time and date-time share RFC 3339''s grammar with date, and the trip and op shapes need them. Any other format stays out until CI''s both-validators run (F-08) can watch it. Cost if wrong: a schema needing another format is refused by the lint; adding it is a stage-3 design change (gates.md row), as the gate''s override says.'
+    refs:
+      - file: packages/core/src/formats.ts
+        identifier: FORMATS
+        role: implements
+      - file: packages/core/src/formats.ts
+        identifier: FormatName
+        role: defines
+    origin:
+      - id: c4b702d2-6fd7-4c7e-a94e-ba40b3e0fa77
+        date: '2026-12-09T00:04:33.709Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D216
+    name: The registered x-* keywords live in one registry module read by Ajv and the lint
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:V3
+      - travel-app:P3
+    summary: The keywords registered with Ajv (and so allowed by the lint) are the ones DESIGN uses on schemas, x-ref and x-visibility, plus any the implementation needs, each listed in one registry module that both Ajv's addKeyword and the lint read. Refines design:D98 and design:D3.
+    rationale: 'Claude''s call (chunk 3-schemas-validators, residue R3-03): one list means the lint and Ajv can''t disagree about what is registered.'
+    refs:
+      - file: packages/core/src/keywords.ts
+        identifier: X_KEYWORD_RULES
+        role: defines
+      - file: packages/core/src/keywords.ts
+        identifier: REGISTERED_X_KEYWORDS
+        role: defines
+      - file: packages/core/src/validator.ts
+        identifier: createAjv
+        role: uses
+    origin:
+      - id: abce8aab-d198-445e-b583-38d24b683ee2
+        date: '2026-12-09T00:04:34.470Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D217
+    name: trip validate demo validates a file projection of the demo dataset
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:V1
+      - travel-app:R16
+      - travel-app:P48
+    summary: demo (R4-19's keyword) validates demoFiles(seed, at), a projection of C0's demoDataset into DESIGN-shaped data files (path to JSON, each with $schema), generated from the same seed and instant. trip demo --json keeps C0's output. Relates to design:D194 and design:D196.
+    rationale: 'Claude''s call (chunk 3-schemas-validators, residue R3-04): C0''s trip demo --json is the seam''s contract (its e2e and CLI tests); changing its shape is C3''s business once the loader exists. A projection lets the demo be checked now without breaking C0. Cost if wrong: C3 folds the projection into the demo''s main output.'
+    refs:
+      - file: packages/cli/src/demo.ts
+        identifier: demoFiles
+        role: implements
+    origin:
+      - id: 44f943a3-dd04-435f-a4ee-a7f78b268d6a
+        date: '2026-12-09T00:04:35.184Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D218
+    name: A provides entry is a value or an object { value, requires_with }
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:V1
+      - travel-app:P48
+    summary: 'A Model''s provides maps a capability to its value, or to an object { value, requires_with: <cap> }. Refines design:D74.'
+    rationale: 'Claude''s call (chunk 3-schemas-validators, residue R3-06): DESIGN 3.4 gives "provides entries may carry requires_with: <cap>" with no example of the entry''s shape. An object holding the value beside requires_with is the smallest form that carries both. Cost if wrong: the provides shape in schema/models.json and the valid/provides fixture change; nothing reads the field yet.'
+    refs:
+      - file: schema/models.json
+        identifier: provides
+        role: defines
+    origin:
+      - id: 86518536-2865-49d3-9a2f-5b455b7cbd01
+        date: '2026-12-09T00:04:35.916Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D219
+    name: trip validate --file checks one file, and only trip data
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:C18
+      - travel-app:P18
+      - travel-app:P19
+    summary: '--file <path> runs the dialect check over the schema dir, then validates that one file against the schema its $schema names. A file whose $schema is absent or isn''t a urn:trip:schema: id is not a trip data file: exit 0 with nothing on stdout. A file that isn''t JSON counts as trip data when its text declares a urn:trip:schema: $schema. .yaml/.yml files exit 0 silently at C1. --file with a target, or naming no file, is a usage error (exit 2). Refines design:D76.'
+    rationale: 'Claude''s call (chunk 3-schemas-validators, residue R3-07): .claude/hooks/fast-feedback.sh calls trip validate --file <f> on every edited *.json/*.yaml, so it must stay quiet on package.json, tsconfig.json (which may hold comments) and the schemas themselves, and speak only on trip data. C1 reads no YAML. Cost if wrong: the hook stays quiet on a file it should check; the check itself is validate''s, so only isTripDataFile changes.'
+    refs:
+      - file: packages/cli/src/validate.ts
+        identifier: isTripDataFile
+        role: implements
+    origin:
+      - id: 51af3324-9abd-4c69-8076-00b60122a67d
+        date: '2026-12-09T00:04:36.648Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D220
+    name: A data target with no data file is an error, and symlinks under it are not followed
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:V5
+      - travel-app:R24
+    summary: trip validate <dir> on a directory with no *.json data file (empty, or holding only skipped files such as .jsonl and .md) reports a data error saying no data files were found, and exits 1. A symlink under the target is reported as a data error and not followed. Refines design:D75.
+    rationale: 'Claude''s call (chunk 3-schemas-validators, residue R3-08): a wrong path or an emptied fixture directory would otherwise pass, and a symlink skipped in silence lets an invalid record through. Cost if wrong: a caller that validates an empty directory on purpose sees exit 1.'
+    refs:
+      - file: packages/cli/src/files.ts
+        identifier: readDataDir
+        role: implements
+      - file: packages/cli/src/validate.ts
+        identifier: validate
+        role: implements
+    origin:
+      - id: dac86f9a-308a-43e7-bdad-cc7ae044acfa
+        date: '2026-12-09T00:04:37.412Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D221
+    name: '$ref is restricted to local refs and urn:trip:schema: ids; the lint checks malformed schemas itself'
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:C8
+      - travel-app:G2
+      - travel-app:P5
+      - travel-app:P41
+    summary: 'The restricted-dialect lint allows a $ref only if it is local (#...) or names a urn:trip:schema:<name> id, with an optional #... fragment; any other value is a dialect finding at the $ref''s pointer. The lint also reports a $schema other than https://json-schema.org/draft/2020-12/schema and any non-schema value in a schema position, checks each schema against the JSON Schema 2020-12 meta-schema (one finding per pointer the walk didn''t already report), each registered x-* keyword''s value against its rule in keywords.ts, and each pattern value and patternProperties name as a regular expression with the u flag. Refines design:D98.'
+    rationale: 'Claude''s call (chunk 3-schemas-validators, residue R3-09): Ajv 2020 carries the 2020-12 meta-schemas, which use $dynamicRef/$dynamicAnchor; a $ref to one brings dynamic-ref evaluation back in while the lint reports nothing. The schema-dialect gate runs only the lint (no Ajv meta-schema check), so the lint must catch malformed schemas itself. The meta-schema''s own regular-expression format isn''t checked, since it isn''t in the dialect''s list. Cost if wrong: a schema needing an outside $ref is refused; allowing it is a stage-3 design change.'
+    refs:
+      - file: packages/core/src/dialect.ts
+        identifier: lintSchemaDialect
+        role: implements
+      - file: packages/core/src/validator.ts
+        identifier: lintSchemas
+        role: uses
+    origin:
+      - id: a2eea5bb-a994-4677-b11a-e6a2e1eda38a
+        date: '2026-12-09T00:04:38.149Z'
         by:
           name: maintainer
           email: maintainer@example.com

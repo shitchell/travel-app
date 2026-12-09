@@ -2,8 +2,8 @@
 
 Choices the chunk's L1 and its workers made beyond the plan's C0 item and residue R4-01, R4-02 and
 R4-17 (BUILD §8, the paragraph overriding cairn-sdd step 6). Format as `.ai/residue/stage4.md`.
-Each is Claude's call; none is the owner's. None is recorded as a `.gvp/` Decision yet: `cairn add`
-is refused in a headless unit, so L0 records them (or doesn't) in an interactive unit.
+Each is Claude's call; none is the owner's. Each entry's "Recorded as" line names the `.gvp/` Decision an
+interactive unit recorded it as, or why it isn't one.
 
 ### R4-01, R4-02, R4-17 taken
 
@@ -36,6 +36,7 @@ end, legs[{ id, name, zone, start, end }] }] }`, dates `YYYY-MM-DD`. The upcomin
     standalone call is a one-step session (R4-17) and journeys are C12's.
 - **Cost if wrong**: C11/C12 rename a call or change its shape; rework in the seam packages only.
 - **How it is detected**: C11's journeys, C12's `trip-drive journey` runner.
+- **Recorded as**: `build:D14`.
 
 ### C0-02 · The build flag and the test-build command
 
@@ -47,6 +48,7 @@ end, legs[{ id, name, zone, start, end }] }] }`, dates `YYYY-MM-DD`. The upcomin
   the check for now.
 - **Cost if wrong**: a later build path (C16's per-config build) ships the bridge without the e2e
   test noticing. **Detected by**: C16's deploy build review; the genericness row's own met-when.
+- **Recorded as**: `build:D15`.
 
 ### C0-03 · How `kill` and `clear-storage` act
 
@@ -56,6 +58,7 @@ end, legs[{ id, name, zone, start, end }] }] }`, dates `YYYY-MM-DD`. The upcomin
   storage types, plus `context.clearCookies()`.
 - **Cost if wrong**: the Playwright half differs from the emulator half C11 builds (`am kill`);
   C11's reinstall/kill journeys catch it.
+- **Recorded as**: `build:D16`.
 
 ### C0-04 · The e2e runner
 
@@ -65,6 +68,7 @@ end, legs[{ id, name, zone, start, end }] }] }`, dates `YYYY-MM-DD`. The upcomin
   `pnpm run test:e2e` works on a fresh checkout.
 - **Cost if wrong**: a port collision between two checkouts with the same hash bucket (a flaky
   start); `test:e2e` time grows with the build step. C13 sets the tier's budget (R-02).
+- **Recorded as**: `build:D17`.
 
 ### C0-05 · `fast-feedback` now calls the real `trip` bin
 
@@ -73,6 +77,7 @@ end, legs[{ id, name, zone, start, end }] }] }`, dates `YYYY-MM-DD`. The upcomin
   advisory `unknown command validate` note to every JSON/YAML edit until C1 lands. It doesn't
   block (exit 0, `additionalContext`). C0 doesn't stub `validate` (a stub that passes would be a
   fake validator).
+- **Recorded as**: not a Decision (an observation of a transient hook note that ended when C1 landed `validate`, not a choice).
 
 ### C0-06 · The root typecheck and lint read `@trip/*` from `src`
 
@@ -86,3 +91,4 @@ end, legs[{ id, name, zone, start, end }] }] }`, dates `YYYY-MM-DD`. The upcomin
   whose entry is not `src/index.ts`, or an import of a deeper module path, needs its own `paths`
   line.
 - **How it is detected**: `typecheck` or `lint` failing on a fresh checkout in CI.
+- **Recorded as**: `build:D18`.

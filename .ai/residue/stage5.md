@@ -69,7 +69,7 @@ call, labelled so. Proposed ids are the next free ones; `cairn add` assigns the 
   Stack, Columns, Collapsible and Tabs are ordinary widgets; each instance sits in an error boundary
   naming the failing prop; unknown widgets render as placeholders keeping their props; an invalid
   layout falls back to the default with a banner; a `#/safe` boot route loads defaults only."
-  Refs unchanged. Source: DESIGN §15.2 "Robustness".
+  Refs unchanged. Source: DESIGN §15.2 "Robustness". Recorded as: `design:D142` edited (an `updated_by` entry).
 - **G5-2 · add `build:D11` "Rigor follows uncertainty and the cost of being wrong".** Statement:
   "Each chunk's supervisor asks how uncertain the chunk is and what being wrong would cost, and
   picks a tier: 0 implement then gates; 1 tests first, implement, one review lens; 2 a spec gate,
@@ -79,7 +79,7 @@ call, labelled so. Proposed ids are the next free ones; `cairn add` assigns the 
   work runs on (the CLI, the test bridge, the human-like driver, the mocks, gate scripts) go up a
   tier." Rationale (Claude's call): review effort is spent where a wrong result is likely or
   expensive. Refs: `.ai/routing.md`, `.claude/agents/chunk-supervisor.md`. Decides, besides this
-  chunk's tier: C9's tier (plan D-01) and every mock and tool chunk's minimum tier.
+  chunk's tier: C9's tier (plan D-01) and every mock and tool chunk's minimum tier. Recorded as: `build:D11`.
 - **G5-3 · add `build:D12` "Three agent layers, and reviewers see only the diff".** Statement: "L0
   is the one main session (merges, writes state); per chunk, a short-lived L1 supervisor owns a
   worktree, routes the tier pipeline and writes a schema-checked report; L2 workers (test author,
@@ -89,7 +89,7 @@ call, labelled so. Proposed ids are the next free ones; `cairn add` assigns the 
   (Claude's call): a reviewer anchored on the author's reasoning stops catching what the author
   missed; one writer per shared file removes races between agents. Refs: `.claude/agents/`,
   `.ai/schemas/chunk-report.schema.json`. Decides: the reviewer brief's contents, who writes
-  `.ai/STATE.md` and the reports, and the workers' turn limits.
+  `.ai/STATE.md` and the reports, and the workers' turn limits. Recorded as: `build:D12`.
 - **G5-4 · add `build:D13` "Test runners and the assertion tally".** Statement: "vitest runs the
   unit, golden and CLI tiers as projects picked by file suffix, and every test must assert
   (`expect.hasAssertions`); Playwright runs the browser tier with a reporter that fails a passing
@@ -99,7 +99,7 @@ call, labelled so. Proposed ids are the next free ones; `cairn add` assigns the 
   call): a run that asserted nothing is a failure, so every runner keeps a tally. Refs:
   `vitest.setup.ts`, `tests/e2e/support/assertion-tally.ts`, `scripts/test-bats`,
   `scripts/test-tier`. Decides: which runner a new test goes in, the e2e reporter, and how a skipped
-  tier is reported.
+  tier is reported. Recorded as: `build:D13`.
 
 ## Open items the roster leaves
 
