@@ -75,6 +75,7 @@ export {
   findResolveFindings,
   resolveTrip,
   resolveTrips,
+  tripEvaluator,
   tripTimeContext,
 } from './resolve.js';
 export type {
@@ -111,8 +112,11 @@ export {
   daysAfter,
   daysBefore,
   describeTime,
+  isCalendarDate,
   localDateAt,
   toInstant,
+  utcMs,
+  wallToInstant,
 } from './time.js';
 export type { ResolvedTime, TimeValue } from './time.js';
 export { createAjv, lintSchemas, validateDocuments } from './validator.js';

@@ -4,25 +4,27 @@
  *   trip fmt [--json] [--write] <data dir>
  *
  * Checks every `*.json` under the dir whose `$schema` is a `urn:trip:schema:` id (a top-level
- * `.git` skipped, symlinks not followed, `*.jsonl` op logs never read) against the canonical form:
- * keys by code point with `$schema` first at every depth, arrays in order, two-space indent, LF,
- * one trailing newline (the fold's own order, C7-08). Reports by default; `--write` rewrites only
- * the files not in that form. IDs that fail their collection's `idPattern` (the loader's `bad-id`)
- * are reported, never renamed.
+ * `.git` skipped, symlinks not followed, `*.jsonl` op logs never read) against the canonical form
+ * (see `canonical`), arrays in order, two-space indent, LF, one trailing newline: the fold's own
+ * bytes (C7-08). Reports by default; `--write` rewrites only the files not in that form. IDs that
+ * fail their collection's `idPattern` (the loader's `bad-id`) are reported, never renamed. A
+ * newer `travel.json` is refused before anything is read or written (C8-14).
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import type { Finding } from '@trip/core';
+import { newerSchemaRefusal } from '@trip/core';
+import type { Finding, Refusal } from '@trip/core';
 import { readTree } from './files.js';
 import { dataDirTarget, parseFlags } from './options.js';
 import { dataset, loadDataset } from './resolve.js';
+import type { Dataset } from './resolve.js';
 
 export interface FmtOptions {
   target: string;
   write: boolean;
 }
 
-export interface FmtOutput {
+export interface FmtReport {
   ok: boolean;
   write: boolean;
   unformatted: string[];
@@ -30,6 +32,9 @@ export interface FmtOutput {
   unreadable: { file: string; message: string }[];
   ids: Finding[];
 }
+
+/** The report, or a refusal of a newer `travel.json` (nothing read further, nothing written). */
+export type FmtOutput = FmtReport | { ok: false; refusal: Refusal };
 
 export function parseFmtOptions(args: readonly string[]): FmtOptions {
   const parsed = parseFlags(args, { '--write': 'bool' });
@@ -55,7 +60,13 @@ function byCodePoint(a: string, b: string): number {
   return x.length - y.length;
 }
 
-/** The value with `$schema` first and every other key by code point, at every depth. */
+/**
+ * The value in canonical key order, at every depth (C8-14, SF8): keys that are array indexes
+ * (`"9"`, `"10"`) first, in numeric order; then `$schema`; then the rest by code point. The
+ * keys are sorted with `$schema` first and by code point, but a JS object always lists array-index
+ * keys first in ascending numeric order, so that is what `JSON.stringify` emits, here as in the
+ * fold's bytes: a fold-owned table stays fmt-clean whatever its instance labels.
+ */
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (!isObject(value)) return value;
@@ -98,8 +109,7 @@ function jsonFiles(dir: string): string[] {
 }
 
 /** The loader's `bad-id` findings for every overlay (or the catalog alone), each once. */
-async function badIds(dir: string): Promise<Finding[]> {
-  const data = dataset(readTree(dir).files);
+async function badIds(data: Dataset): Promise<Finding[]> {
   const users = data.overlays.size === 0 ? [undefined] : [...data.overlays.keys()].sort();
   const seen = new Set<string>();
   const out: Finding[] = [];
@@ -118,7 +128,11 @@ async function badIds(dir: string): Promise<Finding[]> {
 
 /** Runs `trip fmt` and returns what it prints as JSON. */
 export async function fmt(opts: FmtOptions): Promise<FmtOutput> {
-  const ids = await badIds(opts.target);
+  const data = dataset(readTree(opts.target).files);
+  // A newer travel.json is refused as by every data command (C8-14, SF2).
+  const refusal = data.manifest === undefined ? undefined : newerSchemaRefusal(data.manifest);
+  if (refusal !== undefined) return { ok: false, refusal };
+  const ids = await badIds(data);
   const unformatted: string[] = [];
   const formatted: string[] = [];
   const unreadable: { file: string; message: string }[] = [];
@@ -157,6 +171,7 @@ export async function fmt(opts: FmtOptions): Promise<FmtOutput> {
 
 /** The output as human text. */
 export function fmtText(out: FmtOutput): string {
+  if ('refusal' in out) return `refused: ${out.refusal.message}\n`;
   const lines: string[] = [];
   for (const p of out.formatted) lines.push(`formatted ${p}`);
   for (const p of out.unformatted) lines.push(`not formatted ${p}`);

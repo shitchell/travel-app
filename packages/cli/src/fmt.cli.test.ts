@@ -4,9 +4,10 @@
  *   trip fmt [--json] [--write] <data dir>
  *
  * Checks every `*.json` under the dir whose `$schema` is a `urn:trip:schema:` id (`.git` skipped,
- * symlinks not followed, `*.jsonl` never touched) against the canonical form: keys sorted by code
- * point with `$schema` first, at every depth; arrays in order; two-space indent; LF; one trailing
- * newline; string values unchanged. Reports by default; `--write` rewrites only the files not in
+ * symlinks not followed, `*.jsonl` never touched) against the canonical form: `$schema` first,
+ * then array-index keys (`"9"`, `"10"`) in numeric order, then the rest by code point, at every
+ * depth (the fold's bytes, C8-14); arrays in order; two-space indent; LF; one trailing newline;
+ * string values unchanged. A newer `travel.json` is `{ok: false, refusal}`, exit 1. Reports by default; `--write` rewrites only the files not in
  * canonical form. IDs failing their collection's `idPattern` are reported (`bad-id`), never
  * renamed. JSON: `{ok, write, unformatted, formatted, unreadable: [{file, message}], ids}`; `ok`
  * (exit 0) when `unformatted`, `unreadable` and `ids` are all empty, else exit 1.
@@ -57,6 +58,7 @@ interface FmtOut {
   formatted?: string[];
   unreadable?: { file?: unknown; message?: unknown }[];
   ids?: Finding[];
+  refusal?: { code?: unknown; message?: unknown };
   error?: { code?: unknown; message?: unknown };
 }
 
@@ -82,7 +84,11 @@ function byCodePoint(a: string, b: string): number {
   return x.length - y.length;
 }
 
-/** The canonical value: `$schema` first, then keys by code point, at every depth. */
+/**
+ * The canonical value: `$schema` first, then keys by code point, at every depth. A JS object
+ * keeps array-index keys first in numeric order whatever the insertion order, so `"9"` comes
+ * before `"10"` here as in the fold's bytes (C8-14).
+ */
 function canon(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canon);
   if (typeof value !== 'object' || value === null) return value;
@@ -288,6 +294,120 @@ describe('trip fmt: report mode lists what is not canonical and writes nothing (
     const { dir } = messyDir();
     const res = await run(['fmt', dir]);
     expect(res.code).toBe(1);
+  });
+
+  it('without --json, the failure text goes to stderr, stdout empty (C8-13, C8-14 SF7)', async () => {
+    const { dir } = messyDir();
+    const res = await run(['fmt', dir]);
+    expect(res.code).toBe(1);
+    expect(res.stdout).toBe('');
+    expect(res.stderr).toMatch(/2026-12-top\.json/);
+  });
+
+  it('without --json, a success prints to stdout, stderr empty (C8-13)', async () => {
+    const res = await run(['fmt', canonicalDir()]);
+    expect(res.code).toBe(0);
+    expect(res.stdout).not.toBe('');
+    expect(res.stderr).toBe('');
+  });
+});
+
+describe('trip fmt: array-index keys come first, in numeric order (C8-14 SF8; C7-08)', () => {
+  // The canonical order is the fold's bytes: `JSON.stringify` emits keys that are array indexes
+  // ("9", "10") first in numeric order, then the rest by code point. So "9" precedes "10", though
+  // by code point "1" (0x31) sorts before "9" (0x39).
+  const path = '~demo/trips/2026-12-numbered.json';
+  const head = `{\n  "$schema": "${TRIPS}",\n  "2026-12-numbered": {\n    "end": "2026-12-05",\n    "start": "2026-12-01",\n    "x-extra": {\n`;
+  const tail = '    }\n  }\n}\n';
+  const numeric = `${head}      "9": 1,\n      "10": 2,\n      "a": 3\n${tail}`;
+  const byCodePointOnly = `${head}      "10": 2,\n      "9": 1,\n      "a": 3\n${tail}`;
+
+  it('"9" then "10" (numeric order first) is fmt-clean', async () => {
+    const dir = canonicalDir();
+    writeRaw(dir, path, numeric);
+    const { code, out } = await fmt(dir);
+    expect(out.unformatted).toEqual([]);
+    expect(out.ok).toBe(true);
+    expect(code).toBe(0);
+  });
+
+  it('"10" before "9" is reported, and --write rewrites it as "9", "10"', async () => {
+    const dir = canonicalDir();
+    writeRaw(dir, path, byCodePointOnly);
+    const report = await fmt(dir);
+    expect(report.code).toBe(1);
+    expect(report.out.unformatted).toEqual([path]);
+    const written = await fmt('--write', dir);
+    expect(written.out.formatted).toEqual([path]);
+    expect(readRaw(dir, path)).toBe(numeric);
+  });
+
+  it('a fold-written ratings table with instance labels "9" and "10" is fmt-clean', async () => {
+    const dir = canonicalDir();
+    const up = Object.keys(demo.demoFiles(1, Date.parse(AT)))
+      .find((p) => p.startsWith('~demo/trips/') && p.endsWith('-upcoming.json'))
+      ?.slice('~demo/trips/'.length, -'.json'.length);
+    if (up === undefined) throw new Error('the demo has no upcoming trip');
+    const phone = '01JC000000000000000000PA01';
+    const op = (n: number, instance: string): string =>
+      `${JSON.stringify({
+        v: 1,
+        id: `01JB${String(n).padStart(22, '0')}`,
+        dev: phone,
+        actor: '~demo',
+        hlc: `2026-10-31T12:00:00.00${String(n)}Z/0000/${phone}`,
+        target: {
+          collection: 'ratings/usage',
+          key: { trip: up, role: 'example.lamp', model: 'example.lamp.small', instance },
+        },
+        field: 'v',
+        op: 'set',
+        value: n,
+      })}\n`;
+    // "10" is folded first, so insertion order alone would put it first.
+    writeRaw(dir, `~demo/ops/${phone}/2026-10.jsonl`, op(1, '10') + op(2, '9'));
+    const fold = await run(['apply-ops', '--json', '--write', '--at', AT, dir]);
+    expect(fold.code, fold.stdout).toBe(0);
+    const table = readRaw(dir, '~demo/ratings/usage.json');
+    expect(table.indexOf('"9"')).toBeLessThan(table.indexOf('"10"'));
+    const { code, out } = await fmt(dir);
+    expect(out.unformatted).toEqual([]);
+    expect(out.ok, JSON.stringify(out)).toBe(true);
+    expect(code).toBe(0);
+  });
+});
+
+describe('trip fmt: a newer travel.json is refused (C8-14 SF2; design:D77)', () => {
+  it('exit 1, refusal newer-schema; --write leaves every byte as it was', async () => {
+    const { dir } = messyDir();
+    writeRaw(
+      dir,
+      'travel.json',
+      `${JSON.stringify({ collections: {}, $schema: 'urn:trip:schema:manifest', schema: 2 })}\n`,
+    );
+    const before = snapshot(dir);
+    const report = await fmt(dir);
+    expect(report.code, JSON.stringify(report.out)).toBe(1);
+    expect(report.out.ok).toBe(false);
+    expect(report.out.refusal?.code).toBe('newer-schema');
+    const { code, out } = await fmt('--write', dir);
+    expect(code).toBe(1);
+    expect(out.ok).toBe(false);
+    expect(out.refusal?.code).toBe('newer-schema');
+    expect(snapshot(dir)).toEqual(before);
+  });
+
+  it('without --json: exit 1, the refusal on stderr', async () => {
+    const dir = canonicalDir();
+    writeRaw(
+      dir,
+      'travel.json',
+      canonText({ $schema: 'urn:trip:schema:manifest', schema: 2, collections: {} }),
+    );
+    const res = await run(['fmt', dir]);
+    expect(res.code).toBe(1);
+    expect(res.stdout).toBe('');
+    expect(res.stderr).not.toBe('');
   });
 });
 

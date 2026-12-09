@@ -6,19 +6,24 @@
  *            [--cel <expr>] [<demo | data dir>]
  *
  * Prints `now`, `tz`, `today`, `wall` and `offset`; with a target, each trip's start, end and
- * state (wall dates compared in `--tz`); with `--cel`, one `cel@1` expression evaluated with core's
- * evaluator and the resolver's own time context (`tripTimeContext`), so no zone logic is rebuilt
- * here (`travel-app:P24`).
+ * state (wall dates compared in `--tz`); with `--cel`, one `cel@1` expression evaluated with the
+ * resolver's own evaluator and host (`tripEvaluator`) and time context (`tripTimeContext`), so no
+ * zone or host logic is rebuilt here (`travel-app:P24`). `--at` may also be a local date-time
+ * with no zone, read as wall time in `--tz` (C8-14).
  */
 import {
   LocalDate,
   LocalDateTime,
-  createEvaluator,
   describeTime,
+  isCalendarDate,
   localDateAt,
+  tripEvaluator,
   tripTimeContext,
+  utcMs,
+  wallToInstant,
 } from '@trip/core';
 import type { Finding, LoadOk, Refusal } from '@trip/core';
+import { meta } from '@trip/core-plugins';
 import { UsageError, parseAt, parseFlags, parseSeed, parseTz } from './options.js';
 import { dataset, loadDataset, pickUser, targetFiles } from './resolve.js';
 
@@ -50,6 +55,26 @@ export type NowOutput =
   | { ok: false; errors: (Finding | { check: 'cel'; message: string })[] }
   | { ok: false; refusal: Refusal };
 
+/** A local date-time with no zone: `YYYY-MM-DDTHH:MM[:SS]` (C8-14, SF1). */
+const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
+
+/**
+ * `now --at`: an ISO date-time with its zone, or a local date-time with none, read as wall time
+ * in `zone` by core's time model (`wallToInstant`: a time in a DST gap moves forward by the gap,
+ * a repeated one takes the earlier instant; residue C5-02, C8-14). An impossible value is a usage
+ * error. Only `now` takes the form with no zone; every other `--at` needs one (R4-02).
+ */
+function parseNowAt(value: string, zone: string): number {
+  const m = LOCAL_DATE_TIME.exec(value);
+  if (m === null) return parseAt(value);
+  const n = (i: number): number => Number(m[i] ?? '0');
+  const [year, month, day, hour, minute, second] = [n(1), n(2), n(3), n(4), n(5), n(6)];
+  if (!isCalendarDate(year, month, day) || hour > 23 || minute > 59 || second > 59) {
+    throw new UsageError('bad-option', `--at must be a real date-time, not ${value}`);
+  }
+  return wallToInstant(zone, utcMs(year, month, day, hour, minute, second));
+}
+
 export function parseNowOptions(args: readonly string[]): NowOptions {
   const parsed = parseFlags(args, {
     '--at': 'value',
@@ -69,10 +94,11 @@ export function parseNowOptions(args: readonly string[]): NowOptions {
   if (cel !== undefined && target === undefined) {
     throw new UsageError('missing-target', '--cel needs a target: demo or a data dir');
   }
+  // The process's zone by default (residue C6-13, C8-08).
+  const zone = tz === undefined ? Intl.DateTimeFormat().resolvedOptions().timeZone : parseTz(tz);
   return {
-    atMs: at === undefined ? Date.now() : parseAt(at),
-    // The process's zone by default (residue C6-13, C8-08).
-    tz: tz === undefined ? Intl.DateTimeFormat().resolvedOptions().timeZone : parseTz(tz),
+    atMs: at === undefined ? Date.now() : parseNowAt(at, zone),
+    tz: zone,
     seed: seed === undefined ? 1 : parseSeed(seed),
     user: v('--user'),
     trip: v('--trip'),
@@ -158,8 +184,9 @@ function celTrip(load: LoadOk, trip: string | undefined): string {
 function evaluateCel(load: LoadOk, opts: NowOptions, expr: string): NowOutput | { value: unknown } {
   const ctx = tripTimeContext(load, celTrip(load, opts.trip), opts.tz);
   try {
-    const dialect = typeof load.manifest['expr'] === 'string' ? load.manifest['expr'] : 'cel@1';
-    const evaluator = createEvaluator(dialect);
+    // The resolver's own evaluator and host, with the built-in Task templates as `trip resolve`
+    // passes them (C8-14, CR4).
+    const evaluator = tripEvaluator(load, meta.tasks);
     const checked = evaluator.check(expr);
     if (!checked.valid) {
       return {

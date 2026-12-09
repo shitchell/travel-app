@@ -903,3 +903,5 @@ unformatted
 kolkata
 # C8 trip fmt tests: node's fs.utimesSync (pins mtimes to check files are left alone)
 utimes
+# C8 trip set tests: node's process.getuid (a read-only dir can't fail a write for root)
+getuid

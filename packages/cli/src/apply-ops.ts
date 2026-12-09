@@ -74,11 +74,37 @@ function onDisk(path: string): string | undefined {
   }
 }
 
+/**
+ * The symlinks (data-dir paths, from `readTree`) under an overlay: `user`'s, or every `~<name>`'s
+ * when `user` is undefined, the overlay directory itself included (C8-14, CR3).
+ */
+export function overlaySymlinks(
+  symlinks: readonly string[],
+  user: string | undefined,
+): { user: string; file: string; message: string }[] {
+  const out: { user: string; file: string; message: string }[] = [];
+  for (const link of symlinks) {
+    const top = link.split('/')[0] ?? '';
+    if (!top.startsWith('~') || (user !== undefined && top !== user)) continue;
+    out.push({
+      user: top,
+      file: link,
+      message: `${link} is a symlink; symlinks in a data dir are not followed, so ${top} is not folded or written`,
+    });
+  }
+  return out;
+}
+
 /** Runs the fold; with `write`, writes the changed files once every overlay has folded. */
 export function applyOps(opts: ApplyOpsOptions): ApplyOpsOutput {
-  const data = dataset(readTree(opts.target).files);
+  const tree = readTree(opts.target);
+  const data = dataset(tree.files);
   const refusal = data.manifest === undefined ? undefined : newerSchemaRefusal(data.manifest);
   if (refusal !== undefined) return { ok: false, refusal };
+  // A symlink under an overlay being folded: the fold would read the overlay without it and the
+  // write would go through it, so nothing is folded or written (C8-14, CR3; C3-09).
+  const linked = overlaySymlinks(tree.symlinks, opts.user);
+  if (linked.length > 0) return { ok: false, errors: linked };
   const names = [...data.overlays.keys()].sort();
   if (opts.user !== undefined && !data.overlays.has(opts.user)) {
     const have = names.length === 0 ? 'none' : names.join(', ');

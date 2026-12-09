@@ -238,12 +238,8 @@ async function runCommand(command: Command, json: boolean, rest: string[]): Prom
       return runResolve(json, rest);
     case 'now':
       return printed(json, await now(parseNowOptions(rest)), nowText);
-    case 'fmt': {
-      const out = await fmt(parseFmtOptions(rest));
-      // fmt's report goes to stdout either way: it is the command's result, not an error.
-      if (!json) return { code: out.ok ? 0 : 1, stdout: fmtText(out), stderr: '' };
-      return printed(json, out, fmtText);
-    }
+    case 'fmt':
+      return printed(json, await fmt(parseFmtOptions(rest)), fmtText);
     case 'set':
       return printed(json, setField(parseSetOptions(rest)), setText);
     case 'apply-ops':

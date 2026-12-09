@@ -15,7 +15,16 @@
  * Expected folded values are worked out by hand from C7's table layouts (`registry.ts`) and
  * state-file shapes (C7-08), never by calling the fold here.
  */
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -697,6 +706,72 @@ describe('trip apply-ops: a table that is not JSON (C8-02; design:D106)', () => 
     expect(code, JSON.stringify(out)).toBe(1);
     expect(out.ok).toBe(false);
     expect(snapshot(dir)).toEqual(before);
+  });
+});
+
+describe('trip apply-ops: a symlink under an overlay (C8-14, CR3; C3-09)', () => {
+  /** A fresh empty directory outside every data dir. */
+  function outsideDir(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'trip-c8-outside-'));
+    dirs.push(dir);
+    return dir;
+  }
+
+  it('a symlinked ~user/state: exit 1, an error naming it, nothing written for either overlay', async () => {
+    const dir = dataDir({
+      ...tickAndRating(),
+      [`~user/ops/${OTHER_PHONE}/2026-10.jsonl`]: opLine({
+        n: 7,
+        at: '2026-10-31T09:00:00Z',
+        device: OTHER_PHONE,
+        actor: '~user',
+        collection: 'state/ticks',
+        key: TICK_KEY,
+        field: 'done',
+        value: true,
+      }),
+    });
+    const outside = outsideDir();
+    symlinkSync(outside, join(dir, '~user', 'state'));
+    const { code, out } = await applyOps('--write', '--at', AT, dir);
+    expect(code, JSON.stringify(out)).toBe(1);
+    expect(out.ok).toBe(false);
+    expect(out.users).toBeUndefined();
+    expect(out.errors).toContainEqual(
+      expect.objectContaining({ user: '~user', file: '~user/state' }),
+    );
+    expect(typeof out.errors?.[0]?.message).toBe('string');
+    expect(readdirSync(outside)).toEqual([]);
+    // ~demo sorts first: it is not written either.
+    expect(existsSync(join(dir, '~demo', 'state'))).toBe(false);
+  });
+
+  it('a symlinked table file: the dry run fails too, and the link target is unchanged', async () => {
+    const dir = dataDir(tickAndRating());
+    const outside = outsideDir();
+    const target = join(outside, 'ticks.json');
+    const text = '{"$schema": "urn:trip:schema:ticks"}\n';
+    writeFileSync(target, text);
+    mkdirSync(join(dir, '~demo', 'state'), { recursive: true });
+    symlinkSync(target, join(dir, '~demo', 'state', 'ticks.json'));
+    const dry = await applyOps('--at', AT, dir);
+    expect(dry.code, JSON.stringify(dry.out)).toBe(1);
+    expect(dry.out.errors).toContainEqual(
+      expect.objectContaining({ user: '~demo', file: '~demo/state/ticks.json' }),
+    );
+    const res = await applyOps('--write', '--at', AT, dir);
+    expect(res.code).toBe(1);
+    expect(readFileSync(target, 'utf8')).toBe(text);
+    expect(existsSync(join(dir, '~demo', 'state', 'clock.json'))).toBe(false);
+  });
+
+  it('--user ~demo with the symlink under ~user: ~demo folds and writes (exit 0)', async () => {
+    const dir = dataDir(tickAndRating());
+    mkdirSync(join(dir, '~user'), { recursive: true });
+    symlinkSync(outsideDir(), join(dir, '~user', 'state'));
+    const { code, out } = await applyOps('--write', '--user', '~demo', '--at', AT, dir);
+    expect(code, JSON.stringify(out)).toBe(0);
+    expect(readText(dir, '~demo/state/ticks.json')).toBe(bytesOf(FOLDED['~demo/state/ticks.json']));
   });
 });
 

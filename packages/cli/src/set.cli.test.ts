@@ -13,12 +13,14 @@
  * nothing written. A newer `travel.json` is `{ok: false, refusal}`, exit 1; usage errors exit 2.
  */
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -203,6 +205,14 @@ function written(res: { code: number; out: SetOut }): {
     throw new Error(`no op, file or line: ${JSON.stringify(res.out)}`);
   }
   return { op, file, line };
+}
+
+/** The output holds exactly one error, naming `file`, with a message. */
+function expectOneError(out: SetOut, file: string): void {
+  expect(out.errors, JSON.stringify(out)).toHaveLength(1);
+  const e = (out.errors?.[0] ?? {}) as { file?: unknown; message?: unknown };
+  expect(e.file).toBe(file);
+  expect(typeof e.message).toBe('string');
 }
 
 /** The op's device id. */
@@ -706,9 +716,9 @@ describe('trip set: the next part at 512 KB (C8-06; DESIGN §11.4)', () => {
       value: true,
     });
 
-  /** Valid op lines of the device, 150 bytes short of 512 KB (ASCII: one byte per char). */
-  function nearlyFull(): string {
-    const target = LIMIT - 150;
+  /** Valid op lines of the device, `short` bytes short of 512 KB (ASCII: one byte per char). */
+  function nearlyFull(short = 150): string {
+    const target = LIMIT - short;
     const width = fill(1, 't00001').length;
     const n = Math.floor(target / width) - 1;
     let text = '';
@@ -738,6 +748,196 @@ describe('trip set: the next part at 512 KB (C8-06; DESIGN §11.4)', () => {
     expect(second.file).toBe(first.file);
     expect(second.line).toBe(2);
     expect(second.op.id > first.op.id).toBe(true);
+  });
+
+  /**
+   * The byte length of the op line `set rate 3 at AT2` writes: measured on a fresh data dir. Its
+   * id and HLC have fixed widths and it carries no base, so the same op over a filled file is the
+   * same length (C8-14 SF5).
+   */
+  async function opBytes(): Promise<number> {
+    const dir = dataDir();
+    const { file } = written(await set(dir, configDir(), rate('3'), AT2));
+    return readFileSync(join(dir, file)).length;
+  }
+
+  it('an append landing one byte under 512 KB stays in the same file (C8-14 SF5)', async () => {
+    const bytes = await opBytes();
+    const full = nearlyFull(bytes + 1);
+    expect(full.length + bytes).toBe(LIMIT - 1);
+    const dir = dataDir({ [OP_FILE]: full });
+    const { op, file, line } = written(await set(dir, configDir(), rate('3'), AT2));
+    expect(file).toBe(OP_FILE);
+    expect(line).toBe(linesOf(full).length + 1);
+    const text = readText(dir, OP_FILE);
+    expect(text.length).toBe(LIMIT - 1);
+    expect(JSON.parse(linesOf(text).at(-1) ?? '')).toEqual(op);
+  });
+
+  it('an append landing exactly at 512 KB rolls to <yyyy-mm>.1.jsonl (C8-14 SF5)', async () => {
+    const bytes = await opBytes();
+    const full = nearlyFull(bytes);
+    expect(full.length + bytes).toBe(LIMIT);
+    const dir = dataDir({ [OP_FILE]: full });
+    const { file, line } = written(await set(dir, configDir(), rate('3'), AT2));
+    expect(file).toBe(`~demo/ops/${DEV}/2026-11.1.jsonl`);
+    expect(line).toBe(1);
+    expect(readText(dir, OP_FILE)).toBe(full);
+  });
+});
+
+describe('trip set: the default config dir (C8-05; C8-14 SF3)', () => {
+  /** Runs `fn` with env vars set (or removed, for `undefined`), restoring them after. */
+  async function withEnv<T>(vars: Record<string, string | undefined>, fn: () => Promise<T>) {
+    const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]));
+    const apply = (values: Record<string, string | undefined>): void => {
+      for (const [k, v] of Object.entries(values)) {
+        if (v === undefined) Reflect.deleteProperty(process.env, k);
+        else process.env[k] = v;
+      }
+    };
+    apply(vars);
+    try {
+      return await fn();
+    } finally {
+      apply(saved);
+    }
+  }
+
+  it('no --config-dir: device.json is created in $XDG_CONFIG_HOME/trip', async () => {
+    const dir = dataDir();
+    const xdg = tempDir();
+    const res = await withEnv({ XDG_CONFIG_HOME: xdg }, () =>
+      setJson('--at', AT, ...rate('3'), dir),
+    );
+    const { op } = written(res);
+    const device = readJson(join(xdg, 'trip'), 'device.json') as { device?: unknown };
+    expect(isUlid(device.device)).toBe(true);
+    expect(deviceOf(op)).toBe(device.device);
+  });
+
+  it('no --config-dir and no $XDG_CONFIG_HOME: ~/.config/trip', async () => {
+    const dir = dataDir();
+    const home = tempDir();
+    const res = await withEnv({ XDG_CONFIG_HOME: undefined, HOME: home }, () =>
+      setJson('--at', AT, ...rate('3'), dir),
+    );
+    const { op } = written(res);
+    const device = readJson(join(home, '.config', 'trip'), 'device.json') as { device?: unknown };
+    expect(deviceOf(op)).toBe(device.device);
+  });
+});
+
+describe('trip set: file-system errors are reported, never a crash (C8-14 CR1)', () => {
+  // Root ignores file modes, so these cases can't make a write fail when run as root.
+  const root = process.getuid?.() === 0;
+
+  it('a config dir that exists but is read-only, no device.json: exit 1, errors, no op written', async () => {
+    const dir = dataDir();
+    const cfg = tempDir();
+    chmodSync(cfg, 0o500);
+    try {
+      const before = snapshot(dir);
+      const { code, out } = await set(dir, cfg, rate('3'));
+      if (root) {
+        expect(code).toBe(0);
+        return;
+      }
+      expect(code, JSON.stringify(out)).toBe(1);
+      expect(out.ok).toBe(false);
+      expectOneError(out, join(cfg, 'device.json'));
+      expect(snapshot(dir)).toEqual(before);
+      expect(readdirSync(cfg)).toEqual([]);
+    } finally {
+      chmodSync(cfg, 0o700);
+    }
+  });
+
+  it("an op directory that can't be written: exit 1, errors naming the op file", async () => {
+    const dir = dataDir();
+    const cfg = configDir();
+    const opDir = join(dir, '~demo', 'ops', DEV);
+    mkdirSync(opDir, { recursive: true });
+    chmodSync(opDir, 0o500);
+    try {
+      const { code, out } = await set(dir, cfg, rate('3'));
+      if (root) {
+        expect(code).toBe(0);
+        return;
+      }
+      expect(code, JSON.stringify(out)).toBe(1);
+      expect(out.ok).toBe(false);
+      expectOneError(out, OP_FILE);
+      expect(readdirSync(opDir)).toEqual([]);
+    } finally {
+      chmodSync(opDir, 0o700);
+    }
+  });
+});
+
+describe('trip set: judged at the real clock (C8-14 CR2)', () => {
+  it('--at far in the future: denial clock-skew, no op and no device.json change', async () => {
+    const dir = dataDir();
+    const cfg = configDir();
+    const before = { data: snapshot(dir), config: snapshot(cfg) };
+    const { code, out } = await set(dir, cfg, rate('3'), '2099-01-01T00:00:00Z');
+    expect(code, JSON.stringify(out)).toBe(1);
+    expect(out.ok).toBe(false);
+    expect(out.denial?.code).toBe('clock-skew');
+    expect({ data: snapshot(dir), config: snapshot(cfg) }).toEqual(before);
+  });
+
+  it("--at days before the field's clock entry: denial lost, nothing written", async () => {
+    // A phone set v 4 on 2026-11-05, folded. hlcObserve ignores an entry more than the skew bound
+    // ahead of --at (2026-11-01), so the op's HLC lands below the entry: the fold rates it lost.
+    const dir = dataDir({
+      [`~demo/ops/${PHONE}/2026-11.jsonl`]: opLine({
+        n: 1,
+        at: '2026-11-05T00:00:00Z',
+        collection: 'ratings/usage',
+        key: RATE_KEY,
+        field: 'v',
+        value: 4,
+      }),
+    });
+    await applyWrite(dir, '2026-11-06T00:00:00Z');
+    const cfg = configDir();
+    const before = { data: snapshot(dir), config: snapshot(cfg) };
+    const { code, out } = await set(dir, cfg, rate('5'));
+    expect(code, JSON.stringify(out)).toBe(1);
+    expect(out.ok).toBe(false);
+    expect(out.denial?.code).toBe('lost');
+    expect(typeof out.denial?.message).toBe('string');
+    expect({ data: snapshot(dir), config: snapshot(cfg) }).toEqual(before);
+  });
+});
+
+describe('trip set: a symlink under the overlay (C8-14 CR3; C3-09)', () => {
+  it('a symlinked ~demo/ops: exit 1, an error naming it, nothing written through it', async () => {
+    const dir = dataDir();
+    const cfg = configDir();
+    const outside = tempDir();
+    symlinkSync(outside, join(dir, '~demo', 'ops'));
+    const config = snapshot(cfg);
+    const { code, out } = await set(dir, cfg, rate('3'));
+    expect(code, JSON.stringify(out)).toBe(1);
+    expect(out.ok).toBe(false);
+    expectOneError(out, '~demo/ops');
+    expect(readdirSync(outside)).toEqual([]);
+    expect(snapshot(cfg)).toEqual(config);
+  });
+
+  it('a symlinked table elsewhere in the overlay: exit 1, no op written', async () => {
+    const dir = dataDir();
+    const cfg = configDir();
+    const target = join(tempDir(), 'ticks.json');
+    writeFileSync(target, '{"$schema": "urn:trip:schema:ticks"}\n');
+    mkdirSync(join(dir, '~demo', 'state'), { recursive: true });
+    symlinkSync(target, join(dir, '~demo', 'state', 'ticks.json'));
+    const { code, out } = await set(dir, cfg, rate('3'));
+    expect(code, JSON.stringify(out)).toBe(1);
+    expectOneError(out, '~demo/state/ticks.json');
+    expect(readdirSync(join(dir, '~demo')).includes('ops')).toBe(false);
   });
 });
 

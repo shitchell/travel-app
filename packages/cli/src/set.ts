@@ -7,8 +7,10 @@
  * Appends one op to `~<user>/ops/<device>/<yyyy-mm>[.<n>].jsonl`. A preview fold (core's
  * `foldFiles`) of the overlay gives the field's value after pending ops (the op's `base`) and its
  * clock entry (which the op's HLC observes); then core's `foldOps` judges the op against that
- * preview, and an op it would quarantine is refused with the fold's reason. The CLI checks
- * nothing the fold already checks (C8-07).
+ * preview at the real clock, and an op it would quarantine is refused with the fold's reason, one
+ * it would rate `lost` with `lost`. The CLI checks nothing the fold already checks (C8-07,
+ * C8-14). `device.json` is saved before the op is appended; a file-system error is reported as
+ * `errors`, and a symlink under the overlay refuses the write (C8-14).
  */
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,9 +27,16 @@ import {
   parseHlc,
 } from '@trip/core';
 import type { ClockFile, Op, Refusal } from '@trip/core';
-import { DeviceError, configDirFor, mintDevice, readDevice, writeDevice } from './device.js';
+import {
+  DEVICE_FILE,
+  DeviceError,
+  configDirFor,
+  mintDevice,
+  readDevice,
+  writeDevice,
+} from './device.js';
 import type { DeviceState } from './device.js';
-import { textOf } from './apply-ops.js';
+import { overlaySymlinks, textOf } from './apply-ops.js';
 import { readTree } from './files.js';
 import { UsageError, dataDirTarget, parseAt, parseFlags } from './options.js';
 import { dataset, pickUser } from './resolve.js';
@@ -187,9 +196,16 @@ function denial(code: string, message: string): SetOutput {
 
 /** Runs `trip set`: appends the op, or refuses it, writing nothing. */
 export function setField(opts: SetOptions): SetOutput {
-  const data = dataset(readTree(opts.target).files);
+  const tree = readTree(opts.target);
+  const data = dataset(tree.files);
   const refusal = data.manifest === undefined ? undefined : newerSchemaRefusal(data.manifest);
   if (refusal !== undefined) return { ok: false, refusal };
+  // A symlink under the overlay: the preview would read the overlay without it and the append
+  // could go through it, so nothing is written (C8-14, CR3; C3-09).
+  if (opts.user !== undefined) {
+    const linked = overlaySymlinks(tree.symlinks, opts.user);
+    if (linked.length > 0) return { ok: false, errors: linked };
+  }
   const user = pickUser(data, opts.user);
   if (user === undefined) {
     throw new UsageError(
@@ -197,6 +213,8 @@ export function setField(opts: SetOptions): SetOutput {
       'set needs a ~<user> overlay in the data dir; none is present',
     );
   }
+  const linked = overlaySymlinks(tree.symlinks, user);
+  if (linked.length > 0) return { ok: false, errors: linked };
   let state: DeviceState;
   try {
     state = readDevice(opts.configDir) ?? mintDevice(opts.atMs);
@@ -260,16 +278,25 @@ export function setField(opts: SetOptions): SetOutput {
   if (opts.change.op === 'set') op.value = opts.change.value;
   if (base !== undefined) op.base = base;
 
+  // Judged at the real clock, as CI's fold will be, not at --at: an HLC past the clock-skew bound
+  // from now is held `clock-skew` (C8-14, CR2).
   const tables = table === undefined ? {} : { [where.file]: table };
   const { outcomes } = foldOps({ tables, clock }, [op], {
     user,
-    nowMs: opts.atMs,
+    nowMs: Date.now(),
     machineDevices: new Set(preview.machineDevices),
   });
   const outcome = outcomes[0];
   if (outcome?.outcome === 'quarantined') {
     const reason = outcome.reason ?? 'invalid';
     return denial(reason, `the fold would hold this op: ${reason}`);
+  }
+  // An op not later than the field's entry can never apply (C8-14, CR2).
+  if (outcome?.outcome === 'lost') {
+    return denial(
+      'lost',
+      "the fold would rate this op lost: its HLC is not later than the field's last edit",
+    );
   }
 
   const line = `${JSON.stringify(op)}\n`;
@@ -281,11 +308,26 @@ export function setField(opts: SetOptions): SetOutput {
       `the device's op file for ${month} ends without a newline; look at it before appending`,
     );
   }
+  // device.json first, so an op is never left under a device id nobody kept (C8-14, CR1).
+  const deviceFile = join(opts.configDir, DEVICE_FILE);
+  try {
+    writeDevice(opts.configDir, { device: state.device, lastId: op.id, lastHlc: op.hlc });
+  } catch (err) {
+    return { ok: false, errors: [{ file: deviceFile, message: fsMessage(deviceFile, err) }] };
+  }
+  const file = `${user}/${placed.path}`;
   const full = join(opts.target, user, ...placed.path.split('/'));
-  mkdirSync(dirname(full), { recursive: true });
-  appendFileSync(full, line);
-  writeDevice(opts.configDir, { device: state.device, lastId: op.id, lastHlc: op.hlc });
-  return { ok: true, op, file: `${user}/${placed.path}`, line: placed.line };
+  try {
+    mkdirSync(dirname(full), { recursive: true });
+    appendFileSync(full, line);
+  } catch (err) {
+    return { ok: false, errors: [{ user, file, message: fsMessage(file, err) }] };
+  }
+  return { ok: true, op, file, line: placed.line };
+}
+
+function fsMessage(file: string, err: unknown): string {
+  return `${file} can't be written: ${err instanceof Error ? err.message : String(err)}`;
 }
 
 /** The output as human text. */

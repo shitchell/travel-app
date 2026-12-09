@@ -287,13 +287,33 @@ interface Env {
   relationTypes: Record<string, RelationType>;
 }
 
+function templatesOf(load: LoadOk, builtinTasks: Record<string, unknown> | undefined): Obj {
+  return { ...(builtinTasks ?? {}), ...collection(load, 'tasks') };
+}
+
+function evaluatorFor(load: LoadOk, templates: Obj): ReturnType<typeof createEvaluator> {
+  const dialect = typeof load.manifest['expr'] === 'string' ? load.manifest['expr'] : 'cel@1';
+  return createEvaluator(dialect, makeHost(load, templates));
+}
+
+/**
+ * The resolver's own CEL evaluator for a load: its dialect and its host (`owned`, `tagged`,
+ * `visit_count`, `last_visit`, `table`; C6-11), so a caller evaluating CEL outside the resolver,
+ * such as `trip now --cel`, gets the same functions (residue C8-14, CR4; `travel-app:P24`).
+ */
+export function tripEvaluator(
+  load: LoadOk,
+  builtinTasks?: Record<string, unknown>,
+): ReturnType<typeof createEvaluator> {
+  return evaluatorFor(load, templatesOf(load, builtinTasks));
+}
+
 function makeEnv(input: ResolveInput): Env {
   const { load } = input;
-  const templates: Obj = { ...(input.builtinTasks ?? {}), ...collection(load, 'tasks') };
-  const dialect = typeof load.manifest['expr'] === 'string' ? load.manifest['expr'] : 'cel@1';
+  const templates = templatesOf(load, input.builtinTasks);
   return {
     input,
-    evaluator: createEvaluator(dialect, makeHost(load, templates)),
+    evaluator: evaluatorFor(load, templates),
     templates,
     relationTypes: relationTypes(load),
   };

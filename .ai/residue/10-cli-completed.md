@@ -228,6 +228,37 @@ message}], ids: [<Finding>]}`; `formatted` lists files `--write` rewrote, `unfor
   BUILD-v2 §5.1).
 - **Cost if wrong**: text wording changes; nothing reads it.
 
+## C8-14 · Review round 1 amendments — medium
+
+- **Amends C8-05/C8-06 (CR1)**: `trip set` saves `device.json` (with the new op's `lastId` and
+  `lastHlc`) before it appends the op, so a config that can't be written leaves no op under a
+  device id nobody kept. A file-system error while saving or appending is exit 1, `{ok: false,
+errors: [{file, message}]}`, never a crash.
+- **Amends C8-07 (CR2)**: the op is judged with `foldOps` at the real clock, not `--at`, so an op
+  whose HLC is past the clock-skew bound from now is refused `clock-skew` (CI's fold, at the real
+  clock, would hold it), and its HLC is never saved. An op the fold would rate `lost` (its HLC is
+  not later than the field's entry, e.g. `--at` more than the bound before it, where `hlcObserve`
+  ignores the entry) is refused too, code `lost`: an edit that can never apply is not written.
+- **Amends C8-02/C8-06 (CR3)**: a symlink anywhere under the overlay being folded (`apply-ops`)
+  or written (`set`) is exit 1, `{ok: false, errors: [{file, message}]}`, and nothing is written,
+  since the fold would read the overlay without it and the write would go through it (symlinks
+  in a data dir are never followed, C3-09).
+- **Amends C8-09 (CR4)**: `--cel` evaluates with the resolver's own CEL host (core exports it),
+  so `owned`, `tagged`, `visit_count`, `last_visit` and `table` evaluate as in `trip resolve`.
+- **Amends C8-08 (SF1)**: `trip now --at` also takes a local date-time with no zone
+  (`YYYY-MM-DDTHH:MM[:SS]`, BUILD-v2 §5.1's own example `--at 2026-11-15T21:00 --tz
+Asia/Manila`), read as wall time in `--tz` by core's time model. Every other command's `--at`
+  still needs a zone (R4-02).
+- **Amends C8-10 (SF2, SF7, SF8)**: `trip fmt` refuses a newer `travel.json` (`{ok: false,
+refusal}`, exit 1, nothing written), as every other data command does. Without `--json` its
+  failure text goes to stderr (C8-13). The canonical key order is the fold's bytes (C7-08):
+  keys that are array indexes (`"9"`, `"10"`) come first in numeric order, as `JSON.stringify`
+  emits them everywhere in the app, then the rest by code point; so fold-owned tables stay
+  fmt-clean whatever their instance labels.
+- **Tests added (SF3-SF6)**: the config-dir default (`$XDG_CONFIG_HOME/trip`) and `now`'s default
+  zone (the process's `TZ`); `now --user` checks which overlay's trips came back; the 512 KB roll
+  just under and exactly at the limit; a `--cel` expression that fails only at evaluation.
+
 ## Carried from earlier chunks (not acted on in C8)
 
 - C6: `during()` has no data behind it; C6-16 (visit and Activity `at` shape) deferred to the

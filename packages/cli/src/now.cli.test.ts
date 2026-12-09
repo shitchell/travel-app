@@ -225,6 +225,92 @@ describe('trip now --json: now, tz, today, wall and offset (C8-08)', () => {
   });
 });
 
+describe('trip now --at: a wall time with no zone, read in --tz (C8-14 SF1; BUILD-v2 §5.1)', () => {
+  it("BUILD-v2's own form: --at 2026-11-15T21:00 --tz Asia/Manila", async () => {
+    // 21:00 in Manila (UTC+8, no DST) is 13:00Z.
+    const { code, out } = await now('--at', '2026-11-15T21:00', '--tz', 'Asia/Manila');
+    expect(out).toEqual({
+      ok: true,
+      now: '2026-11-15T13:00:00.000Z',
+      tz: 'Asia/Manila',
+      today: '2026-11-15',
+      wall: '2026-11-15T21:00:00',
+      offset: '+08:00',
+    });
+    expect(code).toBe(0);
+  });
+
+  it('with seconds: 2026-11-15T08:00:30 in New York (EST, UTC-5) is 13:00:30Z', async () => {
+    const { code, out } = await now('--at', '2026-11-15T08:00:30', '--tz', 'America/New_York');
+    expect(code).toBe(0);
+    expect(out.now).toBe('2026-11-15T13:00:30.000Z');
+    expect(out.wall).toBe('2026-11-15T08:00:30');
+  });
+
+  it('a wall time in the DST gap moves forward by the gap (core: Temporal "compatible", C5-02)', async () => {
+    // US DST starts 2026-03-08 at 02:00 EST: the clock jumps to 03:00 EDT, so 02:30 never happens
+    // in New York. Core's wallToInstant reads it with the pre-transition offset (-05:00):
+    // 02:30 + 5h = 07:30Z, which is 03:30 EDT (-04:00).
+    const { code, out } = await now('--at', '2026-03-08T02:30', '--tz', 'America/New_York');
+    expect(code).toBe(0);
+    expect(out.now).toBe('2026-03-08T07:30:00.000Z');
+    expect(out.wall).toBe('2026-03-08T03:30:00');
+    expect(out.offset).toBe('-04:00');
+  });
+
+  it.each([
+    ['month 13', '2026-13-15T21:00'],
+    ['day 31 of a 30-day month', '2026-11-31T21:00'],
+    ['hour 24', '2026-11-15T24:00'],
+    ['minute 60', '2026-11-15T21:60'],
+    ['a date with no time', '2026-11-15'],
+  ])('an impossible or partial local time (%s): exit 2', async (_label, at) => {
+    const { code, out } = await now('--at', at, '--tz', 'Asia/Manila');
+    expect(code).toBe(2);
+    expect(typeof out.error?.code).toBe('string');
+    expect(out.error?.code).not.toBe('unknown-command');
+  });
+
+  it("other commands' --at still needs a zone (R4-02): trip demo --at 2026-11-15T21:00 exits 2", async () => {
+    const res = await run(['demo', '--json', '--at', '2026-11-15T21:00']);
+    expect(res.code).toBe(2);
+  });
+});
+
+describe("trip now: --tz defaults to the process's zone (C8-08; C8-14 SF3)", () => {
+  // Node picks up a runtime change of process.env.TZ for Intl. The zone is reported under ICU's
+  // name for it (TZ=Asia/Kolkata reads back under its older ICU alias), so these cases use zones
+  // whose IANA and ICU names agree.
+  it('with TZ=Asia/Tokyo and no --tz: tz Asia/Tokyo, offset +09:00', async () => {
+    const saved = process.env['TZ'];
+    process.env['TZ'] = 'Asia/Tokyo';
+    try {
+      const { code, out } = await now('--at', '2026-11-15T13:00:00Z');
+      expect(code).toBe(0);
+      expect(out.tz).toBe('Asia/Tokyo');
+      expect(out.offset).toBe('+09:00');
+      // Tokyo is UTC+9 with no DST: 13:00Z + 9h = 22:00.
+      expect(out.wall).toBe('2026-11-15T22:00:00');
+    } finally {
+      if (saved === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = saved;
+    }
+  });
+
+  it('with TZ=America/New_York and no --tz: tz America/New_York, offset -05:00', async () => {
+    const saved = process.env['TZ'];
+    process.env['TZ'] = 'America/New_York';
+    try {
+      const { out } = await now('--at', '2026-11-15T13:00:00Z');
+      expect(out.tz).toBe('America/New_York');
+      expect(out.offset).toBe('-05:00');
+    } finally {
+      if (saved === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = saved;
+    }
+  });
+});
+
 describe('trip now <target>: each trip with start, end and state (C8-08)', () => {
   it('demo: both demo trips, the upcoming one upcoming and the multi-zone one past', async () => {
     const trips = demoTrips();
@@ -292,6 +378,31 @@ describe('trip now <target>: each trip with start, end and state (C8-08)', () =>
     expect(code).toBe(0);
     expect(out.ok).toBe(true);
     expect(typeof out.trips).toBe('object');
+  });
+
+  it("--user: exactly the chosen overlay's trips, none of the other's (C8-14 SF4)", async () => {
+    const trip = (start: string, end: string): Record<string, unknown> => ({ start, end });
+    const dir = dataDir({
+      'travel.json': { $schema: 'urn:trip:schema:manifest', schema: 1, collections: {} },
+      '~demo/trips/2026-12-alpha.json': {
+        $schema: 'urn:trip:schema:trips',
+        '2026-12-alpha': trip('2026-12-10', '2026-12-14'),
+      },
+      '~user/trips/2026-10-beta.json': {
+        $schema: 'urn:trip:schema:trips',
+        '2026-10-beta': trip('2026-10-01', '2026-10-03'),
+      },
+    });
+    const demoRun = await now('--at', AT, '--tz', 'UTC', '--user', '~demo', dir);
+    expect(demoRun.code, JSON.stringify(demoRun.out)).toBe(0);
+    expect(demoRun.out.trips).toEqual({
+      '2026-12-alpha': { start: '2026-12-10', end: '2026-12-14', state: 'upcoming' },
+    });
+    const userRun = await now('--at', AT, '--tz', 'UTC', '--user', '~user', dir);
+    expect(userRun.code, JSON.stringify(userRun.out)).toBe(0);
+    expect(userRun.out.trips).toEqual({
+      '2026-10-beta': { start: '2026-10-01', end: '2026-10-03', state: 'past' },
+    });
   });
 
   it('several overlays and no --user: exit 2', async () => {
@@ -455,6 +566,73 @@ describe('trip now --cel: one cel@1 expression with now, today and trip bound (C
     expect(code).toBe(1);
     expect(out.ok).toBe(false);
     expect(out.errors?.[0]?.check).toBe('cel');
+  });
+
+  it('parses and checks, fails at evaluation (integer division by zero): exit 1, check cel (C8-14 SF6)', async () => {
+    const { code, out } = await now(...base, '--cel', '1 / 0', portDir());
+    expect(code, JSON.stringify(out)).toBe(1);
+    expect(out.ok).toBe(false);
+    expect(out.errors?.[0]?.check).toBe('cel');
+    expect(typeof out.errors?.[0]?.message).toBe('string');
+  });
+});
+
+describe("trip now --cel: the resolver's own host functions (C8-14 CR4; DESIGN §7)", () => {
+  const base = ['--at', '2026-11-15T13:00:00Z', '--tz', 'America/New_York'];
+
+  /** portDir's trip plus a lamp model, and `owned` holding a unit with `status`. */
+  function ownedDir(status: string): string {
+    return dataDir({
+      'travel.json': { $schema: 'urn:trip:schema:manifest', schema: 1, collections: {} },
+      'catalog/roles.json': {
+        $schema: 'urn:trip:schema:roles',
+        'example.lamp': { name: 'Lamp', tags: ['light'] },
+        'example.stove': { name: 'Stove' },
+      },
+      'catalog/models.json': {
+        $schema: 'urn:trip:schema:models',
+        'example.lamp.small': { name: 'Small lamp', roles: ['example.lamp'] },
+      },
+      '~demo/owned.json': {
+        $schema: 'urn:trip:schema:owned',
+        'example.lamp.small#1': { model: 'example.lamp.small', status },
+      },
+      [`~demo/trips/${PORT_TRIP}.json`]: {
+        $schema: 'urn:trip:schema:trips',
+        [PORT_TRIP]: { name: 'Port week', start: '2026-12-10', end: '2026-12-14' },
+      },
+    });
+  }
+
+  it("owned('example.lamp') is true with an active unit of a lamp model", async () => {
+    const expr = "owned('example.lamp')";
+    const { code, out } = await now(...base, '--cel', expr, ownedDir('active'));
+    expect(code, JSON.stringify(out)).toBe(0);
+    expect(out.cel).toEqual({ expr, value: true });
+  });
+
+  it("owned('example.lamp') is false when the only unit is not active", async () => {
+    const expr = "owned('example.lamp')";
+    const { code, out } = await now(...base, '--cel', expr, ownedDir('retired'));
+    expect(code, JSON.stringify(out)).toBe(0);
+    expect(out.cel).toEqual({ expr, value: false });
+  });
+
+  it("owned of a role no unit fills is false; tagged reads the role's tags", async () => {
+    const dir = ownedDir('active');
+    const stove = await now(...base, '--cel', "owned('example.stove')", dir);
+    expect(stove.code, JSON.stringify(stove.out)).toBe(0);
+    expect(stove.out.cel?.value).toBe(false);
+    const tagged = await now(...base, '--cel', "tagged('example.lamp', 'light')", dir);
+    expect(tagged.code, JSON.stringify(tagged.out)).toBe(0);
+    expect(tagged.out.cel?.value).toBe(true);
+  });
+
+  it('visit_count of an activity with no visits is 0', async () => {
+    const expr = "visit_count('example-activity')";
+    const { code, out } = await now(...base, '--cel', expr, ownedDir('active'));
+    expect(code, JSON.stringify(out)).toBe(0);
+    expect(out.cel).toEqual({ expr, value: 0 });
   });
 });
 
