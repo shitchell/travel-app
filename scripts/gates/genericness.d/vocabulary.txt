@@ -851,3 +851,9 @@ etag
 maxage
 # the browser's base64 encoder (atob's pair)
 btoa
+
+# C4 merge engine property tests: fast-check API names (fc.oneof, fc.letrec, fc.tuple, numRuns)
+letrec
+num
+oneof
+tuple

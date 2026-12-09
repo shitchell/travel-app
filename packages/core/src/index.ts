@@ -21,6 +21,23 @@ export type {
   Registration,
   Root,
 } from './loader.js';
+export {
+  MergeError,
+  identityFor,
+  merge,
+  mergeLayers,
+  registerMergeOp,
+  resolvePresets,
+} from './merge.js';
+export type {
+  IdentityLookup,
+  IdentitySource,
+  ListPath,
+  MergeNotice,
+  MergeOp,
+  MergeOpContext,
+  MergeOptions,
+} from './merge.js';
 export { findDanglingRefs } from './refs.js';
 export {
   createSource,

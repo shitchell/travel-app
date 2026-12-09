@@ -25,7 +25,8 @@
       "paths": ["kits.json"],
       "schema": "urn:trip:schema:kits",
       "roots": ["catalog", "user"],
-      "idPattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$"
+      "idPattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$",
+      "identity": { "items": ["role", "instance"] }
     },
     "relations": {
       "paths": ["relations.json"],
@@ -37,13 +38,23 @@
       "paths": ["presets.json"],
       "schema": "urn:trip:schema:presets",
       "roots": ["catalog", "user"],
-      "idPattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$"
+      "idPattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$",
+      "identity": {
+        "legs": ["location", "from"],
+        "tasks": ["id"],
+        "optional_activities": ["activity"]
+      }
     },
     "trips": {
       "paths": ["trips/*.json"],
       "schema": "urn:trip:schema:trips",
       "roots": ["user"],
-      "idPattern": "^[0-9]{4}-(0[1-9]|1[0-2])-[a-z0-9]+(-[a-z0-9]+)*$"
+      "idPattern": "^[0-9]{4}-(0[1-9]|1[0-2])-[a-z0-9]+(-[a-z0-9]+)*$",
+      "identity": {
+        "legs": ["location", "from"],
+        "tasks": ["id"],
+        "optional_activities": ["activity"]
+      }
     },
     "locations": {
       "paths": ["locations.json"],
@@ -142,6 +153,7 @@
       "paths": ["layouts/*.json"],
       "schema": "urn:trip:schema:layouts",
       "roots": ["catalog", "user"],
+      "identity": ["id"],
       "behaviors": ["merge"]
     },
     "profiles": {
