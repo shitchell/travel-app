@@ -942,3 +942,5 @@ iend
 pixels
 iife
 rollup
+# C11 tests: Playwright's failed-request event
+requestfailed

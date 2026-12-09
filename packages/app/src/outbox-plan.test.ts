@@ -13,9 +13,25 @@
  */
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { compareHlc, foldedThrough, isUlid, parseHlc, ulidTime } from '@trip/core';
+import {
+  compareHlc,
+  foldFiles,
+  foldedThrough,
+  isUlid,
+  nextUlid,
+  parseHlc,
+  ulidTime,
+} from '@trip/core';
 import type { Op } from '@trip/core';
-import { needsRollover, opFilePath, retire, stampOp, toLines } from './outbox-plan.js';
+import {
+  fieldHlc,
+  needsRollover,
+  opFilePath,
+  retire,
+  stampOp,
+  swapAllowed,
+  toLines,
+} from './outbox-plan.js';
 
 const USER = '~demo';
 const DEV = '01JC000000000000000000DA01';
@@ -137,6 +153,99 @@ describe('stampOp: ids and HLCs only go forward (C11-06; DESIGN §13.1)', () => 
       ),
       { seed: 20261209, numRuns: 200 },
     );
+  });
+});
+
+describe('swapAllowed: the bundle swap is a compare-and-swap on the ETag (C11-04)', () => {
+  it('swaps while the stored ETag is the one the fetch was sent with', () => {
+    expect(swapAllowed({ etag: '"a"' }, '"a"')).toBe(true);
+  });
+  it('a first bundle: nothing stored, and the fetch sent no ETag', () => {
+    expect(swapAllowed(undefined, null)).toBe(true);
+    expect(swapAllowed({ etag: null }, null)).toBe(true);
+  });
+  it('another tab swapped first: the stored ETag moved on, so no swap', () => {
+    expect(swapAllowed({ etag: '"b"' }, '"a"')).toBe(false);
+    expect(swapAllowed({ etag: '"b"' }, null)).toBe(false);
+    expect(swapAllowed(undefined, '"a"')).toBe(false);
+  });
+});
+
+describe("stampOp: past the field's last edit, on a slow clock (DESIGN §13.1)", () => {
+  /** Another device's edit to INTENT's field, stamped 5 minutes ahead of this device's clock. */
+  const REMOTE_MS = T0 + 5 * 60_000;
+  const REMOTE: Op = {
+    ...(INTENT as unknown as Op),
+    v: 1,
+    id: nextUlid(null, REMOTE_MS),
+    dev: OTHER_DEV,
+    actor: USER,
+    hlc: `${new Date(REMOTE_MS).toISOString()}/0000/${OTHER_DEV}`,
+    value: false,
+  };
+  const remoteFile = `ops/${OTHER_DEV}/2026-12.jsonl`;
+  const ownFile = `ops/${DEV}/2026-12.jsonl`;
+
+  /** The fold of the op files, keyed by data-dir path (as the shell's combined view is). */
+  function folded(files: Record<string, string>): Record<string, unknown> {
+    const out = foldFiles({ user: USER, nowMs: REMOTE_MS, files });
+    const view: Record<string, unknown> = {};
+    for (const [path, doc] of Object.entries(out.files)) view[`${USER}/${path}`] = doc;
+    return view;
+  }
+  /** `done` of INTENT's task in the folded ticks. */
+  function doneOf(view: Record<string, unknown>): unknown {
+    type O = Record<string, unknown>;
+    const ticks = view[`${USER}/state/ticks.json`] as O | undefined;
+    const trip = ticks?.[INTENT.target.key.trip] as O | undefined;
+    const item = (trip?.['task'] as O | undefined)?.[INTENT.target.key.item.id] as O | undefined;
+    return ((item?.['_'] as O | undefined)?.['_'] as O | undefined)?.['done'];
+  }
+
+  it("fieldHlc reads the field's entry from the combined view's clock", () => {
+    const view = folded({ [remoteFile]: `${JSON.stringify(REMOTE)}\n` });
+    expect(doneOf(view)).toBe(false);
+    expect(fieldHlc(INTENT, view, USER)).toBe(REMOTE.hlc);
+  });
+
+  it('fieldHlc is null for a field with no entry, and for a view with no clock', () => {
+    const view = folded({ [remoteFile]: `${JSON.stringify(REMOTE)}\n` });
+    const other = {
+      ...INTENT,
+      target: { ...INTENT.target, key: { ...INTENT.target.key, item: { type: 'task', id: 'b' } } },
+    };
+    expect(fieldHlc(other, view, USER)).toBeNull();
+    expect(fieldHlc(INTENT, {}, USER)).toBeNull();
+  });
+
+  it('a remote HLC ahead of the wall clock: the new op is stamped later than it', () => {
+    const s = stampOp(INTENT, {
+      device: DEV,
+      actor: USER,
+      lastUlid: null,
+      lastHlc: null,
+      nowMs: T0,
+      seenHlc: REMOTE.hlc,
+    });
+    expect(compareHlc(s.op.hlc, REMOTE.hlc)).toBeGreaterThan(0);
+    expect(s.lastHlc).toBe(s.op.hlc);
+  });
+
+  it("the new edit wins the fold over the other device's older one", () => {
+    const view = folded({ [remoteFile]: `${JSON.stringify(REMOTE)}\n` });
+    const s = stampOp(INTENT, {
+      device: DEV,
+      actor: USER,
+      lastUlid: null,
+      lastHlc: null,
+      nowMs: T0,
+      seenHlc: fieldHlc(INTENT, view, USER),
+    });
+    const both = folded({
+      [remoteFile]: `${JSON.stringify(REMOTE)}\n`,
+      [ownFile]: `${JSON.stringify(s.op)}\n`,
+    });
+    expect(doneOf(both)).toBe(true);
   });
 });
 

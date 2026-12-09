@@ -7,7 +7,16 @@ import { nextUlid } from '@trip/core';
 import type { Bundle, Op } from '@trip/core';
 import { getKv, inTx, outboxRecords, request, setKv, storedFiles } from './db.js';
 import type { StoredBundle } from './db.js';
-import { needsRollover, opFilePath, retire, stampOp, toLines } from './outbox-plan.js';
+import { combineView, outboxOps } from './combine.js';
+import {
+  fieldHlc,
+  needsRollover,
+  opFilePath,
+  retire,
+  stampOp,
+  swapAllowed,
+  toLines,
+} from './outbox-plan.js';
 import { appendLines, toSource } from './source-github.js';
 
 /** The Web Lock every flush runs under, page and service worker alike. */
@@ -38,7 +47,7 @@ export function enqueue(intent: unknown): Promise<Op> {
     return Promise.reject(new Error('an intent is an object: {target, field, op, value, base?}'));
   }
   const nowMs = Date.now();
-  return inTx(['kv', 'outbox'], 'readwrite', async (tx) => {
+  return inTx(['kv', 'outbox', 'bundle'], 'readwrite', async (tx) => {
     const kv = tx.objectStore('kv');
     const device: unknown = await request(kv.get('device'));
     const src = toSource(await request(kv.get('source')));
@@ -46,12 +55,32 @@ export function enqueue(intent: unknown): Promise<Op> {
     if (src === null) throw new Error('not paired: no source to write to');
     const lastUlid: unknown = await request(kv.get('lastUlid'));
     const lastHlc: unknown = await request(kv.get('lastHlc'));
+    const stored = (await request(tx.objectStore('bundle').get('current'))) as
+      StoredBundle | undefined;
+    const records = await outboxRecords(tx);
+    // The field's last edit as this install sees it: the bundle's clock, its tail and the
+    // outbox folded together, so the op is stamped past it whatever this device's clock says.
+    const seenHlc =
+      stored === undefined
+        ? null
+        : fieldHlc(
+            intent as Record<string, unknown>,
+            combineView({
+              bundle: stored.bundle,
+              user: src.user,
+              outbox: outboxOps(records, stored.bundle, src.user),
+              device,
+              nowMs,
+            }).files,
+            src.user,
+          );
     const stamped = stampOp(intent as Record<string, unknown>, {
       device,
       actor: src.user,
       lastUlid: typeof lastUlid === 'string' ? lastUlid : null,
       lastHlc: typeof lastHlc === 'string' ? lastHlc : null,
       nowMs,
+      seenHlc,
     });
     await request(tx.objectStore('outbox').add({ op: stamped.op, delivered: false }));
     await request(kv.put(stamped.lastUlid, 'lastUlid'));
@@ -128,14 +157,17 @@ async function flushNow(): Promise<FlushResult> {
 
 /**
  * Swaps a checked bundle in and retires the outbox ops it allows, in one transaction over
- * `bundle` and `outbox` (residue C11-04, C7-09).
+ * `bundle` and `outbox` (residue C11-04, C7-09). A compare-and-swap: when the stored bundle's
+ * ETag is no longer `sentEtag` (the one the fetch was sent with), another tab swapped first and
+ * nothing is written or retired; resolves whether it swapped.
  */
 export async function swapBundle(
   bundle: Bundle,
   etag: string | null,
   user: string,
   device: string,
-): Promise<void> {
+  sentEtag: string | null,
+): Promise<boolean> {
   const overlay = bundle.overlays[user];
   const view = {
     foldedThrough: overlay?.foldedThrough ?? {},
@@ -147,11 +179,15 @@ export async function swapBundle(
     version: bundle.version,
     fetchedAt: new Date().toISOString(),
   };
-  await inTx(['bundle', 'outbox'], 'readwrite', async (tx) => {
-    await request(tx.objectStore('bundle').put(stored, 'current'));
+  return inTx(['bundle', 'outbox'], 'readwrite', async (tx) => {
+    const store = tx.objectStore('bundle');
+    const current = (await request(store.get('current'))) as StoredBundle | undefined;
+    if (!swapAllowed(current, sentEtag)) return false;
+    await request(store.put(stored, 'current'));
     const records = await outboxRecords(tx);
     const keep = new Set(retire(records, view, device).map((r) => r.op.id));
     const outbox = tx.objectStore('outbox');
     for (const r of records) if (!keep.has(r.op.id)) await request(outbox.delete(r.op.id));
+    return true;
   });
 }

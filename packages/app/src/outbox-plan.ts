@@ -3,7 +3,7 @@
  * design:D104): stamping an intent into an op, the op file a flush appends to, the 512 KiB
  * rollover, the lines a PUT appends, and retirement through core's `isRetired`.
  */
-import { hlcTick, isRetired, nextUlid } from '@trip/core';
+import { hlcObserve, hlcTick, isRetired, locate, nextUlid } from '@trip/core';
 import type { BundleView, Op } from '@trip/core';
 
 /** A device rolls to a new part file before its op file passes this many bytes (DESIGN §11.4). */
@@ -22,6 +22,12 @@ export interface StampContext {
   lastUlid: string | null;
   lastHlc: string | null;
   nowMs: number;
+  /**
+   * The HLC of the target field's last edit as this install sees it (`fieldHlc`), or null: the
+   * new op is stamped past it with `hlcObserve`, so a slow clock can't make an edit lose to an
+   * older one (DESIGN §13.1; the CLI's `set` does the same).
+   */
+  seenHlc?: string | null;
 }
 
 /** The members the stamp sets; an intent's own copies of them are overridden. */
@@ -36,13 +42,43 @@ export function stampOp(
   ctx: StampContext,
 ): { op: Op; lastUlid: string; lastHlc: string } {
   const id = nextUlid(ctx.lastUlid, ctx.nowMs);
-  const hlc = hlcTick(ctx.lastHlc, ctx.nowMs, ctx.device);
+  const seen = ctx.seenHlc ?? null;
+  const hlc =
+    seen === null
+      ? hlcTick(ctx.lastHlc, ctx.nowMs, ctx.device)
+      : hlcObserve(ctx.lastHlc, seen, ctx.nowMs, ctx.device);
   const rest: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(structuredClone(intent))) {
     if (!STAMPED.has(key)) rest[key] = value;
   }
   const op = { v: 1, id, dev: ctx.device, actor: ctx.actor, hlc, ...rest } as Op;
   return { op, lastUlid: id, lastHlc: hlc };
+}
+
+/**
+ * The HLC of the last edit to the intent's target field: its entry in `<user>/state/clock.json` of
+ * `files` (the combined view, keyed by data-dir path; the key located by core's `locate`, as the
+ * CLI's `set` does), or null when the field has none or the intent locates nowhere.
+ */
+export function fieldHlc(
+  intent: Record<string, unknown>,
+  files: Record<string, unknown>,
+  user: string,
+): string | null {
+  const where = locate(intent as unknown as Op);
+  if ('reason' in where) return null;
+  const clock = files[`${user}/state/clock.json`];
+  if (typeof clock !== 'object' || clock === null) return null;
+  const fields = (clock as Record<string, unknown>)['fields'];
+  if (typeof fields !== 'object' || fields === null) return null;
+  const key = `${where.file}#${where.pointer}`;
+  if (!Object.hasOwn(fields, key)) return null;
+  const entry = (fields as Record<string, unknown>)[key];
+  const hlc =
+    typeof entry === 'object' && entry !== null
+      ? (entry as Record<string, unknown>)['hlc']
+      : undefined;
+  return typeof hlc === 'string' ? hlc : null;
 }
 
 /** `<user>/ops/<device>/<yyyy-mm>.jsonl`, or `…/<yyyy-mm>.<part>.jsonl` for part ≥ 1 (UTC month). */
@@ -88,6 +124,18 @@ function toBundleView(view: unknown): BundleView {
         ? q.filter((x): x is string => typeof x === 'string')
         : [];
   return { foldedThrough: through, quarantine };
+}
+
+/**
+ * Whether a fetched bundle may replace the stored one (compare-and-swap): only while the stored
+ * bundle's ETag is still the one the fetch was sent with (`If-None-Match`; null for none), so a
+ * tab whose fetch raced another's never puts an older bundle back over a newer one.
+ */
+export function swapAllowed(
+  stored: { etag: string | null } | undefined,
+  sentEtag: string | null,
+): boolean {
+  return (stored?.etag ?? null) === sentEtag;
 }
 
 /** The records that stay: core's `isRetired` drops the rest (C7-09; design:D124). */

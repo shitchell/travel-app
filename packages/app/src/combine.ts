@@ -31,6 +31,19 @@ export interface CombinedView {
   diagnostics: FoldDiagnostics;
 }
 
+/**
+ * The outbox ops the view folds: every record but a delivered one CI quarantined, which is left
+ * out of the local fold (DESIGN §13.1).
+ */
+export function outboxOps(
+  records: readonly { op: Op; delivered: boolean }[],
+  bundle: Bundle,
+  user: string,
+): Op[] {
+  const held = new Set(Object.keys(bundle.overlays[user]?.quarantine.ops ?? {}));
+  return records.filter((r) => !(r.delivered && held.has(r.op.id))).map((r) => r.op);
+}
+
 /** The view: `fold(bundle tables, bundle clock, bundle tail ops ∪ local outbox)`. */
 export function combineView(input: CombineInput): CombinedView {
   const { bundle, user, outbox, device, nowMs } = input;

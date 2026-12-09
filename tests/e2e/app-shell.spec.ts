@@ -14,6 +14,8 @@ import {
   type AppServer,
   type AppSession,
   type OutboxRecord,
+  OWNER,
+  REPO,
   TRIP,
   TRIP_DATES,
   TRIP_NAME,
@@ -26,9 +28,13 @@ import {
   ready,
   resolvedTrip,
   startApp,
+  flushLock,
+  holdFlushLock,
+  syncTags,
   tickIntent,
   utcMonth,
   watchMock,
+  watchSends,
 } from './support/app.js';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -111,11 +117,15 @@ test.describe('app shell', () => {
       const putsBefore = a.puts().length;
       const mock = watchMock(s.context);
       let requestsBefore = 0;
+      let servedBefore = 0;
       try {
         await s.offline();
         requestsBefore = a.requests().length;
+        servedBefore = a.served().length;
         await s.page.reload();
         await ready(s.page);
+        // The worker answered the reload: it controls the page.
+        expect(await s.page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
         const screen = await s.screen();
         expect(screen).toContain(TRIP_NAME);
         expect(screen).toContain('Trips');
@@ -125,6 +135,8 @@ test.describe('app shell', () => {
         expect(mock.count()).toBe(0);
         // The server's own record: no request reached `/gh/` while offline.
         expect(a.requests().slice(requestsBefore)).toEqual([]);
+        // Nor any request at all, shell files included: the precache served the reload.
+        expect(a.served().slice(servedBefore)).toEqual([]);
         expect(a.puts().length).toBe(putsBefore);
       } finally {
         mock.stop();
@@ -141,8 +153,10 @@ test.describe('app shell', () => {
     const a = started();
     shared = await openApp(browser, a);
     const s = shared;
+    await s.context.grantPermissions(['background-sync']);
     await pair(s, a);
     const putsBefore = a.puts().length;
+    const attempts = watchSends(s.context);
 
     await s.offline();
     const op = await enqueue(s.page, tickIntent('task-a'));
@@ -160,13 +174,35 @@ test.describe('app shell', () => {
     expect(a.puts().length).toBe(putsBefore);
     expect(await outbox(s.page)).toEqual([{ op, delivered: false }]);
 
+    // Background Sync took the op: its tag is registered, so the page's `online` fallback is not
+    // what will send it.
+    expect(await syncTags(s.page)).toContain('outbox');
+    // Every request to the mock tried so far came from the service worker, and none got through.
+    expect(attempts.list().every((p) => p.fromWorker && p.outcome !== 'finished')).toBe(true);
+
+    // Back online, Chromium dispatches the pending sync by itself (Background Sync honors the
+    // emulated network): the worker's PUT lands with no fireSync and no page flush.
     await s.online();
-    await s.fireSync('outbox');
     await expect.poll(() => a.puts().length, { timeout: 30_000 }).toBe(putsBefore + 1);
     const month = utcMonth();
     const put = a.puts()[putsBefore];
     const path = `${USER}/ops/${self}/${month}.jsonl`;
     expect(put).toEqual({ path, branch: 'main' });
+    // The PUT that landed was the service worker's: no page sent one.
+    await expect
+      .poll(() => attempts.list().filter((p) => p.method === 'PUT' && p.outcome === 'finished'), {
+        timeout: 10_000,
+      })
+      .toEqual([
+        {
+          method: 'PUT',
+          path: `/gh/repos/${OWNER}/${REPO}/contents/${path}`,
+          fromWorker: true,
+          outcome: 'finished',
+        },
+      ]);
+    expect(attempts.list().some((p) => !p.fromWorker)).toBe(false);
+    attempts.stop();
 
     const text = a.mock.file('main', path)?.text ?? '';
     expect(text.endsWith('\n')).toBe(true);
@@ -174,7 +210,30 @@ test.describe('app shell', () => {
     expect(JSON.parse(lines.at(-1) ?? 'null')).toEqual(op);
 
     await expect.poll(() => outbox(s.page), { timeout: 10_000 }).toEqual([{ op, delivered: true }]);
-    // Exactly one PUT: a second flush finds nothing left to send.
+    // Delivered, no sync is left pending.
+    expect(await syncTags(s.page)).toEqual([]);
+
+    // fireSync itself runs the worker's sync handler. With the page holding the flush lock, the
+    // handler's flush shows up waiting for it, from a client other than the page: the worker.
+    // Nothing is pending, so Chromium dispatches no sync of its own: the one waiter is fireSync's.
+    // (Offline, CDP's dispatchSyncEvent runs no handler: Chromium requires the network for it.)
+    const lock = await holdFlushLock(s.page);
+    const before = await flushLock(s.page);
+    expect(before.held).toHaveLength(1);
+    expect(before.waiting).toEqual([]);
+    await s.fireSync('outbox');
+    await expect
+      .poll(async () => (await flushLock(s.page)).waiting.length, { timeout: 10_000 })
+      .toBe(1);
+    const during = await flushLock(s.page);
+    expect(during.held).toEqual(before.held);
+    expect(during.waiting[0]).not.toBe(before.held[0]);
+    await lock.release();
+    await expect
+      .poll(async () => (await flushLock(s.page)).waiting, { timeout: 10_000 })
+      .toEqual([]);
+
+    // Exactly one PUT: that second flush found nothing left to send.
     await s.page.waitForTimeout(1500);
     expect(a.puts().length).toBe(putsBefore + 1);
     flushed = op;
@@ -210,6 +269,29 @@ test.describe('app shell', () => {
     await expect(items.first()).toContainText(TRIP_NAME);
   });
 
+  test("a slow clock: the new device's edit is stamped past the field's last edit in the bundle", async () => {
+    const s = shared;
+    const op = flushed;
+    if (s === undefined || op === undefined) throw new Error('the flush journey did not run');
+    // The reinstalled device has no HLC of its own; the bundle's clock has the old device's edit
+    // of task-a. Its own clock an hour slow, offline so the op stays here.
+    const earlier = String(op['hlc']);
+    await s.offline();
+    const slow = Date.parse(earlier.slice(0, earlier.indexOf('/'))) - 3_600_000;
+    await s.context.clock.setFixedTime(slow);
+    await s.page.reload();
+    await ready(s.page);
+    expect(await s.page.evaluate(() => Date.now())).toBe(slow);
+
+    const next = await enqueue(s.page, tickIntent('task-a', false));
+    expect(next['dev']).not.toBe(op['dev']);
+    // HLCs are `<ISO time>/<counter>/<device>`: fixed width up to the device, so they sort as text.
+    expect(String(next['hlc']) > earlier).toBe(true);
+    expect((await resolvedTrip(s.page, TRIP)).ticks).toEqual({
+      task: { 'task-a': { _: { _: { done: false } } } },
+    });
+  });
+
   test('export: a click on "Export outbox" saves every unsynced op, read back as JSON', async ({
     browser,
   }) => {
@@ -237,6 +319,54 @@ test.describe('app shell', () => {
       expect(a.puts().length).toBe(putsBefore);
     } finally {
       await s.close();
+    }
+  });
+
+  test('no Background Sync: online, the page flushes an op at once; one left undelivered goes on the next start, once online', async ({
+    browser,
+  }) => {
+    // Its own server: these PUTs must not reach the bundle the serial journeys fold.
+    const own = await startApp();
+    const s = await openApp(browser, own);
+    const attempts = watchSends(s.context);
+    try {
+      // A browser without Background Sync: requestSync answers 'unsupported'.
+      await s.context.addInitScript(() => {
+        Reflect.deleteProperty(window, 'SyncManager');
+      });
+      await pair(s, own);
+      expect(await s.page.evaluate(() => 'SyncManager' in window)).toBe(false);
+      const putsBefore = own.puts().length;
+
+      // Online: no `online` event will come, so the page flushes at once.
+      const first = await enqueue(s.page, tickIntent('task-a'));
+      await expect
+        .poll(() => outbox(s.page), { timeout: 10_000 })
+        .toEqual([{ op: first, delivered: true }]);
+      expect(own.puts().length).toBe(putsBefore + 1);
+      // The page sent it (no worker sync); a GET for the op file's sha may precede the PUT.
+      const puts = attempts.list().filter((p) => p.method === 'PUT');
+      expect(puts.map((p) => [p.fromWorker, p.outcome])).toEqual([[false, 'finished']]);
+
+      // Offline: kept. A reload loses whatever the page held in memory; the start sequence sees
+      // the undelivered op and flushes it on the next `online`.
+      await s.offline();
+      const second = await enqueue(s.page, tickIntent('task-b'));
+      await s.page.reload();
+      await ready(s.page);
+      expect(own.puts().length).toBe(putsBefore + 1);
+      await s.online();
+      await expect
+        .poll(() => outbox(s.page), { timeout: 10_000 })
+        .toEqual([
+          { op: first, delivered: true },
+          { op: second, delivered: true },
+        ]);
+      expect(own.puts().length).toBe(putsBefore + 2);
+    } finally {
+      attempts.stop();
+      await s.close();
+      await own.close();
     }
   });
 });

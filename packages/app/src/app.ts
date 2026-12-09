@@ -6,7 +6,7 @@
  */
 import type { Op } from '@trip/core';
 import { checkBundle } from './bundle-check.js';
-import { combineView } from './combine.js';
+import { combineView, outboxOps } from './combine.js';
 import { getKv, getStoredBundle, outboxRecords, setKv } from './db.js';
 import { exportOutbox } from './export.js';
 import { SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
@@ -54,15 +54,10 @@ async function currentView(): Promise<CurrentView> {
   const stored = await getStoredBundle();
   if (stored === undefined) return { kind: 'no-data' };
   const device = await getKv('device');
-  const held = new Set(Object.keys(stored.bundle.overlays[src.user]?.quarantine.ops ?? {}));
-  // A delivered op CI quarantined is left out of the local fold (DESIGN §13.1).
-  const ops = (await outboxRecords())
-    .filter((r) => !(r.delivered && held.has(r.op.id)))
-    .map((r) => r.op);
   const view = combineView({
     bundle: stored.bundle,
     user: src.user,
-    outbox: ops,
+    outbox: outboxOps(await outboxRecords(), stored.bundle, src.user),
     device: typeof device === 'string' ? device : '',
     nowMs: Date.now(),
   });
@@ -88,16 +83,20 @@ async function shellView(): Promise<ShellView> {
   return { paired: true, trips: tripRows(v.loaded.collections) };
 }
 
-/** Fetches the bundle and swaps it in when it passes the boundary check (C11-04). */
-async function refreshBundle(device: string): Promise<void> {
+/**
+ * Fetches the bundle and swaps it in when it passes the boundary check (C11-04). With `fresh` (the
+ * stored bundle would not paint) the fetch sends no ETag, so a 304 can't keep the broken one.
+ */
+async function refreshBundle(device: string, fresh = false): Promise<void> {
   const src = toSource(await getKv('source'));
   if (src === null) return;
   const token = await getKv('token');
   const stored = await getStoredBundle();
+  const sentEtag = stored?.etag ?? null;
   const res = await fetchBundle(
     src,
     typeof token === 'string' ? token : null,
-    stored?.etag ?? null,
+    fresh ? null : sentEtag,
   );
   if (res.kind === 'unauthorized') {
     await setKv('authFailed', true);
@@ -107,7 +106,8 @@ async function refreshBundle(device: string): Promise<void> {
   const checked = await checkBundle(res.value);
   // A bad bundle leaves the old one and its ETag in place.
   if (!checked.ok) return;
-  await swapBundle(checked.bundle, res.etag, src.user, device);
+  // Compare-and-swap against the ETag read above: a tab that swapped first wins.
+  await swapBundle(checked.bundle, res.etag, src.user, device, sentEtag);
 }
 
 function download(fileName: string, text: string): void {
@@ -146,6 +146,36 @@ export function startShell(root: HTMLElement): Shell {
     render(root, await shellView(), onExport);
   };
 
+  // Where Background Sync is unavailable (no SyncManager, no active worker within the timeout, or
+  // `register` refused): flush now when online, else on the next `online`; a failed flush waits
+  // for the next `online` too (C11-06).
+  let flushOnOnline = false;
+  const flushNowOrOnline = (): void => {
+    if (!navigator.onLine) {
+      flushOnOnline = true;
+      return;
+    }
+    void flush().catch(() => {
+      flushOnOnline = true;
+    });
+  };
+  window.addEventListener('online', () => {
+    if (!flushOnOnline) return;
+    flushOnOnline = false;
+    flushNowOrOnline();
+  });
+  /** One-off Background Sync for the outbox, or the fallback above. */
+  const requestFlush = async (): Promise<void> => {
+    if ((await background.requestSync(SYNC_TAG)) === 'unsupported') flushNowOrOnline();
+  };
+  /**
+   * Asks for a flush when any op is undelivered: at start and after pairing changes, so ops a
+   * dropped sync registration left behind (capped retries, a 401 until re-pairing) still go.
+   */
+  const flushPending = async (): Promise<void> => {
+    if ((await outboxRecords()).some((r) => !r.delivered)) await requestFlush();
+  };
+
   const started = (async () => {
     const device = await ensureDevice();
     // Again on every start (DESIGN §10): a tab gets false, the installed app true.
@@ -153,25 +183,25 @@ export function startShell(root: HTMLElement): Shell {
       .persist()
       .then((persisted) => setKv('persisted', persisted))
       .catch(() => undefined);
-    await paint();
-    await refreshBundle(device);
-    await paint();
+    try {
+      // A stored bundle that won't paint must not stop the refresh that can replace it.
+      const painted = await paint().then(
+        () => true,
+        () => false,
+      );
+      await refreshBundle(device, !painted);
+      await paint();
+    } finally {
+      void flushPending().catch(() => undefined);
+    }
   })();
   const ready = started.catch(() => undefined);
-
-  let flushOnOnline = false;
-  window.addEventListener('online', () => {
-    if (!flushOnOnline) return;
-    flushOnOnline = false;
-    void flush().catch(() => {
-      flushOnOnline = true;
-    });
-  });
 
   return {
     token: {
       async set(value: string): Promise<void> {
         await setKv('token', value);
+        void flushPending().catch(() => undefined);
       },
       async get(): Promise<string | null> {
         const value = await getKv('token');
@@ -183,6 +213,7 @@ export function startShell(root: HTMLElement): Shell {
         const value = toSource(src);
         if (value === null) throw new Error('a github source needs owner, repo and user');
         await setKv('source', value);
+        void flushPending().catch(() => undefined);
       },
       get: () => getKv('source'),
     },
@@ -190,8 +221,8 @@ export function startShell(root: HTMLElement): Shell {
       async enqueue(intent: unknown): Promise<Op> {
         await ready;
         const op = await enqueue(intent);
-        // One-off Background Sync; where it is absent, a flush on the next `online` (C11-06).
-        if ((await background.requestSync(SYNC_TAG)) === 'unsupported') flushOnOnline = true;
+        // One-off Background Sync; where it is absent, a flush now or on the next `online`.
+        await requestFlush();
         await paint();
         return op;
       },

@@ -11,7 +11,8 @@ export interface StoragePlatform {
 export interface BackgroundWork {
   /**
    * Registers a one-off Background Sync for `tag`: `'registered'`, or `'unsupported'` where
-   * `SyncManager` or a service worker is absent (the caller then flushes on the next `online`).
+   * `SyncManager` or an active service worker is absent, or `register` throws (the caller then
+   * flushes at once when online, else on the next `online`).
    */
   requestSync(tag: string): Promise<'registered' | 'unsupported'>;
 }

@@ -9,7 +9,8 @@
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { devices } from '@playwright/test';
+import type { Browser, BrowserContext, Page, Request } from '@playwright/test';
 import * as drive from '../../../packages/trip-drive/src/index.js';
 import { openSession, type Session } from './drive.js';
 import {
@@ -40,6 +41,8 @@ export interface ServedApp {
   puts(): { path: string; branch: string }[];
   /** Every request the server answered under `/gh/`, in order (page and service worker alike). */
   requests(): { method: string; path: string }[];
+  /** Every request the server answered at all, any path, in order. */
+  served(): { method: string; path: string }[];
   close(): Promise<void>;
 }
 
@@ -73,6 +76,7 @@ export async function startApp(opts: { bundle?: boolean } = {}): Promise<AppServ
     mock: served.mock,
     puts: () => served.puts(),
     requests: () => served.requests(),
+    served: () => served.served(),
     close: () => served.close(),
     mainPaths,
     async fold() {
@@ -91,8 +95,21 @@ export interface AppSession extends Session {
   fireSync(tag?: string, opts?: { lastChance?: boolean }): Promise<void>;
 }
 
+/**
+ * Opens the app in a persistent (on-the-record) context of its own: Chromium disables Background
+ * Sync in off-the-record contexts, which is what `browser.newContext()` makes (`register` rejects
+ * "Background Sync is disabled"), so there the app could only ever take its page fallback. The
+ * context's own temporary profile goes when the session closes.
+ */
 export async function openApp(browser: Browser, app: AppServer): Promise<AppSession> {
-  const session = await openSession({ browser, baseURL: app.url });
+  const { viewport, userAgent, deviceScaleFactor } = devices['Desktop Chrome'];
+  const context = await browser
+    .browserType()
+    .launchPersistentContext('', { channel: 'chromium', viewport, userAgent, deviceScaleFactor });
+  // `openSession` opens its page in `browser.newContext()`: handed this context instead.
+  const onTheRecord = { newContext: () => Promise.resolve(context) } as unknown as Browser;
+  for (const page of context.pages()) await page.close();
+  const session = await openSession({ browser: onTheRecord, baseURL: app.url });
   const fireSync = (session as Partial<AppSession>).fireSync;
   if (typeof fireSync !== 'function') {
     await session.close();
@@ -211,6 +228,108 @@ export function watchMock(context: BrowserContext): { count(): number; stop(): v
       context.off('requestfinished', onFinished);
     },
   };
+}
+
+/** A request to the mock as the browser made it: who sent it, and how it settled. */
+export interface MockAttempt {
+  method: string;
+  path: string;
+  /** Sent by the service worker (Playwright's `request.serviceWorker()`), not a page. */
+  fromWorker: boolean;
+  /** 'finished': a response came back; 'failed': none did (e.g. offline). */
+  outcome: 'pending' | 'finished' | 'failed';
+}
+
+/**
+ * Records every request to the mock (`/gh/`) the context's pages and service workers send, from
+ * now on, with its method, sender and outcome; a request that fails offline is recorded too.
+ */
+export function watchSends(context: BrowserContext): { list(): MockAttempt[]; stop(): void } {
+  const seen = new Map<Request, MockAttempt>();
+  const onRequest = (req: Request): void => {
+    const path = decodeURIComponent(new URL(req.url()).pathname);
+    if (!path.startsWith('/gh/')) return;
+    seen.set(req, {
+      method: req.method(),
+      path,
+      fromWorker: req.serviceWorker() !== null,
+      outcome: 'pending',
+    });
+  };
+  const settle =
+    (outcome: MockAttempt['outcome']) =>
+    (req: Request): void => {
+      const attempt = seen.get(req);
+      if (attempt !== undefined) attempt.outcome = outcome;
+    };
+  const onFinished = settle('finished');
+  const onFailed = settle('failed');
+  context.on('request', onRequest);
+  context.on('requestfinished', onFinished);
+  context.on('requestfailed', onFailed);
+  return {
+    list: () => [...seen.values()].map((a) => ({ ...a })),
+    stop: () => {
+      context.off('request', onRequest);
+      context.off('requestfinished', onFinished);
+      context.off('requestfailed', onFailed);
+    },
+  };
+}
+
+/** The Web Lock every flush runs under, page and service worker alike (`outbox.ts`). */
+export const FLUSH_LOCK = 'trip-outbox-flush';
+
+interface LockWindow {
+  __releaseFlushLock?: () => void;
+}
+
+/**
+ * Takes the flush lock in the page and holds it until `release()`: a flush started meanwhile, by
+ * the page or the service worker, waits for it, so it shows in `flushWaiters` before it can send.
+ */
+export async function holdFlushLock(page: Page): Promise<{ release(): Promise<void> }> {
+  await page.evaluate(
+    (name) =>
+      new Promise<void>((held) => {
+        void navigator.locks.request(name, () => {
+          held();
+          return new Promise<void>((release) => {
+            (window as unknown as LockWindow).__releaseFlushLock = release;
+          });
+        });
+      }),
+    FLUSH_LOCK,
+  );
+  return {
+    release: () =>
+      page.evaluate(() => {
+        (window as unknown as LockWindow).__releaseFlushLock?.();
+      }),
+  };
+}
+
+/**
+ * The flush lock as the page sees it: the client ids holding it and waiting for it (any client of
+ * the origin, the service worker included), and the page's own client id.
+ */
+export function flushLock(page: Page): Promise<{ held: string[]; waiting: string[] }> {
+  return page.evaluate(async (name) => {
+    const q = await navigator.locks.query();
+    const ids = (list: LockInfo[] | undefined): string[] =>
+      (list ?? []).filter((l) => l.name === name).map((l) => l.clientId ?? '');
+    return { held: ids(q.held), waiting: ids(q.pending) };
+  }, FLUSH_LOCK);
+}
+
+/** The one-off Background Sync tags registered and not yet fired, as the page sees them. */
+export function syncTags(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    const reg = (await navigator.serviceWorker.ready) as ServiceWorkerRegistration & {
+      sync?: { getTags(): Promise<string[]> };
+    };
+    return reg.sync === undefined ? [] : reg.sync.getTags();
+  });
 }
 
 /** The UTC month (`yyyy-mm`) of now, as the flush names its op file (C11-06). */

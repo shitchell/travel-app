@@ -27,6 +27,7 @@ interface Served {
     file(branch: string, path: string): { text: string; sha: string } | undefined;
   };
   puts(): { path: string; branch: string }[];
+  served(): { method: string; path: string }[];
   close(): Promise<void>;
 }
 
@@ -89,6 +90,23 @@ describe('serveApp: the static test build (C11-03)', () => {
     const s = await start();
     const res = await fetch(at(s, '/ping'));
     expect(res.status).toBe(200);
+  });
+
+  it('served() records every request it answers, files, /ping, /gh/ and 404s, in order', async () => {
+    const s = await start();
+    expect(s.served()).toEqual([]);
+    await fetch(at(s, '/'));
+    await fetch(at(s, '/assets/main.js'));
+    await fetch(at(s, '/ping'));
+    await fetch(at(s, '/no-such-file.js'));
+    await fetch(contents(s, 'x.json'), { method: 'HEAD' });
+    expect(s.served()).toEqual([
+      { method: 'GET', path: '/' },
+      { method: 'GET', path: '/assets/main.js' },
+      { method: 'GET', path: '/ping' },
+      { method: 'GET', path: '/no-such-file.js' },
+      { method: 'HEAD', path: `/gh/repos/${OWNER}/${REPO}/contents/x.json` },
+    ]);
   });
 
   it('close() stops the server', async () => {

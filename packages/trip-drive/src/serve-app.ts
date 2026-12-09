@@ -3,7 +3,8 @@
  * GitHub mock, same origin, so the app reaches the mock with no CORS, in the journeys and through
  * one `adb reverse` port on the emulator. `/gh/**` goes through the mock's msw handlers; every
  * request answered there is recorded (`requests()`), and every PUT the mock answered 2xx
- * (`puts()`), so a test can show what reached the mock, page and service worker alike.
+ * (`puts()`), so a test can show what reached the mock, page and service worker alike; `served()`
+ * records every request the server answered at all.
  */
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -50,6 +51,8 @@ export interface ServedApp {
   puts(): { path: string; branch: string }[];
   /** Every request answered under `/gh/`, in order. */
   requests(): { method: string; path: string }[];
+  /** Every request the server answered, any path (files, `/ping`, `/gh/`, 404s), in order. */
+  served(): { method: string; path: string }[];
   close(): Promise<void>;
 }
 
@@ -78,6 +81,7 @@ export async function serveApp(opts: ServeAppOptions): Promise<ServedApp> {
   const base = new URL('http://127.0.0.1/');
   const puts: { path: string; branch: string }[] = [];
   const requests: { method: string; path: string }[] = [];
+  const served: { method: string; path: string }[] = [];
   // The mock's routes name a fixed internal origin; each request is re-addressed to it, so the
   // mock answers whatever host the client used (`localhost` through `adb reverse`, or 127.0.0.1).
   const mockOrigin = new URL('http://127.0.0.1/');
@@ -137,6 +141,7 @@ export async function serveApp(opts: ServeAppOptions): Promise<ServedApp> {
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', base);
+    served.push({ method: req.method ?? 'GET', path: url.pathname });
     const done = (): Promise<void> => {
       if (url.pathname === '/ping') {
         res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' });
@@ -166,6 +171,7 @@ export async function serveApp(opts: ServeAppOptions): Promise<ServedApp> {
     mock,
     puts: () => puts.map((p) => ({ ...p })),
     requests: () => requests.map((r) => ({ ...r })),
+    served: () => served.map((r) => ({ ...r })),
     close: () =>
       (closed ??= new Promise<void>((ok, fail) => {
         server.close((err) => {

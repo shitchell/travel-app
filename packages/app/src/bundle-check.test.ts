@@ -8,7 +8,7 @@
  * `load` succeeds on its files. Good bundles here are assembled by core from a synthetic data dir.
  */
 import { describe, expect, it } from 'vitest';
-import { assembleBundle } from '@trip/core';
+import { assembleBundle, bundleVersion } from '@trip/core';
 import type { Bundle } from '@trip/core';
 import { checkBundle } from './bundle-check.js';
 
@@ -143,6 +143,55 @@ describe('checkBundle: version mismatch, a tampered bundle (C11-04, C10-02)', ()
     };
     await reasonFor({ ...bundle, overlays: { ...bundle.overlays, '~demo': { ...demo, tail } } });
   });
+});
+
+describe('checkBundle: a malformed overlay, hash-consistent (C11-04)', () => {
+  /** The good bundle with `~demo`'s overlay changed by `edit`, its version computed again. */
+  function reshaped(edit: (overlay: Record<string, unknown>) => Record<string, unknown>): Bundle {
+    const { bundle } = assembled();
+    const demo = bundle.overlays['~demo'] as unknown as Record<string, unknown> | undefined;
+    if (demo === undefined) throw new Error('the fixture has a ~demo overlay');
+    const next = {
+      ...bundle,
+      overlays: { ...bundle.overlays, '~demo': edit({ ...demo }) },
+    } as unknown as Bundle;
+    return { ...next, version: bundleVersion(next) };
+  }
+  const OP_FILE = '~demo/ops/01JC000000000000000000DA01/2026-11.jsonl';
+
+  it('accepts a well-formed tail, re-hashed (the shape check passes good overlays)', async () => {
+    const res = await check(
+      reshaped((o) => ({ ...o, tail: { [OP_FILE]: { from: 2, lines: [] } } })),
+    );
+    expect(res.ok).toBe(true);
+  });
+
+  const BAD: [string, (o: Record<string, unknown>) => Record<string, unknown>][] = [
+    ['a tail entry with no lines', (o) => ({ ...o, tail: { [OP_FILE]: { from: 0 } } })],
+    [
+      'a tail entry whose lines are not strings',
+      (o) => ({ ...o, tail: { [OP_FILE]: { from: 0, lines: [1] } } }),
+    ],
+    [
+      'a tail entry with a negative from',
+      (o) => ({ ...o, tail: { [OP_FILE]: { from: -1, lines: [] } } }),
+    ],
+    [
+      'a tail entry with a fractional from',
+      (o) => ({ ...o, tail: { [OP_FILE]: { from: 1.5, lines: [] } } }),
+    ],
+    ['a tail that is not an object', (o) => ({ ...o, tail: [] })],
+    ['foldedThrough with a non-string id', (o) => ({ ...o, foldedThrough: { dev: 1 } })],
+    ['a quarantine with no ops', (o) => ({ ...o, quarantine: { lines: {} } })],
+    ['a quarantine with no lines', (o) => ({ ...o, quarantine: { ops: {} } })],
+    ['an overlay that is not an object', () => [] as unknown as Record<string, unknown>],
+  ];
+  for (const [name, edit] of BAD) {
+    it(`rejects ${name}`, async () => {
+      const reason = await reasonFor(reshaped(edit));
+      expect(reason).toMatch(/^overlay/);
+    });
+  }
 });
 
 describe('checkBundle: load failure (C11-04)', () => {
