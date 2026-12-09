@@ -23,7 +23,7 @@
  */
 import Ajv2020 from 'ajv/dist/2020.js';
 import type { ValidateFunction } from 'ajv/dist/2020.js';
-import { FORMATS } from './formats.js';
+import { FORMAT_NAMES } from './formats.js';
 import { REGISTERED_X_KEYWORDS, X_KEYWORD_RULES } from './keywords.js';
 
 export interface DialectFinding {
@@ -106,7 +106,6 @@ const META_SCHEMA = 'https://json-schema.org/draft/2020-12/schema';
 const ALLOWED_REF = /^(#.*|urn:trip:schema:[a-z][a-z0-9-]*(#.*)?)$/s;
 
 const REGISTERED = new Set(REGISTERED_X_KEYWORDS);
-const FORMAT_NAMES = Object.keys(FORMATS);
 
 interface Checks {
   meta: ValidateFunction;
@@ -221,7 +220,7 @@ function walk(node: unknown, path: string, out: DialectFinding[]): void {
         out.push({ path: at, message: `$schema ${JSON.stringify(value)} must be ${META_SCHEMA}` });
       }
     } else if (keyword === 'format') {
-      if (typeof value !== 'string' || !FORMAT_NAMES.includes(value)) {
+      if (typeof value !== 'string' || !(FORMAT_NAMES as readonly string[]).includes(value)) {
         out.push({
           path: at,
           message: `format ${JSON.stringify(value)} is not one of ${FORMAT_NAMES.join(', ')}`,

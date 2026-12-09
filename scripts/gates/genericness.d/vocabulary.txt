@@ -115,6 +115,7 @@ endpoint
 endpoints
 english
 env
+equiv
 esac
 esbuild
 esc
@@ -130,6 +131,7 @@ extensible
 fallback
 fallbacks
 fallthrough
+favicon
 fbfc
 fff
 filtrex
@@ -235,7 +237,9 @@ org
 osm
 otf
 outbox
+outfile
 overridable
+pageerror
 paracord
 param
 params
@@ -309,6 +313,7 @@ shas
 shortcodes
 slurpfile
 sortable
+sourcefile
 src
 sri
 ssh

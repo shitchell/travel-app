@@ -1,0 +1,20 @@
+<!doctype html>
+<!--
+  C1's fixed CSP-strict test page (BUILD 6 deferred table, Ajv row; residue R3-13; design:D87):
+  DESIGN 10's policy with no hosts, delivered as a <meta> only (the test serves no CSP header).
+  C16 re-points the test at the generated CSP; until then this policy is fixed.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; connect-src 'self'"
+    />
+    <title>CSP strict</title>
+    <script type="module" src="/csp-strict.js"></script>
+  </head>
+  <body>
+    <main aria-label="csp strict"></main>
+  </body>
+</html>

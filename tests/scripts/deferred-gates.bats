@@ -2,6 +2,7 @@
 # The deferred gates (BUILD 6 deferred table): one script each, a no-op in ci-checks until its
 # flag in .ai/gates-active.json is on. Each must fail closed, naming its trigger chunk, when its
 # subject doesn't exist yet, so a flag flipped on early turns ci-checks red instead of passing.
+# ajv-build is real now (C1): tests/scripts/ajv-build.bats.
 
 bats_require_minimum_version 1.5.0
 
@@ -35,10 +36,6 @@ placeholder_fails_closed() {
     echo "stderr: $stderr"
     [ "$status" -eq 1 ]
     [[ $stderr == *"$1: not built yet: "*"$2"*" builds its subject and fills in this script (BUILD §6 deferred table)"* ]]
-}
-
-@test "ajv-build: exists, is executable, fails closed naming C1" {
-    placeholder_fails_closed ajv-build C1
 }
 
 @test "a11y: exists, is executable, fails closed naming C12" {

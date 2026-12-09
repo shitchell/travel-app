@@ -1,5 +1,7 @@
 packages:
   - packages/*
 # lefthook's install script would run `lefthook install`; hooks are installed deliberately instead.
+# esbuild's only checks the platform binary, which its optional @esbuild/<platform> package supplies.
 allowBuilds:
+  esbuild: false
   lefthook: false

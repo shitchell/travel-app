@@ -265,7 +265,9 @@ of a denied command. Prefer one command per call; `git -C <dir>` over `cd <dir> 
 repos; no `for`/`while` loops, `$var` or `$?` (the permission system can't check them, so it
 refuses them); and no `mktemp` or interpreters (no allow rule, on purpose). Run scripts as
 `cd <your worktree> && scripts/…`; only `scripts/gates/ci-checks` and `validate-report.mjs` are
-allowed by absolute worktree path.
+allowed by absolute worktree path. A new dependency is added from your worktree with
+`cd <your worktree> && pnpm --filter <package> add <name>@<version>` (or `pnpm add -w …` for the
+root); `.npmrc` pins it exact, and the lockfile change lands in your commit.
 _Caught by:_ the driver's stop conditions (BUILD §3.1) and its `.ai/driver-denials.md` log.
 
 **I need to open an interactive session while the driver runs.**

@@ -1,10 +1,15 @@
 import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
  * The browser e2e tier (`pnpm test:e2e`, BUILD 5.6; wired by C0). The web server builds and serves
  * C0's blank fixture page (residue R4-17), from this checkout's own build.
+ *
+ * The same command builds what the CSP-strict page test serves (residue R3-13): `@trip/core`'s
+ * `dist/validators.js`, and the page's control bundled by esbuild (`@trip/core` owns esbuild) to
+ * the gitignored `tests/e2e/fixtures/csp-strict/dist/control.js`.
  *
  * The port is derived from this checkout's path, so worktrees running the tier side by side don't
  * share one server. One worker: some specs rebuild the packages the others load.
@@ -13,6 +18,9 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const port = 20_000 + (createHash('sha256').update(root).digest().readUInt16BE(0) % 10_000);
 const baseURL = new URL('http://127.0.0.1/');
 baseURL.port = String(port);
+const cspFixture = join(root, 'tests', 'e2e', 'fixtures', 'csp-strict');
+const cspControl = JSON.stringify(join(cspFixture, 'control-entry.js'));
+const cspControlOut = JSON.stringify(join(cspFixture, 'dist', 'control.js'));
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -24,7 +32,11 @@ export default defineConfig({
   use: { baseURL: baseURL.href },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: `pnpm --filter "@trip/trip-drive..." run build && node packages/trip-drive/bin/trip-drive.js serve-blank --port ${String(port)}`,
+    command: [
+      'pnpm --filter "@trip/trip-drive..." --filter @trip/core run build',
+      `pnpm --filter @trip/core exec esbuild ${cspControl} --bundle --format=esm --platform=browser --log-level=warning --outfile=${cspControlOut}`,
+      `node packages/trip-drive/bin/trip-drive.js serve-blank --port ${String(port)}`,
+    ].join(' && '),
     url: new URL('/ping', baseURL).href,
     reuseExistingServer: false,
     timeout: 120_000,
