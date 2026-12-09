@@ -5,6 +5,9 @@ import tseslint from 'typescript-eslint';
 export default tseslint.config(
   {
     ignores: [
+      // Chunk worktrees are gitignored, but eslint's flat config doesn't read .gitignore: from the
+      // main checkout `eslint .` would lint every chunk's in-progress code.
+      '.claude/worktrees/**',
       '**/dist/**',
       '**/dist-test/**',
       'docs/**',
