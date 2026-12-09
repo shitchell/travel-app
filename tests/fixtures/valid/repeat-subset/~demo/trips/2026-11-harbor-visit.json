@@ -1,0 +1,22 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-11-harbor-visit": {
+    "name": "Harbor visit",
+    "start": "2026-11-06",
+    "end": "2026-11-12",
+    "legs": [{ "location": "example.harbor", "from": "2026-11-06", "to": "2026-11-12" }],
+    "tasks": [
+      { "template": "check.in" },
+      { "id": "water-plants", "text": "Water the plants", "repeat": "FREQ=DAILY" },
+      { "id": "walk", "text": "Walk", "repeat": "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH" },
+      { "id": "rinse", "text": "Rinse", "repeat": "FREQ=DAILY;BYHOUR=7,21;UNTIL=20261112" },
+      { "id": "stretch", "text": "Stretch", "repeat": "freq=daily;byhour=8;until=20261112T235959" },
+      {
+        "id": "journal",
+        "text": "Write the journal",
+        "where": ["example.harbor"],
+        "repeat": "FREQ=DAILY;BYHOUR=21;UNTIL=20261113T045959Z"
+      }
+    ]
+  }
+}

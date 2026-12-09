@@ -1,40 +1,61 @@
 /**
- * Generates `src/manifest.generated.ts` from the repo-root `defaults/manifest.json`, so the
- * built-in manifest is read at build time and core-plugins' `meta.manifest` needs no runtime file
- * read (DESIGN §10.1; residue C3-01). Run by the package's `build` before `tsc`; the generated
- * file is committed, and `manifest.test.ts` fails when it drifts from the JSON file. The JSON
- * text sits in a template literal, which the formatter leaves as it is.
+ * Generates `src/manifest.generated.ts` from the repo-root `defaults/manifest.json` and
+ * `src/tasks.generated.ts` from `defaults/tasks.json`, so the built-in manifest and Task templates
+ * are read at build time and core-plugins' `meta.manifest` and `meta.tasks` need no runtime file
+ * read (DESIGN §10.1; residue C3-01; test-results/c6/contract.md "Core API"). Run by the
+ * package's `build` before `tsc`; the generated files are committed, and `manifest.test.ts` and
+ * `tasks.test.ts` fail when they drift from the JSON files. The JSON text sits in a template
+ * literal, which the formatter leaves as it is.
  *
  *   node packages/core-plugins/scripts/gen-manifest.mjs [--check]
  *
- * `--check` writes nothing and exits 1 when the generated file is out of date.
+ * `--check` writes nothing and exits 1 when a generated file is out of date.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const source = fileURLToPath(new URL('../../../defaults/manifest.json', import.meta.url));
-const target = fileURLToPath(new URL('../src/manifest.generated.ts', import.meta.url));
+const path = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 
-const json = JSON.stringify(JSON.parse(readFileSync(source, 'utf8')), null, 2);
-const literal = json.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
-const text = `// Generated from defaults/manifest.json by scripts/gen-manifest.mjs; do not edit.
+function literal(source) {
+  const json = JSON.stringify(JSON.parse(readFileSync(source, 'utf8')), null, 2);
+  return json.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+}
+
+const outputs = [
+  {
+    target: path('../src/manifest.generated.ts'),
+    text: `// Generated from defaults/manifest.json by scripts/gen-manifest.mjs; do not edit.
 import type { BuiltinManifest } from './manifest-types.js';
 
 /** The built-in collection manifest (defaults/manifest.json), as read at build time. */
-export const manifest = JSON.parse(\`${literal}\`) as BuiltinManifest;
-`;
+export const manifest = JSON.parse(\`${literal(path('../../../defaults/manifest.json'))}\`) as BuiltinManifest;
+`,
+  },
+  {
+    target: path('../src/tasks.generated.ts'),
+    text: `// Generated from defaults/tasks.json by scripts/gen-manifest.mjs; do not edit.
+
+/** The built-in Task template file (defaults/tasks.json, with its $schema), as read at build time. */
+export const tasksFile = JSON.parse(\`${literal(path('../../../defaults/tasks.json'))}\`) as Record<string, unknown>;
+`,
+  },
+];
 
 if (process.argv.includes('--check')) {
-  let current;
-  try {
-    current = readFileSync(target, 'utf8');
-  } catch {
-    current = undefined;
+  let stale = false;
+  for (const { target, text } of outputs) {
+    let current;
+    try {
+      current = readFileSync(target, 'utf8');
+    } catch {
+      current = undefined;
+    }
+    if (current !== text) {
+      process.stderr.write(`${target} is out of date: run scripts/gen-manifest.mjs\n`);
+      stale = true;
+    }
   }
-  if (current !== text) {
-    process.stderr.write(`${target} is out of date: run scripts/gen-manifest.mjs\n`);
-    process.exit(1);
-  }
+  if (stale) process.exit(1);
 } else {
-  writeFileSync(target, text);
+  for (const { target, text } of outputs) writeFileSync(target, text);
 }

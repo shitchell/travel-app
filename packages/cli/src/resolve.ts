@@ -2,7 +2,11 @@
  * `trip resolve` before the resolver (plan v0.1 C3; residue C3-05, C3-07, C3-09, R4-21), and
  * the load the dangling-refs check of `trip validate` shares (C3-08).
  *
- *   trip resolve [--json] [--user ~name] [--seed N] [--at <iso>] <demo | data dir>
+ *   trip resolve [--json] [--explain] [--user ~name] [--seed N] [--at <iso>] [--tz <zone>]
+ *                <demo | data dir>
+ *
+ * Each trip is resolved by core's `resolveTrips` (plan v0.1 C6; residue C6-12, C6-13) with the
+ * built-in Task templates core-plugins carries (`meta.tasks`).
  *
  * A dataset is a map of path to content under the data dir: `travel.json` is the data manifest,
  * `catalog/…` is mounted at `/catalog` and `~<user>/…` at `/~<user>`; any other file with a
@@ -11,8 +15,24 @@
  * (`travel-app:P24`), under the built-in manifest core-plugins carries (`meta.manifest`).
  */
 import { statSync } from 'node:fs';
-import { findCelFindings, findDanglingRefs, load, memorySource, parserFor } from '@trip/core';
-import type { Finding, LoadResult, Mount, Refusal, SchemaFile } from '@trip/core';
+import {
+  findCelFindings,
+  findDanglingRefs,
+  findResolveFindings,
+  load,
+  memorySource,
+  parserFor,
+  resolveTrips,
+} from '@trip/core';
+import type {
+  Finding,
+  LoadResult,
+  Mount,
+  Refusal,
+  ResolvedTime,
+  ResolvedTrip,
+  SchemaFile,
+} from '@trip/core';
 import { meta } from '@trip/core-plugins';
 import { demoFiles } from './demo.js';
 import { readTree } from './files.js';
@@ -89,11 +109,14 @@ export async function loadDataset(data: Dataset, user: string | undefined): Prom
 /**
  * The load, refs and CEL findings for every overlay of the dataset (or the catalog alone), each
  * once (residue C3-08, C5-10). A refusal is one `load` error with code `newer-schema` (residue
- * C3-09). The CEL check's warnings (C5-11) are the only warnings.
+ * C3-09). Then the resolver's findings (`findResolveFindings` at `nowMs`, device zone `UTC` so
+ * the result doesn't depend on the machine; residue C6-08, C6-09, C6-13, C6-14). Warnings are the
+ * CEL check's (C5-11) and the resolver's.
  */
 export async function loadFindings(
   data: Dataset,
   schemas: SchemaFile[],
+  nowMs: number,
 ): Promise<{ errors: Finding[]; warnings: Finding[] }> {
   const users = data.overlays.size === 0 ? [undefined] : [...data.overlays.keys()].sort();
   const out: Finding[] = [];
@@ -116,6 +139,14 @@ export async function loadFindings(
       const cel = findCelFindings(res, schemas, res.manifest);
       for (const f of cel.errors) add(f);
       for (const f of cel.warnings) warn(f);
+      const resolved = findResolveFindings({
+        load: res,
+        nowMs,
+        deviceZone: 'UTC',
+        builtinTasks: meta.tasks,
+      });
+      for (const f of resolved.errors) add(f);
+      for (const f of resolved.warnings) warn(f);
     } else if (res.refusal !== undefined) {
       add({
         check: 'load',
@@ -136,6 +167,10 @@ export interface ResolveOptions {
   user: string | undefined;
   seed: number;
   atMs: number;
+  /** `--tz`: the device zone the resolver evaluates in (residue C6-13). */
+  tz: string;
+  /** `--explain`: keep each trip's `explain` record (design:D73; residue C6-12). */
+  explain: boolean;
 }
 
 function isDirectory(path: string): boolean {
@@ -180,12 +215,24 @@ export function pickUser(data: Dataset, user: string | undefined): string | unde
   return names[0];
 }
 
+/** A resolved trip as `trip resolve` prints it: without `explain` unless `--explain`. */
+export type PrintedTrip = Omit<ResolvedTrip, 'explain'> & { explain?: ResolvedTrip['explain'] };
+
 export type ResolveOutput =
-  | { ok: true; schema: number; collections: Record<string, Record<string, unknown>> }
+  | {
+      ok: true;
+      schema: number;
+      collections: Record<string, Record<string, unknown>>;
+      trips: Record<string, PrintedTrip>;
+    }
   | { ok: false; errors: Finding[] }
   | { ok: false; refusal: Refusal };
 
-/** Runs `trip resolve` and returns what it prints as JSON (residue C3-07). */
+/**
+ * Runs `trip resolve` and returns what it prints as JSON (residue C3-07): the load, plus every
+ * trip resolved by core's `resolveTrips` (R4-21; test-results/c6/contract.md "CLI"). Resolver
+ * findings sit in each trip's `findings` and don't make the output `ok: false`.
+ */
 export async function resolve(opts: ResolveOptions): Promise<ResolveOutput> {
   const { files, symlinks } = targetFiles(opts.target, opts.seed, opts.atMs);
   const data = dataset(files);
@@ -199,9 +246,86 @@ export async function resolve(opts: ResolveOptions): Promise<ResolveOutput> {
     });
   }
   const res = await loadDataset(data, pickUser(data, opts.user));
-  if (res.ok) return { ok: true, schema: res.schema, collections: res.collections };
+  if (res.ok) {
+    const resolved = resolveTrips({
+      load: res,
+      nowMs: opts.atMs,
+      deviceZone: opts.tz,
+      builtinTasks: meta.tasks,
+    });
+    const trips: Record<string, PrintedTrip> = {};
+    for (const [id, trip] of Object.entries(resolved)) {
+      const { explain, ...rest } = trip;
+      trips[id] = opts.explain ? { ...rest, explain } : rest;
+    }
+    return { ok: true, schema: res.schema, collections: res.collections, trips };
+  }
   if (res.refusal !== undefined) return { ok: false, refusal: res.refusal };
   return { ok: false, errors: res.errors };
+}
+
+function show(value: unknown): string {
+  if (typeof value === 'string') return value;
+  return value === undefined ? 'none' : JSON.stringify(value);
+}
+
+function dueText(due: ResolvedTime | null | undefined): string {
+  if (due === undefined) return '';
+  if (due === null) return ' (due: not evaluated)';
+  if (due.wall === null) return ` (due ${due.instant})`;
+  return ` (due ${due.wall}${due.zone === null ? '' : ` ${due.zone}`})`;
+}
+
+/** One trip as text: name and dates, the Loadout, the Tasks, and with `explain` its record. */
+function tripText(id: string, t: PrintedTrip): string[] {
+  const name = typeof t.trip['name'] === 'string' ? t.trip['name'] : id;
+  const lines = [`${name} (${id}): ${show(t.trip['start'])} to ${show(t.trip['end'])}`];
+  lines.push(`  loadout: ${String(t.derived.loadout.length)}`);
+  for (const e of t.derived.loadout) {
+    const model = e.model === undefined ? '' : ` [${e.model}]`;
+    const instance = e.instance === undefined ? '' : ` #${e.instance}`;
+    lines.push(`    ${e.role}${instance} x${String(e.qty)}${model}`);
+  }
+  lines.push(`  tasks: ${String(t.derived.tasks.length)}`);
+  for (const task of t.derived.tasks) {
+    const text = task.text === undefined || task.text === null ? '' : `: ${task.text}`;
+    lines.push(`    ${task.id}${text}${dueText(task.due)}`);
+  }
+  const { errors, warnings } = t.findings;
+  if (errors.length + warnings.length > 0) {
+    lines.push(
+      `  findings: ${String(errors.length)} error(s), ${String(warnings.length)} warning(s)`,
+    );
+    for (const f of errors) lines.push(`    error ${f.file}#${f.path}: ${f.message}`);
+    for (const f of warnings) lines.push(`    warning ${f.file}#${f.path}: ${f.message}`);
+  }
+  const x = t.explain;
+  if (x === undefined) return lines;
+  lines.push(`  explain (layers: ${x.layers.join(', ')}):`);
+  for (const [pointer, layer] of Object.entries(x.fields)) {
+    lines.push(`    field ${pointer}: ${layer}`);
+  }
+  for (const p of x.oneOf) {
+    lines.push(`    one_of ${p.at}: picked ${p.picked} of ${p.options.join(', ')}`);
+  }
+  for (const r of x.requirements) {
+    const state = !r.active
+      ? 'inactive'
+      : r.met === null
+        ? 'not evaluated'
+        : r.met
+          ? 'met'
+          : 'unmet';
+    const auto = r.autoIncluded ? ', auto-included' : '';
+    lines.push(`    requirement ${r.relation} (${r.strength}): ${state}${auto}`);
+  }
+  for (const e of x.excluded) {
+    const at = e.kits.length === 0 ? '' : ` in ${e.kits.join(' > ')}`;
+    const choice = e.oneOf === undefined ? '' : ` ${e.oneOf}`;
+    lines.push(`    excluded ${show(e.item)}${at}: ${e.reason}${choice}`);
+  }
+  for (const off of x.tasksOff) lines.push(`    off ${off.id} by ${off.by.join(', ')}`);
+  return lines;
 }
 
 /** The output as human text. */
@@ -212,6 +336,7 @@ export function resolveText(out: ResolveOutput): string {
       const n = Object.keys(records).length;
       if (n > 0) lines.push(`  ${name}: ${String(n)} record(s)`);
     }
+    for (const [id, trip] of Object.entries(out.trips)) lines.push('', ...tripText(id, trip));
     return `${lines.join('\n')}\n`;
   }
   if ('refusal' in out) return `refused: ${out.refusal.message}\n`;

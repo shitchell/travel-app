@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:tasks",
+  "check.in": { "text": "Check in", "repeat": "FREQ=WEEKLY;INTERVAL=1;BYDAY=SA,SU;BYHOUR=9" }
+}
