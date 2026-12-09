@@ -7,8 +7,8 @@
  *
  * - `cel-type`: the expression doesn't parse or type-check (error);
  * - `cel-result-type`: it does, but its type is neither `dyn` nor an accepted one (error);
- * - `cel-zone-ambiguous`: a `date('…')` literal (D58; warning);
- * - `cel-duration-over-date`: `instant(<LocalDate>) ± duration('…')` (D57; warning);
+ * - `cel-zone-ambiguous`: any `date(…)` call, a literal or not (D58; warning);
+ * - `cel-duration-over-date`: `instant(<maybe a date>) ± duration('…')` (D57; warning);
  * - `unknown-dialect`: the manifest's `expr` names no registered dialect; nothing is checked.
  */
 import { parse, serialize } from '@marcbachmann/cel-js';
@@ -45,12 +45,28 @@ function call(node: ASTNode, name: string): ASTNode[] | undefined {
   return fn === name ? args : undefined;
 }
 
+/** The standalone types an `instant()` argument can have that are known not to be a date. */
+const NOT_A_DATE = ['LocalDateTime', 'google.protobuf.Timestamp'];
+
 function isStringLiteral(node: ASTNode | undefined): boolean {
   return node?.op === 'value' && typeof node.args === 'string';
 }
 
-/** The warnings of C5-11 for an expression; none for one that doesn't parse. */
-function warningsFor(evaluator: Evaluator, expr: string): { code: string; message: string }[] {
+/**
+ * The warnings of C5-11 for an expression; none for one that doesn't parse. Exported for its
+ * tests (a stub evaluator types an argument no `CEL_TABLE` source can); not part of `@trip/core`.
+ *
+ * - every `date(…)` call warns `cel-zone-ambiguous` (D58): a literal's zone depends on where it is
+ *   used, and a non-literal argument is outside what `date()` is for (literals only);
+ * - `instant(x) ± duration('…')` warns `cel-duration-over-date` (D57) unless `x` is known not to
+ *   be a date: its standalone type is `LocalDateTime` or a timestamp. A `LocalDate`, a `dyn` (a
+ *   Leg's `from` is a date at runtime) and a standalone check that fails (a macro variable such as
+ *   `d` in `exists(d, …)` is undeclared on its own) all warn.
+ */
+export function celWarnings(
+  evaluator: Evaluator,
+  expr: string,
+): { code: string; message: string }[] {
   const out: { code: string; message: string }[] = [];
   let ast: ASTNode;
   try {
@@ -60,10 +76,13 @@ function warningsFor(evaluator: Evaluator, expr: string): { code: string; messag
   }
   for (const node of nodes(ast)) {
     const dateArgs = call(node, 'date');
-    if (dateArgs?.length === 1 && isStringLiteral(dateArgs[0])) {
+    if (dateArgs !== undefined) {
       out.push({
         code: 'cel-zone-ambiguous',
-        message: `${serialize(node)}: a date literal's zone depends on where it is used (DESIGN §5.5)`,
+        message:
+          dateArgs.length === 1 && isStringLiteral(dateArgs[0])
+            ? `${serialize(node)}: a date literal's zone depends on where it is used (DESIGN §5.5)`
+            : `${serialize(node)}: date() takes only literals; its zone depends on where it is used (DESIGN §5.5)`,
       });
     }
     if (node.op === '+' || node.op === '-') {
@@ -75,7 +94,9 @@ function warningsFor(evaluator: Evaluator, expr: string): { code: string; messag
       const isDateInstant = (n: ASTNode): boolean => {
         const a = call(n, 'instant');
         const arg = a?.length === 1 ? a[0] : undefined;
-        return arg !== undefined && evaluator.check(serialize(arg)).type === 'LocalDate';
+        if (arg === undefined) return false;
+        const r = evaluator.check(serialize(arg));
+        return !r.valid || NOT_A_DATE.every((t) => r.type !== t);
       };
       if (
         (isDuration(left) && isDateInstant(right)) ||
@@ -138,7 +159,7 @@ export function findCelFindings(
     // the type check too: cel-js 8.0.0 types `duration + timestamp` as a duration (its built-in
     // overload has no return type, so it takes the left operand's), so `duration('1h') +
     // instant(d) > now` is a cel-type error there, and it still deserves D57's warning.
-    for (const w of warningsFor(evaluator, value)) {
+    for (const w of celWarnings(evaluator, value)) {
       warnings.push({ check: 'cel', code: w.code, file, path, message: w.message });
     }
   }

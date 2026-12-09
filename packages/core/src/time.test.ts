@@ -81,6 +81,18 @@ describe('readTime: the three field types (DESIGN §5.5)', () => {
     );
   });
 
+  it('an instant may carry fractional seconds (1 to 9 digits)', () => {
+    expect(iso(readTime(ctxIn(LA), NONE, '2026-11-09T06:00:00.000Z') as Date)).toBe(
+      '2026-11-09T06:00:00.000Z',
+    );
+    expect(iso(readTime(ctxIn(LA), NONE, '2026-11-15T23:00:30.25+08:00') as Date)).toBe(
+      '2026-11-15T15:00:30.250Z',
+    );
+    expect(iso(readTime(ctxIn(LA), NONE, '2026-11-09T06:00:00.123456789Z') as Date)).toBe(
+      '2026-11-09T06:00:00.123Z',
+    );
+  });
+
   it('the leap day reads in a leap year', () => {
     expect(dateIn('2028-02-29', TOKYO)).toMatchObject({ year: 2028, month: 2, day: 29 });
   });
@@ -103,6 +115,9 @@ describe('readTime: denials throw TimeError', () => {
     ['a short offset', '2026-11-09T06:00+8'],
     ['an impossible date with an offset', '2026-02-30T06:00Z'],
     ['trailing text', '2026-11-09x'],
+    ['a fraction with no seconds', '2026-11-09T06:00.5Z'],
+    ['an empty fraction', '2026-11-09T06:00:00.Z'],
+    ['a ten-digit fraction', '2026-11-09T06:00:00.1234567890Z'],
   ])('%s (%s)', (_label, text) => {
     expect(() => readTime(ctxIn(TOKYO), NONE, text)).toThrow(TimeError);
   });

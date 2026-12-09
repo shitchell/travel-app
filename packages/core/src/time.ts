@@ -260,7 +260,9 @@ export function describeTime(v: TimeValue): ResolvedTime {
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
-const INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})$/;
+/** Seconds optional; a fraction (1-9 digits, kept to the millisecond) only after seconds. */
+const INSTANT =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:\d{2})$/;
 
 /** A time literal, parsed but not yet zoned. */
 export type ParsedTime =
@@ -277,7 +279,10 @@ export type ParsedTime =
     }
   | { kind: 'instant'; instant: Date };
 
-/** Parses `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, or an ISO instant with `Z` or `±HH:MM`. */
+/**
+ * Parses `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, or an ISO instant (`:SS` and `.fraction` optional)
+ * with `Z` or `±HH:MM`.
+ */
 export function parseTime(text: string): ParsedTime {
   const nums = (m: RegExpExecArray): number[] => m.slice(1, 6).map(Number);
   let m = DATE.exec(text);
@@ -306,7 +311,8 @@ export function parseTime(text: string): ParsedTime {
   if (m !== null) {
     const [year = 0, month = 0, day = 0, hour = 0, minute = 0] = nums(m);
     const second = Number(m[6] ?? 0);
-    const zone = m[7] ?? 'Z';
+    const ms = Number((m[7] ?? '').padEnd(3, '0').slice(0, 3));
+    const zone = m[8] ?? 'Z';
     if (!isCalendarDate(year, month, day)) throw new TimeError(`${text} is not a calendar date`);
     if (hour > 23 || minute > 59 || second > 59)
       throw new TimeError(`${text} is not a time of day`);
@@ -319,7 +325,7 @@ export function parseTime(text: string): ParsedTime {
     }
     return {
       kind: 'instant',
-      instant: new Date(utcMs(year, month, day, hour, minute, second) - offset),
+      instant: new Date(utcMs(year, month, day, hour, minute, second) + ms - offset),
     };
   }
   throw new TimeError(`${JSON.stringify(text)} is not a date, local-datetime or instant`);

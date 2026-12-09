@@ -118,13 +118,39 @@ function numbers(fn: string, list: unknown): Num[] {
   });
 }
 
-function pick(fn: string, list: unknown, better: (a: number, b: number) => boolean): Num {
-  const xs = numbers(fn, list);
-  return xs.reduce((best, x) => (better(Number(x), Number(best)) ? x : best));
+/**
+ * -1, 0 or 1 as `a` is below, equal to or above `b`, exactly: two BigInts compare as BigInts, a
+ * BigInt against an integral double compares as BigInts too, and only a fractional double (or a
+ * non-finite one) compares as a number, where the BigInt's rounding can't cross it.
+ */
+function compare(a: Num, b: Num): number {
+  const exact = (x: Num): bigint | undefined =>
+    typeof x === 'bigint' ? x : Number.isInteger(x) ? BigInt(x) : undefined;
+  if (typeof a === 'bigint' || typeof b === 'bigint') {
+    const ea = exact(a);
+    const eb = exact(b);
+    if (ea !== undefined && eb !== undefined) return ea < eb ? -1 : ea > eb ? 1 : 0;
+  }
+  const na = Number(a);
+  const nb = Number(b);
+  return na < nb ? -1 : na > nb ? 1 : 0;
 }
 
+function pick(fn: string, list: unknown, better: (order: number) => boolean): Num {
+  const xs = numbers(fn, list);
+  return xs.reduce((best, x) => (better(compare(x, best)) ? x : best));
+}
+
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX = 2n ** 63n - 1n;
+
+/** All-BigInt → BigInt, with CEL's int64 overflow check (as `+` has); else a double. */
 function sum(list: Num[]): Num {
-  if (list.every((x) => typeof x === 'bigint')) return list.reduce((a, b) => a + b, 0n);
+  if (list.every((x) => typeof x === 'bigint')) {
+    const total = list.reduce((a, b) => a + b, 0n);
+    if (total < INT64_MIN || total > INT64_MAX) throw new Error('sum(): integer overflow');
+    return total;
+  }
   return list.reduce<number>((a, b) => a + Number(b), 0);
 }
 
@@ -139,10 +165,14 @@ function hosted(rt: Runtime, key: keyof CelHost, cel: string): Required<CelHost>
 
 /** `in_location(id)`: some Leg's location is `id`, under it, or lists it in `member_of`. */
 function inLocation(ctx: TimeContext, id: string): boolean {
-  return (ctx.trip.legs ?? []).some((leg) =>
-    ancestry(ctx, leg.location).some(
-      ([at, loc]) => at === id || (Array.isArray(loc.member_of) && loc.member_of.includes(id)),
-    ),
+  // The Leg's own location is compared first: `ancestry` stops at once on an ID missing from
+  // `ctx.locations`, and such a Leg still is at `id`.
+  return (ctx.trip.legs ?? []).some(
+    (leg) =>
+      leg.location === id ||
+      ancestry(ctx, leg.location).some(
+        ([at, loc]) => at === id || (Array.isArray(loc.member_of) && loc.member_of.includes(id)),
+      ),
   );
 }
 
@@ -207,11 +237,11 @@ const FUNCTIONS: readonly FunctionEntry[] = [
   },
   {
     signature: 'least(list<dyn>): dyn',
-    handler: () => handler((l: unknown) => pick('least', l, (a, b) => a < b)),
+    handler: () => handler((l: unknown) => pick('least', l, (order) => order < 0)),
   },
   {
     signature: 'greatest(list<dyn>): dyn',
-    handler: () => handler((l: unknown) => pick('greatest', l, (a, b) => a > b)),
+    handler: () => handler((l: unknown) => pick('greatest', l, (order) => order > 0)),
   },
   {
     signature: 'sum(list<dyn>): dyn',

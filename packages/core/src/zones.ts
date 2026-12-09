@@ -89,7 +89,10 @@ function spans(ctx: TimeContext): Span[] {
 
 /**
  * A literal with a time: its date and instant, a wall clock read in `zone`. A date-only or
- * unreadable literal gives undefined.
+ * unreadable literal gives undefined. Skipping an unreadable `at` here is safe only because the
+ * schema refuses one: `schema/calendar.json` gives `at` the date, local-datetime and instant
+ * shapes `parseTime` reads (design:D54), so `trip validate` reports a bad `at` as a data error
+ * instead of the transfer Event silently going missing.
  */
 function timedAt(text: string, zone: string): { date: string; instant: number } | undefined {
   let parsed;

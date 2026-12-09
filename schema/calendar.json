@@ -12,8 +12,8 @@
     "type": "object",
     "properties": {
       "name": { "type": "string" },
-      "at": { "type": "string" },
-      "end": { "type": "string" },
+      "at": { "$ref": "#/$defs/timeLiteral" },
+      "end": { "$ref": "#/$defs/timeLiteral" },
       "activity": { "type": "string", "x-ref": "activities" },
       "location": { "type": "string", "x-ref": "locations" },
       "repeat": { "type": "string" },
@@ -24,6 +24,13 @@
       "when": { "type": "string", "x-cel": "bool" },
       "tags": { "type": "array", "items": { "type": "string" } },
       "notes": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "timeLiteral": {
+      "$comment": "A date (YYYY-MM-DD), a local-datetime (YYYY-MM-DDTHH:MM) or an instant (YYYY-MM-DDTHH:MM[:SS[.fraction]] then Z or ±HH:MM): the shapes the time model reads (DESIGN §5.5; design:D54).",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}((:[0-9]{2}(\\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:[0-9]{2}))?)?$"
     }
   }
 }

@@ -113,6 +113,121 @@ describe('CEL_TABLE: one table of variables, types, functions and operators (des
   );
 });
 
+describe('CEL_TABLE: each name in its own slot, with its type or signature (design:D68)', () => {
+  it('variables: exactly these names and types', () => {
+    expect(CEL_TABLE.variables).toEqual({
+      trip: 'Trip',
+      today: 'LocalDate',
+      now: 'google.protobuf.Timestamp',
+      location: 'dyn',
+      settings: 'dyn',
+      params: 'dyn',
+      row: 'dyn',
+      role: 'dyn',
+    });
+  });
+
+  it('Trip fields: exactly these names and types', () => {
+    expect(CEL_TABLE.types.Trip.fields).toEqual({
+      id: 'string',
+      name: 'string',
+      start: 'LocalDate',
+      end: 'LocalDate',
+      legs: 'list<dyn>',
+      locations: 'list<dyn>',
+      countries: 'list<string>',
+    });
+  });
+
+  it('types: LocalDate, LocalDateTime and Trip', () => {
+    expect(Object.keys(CEL_TABLE.types).sort()).toEqual(['LocalDate', 'LocalDateTime', 'Trip']);
+  });
+
+  it('functions: exactly these signatures', () => {
+    expect(CEL_TABLE.functions.map((f) => f.signature).sort()).toEqual(
+      [
+        'date(string): LocalDate',
+        'instant(LocalDate): google.protobuf.Timestamp',
+        'instant(LocalDateTime): google.protobuf.Timestamp',
+        'days_before(LocalDate, int): LocalDate',
+        'days_before(LocalDateTime, int): LocalDateTime',
+        'days_after(LocalDate, int): LocalDate',
+        'days_after(LocalDateTime, int): LocalDateTime',
+        'least(list<dyn>): dyn',
+        'greatest(list<dyn>): dyn',
+        'sum(list<dyn>): dyn',
+        'avg(list<dyn>): double',
+        'in_location(string): bool',
+        'owned(string): bool',
+        'visit_count(string): int',
+        'last_visit(string): dyn',
+        'tagged(string, string): bool',
+        'during(string): bool',
+        'table(string, dyn): dyn',
+      ].sort(),
+    );
+  });
+
+  it('operators: == < <= > >= for same-type pairs and both orders against a timestamp', () => {
+    const TS = 'google.protobuf.Timestamp';
+    const ops = ['==', '<', '<=', '>', '>='];
+    const expected = [
+      ...ops.map((op) => `LocalDate ${op} LocalDate`),
+      ...ops.map((op) => `LocalDateTime ${op} LocalDateTime`),
+      ...ops.map((op) => `LocalDate ${op} ${TS}`),
+      ...ops.map((op) => `LocalDateTime ${op} ${TS}`),
+      // cel-js registers `A == B` for `B == A`, so the timestamp-left `==` is not listed again.
+      ...ops.filter((op) => op !== '==').map((op) => `${TS} ${op} LocalDate`),
+      ...ops.filter((op) => op !== '==').map((op) => `${TS} ${op} LocalDateTime`),
+    ];
+    expect(CEL_TABLE.operators.map((o) => o.signature).sort()).toEqual(expected.sort());
+  });
+});
+
+describe("evaluate: the per-evaluation scope slot (cel.ts's module comment)", () => {
+  const tokyoOwner: CelScope = { ...SCOPE, owner: { kind: 'place', location: 'jp.tokyo' } };
+  const noPlace: CelScope = { ...SCOPE, owner: { kind: 'none' } };
+
+  it('after a handler throws, a later date() uses the new scope, not a stale one', () => {
+    const e = createEvaluator();
+    expect(() => e.evaluate("date('2026-02-30')", tokyoOwner)).toThrow();
+    expect(String(e.evaluate("date('2026-11-15')", noPlace))).toBe(
+      '2026-11-15[America/Los_Angeles]',
+    );
+  });
+
+  it('a nested evaluate from inside a host function sees its own scope, then the outer one again', () => {
+    let inner: unknown;
+    const host: CelHost = {
+      owned: () => {
+        inner = nested.evaluate("date('2026-11-15')", noPlace);
+        return true;
+      },
+    };
+    const nested = createEvaluator('cel@1', host);
+    const outer = nested.evaluate(
+      "owned('x') ? date('2026-11-15') : date('2026-11-16')",
+      tokyoOwner,
+    );
+    expect(String(inner)).toBe('2026-11-15[America/Los_Angeles]');
+    expect(String(outer)).toBe('2026-11-15[Asia/Tokyo]');
+  });
+
+  it('date() with no owner in the scope takes the place chain (the default owner)', () => {
+    const e = createEvaluator();
+    e.evaluate("date('2026-11-15')", tokyoOwner);
+    expect(String(e.evaluate("date('2026-11-15')", { ctx: CTX, nowMs: NOW }))).toBe(
+      '2026-11-15[Asia/Manila]',
+    );
+  });
+
+  it('check() needs no scope: it never runs a handler (an invalid date literal still checks)', () => {
+    const e = createEvaluator();
+    expect(e.check("date('2026-02-30')")).toMatchObject({ valid: true, type: 'LocalDate' });
+    expect(() => e.evaluate("date('2026-02-30')", SCOPE)).toThrow();
+  });
+});
+
 describe('check: result types (cel-js type names)', () => {
   it.each([
     ['days_before(trip.start, 14)', 'LocalDate'],
@@ -329,6 +444,40 @@ describe('evaluate: the registered comparisons (residue C5-12)', () => {
     expect(evaluate('params < now', scope)).toBe(false);
   });
 
+  // NOW is 2026-10-01T03:00Z, before trip.start (2026-11-05T15:00Z); `params` is set to NOW too.
+  it.each([
+    ['now == trip.start', false],
+    ['now != trip.start', true],
+    ['now < trip.start', true],
+    ['now <= trip.start', true],
+    ['now > trip.start', false],
+    ['now >= trip.start', false],
+    ['instant(trip.start) == trip.start', true],
+    ['instant(trip.start) <= trip.start', true],
+    ['instant(trip.start) >= trip.start', true],
+    ['instant(trip.start) < trip.start', false],
+    ['instant(trip.start) > trip.start', false],
+    ["params == date('2026-10-01')", false],
+  ])('timestamp on the left, LocalDate on the right: %s → %s', (expr, expected) => {
+    expect(evaluate(expr, withVars({ params: new Date(NOW) }))).toBe(expected);
+  });
+
+  it.each([
+    ['now == params', false],
+    ['now != params', true],
+    ['now < params', true],
+    ['now <= params', true],
+    ['now > params', false],
+    ['now >= params', false],
+    ['instant(params) == params', true],
+    ['instant(params) <= params', true],
+    ['instant(params) >= params', true],
+    ['instant(params) < params', false],
+    ['instant(params) > params', false],
+  ])('timestamp on the left, LocalDateTime on the right: %s → %s', (expr, expected) => {
+    expect(evaluate(expr, withVars({ params: manilaMorning() }))).toBe(expected);
+  });
+
   it('a LocalDate against a LocalDateTime has no overload: an evaluation error', () => {
     expect(() => evaluate('trip.start < params', withVars({ params: manilaMorning() }))).toThrow();
   });
@@ -345,6 +494,20 @@ describe('evaluate: in_location (DESIGN §7)', () => {
   ])('%s (%s) → %s', (_label, id, expected) => {
     expect(evaluate(`in_location('${id}')`)).toBe(expected);
   });
+
+  it("a Leg's own location is matched even when it is missing from locations", () => {
+    const ctx: TimeContext = {
+      trip: {
+        start: '2026-11-06',
+        end: '2026-11-12',
+        legs: [{ location: 'ph', from: '2026-11-06' }],
+      },
+      locations: {},
+      deviceZone: LA,
+    };
+    expect(evaluate("in_location('ph')", { ctx, nowMs: NOW })).toBe(true);
+    expect(evaluate("in_location('jp')", { ctx, nowMs: NOW })).toBe(false);
+  });
 });
 
 describe('evaluate: least, greatest, sum, avg', () => {
@@ -356,6 +519,28 @@ describe('evaluate: least, greatest, sum, avg', () => {
   it('least and greatest compare mixed ints and doubles numerically', () => {
     expect(evaluate('least(params)', withVars({ params: [2n, 1.5] }))).toBe(1.5);
     expect(evaluate('greatest(params)', withVars({ params: [1.5, 2n] }))).toBe(2n);
+  });
+
+  it('least and greatest compare ints above 2^53 exactly', () => {
+    expect(evaluate('least([9007199254740993, 9007199254740992])')).toBe(9007199254740992n);
+    expect(evaluate('greatest([9007199254740992, 9007199254740993])')).toBe(9007199254740993n);
+  });
+
+  it('least and greatest compare a large int against a double exactly', () => {
+    // 2^53 as a double equals 9007199254740992n; the int 2^53 + 1 is greater than it.
+    const pair = withVars({ params: [9007199254740993n, 9007199254740992] });
+    expect(evaluate('least(params)', pair)).toBe(9007199254740992);
+    expect(evaluate('greatest(params)', pair)).toBe(9007199254740993n);
+    const fraction = withVars({ params: [9007199254740993n, 2.5] });
+    expect(evaluate('least(params)', fraction)).toBe(2.5);
+    expect(evaluate('greatest(params)', withVars({ params: [3n, 2.5] }))).toBe(3n);
+  });
+
+  it('sum of ints that leaves the int64 range is an integer overflow error, as + is', () => {
+    expect(() => evaluate('9223372036854775807 + 1')).toThrow('integer overflow');
+    expect(() => evaluate('sum([9223372036854775807, 1])')).toThrow('integer overflow');
+    expect(() => evaluate('sum([-9223372036854775807, -2])')).toThrow('integer overflow');
+    expect(evaluate('sum([9223372036854775806, 1])')).toBe(9223372036854775807n);
   });
 
   it('sum of ints is an int; sum with a double is a double', () => {

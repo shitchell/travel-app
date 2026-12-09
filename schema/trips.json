@@ -66,6 +66,11 @@
         }
       ]
     },
+    "timeLiteral": {
+      "$comment": "A date (YYYY-MM-DD), a local-datetime (YYYY-MM-DDTHH:MM) or an instant (YYYY-MM-DDTHH:MM[:SS[.fraction]] then Z or ±HH:MM): the shapes the time model reads (DESIGN §5.5; design:D54).",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}((:[0-9]{2}(\\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:[0-9]{2}))?)?$"
+    },
     "celTime": {
       "type": "object",
       "properties": {
@@ -84,7 +89,7 @@
         "id": { "type": "string" },
         "template": { "type": "string", "x-ref": "tasks" },
         "text": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/celString" }] },
-        "due": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/celTime" }] },
+        "due": { "anyOf": [{ "$ref": "#/$defs/timeLiteral" }, { "$ref": "#/$defs/celTime" }] },
         "repeat": { "type": "string" },
         "window": { "type": "object" },
         "where": { "type": "array", "items": { "type": "string", "x-ref": "locations" } },

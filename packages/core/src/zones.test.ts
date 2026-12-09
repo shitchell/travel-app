@@ -344,6 +344,18 @@ describe('the boundary day (DESIGN §5.5; residue C5-04, C5-05)', () => {
     expect(zoneFor(c, PLACE, '2026-11-09', '05:00')).toBe(TOKYO);
   });
 
+  it('an instant at with milliseconds (as toISOString writes it) is a transfer Event', () => {
+    // 2026-11-09T06:00:00.000Z is 14:00 in Manila, the same moment as FLIGHT.
+    const c = ctx({
+      legs: LEGS,
+      scheduled: {
+        'flight.arrive': { at: '2026-11-09T06:00:00.000Z', location: 'ph.manila.airport' },
+      },
+    });
+    expect(zoneFor(c, PLACE, '2026-11-09', '14:30')).toBe(MANILA);
+    expect(zoneFor(c, PLACE, '2026-11-09', '13:59')).toBe(TOKYO);
+  });
+
   it('an instant at whose wall date in its zone is the next day does not count', () => {
     // 2026-11-09T17:00Z is 2026-11-10 01:00 in Manila.
     const c = ctx({

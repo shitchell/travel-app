@@ -9,7 +9,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { findCelFindings } from './cel-check.js';
+import { celWarnings, findCelFindings } from './cel-check.js';
+import type { Evaluator } from './cel.js';
 import { REGISTERED_X_KEYWORDS } from './keywords.js';
 import { load, memorySource } from './index.js';
 import type { Finding, SchemaFile } from './index.js';
@@ -299,6 +300,61 @@ describe('warnings (design:D57, design:D58; residue C5-11)', () => {
     expect(found.warnings).toEqual([]);
   });
 
+  it.each([
+    ['a field (row.day)', 'date(row.day) < today'],
+    ['a string field (trip.name)', 'date(trip.name) < today'],
+  ])(
+    'date() of a non-literal, %s, is cel-zone-ambiguous: date() takes only literals',
+    async (_label, when) => {
+      const found = await check(templateWhen(when));
+      expect(found.errors).toEqual([]);
+      expect(found.warnings).toEqual([
+        expect.objectContaining({ code: 'cel-zone-ambiguous', path: '/pack/when' }),
+      ]);
+      expect(found.warnings[0]?.message).toContain('only literals');
+    },
+  );
+
+  it('instant(<dyn date field>) + duration(...) warns: a Leg from is a date at runtime', async () => {
+    const found = await check(templateWhen("instant(trip.legs[0].from) + duration('24h') < now"));
+    expect(found.warnings).toEqual([
+      expect.objectContaining({ code: 'cel-duration-over-date', path: '/pack/when' }),
+    ]);
+  });
+
+  it('instant(<macro variable>) - duration(...) warns: its type is unknown out of context', async () => {
+    const found = await check(
+      templateWhen("[trip.start, trip.end].exists(d, instant(d) - duration('336h') < now)"),
+    );
+    expect(found.warnings).toEqual([
+      expect.objectContaining({ code: 'cel-duration-over-date', path: '/pack/when' }),
+    ]);
+  });
+
+  it('instant(<timestamp>) - duration(...) does not warn (a cel-type error only)', async () => {
+    const found = await check(templateWhen("instant(now) - duration('1h') < now"));
+    expect(found.errors).toEqual([expect.objectContaining({ code: 'cel-type' })]);
+    expect(found.warnings).toEqual([]);
+  });
+
+  it('instant(<LocalDateTime>) - duration(...) does not warn; LocalDate, dyn and unknown do', () => {
+    // No CEL_TABLE source is typed LocalDateTime on its own, so a stub evaluator types the
+    // argument `x` for the warning rule.
+    const typed = (type: string | undefined, valid = true): Evaluator => ({
+      dialect: 'cel@1',
+      check: (expr) =>
+        expr === 'x' ? { valid, ...(type === undefined ? {} : { type }) } : { valid: true },
+      evaluate: () => undefined,
+    });
+    const codes = (ev: Evaluator): string[] =>
+      celWarnings(ev, "instant(x) - duration('1h') < now").map((w) => w.code);
+    expect(codes(typed('LocalDateTime'))).toEqual([]);
+    expect(codes(typed('google.protobuf.Timestamp'))).toEqual([]);
+    expect(codes(typed('LocalDate'))).toEqual(['cel-duration-over-date']);
+    expect(codes(typed('dyn'))).toEqual(['cel-duration-over-date']);
+    expect(codes(typed(undefined, false))).toEqual(['cel-duration-over-date']);
+  });
+
   it('calendar-day arithmetic with no date() literal does not warn', async () => {
     const found = await check(templateWhen('days_before(trip.start, 14) < now'));
     expect(found.errors).toEqual([]);
@@ -394,6 +450,10 @@ describe("the repo's schemas mark each CEL field with its result types (residue 
           $schema: 'urn:trip:schema:tasks',
           pack: { due: { cel: e.time }, text: { cel: e.text }, when: e.bool },
         },
+        'activities.json': {
+          $schema: 'urn:trip:schema:activities',
+          museum: { when: e.bool },
+        },
         'kits.json': {
           $schema: 'urn:trip:schema:kits',
           basics: {
@@ -441,6 +501,7 @@ describe("the repo's schemas mark each CEL field with its result types (residue 
         `${TASKS_FILE}#/pack/due/cel`,
         `${TASKS_FILE}#/pack/text/cel`,
         `${TASKS_FILE}#/pack/when`,
+        'catalog/activities.json#/museum/when',
         'catalog/kits.json#/basics/items/0/qty',
         'catalog/kits.json#/basics/items/0/when',
         'catalog/kits.json#/basics/items/1/when',
