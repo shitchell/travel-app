@@ -42,7 +42,10 @@ describe('--user naming no overlay (C3-09)', () => {
 describe('trip validate on a newer-schema target (C3-09)', () => {
   it('exit 1, one load error with code newer-schema carrying the refusal message', async () => {
     const target = join(FIXTURES, 'newer-schema');
+    // The fixture holds a trip missing `start`, invalid under v1: the refusal comes first.
     const refused = await json(['resolve', target]);
+    expect(refused.code).toBe(1);
+    expect(refused.out['refusal']).toEqual(expect.objectContaining({ code: 'newer-schema' }));
     const { code, out } = await json(['validate', target]);
     expect(code).toBe(1);
     const errors = out['errors'] as Finding[];
@@ -51,6 +54,8 @@ describe('trip validate on a newer-schema target (C3-09)', () => {
       expect.objectContaining({
         check: 'load',
         code: 'newer-schema',
+        file: 'travel.json',
+        path: '/schema',
         message: (refused.out['refusal'] as { message: string }).message,
       }),
     );
