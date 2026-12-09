@@ -160,7 +160,8 @@ are Claude's (the L1 supervisor's) calls, made at the tier-2 spec gate.
 - **Proposed Decision**: `createAjv` adds `ajv-formats`' `full` definitions for exactly `date`,
   `time`, `date-time` and `uri`, the list being one exported constant that the dialect lint also
   reads. The format checks are `ajv-formats`' own: `time` and `date-time` need a zone, and
-  `date-time` takes a space or a lower-case `t` as its separator (the interim checks didn't).
+  `date-time` takes a space or a lower-case `t` as its separator (the interim checks took a
+  lower-case `t` already; only the space separator is new).
   Refs: `design:D98`, `design:D74`.
 - **Rationale (Claude's)**: the standalone code then `require`s `ajv-formats/dist/formats`, which
   the bundle carries, so CLI and browser run the same checks; spike 3 found `ajv-formats` and

@@ -5,8 +5,8 @@
  * schema, so it tests what `trip validate` and the standalone bundle run, not a hand-written
  * check. Cases keep spike 3's probes (`.ai/spikes/3-installed-pwa.md` §3: reject 2026-02-30,
  * 2027-02-29, 2026-2-3, relative and space-containing URIs; accept mailto: and urn:) and pin
- * `ajv-formats`' own behaviour where it differs from RFC 3339's strictest reading (a zone is
- * required; `date-time` takes a space or a lower-case `t` separator).
+ * `ajv-formats`' own behaviour: a zone is required (as RFC 3339 requires too), and, where it differs
+ * from RFC 3339's strictest reading, `date-time` takes a space or a lower-case `t` separator.
  */
 import standaloneCode from 'ajv/dist/standalone/index.js';
 import { describe, expect, it } from 'vitest';
