@@ -95,7 +95,10 @@ spec gate unless marked otherwise.
   `start`, `end` (`LocalDate`), `legs`, `locations` (`list<dyn>`), `countries` (`list<string>`);
   C6 widens it with its derived fields. **Implemented in C5**: `date`, `instant`, `days_before`,
   `days_after`, `least`, `greatest`, `sum`, `avg`, `in_location` (from the trip's Legs and the
-  locations' `parent` and `member_of`) and the comparison operators. **Declared, with signatures,
+  locations' `parent` and `member_of`) and the comparison operators. `least`, `greatest`, `sum`
+  and `avg` take lists of numbers only (ints compared exactly, `sum` keeping CEL's int64 overflow
+  error), and an empty list is an evaluation error; time values in them are not supported yet
+  (review round 1, SF4). **Declared, with signatures,
   and backed by a host interface** that C6 and later chunks fill: `owned`, `visit_count`,
   `last_visit`, `tagged`, `during`, and `table` (DESIGN §7's lookup tables; D68's list omits it,
   but §7 names it, and the valid fixture `capability-target` calls it). Called with no host, they
@@ -124,7 +127,8 @@ spec gate unless marked otherwise.
   types, `|`-separated CEL type names (`bool`, `LocalDate|LocalDateTime|google.protobuf.Timestamp`,
   `int|double`, `string`). A result of type `dyn` is accepted for any. C5 marks: a trip Task's and
   a Task template's object-form `due` (`{"cel"}`: the three time types) and `text` (`string`);
-  `when` on Task templates, Scheduled Activities, kit items and Relations (`bool`); a string
+  `when` on Activities, Task templates, Scheduled Activities, kit items and Relations (`bool`;
+  Activities added in review round 1, SF1); a string
   `qty` on kit items and Relation entities and a Relation's object-form threshold (`int|double`).
   Views and scorers have open record shapes, so they are left unmarked until their schemas are
   typed. The check walks records against their schemas like the refs pass (generic, P10).
@@ -140,10 +144,16 @@ spec gate unless marked otherwise.
 ## C5-11 · The two validator warnings of D57 and D58 — low
 
 - **Proposed Decision**: the CEL check also reports two warnings (never errors): `cel-zone-ambiguous`
-  for each `date('…')` call (D58), and `cel-duration-over-date` for a `+` or `-` whose one operand
-  is a `duration(<string literal>)` call and whose other is an `instant(e)` call with `e` of type
-  `LocalDate` (D57; `LocalDate - duration` doesn't type-check at all, so this is the only way to do
-  fixed-hour arithmetic on a date). Refs: `design:D57`, `design:D58`.
+  for each `date(…)` call (D58; a non-literal argument's message says `date()` takes only
+  literals), and `cel-duration-over-date` for a `+` or `-` whose one operand is a
+  `duration(<string literal>)` call and whose other is an `instant(e)` call, unless `e` on its
+  own type-checks as `LocalDateTime` or a timestamp: a `LocalDate`, a `dyn` (a Leg's `from` through
+  `trip.legs`) or an `e` that can't be checked out of context (a macro variable) warns (D57;
+  `LocalDate - duration` doesn't type-check at all, so `instant()` is the way into fixed-hour
+  arithmetic on a date). Widened in review round 1 (SF2, SF3, CR3). Identical warnings in one
+  field are reported once, as the CLI dedupes identical findings (CR6, accepted). Warnings are
+  reported for any expression that parses, even one that fails the type check (C5-15).
+  Refs: `design:D57`, `design:D58`.
 - **Rationale (Claude's)**: both decisions are in this chunk; both warnings are cheap once the
   check walks each expression's AST.
 - **Cost if wrong**: a missed or extra warning; warnings don't block (trip-validate gate).
@@ -195,3 +205,18 @@ now` gets a false `cel-type` error; `instant(trip.start) + duration('1h')` check
 - **Rationale (Claude's)**: the operand order is the user's to swap, and the error names the
   operator.
 - **Cost if wrong**: an author writing the duration first sees a confusing error.
+
+## C5-16 · The schema declares the shape of the time fields the zone chain reads — medium (review round 1, CR1)
+
+- **Proposed Decision**: a Scheduled Activity's `at` and `end` and the string form of a trip
+  Task's `due` must match one of the three time shapes (`date`, `local-datetime`, or an instant
+  with `Z` or `±HH:MM`, seconds and a 1-9 digit fraction optional), by a schema `pattern`, so
+  `trip validate` reports a malformed value as a data error. `readTime` accepts fractional
+  seconds (kept to the millisecond). The transfer-Event search still skips an `at` it can't
+  parse, which the schema now rules out. An Activity's `at` and a visit's `at` are not yet
+  shape-checked (C6 and the visits chunk read them). Refs: `design:D54`, `design:D55`.
+- **Rationale (Claude's)**: a timed `at` the zone chain silently dropped moved boundary-day times
+  into the departing zone, and the instant form `toISOString()` emits (with milliseconds) was
+  one such value. D54 says the schema declares each field's type.
+- **Cost if wrong**: a value in another ISO form (a space separator, a basic-format offset) is a
+  data error rather than accepted.
