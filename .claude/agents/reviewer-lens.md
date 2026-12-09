@@ -18,3 +18,6 @@ spec line it breaks). Shape each one as `.ai/schemas/review-finding.schema.json`
 Report only what you can show; say "no findings" when there are none.
 
 Return the findings as a JSON array, then at most 100 words of context.
+
+If the `[context-ceiling]` hook fires (past 150k tokens; build:D19), return the findings you have so far
+and list the files or hunks you haven't reviewed yet. A fresh lens reviews those.

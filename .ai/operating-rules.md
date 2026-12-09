@@ -311,9 +311,10 @@ _Caught by:_ `.ai/schemas/chunk-report.schema.json` requires the field, checked 
 
 **Something cost far more than expected.**
 Say so, with the number. Cost surprises are the earliest signal that a task was routed to the
-wrong tier or a property is unbounded. Context budget: L0 hands off before ~60% of its context;
-`chunk-supervisor` has `maxTurns: 120`, workers 60 (BUILD §3.1 "Context budget").
-_Caught by:_ `maxTurns` in the agent definitions (BUILD §3.1).
+wrong tier or a property is unbounded. Context budget: every agent hands off past 150k tokens of context, as the
+`context-ceiling` hook tells it (build:D19); `chunk-supervisor` has `maxTurns: 120`, workers 60
+(BUILD §3.1 "Context budget").
+_Caught by:_ `.claude/hooks/context-ceiling.sh` and `maxTurns` in the agent definitions (BUILD §3.1).
 
 ---
 

@@ -194,6 +194,14 @@
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/fast-feedback.sh"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/context-ceiling.sh"
+          }
+        ]
       }
     ],
     "SubagentStop": [
