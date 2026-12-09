@@ -180,8 +180,8 @@ are Claude's (the L1 supervisor's) calls, made at the tier-2 spec gate.
 ## R3-13 · The CSP-strict page: spike 3's policy in a `<meta>`, the control checked first — medium
 
 - **Proposed Decision**: the fixed page carries, in a `<meta>` only, `default-src 'self';
-  script-src 'self'; style-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:;
-  connect-src 'self'` (DESIGN §10's policy with no hosts; no boot-script hash, as the page has no
+script-src 'self'; style-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:;
+connect-src 'self'` (DESIGN §10's policy with no hosts; no boot-script hash, as the page has no
   inline script; spike 3's string). It loads one same-origin module script, which calls every
   bundled validator, then runs spike 3's `new Ajv2020().compile()` control. The test asserts
   the control is blocked first (`EvalError` and a `script-src` violation), then that the bundle
