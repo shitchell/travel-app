@@ -348,13 +348,27 @@ export function foldOps(
   ops: readonly unknown[],
   options: FoldOpsOptions,
 ): { state: FoldState; outcomes: OpOutcome[] } {
+  const { state: next, outcomes } = foldBatch(state, ops, options);
+  return { state: next, outcomes };
+}
+
+/**
+ * `foldOps`, plus `repeatOf`: for an in-batch repeat of an id (outcome `duplicate`), the index of
+ * that id's first valid copy, whose outcome it takes for leaving the quarantine (C7-14, SF2-1).
+ */
+function foldBatch(
+  state: FoldState,
+  ops: readonly unknown[],
+  options: FoldOpsOptions,
+): { state: FoldState; outcomes: OpOutcome[]; repeatOf: Map<number, number> } {
   const tables = structuredClone(state.tables);
   const clock: ClockFile = {
     $schema: CLOCK_SCHEMA,
     fields: isObject(state.clock.fields) ? structuredClone(state.clock.fields) : {},
   };
   const outcomes: OpOutcome[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
+  const repeatOf = new Map<number, number>();
   const valid: { index: number; checked: Checked }[] = [];
   ops.forEach((raw, index) => {
     const id = usableId(raw);
@@ -362,8 +376,10 @@ export function foldOps(
       outcomes[index] = { id: '', outcome: 'quarantined', reason: 'invalid' };
       return;
     }
-    if (seen.has(id)) {
+    const first = seen.get(id);
+    if (first !== undefined) {
       outcomes[index] = { id, outcome: 'duplicate' };
+      repeatOf.set(index, first);
       return;
     }
     const checked = check(raw, options);
@@ -372,14 +388,26 @@ export function foldOps(
       outcomes[index] = { id, outcome: 'quarantined', reason: checked.reason };
       return;
     }
-    seen.add(id);
+    seen.set(id, index);
     valid.push({ index, checked });
   });
   valid.sort((a, b) => compareStamp(a.checked.op, b.checked.op));
   for (const { index, checked } of valid) {
     outcomes[index] = applyOne(tables, clock, checked, options.machineDevices);
   }
-  return { state: { tables, clock }, outcomes };
+  // C7-14 (CR2-2): an op held stale-base whose field's final entry is a person's later op lost to
+  // that op (which saw the file), as it would if folded again; so a second fold changes nothing.
+  for (const { index, checked } of valid) {
+    const o = outcomes[index];
+    if (o?.outcome !== 'quarantined' || o.reason !== 'stale-base') continue;
+    const field = `${checked.file}#${checked.pointer}`;
+    const entry = Object.hasOwn(clock.fields, field) ? clock.fields[field] : undefined;
+    if (entry === undefined || entry.machine === true) continue;
+    if (compareStamp(checked.op, { hlc: entry.hlc, id: entry.op }) < 0) {
+      outcomes[index] = { id: o.id, outcome: 'lost', field };
+    }
+  }
+  return { state: { tables, clock }, outcomes, repeatOf };
 }
 
 // ---------- the file-level fold ----------
@@ -622,7 +650,7 @@ export function foldFiles(input: FoldFilesInput): FoldFilesResult {
   }
   const before = structuredClone(tables);
 
-  const { state, outcomes } = foldOps(
+  const { state, outcomes, repeatOf } = foldBatch(
     { tables, clock },
     toFold.map((t) => t.raw),
     { user, nowMs, machineDevices: new Set(machineDevices), registry },
@@ -630,12 +658,17 @@ export function foldFiles(input: FoldFilesInput): FoldFilesResult {
 
   let applied = 0;
   const skipped: FoldDiagnostics['skipped']['ops'] = [];
-  /** Ids some copy folded this run (applied, lost, duplicate or skipped; C7-13). */
+  /**
+   * Ids whose first valid copy folded this run (applied, lost, skipped, or a duplicate of the
+   * clock entry's op; C7-13). A repeat in the batch takes its first copy's outcome (C7-14, SF2-1).
+   */
   const folded = new Set<string>();
   outcomes.forEach((o, i) => {
     const at = toFold[i]?.at;
     if (at === undefined) return;
-    if (o.outcome !== 'quarantined') folded.add(o.id);
+    const first = repeatOf.get(i);
+    const decides = first === undefined ? o : outcomes[first];
+    if (decides !== undefined && decides.outcome !== 'quarantined') folded.add(o.id);
     if (o.outcome === 'applied') applied++;
     else if (o.outcome === 'skipped') {
       skipped.push({ id: o.id, file: at.file, line: at.line, field: o.field ?? '' });

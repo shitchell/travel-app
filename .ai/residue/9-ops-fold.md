@@ -230,6 +230,36 @@ op.id ∉ quarantine`. Diagnostics are per fold run: `applied` (count), `skipped
   carried-over `ops` entry is dropped when any copy of its id folds in the run. Registrations gain
   `required`, `enum`, `ranges` and `unsetRemovesRecord` (rating `v`).
 
+## C7-14 · Review round 2 amendments and known limits — medium
+
+- **SF2-1 (fixed)**: an id leaves `quarantine.ops` only when its first valid copy in the run
+  folds (applied, lost, skipped, or a `duplicate` of the clock entry's `op`); a repeat in the same
+  batch takes its first copy's outcome, so a held op and its re-appended copy stay held. Refs:
+  `design:D123`, `design:D124`.
+- **CR2-2 (fixed)**: after a batch, an op held `stale-base` whose field's final clock entry is later
+  than it is `lost` instead (a later edit of the person's, which saw the file, superseded it), so
+  folding the output again changes nothing. Only a person's later entry does this: over a machine
+  entry a person's op goes on to the direct-edit check, so it stays held (implementer's reading,
+  accepted). Refs: `design:D210`, `design:D128`.
+- **C7-13's claim narrowed (SF2-3)**: the fold never writes a file its collection's schema rejects.
+  Checks that span files are not the fold's: a visit's `activity`/`trip`/`user` naming a missing
+  record (`dangling-ref`, CR2-4; C7-11 leaves orphans to the validator) and a trip `end` moved before
+  an authored `repeat` `UNTIL` (`repeat-until-after-trip`) still turn `trip validate` red. Cost: one
+  such op fails the data CI's validate until fixed by hand; the visits chunk and C10 decide whether
+  the fold must quarantine them.
+- **Known limit (SF2-2)**: an op never folded before whose HLC is older than the field's entry and
+  whose `base` misses a direct edit is `lost`, where D210's text would hold it; the fold can't tell
+  it from a late copy of a folded op without a list of folded ids. Proposed amendment to D210: "an
+  op older than the field's last folded op loses".
+- **Known limit (CR2-3)**: a copy of an already-folded id that fails validation in a later run
+  (a corrupt or differing copy) is listed under `ops`; of two held copies of one id only the first
+  is retried. Needs copies of one id whose content differs.
+- **Not C7's (CR2-1, flagged to L0)**: the loader treats every `ratings/*.json` file as one
+  `ratings` collection keyed by trip, so `ratings/usage.json` and `ratings/importance.json` holding
+  the same trip fail `trip validate` with `duplicate-id` (loader.ts, C3). DESIGN §2.5/§4.1's layout
+  makes this the normal case, folded or authored. It must be fixed before C10's CI validates a
+  folded data repo with two rated dimensions.
+
 ## Carried from earlier chunks (not acted on in C7)
 
 - C6: `during()` has no data behind it (DESIGN never says what it tests); visit and Activity `at`

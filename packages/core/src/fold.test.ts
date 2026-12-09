@@ -1389,3 +1389,90 @@ describe("review CR6: foldedThrough's keys are sorted, whatever order the files 
     expect(Object.keys(foldedThrough(files(), watermark))).toEqual([DEV_A, DEV_B, IMPORTER]);
   });
 });
+
+describe('review round 2 (C7-14)', () => {
+  const OWN = opFile(DEV_A);
+  const NOTES_FIELD = `${TRIP_FILE}#/${TRIP}/notes`;
+  const tripText = (record: Obj): string => `${JSON.stringify(tripDoc(record))}\n`;
+  /** Notes edited directly to 'Y' (no clock entry); X's base misses it. */
+  const STALE = {
+    files: { [TRIP_FILE]: tripText({ ...BASE_TRIP, notes: 'Y' }) },
+    op: tripOp(1, 'notes', 'a', { base: 'W' }),
+    reason: 'stale-base',
+  };
+  /** No trip record at all: the fold never creates one. */
+  const NO_RECORD = { files: {}, op: tripOp(1, 'notes', 'a'), reason: 'no-record' };
+  const retired = (r: FoldFilesResult): boolean =>
+    isRetired(id(1), true, DEV_A, {
+      foldedThrough: r.foldedThrough,
+      quarantine: Object.keys(quarantineOf(r).ops),
+    });
+
+  describe('SF2-1: an id held in quarantine stays held when a repeat of it is in the batch', () => {
+    it.each([
+      ['stale-base', STALE],
+      ['no-record', NO_RECORD],
+    ])(
+      'run 1 holds X %s; run 2 re-reads it with a second copy appended: X stays under ops and is not retired',
+      (_label, c) => {
+        const files0: Record<string, string> = { ...c.files, [OWN]: jsonl(c.op) };
+        const r1 = run(files0);
+        expect(quarantineOf(r1).ops).toEqual({
+          [id(1)]: { reason: c.reason, file: OWN, line: 1 },
+        });
+
+        const files1 = { ...carry(files0, r1), [OWN]: jsonl(c.op, c.op) };
+        const r2 = run(files1);
+        expect(watermarkOf(r2).files[OWN]).toBe(2);
+        expect(r2.foldedThrough[DEV_A]).toBe(id(1));
+        expect(quarantineOf(r2).ops).toEqual({
+          [id(1)]: { reason: c.reason, file: OWN, line: 1 },
+        });
+        expect(r2.diagnostics.applied).toBe(0);
+        expect(retired(r2)).toBe(false);
+      },
+    );
+
+    it.each([
+      ['stale-base', STALE],
+      ['no-record', NO_RECORD],
+    ])(
+      'X %s with its repeat in the same first batch: X is held under ops and is not retired',
+      (_label, c) => {
+        const r = run({ ...c.files, [OWN]: jsonl(c.op, c.op) });
+        expect(watermarkOf(r).files[OWN]).toBe(2);
+        expect(r.foldedThrough[DEV_A]).toBe(id(1));
+        expect(quarantineOf(r).ops).toEqual({
+          [id(1)]: { reason: c.reason, file: OWN, line: 1 },
+        });
+        expect(retired(r)).toBe(false);
+      },
+    );
+  });
+
+  describe('CR2-2: a stale-base op that a later op in the same batch superseded is lost', () => {
+    const P1 = tripOp(1, 'notes', 'a', { ...by(DEV_A, T0), base: 'X' });
+    const P2 = tripOp(2, 'notes', 'b', { ...by(DEV_A, T0 + 1000), base: 'Y' });
+
+    it('foldOps: P1 is lost, P2 applies', () => {
+      const { state, outcomes } = fold(withTrip({ ...BASE_TRIP, notes: 'Y' }), [P1, P2]);
+      expect(outcomes).toEqual([
+        { id: id(1), outcome: 'lost', field: NOTES_FIELD },
+        { id: id(2), outcome: 'applied', field: NOTES_FIELD },
+      ]);
+      expect(valueIn(state, TRIP_FILE, `/${TRIP}/notes`)).toBe('b');
+    });
+
+    it('foldFiles: quarantine empty after the first fold, and folding the output again changes no file', () => {
+      const files0 = { [TRIP_FILE]: tripText({ ...BASE_TRIP, notes: 'Y' }), [OWN]: jsonl(P1, P2) };
+      const r1 = run(files0);
+      expect(quarantineOf(r1)).toEqual(EMPTY_QUARANTINE);
+      expect(at(r1.files[TRIP_FILE], `/${TRIP}/notes`)).toBe('b');
+      expect(clockOf(r1).fields[NOTES_FIELD]).toEqual({ hlc: P2['hlc'], op: id(2), value: 'b' });
+
+      const files1 = carry(files0, r1);
+      const r2 = run(files1);
+      expect(carry(files1, r2)).toEqual(files1);
+    });
+  });
+});
