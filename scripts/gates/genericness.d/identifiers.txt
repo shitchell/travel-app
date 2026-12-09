@@ -26,6 +26,8 @@ localhost
 # Public services named by the design (schema defaults) and the CI's sources
 github.com
 api.github.com
+# GitHub's REST docs, the documentation_url in the contents mock's error bodies (C2)
+docs.github.com
 tile.openstreetmap.org
 nominatim.openstreetmap.org
 photon.komoot.io

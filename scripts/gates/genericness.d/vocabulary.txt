@@ -844,3 +844,9 @@ locator
 gzip
 inf
 wrn
+
+# C2 GitHub contents mock: HTTP header names (ETag, the s-maxage Cache-Control directive)
+etag
+maxage
+# the browser's base64 encoder (atob's pair)
+btoa
