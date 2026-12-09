@@ -133,3 +133,62 @@ Claude's calls where DESIGN gives no rule, listed so a later unit can confirm or
 - Trips require `start` and `end`; legs require `location` and `from`.
 - Unknown-field warnings fire only where a schema declares `properties`; a schema with no
   `properties` makes no claim about fields.
+
+## Second unit (`chunk/3-ajv-build`): the bundled validators, `ajv-build`, the CSP-strict page
+
+The spec (DESIGN §9, §10; BUILD §6 Ajv row; spike 3 §1–2) fixes what the bundle gates catch and
+what the page test proves. The calls below fix where things live and what shape they have. All
+are Claude's (the L1 supervisor's) calls, made at the tier-2 spec gate.
+
+## R3-10 · The validators' bundle is part of `@trip/core`'s build, keyed by `$id` — medium
+
+- **Proposed Decision**: `@trip/core`'s `build` compiles every `schema/*.json` to Ajv standalone
+  ESM code with the Ajv instance `createAjv` configures (the one source of options: strict,
+  `allErrors`, the registered `x-*` keywords, the fixed formats) plus only the standalone code
+  options, then bundles it with esbuild (`bundle`, `format: esm`, `platform: browser`, metafile)
+  into `packages/core/dist/validators.js`, with its metafile beside it. The bundle exports
+  `validators`, a frozen map from each schema's `$id` to its compiled validator, published as
+  `@trip/core/validators`. Refs: `design:D74`.
+- **Rationale (Claude's)**: one Ajv configuration means the CLI's runtime compile (Node) and the
+  browser's standalone code can't disagree about keywords or formats. Keying by `$id` matches
+  R3-01's lookup. A separate export path keeps `new Ajv()` (in `createAjv`, for the CLI) out of
+  what the app imports.
+- **Cost if wrong**: C11 imports another path or shape; the gates read the same two files.
+
+## R3-11 · `ajv-formats` (full mode) supplies R3-02's four formats — low
+
+- **Proposed Decision**: `createAjv` adds `ajv-formats`' `full` definitions for exactly `date`,
+  `time`, `date-time` and `uri`, the list being one exported constant that the dialect lint also
+  reads. The format checks are `ajv-formats`' own: `time` and `date-time` need a zone, and
+  `date-time` takes a space or a lower-case `t` as its separator (the interim checks didn't).
+  Refs: `design:D98`, `design:D74`.
+- **Rationale (Claude's)**: the standalone code then `require`s `ajv-formats/dist/formats`, which
+  the bundle carries, so CLI and browser run the same checks; spike 3 found `ajv-formats` and
+  `@cfworker/json-schema` agreeing on every format probe, so the later both-validators run (F-08)
+  starts from agreement.
+
+## R3-12 · `ajv-build` builds core afresh, then checks the bundle — low
+
+- **Proposed Decision**: `scripts/gates/ajv-build` removes the bundle and its metafile, runs
+  `@trip/core`'s build (a non-zero exit is the unresolved-import gate), then fails on any metafile
+  import with `external: true` (inputs or outputs) and on any `Dynamic require of` in the bundle.
+  `--check <metafile> <bundle>` runs only the checks, so bats can bite each verdict without a
+  build. The CSP-strict call stays in `test:e2e` (D-05). Refs: `design:D74`.
+- **Rationale (Claude's)**: removing the outputs first means a failed build can't leave an old
+  bundle passing the checks.
+
+## R3-13 · The CSP-strict page: spike 3's policy in a `<meta>`, the control checked first — medium
+
+- **Proposed Decision**: the fixed page carries, in a `<meta>` only, `default-src 'self';
+  script-src 'self'; style-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:;
+  connect-src 'self'` (DESIGN §10's policy with no hosts; no boot-script hash, as the page has no
+  inline script; spike 3's string). It loads one same-origin module script, which calls every
+  bundled validator, then runs spike 3's `new Ajv2020().compile()` control. The test asserts
+  the control is blocked first (`EvalError` and a `script-src` violation), then that the bundle
+  holds one validator per `schema/*.json` `$id` and that each call returned a boolean with no
+  violation. Refs: `design:D74`, `design:D87`.
+- **Rationale (Claude's)**: GitHub Pages can only deliver the `<meta>` form (DESIGN §10
+  "Meta-CSP limits"), so that is the form tested; header delivery is C16's. Checking the control
+  first makes a weakened CSP fail on the control, which is what the gate's bite (c) is meant to
+  prove.
+- **Cost if wrong**: C16 swaps the fixed page's policy for the generated one.
