@@ -6,6 +6,7 @@ export {
   BUNDLE_WARN_BYTES,
   assembleBundle,
   bundleBudget,
+  bundleVersion,
   sha256Hex,
 } from './bundle.js';
 export type {

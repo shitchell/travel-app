@@ -11,6 +11,8 @@ import { defineConfig, devices } from '@playwright/test';
  * `dist/validators.js`, and the page's control bundled by esbuild (`@trip/core` owns esbuild) to
  * the gitignored `tests/e2e/fixtures/csp-strict/dist/control.js`.
  *
+ * It also runs `pnpm run build:test` once, for the app shell's journeys (C11).
+ *
  * The port is derived from this checkout's path, so worktrees running the tier side by side don't
  * share one server. One worker: some specs rebuild the packages the others load.
  */
@@ -35,6 +37,9 @@ export default defineConfig({
     command: [
       'pnpm --filter "@trip/trip-drive..." --filter @trip/core run build',
       `pnpm --filter @trip/core exec esbuild ${cspControl} --bundle --format=esm --platform=browser --log-level=warning --outfile=${cspControlOut}`,
+      // The app shell's test build (`packages/app/dist-test/`), built once for every journey that
+      // serves it through `serveApp` (plan v0.1 C11).
+      'pnpm run -s build:test',
       `node packages/trip-drive/bin/trip-drive.js serve-blank --port ${String(port)}`,
     ].join(' && '),
     url: new URL('/ping', baseURL).href,

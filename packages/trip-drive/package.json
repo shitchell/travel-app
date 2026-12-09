@@ -19,6 +19,8 @@
   },
   "dependencies": {
     "@playwright/test": "1.65.0",
-    "@trip/test-bridge": "workspace:*"
+    "@trip/mocks": "workspace:*",
+    "@trip/test-bridge": "workspace:*",
+    "msw": "3.0.4"
   }
 }

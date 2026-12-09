@@ -22,11 +22,39 @@ export interface StartInfo {
 /** The message the bridge posts to the service worker to ask for its start info. */
 export const START_INFO_MESSAGE = 'trip:start-info';
 
+export interface TokenCalls {
+  set(value: string): Promise<void>;
+  get(): Promise<string | null>;
+}
+
+/**
+ * What the app shell hands the bridge (plan v0.1 C11; residue C11-01, C11-05, C11-07): the
+ * bridge calls the shell's own code paths, never a parallel implementation (BUILD-v2 §5.2).
+ */
+export interface AppHooks {
+  /** The app's `kv.token`, the token its `github` source sends. */
+  token: TokenCalls;
+  source: { set(src: unknown): Promise<void>; get(): Promise<unknown> };
+  outbox: { enqueue(intent: unknown): Promise<unknown> };
+  state: {
+    /** Resolves once the start-up render and bundle fetch (or its timeout or failure) settled. */
+    ready(): Promise<void>;
+    device(): Promise<string | null>;
+    /** The outbox's records not yet retired, `{op, delivered}`, in op id order. */
+    outbox(): Promise<unknown[]>;
+    /** `{id, resolved, ticks}`. */
+    resolvedTrip(id: string): Promise<unknown>;
+  };
+}
+
 export interface TripBridge {
   version: number;
   marker: string;
-  token: { set(value: string): Promise<void>; get(): Promise<string | null> };
+  token: TokenCalls;
   sw: { startInfo(): Promise<StartInfo | null> };
+  source?: AppHooks['source'];
+  outbox?: AppHooks['outbox'];
+  state?: AppHooks['state'];
 }
 
 /** The window shape the bridge needs: IndexedDB, the service worker container, and a slot. */
@@ -109,23 +137,32 @@ function askStartInfo(container: ServiceWorkerContainer | undefined): Promise<St
   });
 }
 
-/** Installs `window.__trip` on `win` and returns it. */
-export function installBridge(win: BridgeHost): TripBridge {
+/**
+ * The bridge's own token store, for a page with no app shell (C0's blank fixture). The app passes
+ * its hooks instead, so its token lives in its own `kv` store (residue C11-01).
+ */
+function ownTokenStore(idb: IDBFactory): TokenCalls {
+  return {
+    async set(value: string): Promise<void> {
+      await withStore(idb, 'readwrite', (s) => s.put(value, TOKEN_KEY));
+    },
+    async get(): Promise<string | null> {
+      const value: unknown = await withStore(idb, 'readonly', (s) => s.get(TOKEN_KEY));
+      return typeof value === 'string' ? value : null;
+    },
+  };
+}
+
+/** Installs `window.__trip` on `win` and returns it; with `app`, its calls are the shell's. */
+export function installBridge(win: BridgeHost, app?: AppHooks): TripBridge {
   const bridge: TripBridge = {
     version: BRIDGE_VERSION,
     marker: BRIDGE_MARKER,
-    token: {
-      async set(value: string): Promise<void> {
-        await withStore(win.indexedDB, 'readwrite', (s) => s.put(value, TOKEN_KEY));
-      },
-      async get(): Promise<string | null> {
-        const value: unknown = await withStore(win.indexedDB, 'readonly', (s) => s.get(TOKEN_KEY));
-        return typeof value === 'string' ? value : null;
-      },
-    },
+    token: app?.token ?? ownTokenStore(win.indexedDB),
     sw: {
       startInfo: () => askStartInfo(win.navigator.serviceWorker),
     },
+    ...(app === undefined ? {} : { source: app.source, outbox: app.outbox, state: app.state }),
   };
   win.__trip = bridge;
   return bridge;

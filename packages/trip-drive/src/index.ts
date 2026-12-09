@@ -33,7 +33,23 @@ export interface Session {
   clearStorage(): Promise<void>;
   /** Stores `token` through the test bridge (`window.__trip.token.set`). */
   injectToken(token: string): Promise<void>;
+  /**
+   * Fires a Background Sync event at the page origin's service worker over CDP (residue C11-09):
+   * `ServiceWorker.enable`, the registration from `workerRegistrationUpdated`, then
+   * `ServiceWorker.dispatchSyncEvent`.
+   */
+  fireSync(tag?: string, opts?: { lastChance?: boolean }): Promise<void>;
   close(): Promise<void>;
+}
+
+export { serveApp } from './serve-app.js';
+export type { ServeAppOptions, ServedApp } from './serve-app.js';
+
+/** How long `fireSync` waits for the origin's service worker registration. */
+const REGISTRATION_TIMEOUT_MS = 10_000;
+
+interface RegistrationEvent {
+  registrations: { registrationId: string; scopeURL: string; isDeleted: boolean }[];
 }
 
 /**
@@ -142,6 +158,48 @@ class DriveSession implements Session {
       if (!bridge) throw new Error('the test bridge (window.__trip) is not installed');
       await bridge.token.set(value);
     }, token);
+  }
+
+  async fireSync(tag = 'outbox', opts: { lastChance?: boolean } = {}): Promise<void> {
+    const origin = new URL(this.current.url()).origin;
+    const cdp = await this.context.newCDPSession(this.current);
+    try {
+      const live = new Map<string, string>();
+      let found: (id: string) => void = () => undefined;
+      const registration = new Promise<string>((resolve) => {
+        found = resolve;
+      });
+      cdp.on('ServiceWorker.workerRegistrationUpdated', (event: RegistrationEvent) => {
+        for (const r of event.registrations) {
+          if (r.isDeleted) live.delete(r.registrationId);
+          else live.set(r.registrationId, r.scopeURL);
+        }
+        for (const [id, scope] of live) {
+          if (new URL(scope).origin === origin) found(id);
+        }
+      });
+      await cdp.send('ServiceWorker.enable');
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const seen = [...live.values()].join(', ') || 'none';
+          reject(new Error(`no service worker registration for ${origin} (seen: ${seen})`));
+        }, REGISTRATION_TIMEOUT_MS);
+      });
+      try {
+        const registrationId = await Promise.race([registration, timeout]);
+        await cdp.send('ServiceWorker.dispatchSyncEvent', {
+          origin,
+          registrationId,
+          tag,
+          lastChance: opts.lastChance ?? false,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    } finally {
+      await cdp.detach();
+    }
   }
 
   async close(): Promise<void> {

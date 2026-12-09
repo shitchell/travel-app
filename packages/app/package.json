@@ -8,6 +8,14 @@
     "build:test": "vite build --mode test"
   },
   "dependencies": {
+    "@trip/core": "workspace:*",
+    "@trip/core-plugins": "workspace:*",
     "@trip/test-bridge": "workspace:*"
+  },
+  "devDependencies": {
+    "fast-check": "4.11.0",
+    "vite-plugin-pwa": "2.0.0",
+    "workbox-build": "7.4.0",
+    "workbox-precaching": "7.4.0"
   }
 }

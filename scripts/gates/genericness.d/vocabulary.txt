@@ -912,3 +912,38 @@ mib
 refold
 # C10 race test: git's http.<url>.extraheader, where actions/checkout keeps the job's token
 extraheader
+
+# C11 app shell: the outbox's verb, Workbox's precache, and the service worker's sync handler
+enqueue
+enqueued
+enqueues
+enqueuing
+precache
+precached
+precaching
+installable
+# C11 tests: the op file's 512 KiB rollover, Playwright's request event, and the ARIA role
+rollover
+requestfinished
+listitem
+# C11 shell code: IndexedDB's transaction abort handler
+onabort
+# C11 build: the generated PNG icons (node:zlib, the PNG chunk names, CRC-32 and its polynomial)
+# and the worker's bundle format
+zlib
+deflate
+crc
+poly
+polynomial
+rgb
+ihdr
+idat
+iend
+pixels
+iife
+rollup
+# C11 tests: Playwright's failed-request event
+requestfailed
+# C11 device suite: Android's input key events
+keyevent
+keycode

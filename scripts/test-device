@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# test-device: `pnpm test:device`, C11's device part (residue C11-11; BUILD 5.4, 5.4.1). Invoked
+# as `bash scripts/test-device` (no executable bit needed).
+#
+# Builds what the suite imports (every package's dist, through `pnpm run build`) and the app's
+# test build (`pnpm run build:test`), then runs tests/device-suite/run.mjs on trip-main through
+# the one emulator owner, scripts/avd-run (D1). The suite prints `device: <item> pass|fail` per
+# item and a summary, and keeps its evidence under .ai/reports/device/.
+#
+# Exit: 0 every item passed · 75 device-busy, printed as `device: skipped (device-busy)` (D4: a
+# skip, never a pass) · anything else a failure (a build failure, a failed item, avd-run's own
+# boot failure or timeout).
+#
+# Settings (environment): TEST_DEVICE_WAIT (avd-run --wait, default 900 s), TEST_DEVICE_TIMEOUT
+# (avd-run --timeout, default 1500 s).
+set -uo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$root" || exit 1
+
+wait_s=${TEST_DEVICE_WAIT:-900}
+timeout_s=${TEST_DEVICE_TIMEOUT:-1500}
+
+echo "device: building the packages and the test build" >&2
+if ! pnpm run -s build >&2; then
+    echo "device: build fail" >&2
+    exit 1
+fi
+if ! pnpm run -s build:test >&2; then
+    echo "device: build:test fail" >&2
+    exit 1
+fi
+
+scripts/avd-run trip-main --task 'test:device' --wait "$wait_s" --timeout "$timeout_s" \
+    -- node "$root/tests/device-suite/run.mjs"
+code=$?
+
+if [[ $code -eq 75 ]]; then
+    echo "device: skipped (device-busy)"
+    exit 75
+fi
+if [[ $code -ne 0 ]]; then
+    echo "device: fail (exit $code)"
+fi
+exit "$code"
