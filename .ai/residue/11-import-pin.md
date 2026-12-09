@@ -101,6 +101,30 @@ ops: {files: [path], count, skipped}}` (`device` and `ops` absent when there are
   a string nor valid as JSON fails the result's shape check. Op files are created exclusively
   (never overwritten).
 - `--input` is a repeatable flag: the CLI's shared option parser gained a list kind.
+- **Amends C9-01 (CR5)**: without `--user`, the user is the only overlay in the data dir, decided
+  before the adapter runs (the adapter needs `ctx.user`), so an import into a data dir with no
+  overlay needs `--user`; if the adapter's files then add a second overlay, that is a usage error.
+
+## C9-15 · Review round 1 amendments — medium
+
+- **Amends C9-03 (CR3)**: before any write (dry runs included), a path to be written whose parent
+  is also being written, whose parent chain meets an existing non-directory, or which already
+  exists as a directory is refused like a path problem (`errors: [{file, message}]`). A write that
+  still fails part-way removes what this run wrote (best effort).
+- **Amends C9-12 (CR2)**: the adapter's parser also fails, naming the line, on a kit input with no
+  counted rows, a role id in code quotes or an `n/n` token outside a counted table, an `n/n` cell
+  in a counted table with no u/i column, and a retro `u`/`i` value not written `[u:n]`/`[i:n]`;
+  header names match ignoring case and spaces (`U / I`). Not in this chunk either (SF2): the past
+  trip's own to-dos as ticked one-offs (they need the trip docs) and the overlay's personal notes
+  on roles.
+- **Amends C9-12 (CR1, SF1)**: "the committed data is the import's output" was checked once (it
+  held at the first travel-data commit) and is not a standing test, since authored files are
+  authoritative and may be edited directly (DESIGN §13.2), and the real import and C10's fold add
+  files. The standing tests instead: a no-input import into an empty directory creates exactly the
+  source-free files and they validate; over a copy of the repo's data it only adds files or, when
+  it refuses (a direct edit is a conflict), leaves the copy byte-identical.
+- **Amends C9-11 (SF3)**: the read-back uses `trip apply-ops --json` (the dry run's folded files),
+  not R4-05's `trip resolve --json`, whose output carries no rating tables; C8-15 noted both faces.
 
 ## C9-05 · The pinned CLI's cache layout and invalidation (R-03) — medium
 

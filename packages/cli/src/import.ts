@@ -11,11 +11,21 @@
  * different bytes: a conflict), and the ops are stamped under a freshly minted importer device
  * (core's `stampImportOps`, `importOpFiles`; C9-04) and folded with core's `foldFiles` over the
  * overlay as it would be after the write. An op the fold would quarantine refuses the import with
- * the fold's reason; one it skips (the field already set) is counted. The device is never saved to
+ * the fold's reason; one it skips (the field already set) is counted. A path to be written that is
+ * an existing directory, or whose parent chain meets a file, is refused before any write; a write
+ * that still fails removes what the run had written. The device is never saved to
  * the CLI's `device.json`. Records are not validated: `trip validate` runs after (the plan's
  * command).
  */
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -138,6 +148,57 @@ function manifestOf(value: unknown): unknown {
     return JSON.parse(value) as unknown;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * The paths among `paths` (data-dir relative, all to be created) that can't be written as files:
+ * one that is an existing directory, or one whose parent chain meets a file, existing or another
+ * of `paths` (C9-03; C9 CR3). Sorted by path; the deeper path of a pair is the one named.
+ */
+function collisionErrors(
+  target: string,
+  paths: readonly string[],
+): { file: string; message: string }[] {
+  const writing = new Set(paths);
+  const errors: { file: string; message: string }[] = [];
+  const problem = (file: string): string | undefined => {
+    // The parent chain first, so each lstat below runs under existing directories only.
+    const segments = file.split('/');
+    let missing = false;
+    for (let i = 1; i < segments.length; i++) {
+      const parent = segments.slice(0, i).join('/');
+      if (writing.has(parent)) {
+        return `${file} can't be written: ${parent} is also a file this import writes`;
+      }
+      if (missing) continue;
+      const stat = lstatSync(join(target, ...segments.slice(0, i)), { throwIfNoEntry: false });
+      if (stat === undefined) missing = true;
+      else if (!stat.isDirectory())
+        return `${file} can't be written: ${parent} is an existing file`;
+    }
+    if (missing) return undefined;
+    const here = lstatSync(join(target, ...segments), { throwIfNoEntry: false });
+    if (here?.isDirectory() === true) {
+      return `${file} is an existing directory, so it can't be written as a file`;
+    }
+    return here === undefined ? undefined : `${file} already exists`;
+  };
+  for (const file of [...paths].sort(byString)) {
+    const message = problem(file);
+    if (message !== undefined) errors.push({ file, message });
+  }
+  return errors;
+}
+
+/** Best effort: removes the files and directories a failed write had made (C9-03). */
+function rollBack(written: readonly string[], madeDirs: readonly string[]): void {
+  for (const path of [...written, ...madeDirs].reverse()) {
+    try {
+      rmSync(path, { recursive: true, force: true });
+    } catch {
+      // Best effort: what can't be removed stays; the error already names the failed write.
+    }
   }
 }
 
@@ -279,17 +340,31 @@ export async function importData(opts: ImportOptions): Promise<ImportOutput> {
     ops = { device, files: opFiles, skipped: skipped.length };
   }
 
+  const writes: [string, string, 'w' | 'wx'][] = created.map((p) => [p, bytesOf(files[p]), 'w']);
+  for (const [path, text] of Object.entries(ops?.files ?? {})) {
+    writes.push([`${user}/${path}`, text, 'wx']);
+  }
+  // C9-03 (C9 CR3): a file and a directory at one path fail at the write, so they are refused here.
+  const collisions = collisionErrors(
+    opts.target,
+    writes.map(([path]) => path),
+  );
+  if (collisions.length > 0) return { ok: false, errors: collisions };
+
   if (!opts.dryRun) {
-    const writes: [string, string, 'w' | 'wx'][] = created.map((p) => [p, bytesOf(files[p]), 'w']);
-    for (const [path, text] of Object.entries(ops?.files ?? {})) {
-      writes.push([`${user}/${path}`, text, 'wx']);
-    }
+    const written: string[] = [];
+    const madeDirs: string[] = [];
     for (const [path, text, flag] of writes) {
       const full = join(opts.target, ...path.split('/'));
       try {
-        mkdirSync(dirname(full), { recursive: true });
+        const made = mkdirSync(dirname(full), { recursive: true });
+        if (made !== undefined) madeDirs.push(made);
+        // A created path didn't exist, so even a partial write of it is this run's to remove.
+        if (flag === 'w') written.push(full);
         writeFileSync(full, text, { flag });
+        if (flag === 'wx') written.push(full);
       } catch (err) {
+        rollBack(written, madeDirs);
         const message = `${path} can't be written: ${err instanceof Error ? err.message : String(err)}`;
         return { ok: false, errors: [{ file: path, message }] };
       }

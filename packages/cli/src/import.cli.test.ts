@@ -876,6 +876,63 @@ describe('trip import: a symlink under the data dir (C8-14 CR3)', () => {
   });
 });
 
+describe('trip import: a file and a directory at one path are refused before any write (C9-03; C9 CR3)', () => {
+  const note = '# Example\n';
+
+  it('one adapter path is a directory prefix of another: exit 1, errors naming the deeper one, nothing written', async () => {
+    const dir = dataDir();
+    const before = snapshot(dir);
+    const result = {
+      files: { ...FILES, 'catalog/example-a.json': {}, 'catalog/example-a.json/b.json': {} },
+      ops: OPS,
+    };
+    const out = expectRefused(await importResult(dir, result), dir, before);
+    expect(out.errors).toContainEqual(
+      expect.objectContaining({ file: 'catalog/example-a.json/b.json' }),
+    );
+    for (const e of out.errors ?? []) expect(typeof e.message).toBe('string');
+    expect(existsSync(join(dir, '~demo', 'ops'))).toBe(false);
+  });
+
+  it('an adapter path that is an existing directory: exit 1, errors naming it, nothing written', async () => {
+    const dir = dataDir();
+    const before = snapshot(dir);
+    const result = { files: { ...FILES, '~demo/trips': note }, ops: OPS };
+    const out = expectRefused(await importResult(dir, result), dir, before);
+    expect(out.errors).toContainEqual(expect.objectContaining({ file: '~demo/trips' }));
+    expect(existsSync(join(dir, '~demo', 'ops'))).toBe(false);
+  });
+
+  it('an adapter path whose parent is an existing file: exit 1, errors naming it, nothing written', async () => {
+    const dir = dataDir();
+    const before = snapshot(dir);
+    const path = `${UP_PATH}/example.md`;
+    const result = { files: { ...FILES, [path]: note }, ops: OPS };
+    const out = expectRefused(await importResult(dir, result), dir, before);
+    expect(out.errors).toContainEqual(expect.objectContaining({ file: path }));
+    expect(existsSync(join(dir, '~demo', 'ops'))).toBe(false);
+  });
+
+  it('the same refusals under --dry-run', async () => {
+    const dir = dataDir();
+    const before = snapshot(dir);
+    const result = { files: { ...FILES, '~demo/trips': note }, ops: OPS };
+    const out = expectRefused(await importResult(dir, result, ['--dry-run']), dir, before);
+    expect(out.errors).toContainEqual(expect.objectContaining({ file: '~demo/trips' }));
+  });
+
+  it('a write that fails after the checks: exit 1, errors naming it, the files and dirs it made removed', async () => {
+    // A name past the file system's 255-byte limit fails at the write itself, after
+    // `~demo/example-new/a.md` and the `~demo/example-zz` dir have been made.
+    const dir = dataDir();
+    const before = snapshot(dir);
+    const long = `~demo/example-zz/${'x'.repeat(300)}.md`;
+    const result = { files: { ...FILES, '~demo/example-new/a.md': note, [long]: note }, ops: OPS };
+    const out = expectRefused(await importResult(dir, result), dir, before);
+    expect(out.errors).toContainEqual(expect.objectContaining({ file: long }));
+  });
+});
+
 describe('trip import without --json: the same exit codes (C9-01)', () => {
   it('an import: exit 0, a summary on stdout, the files written', async () => {
     const dir = dataDir();
