@@ -1,0 +1,17 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "phone": { "name": "Phone" },
+  "toothbrush": { "name": "Toothbrush" },
+  "toothpaste": { "name": "Toothpaste" },
+  "earplugs": { "name": "Earplugs" },
+  "charger": { "name": "Charger" },
+  "socks": { "name": "Socks" },
+  "sunscreen": { "name": "Sunscreen" },
+  "swimsuit": { "name": "Swimsuit" },
+  "umbrella": { "name": "Umbrella" },
+  "towel": { "name": "Towel" },
+  "shirt": { "name": "Shirt" },
+  "hat": { "name": "Hat" },
+  "rain-jacket": { "name": "Rain jacket" },
+  "poncho": { "name": "Poncho" }
+}

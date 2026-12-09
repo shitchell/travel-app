@@ -26,6 +26,7 @@ export type {
 } from './loader.js';
 export {
   MergeError,
+  expandPresets,
   identityFor,
   merge,
   mergeLayers,
@@ -42,6 +43,25 @@ export type {
   MergeOptions,
 } from './merge.js';
 export { findDanglingRefs } from './refs.js';
+export { checkRepeat, untilAfterEnd } from './repeat.js';
+export {
+  BUILTIN_RELATION_TYPES,
+  findResolveFindings,
+  resolveTrip,
+  resolveTrips,
+} from './resolve.js';
+export type {
+  Excluded,
+  LoadoutEntry,
+  OneOfPick,
+  RelationType,
+  RequirementState,
+  ResolveInput,
+  ResolvedTask,
+  ResolvedTrip,
+  TaskOff,
+} from './resolve.js';
+export type { Via } from './resolve-loadout.js';
 export {
   createSource,
   memorySource,
@@ -77,5 +97,12 @@ export type {
   Findings,
   SchemaFile,
 } from './validator.js';
-export { readTime, resolveDue, zoneFor } from './zones.js';
+export {
+  isUnder,
+  readTime,
+  resolveDue,
+  resolvedLocation,
+  tripLocationIds,
+  zoneFor,
+} from './zones.js';
 export type { Owner, TimeContext } from './zones.js';

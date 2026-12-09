@@ -1,0 +1,6 @@
+{
+  "$schema": "urn:trip:schema:languages",
+  "en": { "name": "Language E" },
+  "es": { "name": "Language S" },
+  "fr": { "name": "Language F" }
+}

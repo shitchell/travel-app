@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:kits",
+  "base": { "name": "Every trip", "items": ["rinse", "phone", "camera"] },
+  "light": { "name": "Light trip", "items": ["phone"] }
+}

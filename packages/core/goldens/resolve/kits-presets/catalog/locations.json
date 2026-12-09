@@ -1,0 +1,6 @@
+{
+  "$schema": "urn:trip:schema:locations",
+  "example": { "name": "Example", "kind": "country", "country": "US", "tz": "America/New_York" },
+  "example.city": { "name": "City", "parent": "example" },
+  "example.coast": { "name": "Coast", "parent": "example" }
+}

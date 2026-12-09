@@ -1,0 +1,40 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "requires.photo-card": {
+    "type": "requires",
+    "from": { "role": "camera" },
+    "to": { "role": "card.memory" }
+  },
+  "requires.card-reader": {
+    "type": "requires",
+    "from": { "role": "card.memory" },
+    "to": { "model": "generic.reader.usb" }
+  },
+  "requires.phone-cable-soft": {
+    "type": "requires",
+    "strength": "soft",
+    "from": { "role": "phone" },
+    "to": { "role": "cable.spare" }
+  },
+  "requires.phone-power": {
+    "type": "requires",
+    "from": { "role": "phone" },
+    "to": { "cap": "cap.power.out", "min": 18 }
+  },
+  "requires.tent-pegs-qty": {
+    "type": "requires",
+    "from": { "role": "tent" },
+    "to": { "role": "tent.peg", "qty": 6 }
+  },
+  "requires.tent-mallet-when": {
+    "type": "requires",
+    "from": { "role": "tent" },
+    "to": { "role": "tent.mallet" },
+    "when": "size(trip.legs) > 3"
+  },
+  "requires.trip-first-aid": {
+    "type": "requires",
+    "from": { "trip": "*" },
+    "to": { "role": "first-aid" }
+  }
+}

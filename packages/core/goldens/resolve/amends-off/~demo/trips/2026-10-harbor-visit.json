@@ -1,0 +1,22 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-10-harbor-visit": {
+    "name": "Harbor visit",
+    "start": "2026-10-10",
+    "end": "2026-10-14",
+    "legs": [{ "location": "example.harbor", "from": "2026-10-10" }],
+    "kits": ["base"],
+    "tasks": [
+      { "template": "refill.rinse", "amends": true, "text": "Refill the rinse bottle at the sink" },
+      { "template": "check.rinse", "amends": true, "off": true },
+      { "template": "water.plants", "amends": true, "text": "Water the plants twice" },
+      { "template": "pack.snacks" },
+      { "template": "charge.phone", "text": "Charge the phone overnight" },
+      {
+        "id": "restock.camera.battery",
+        "amends": true,
+        "text": { "cel": "'Charge the spare ' + role.name" }
+      }
+    ]
+  }
+}

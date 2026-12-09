@@ -1,0 +1,216 @@
+{
+  "description": "Listed and one-off trip Tasks (DESIGN §5.2, §5.5; residue C6-07, C6-08, C6-09; contract pinned items 5 and 6). The device zone (America/Los_Angeles, -07:00 in July) differs from the trip's (Asia/Tokyo, +09:00): a literal due with a where reads in the place's zone; a relative due without a where keeps its wall date in the device's zone, and with a where in the place's zone. A template is listed twice under two ids. Flagged but kept: an id equal to a different template's ID (task-id-clash, index 5) and a listing of the restock template with no consumes behind it (restock-unrelated, index 6). Dropped: an entry with neither id nor template (task-no-id, index 7) and off without amends (off-without-amends, index 8). repeat: a valid rule is carried as is; FREQ=MONTHLY is repeat-unsupported; UNTIL=20260715 is after the end (2026-07-14 23:59:59 by wall clock); UNTIL=20260714 is on the end day (no finding); a UTC UNTIL compares with the end's instant in the trip's zone (2026-07-14T23:59:59+09:00 = 14:59:59Z): 150000Z is after it, 145959Z is not.",
+  "at": "2026-06-01T00:00:00Z",
+  "tz": "America/Los_Angeles",
+  "user": "~demo",
+  "expected": {
+    "2026-07-metro-trip": {
+      "id": "2026-07-metro-trip",
+      "trip": {
+        "name": "Metro trip",
+        "start": "2026-07-10",
+        "end": "2026-07-14",
+        "legs": [{ "location": "metro", "from": "2026-07-10", "to": "2026-07-14" }],
+        "tasks": [
+          {
+            "id": "buy.tickets",
+            "text": "Buy tickets",
+            "where": ["metro"],
+            "due": "2026-07-11T09:00"
+          },
+          {
+            "id": "pack.bags",
+            "text": "Pack the bags",
+            "due": { "cel": "days_before(trip.start, 2)" }
+          },
+          {
+            "id": "confirm.stay",
+            "text": "Confirm the stay",
+            "where": ["metro"],
+            "due": { "cel": "days_before(trip.start, 3)" }
+          },
+          { "template": "call.home", "id": "call.home-first" },
+          { "template": "call.home", "id": "call.home-second", "text": "Call home again" },
+          { "id": "call.home", "text": "Not the template" },
+          { "template": "restock", "text": "Restock by hand" },
+          { "text": "No id here" },
+          { "id": "skip-this", "text": "Skip this", "off": true },
+          { "id": "water-plants", "text": "Water the plants", "repeat": "FREQ=DAILY;BYHOUR=20" },
+          { "id": "check-mail", "text": "Check mail", "repeat": "FREQ=MONTHLY" },
+          { "id": "stretch", "text": "Stretch", "repeat": "FREQ=DAILY;BYHOUR=7;UNTIL=20260715" },
+          {
+            "id": "journal",
+            "text": "Write the journal",
+            "repeat": "FREQ=DAILY;BYHOUR=21;UNTIL=20260714"
+          },
+          {
+            "id": "stretch-utc",
+            "text": "Stretch again",
+            "repeat": "FREQ=DAILY;BYHOUR=7;UNTIL=20260714T150000Z"
+          },
+          {
+            "id": "journal-utc",
+            "text": "Write the journal again",
+            "repeat": "FREQ=DAILY;BYHOUR=21;UNTIL=20260714T145959Z"
+          }
+        ]
+      },
+      "derived": {
+        "nights": 4,
+        "locations": ["metro"],
+        "countries": ["JP"],
+        "languages": [],
+        "events": [],
+        "loadout": [],
+        "tasks": [
+          {
+            "id": "buy.tickets",
+            "source": "one-off",
+            "text": "Buy tickets",
+            "due": {
+              "type": "local-datetime",
+              "wall": "2026-07-11T09:00",
+              "zone": "Asia/Tokyo",
+              "instant": "2026-07-11T00:00:00.000Z"
+            },
+            "where": ["metro"]
+          },
+          {
+            "id": "pack.bags",
+            "source": "one-off",
+            "text": "Pack the bags",
+            "due": {
+              "type": "date",
+              "wall": "2026-07-08",
+              "zone": "America/Los_Angeles",
+              "instant": "2026-07-08T07:00:00.000Z"
+            }
+          },
+          {
+            "id": "confirm.stay",
+            "source": "one-off",
+            "text": "Confirm the stay",
+            "due": {
+              "type": "date",
+              "wall": "2026-07-07",
+              "zone": "Asia/Tokyo",
+              "instant": "2026-07-06T15:00:00.000Z"
+            },
+            "where": ["metro"]
+          },
+          {
+            "id": "call.home-first",
+            "template": "call.home",
+            "source": "listed",
+            "text": "Call home"
+          },
+          {
+            "id": "call.home-second",
+            "template": "call.home",
+            "source": "listed",
+            "text": "Call home again"
+          },
+          { "id": "call.home", "source": "one-off", "text": "Not the template" },
+          { "id": "restock", "template": "restock", "source": "listed", "text": "Restock by hand" },
+          {
+            "id": "water-plants",
+            "source": "one-off",
+            "text": "Water the plants",
+            "repeat": "FREQ=DAILY;BYHOUR=20"
+          },
+          {
+            "id": "check-mail",
+            "source": "one-off",
+            "text": "Check mail",
+            "repeat": "FREQ=MONTHLY"
+          },
+          {
+            "id": "stretch",
+            "source": "one-off",
+            "text": "Stretch",
+            "repeat": "FREQ=DAILY;BYHOUR=7;UNTIL=20260715"
+          },
+          {
+            "id": "journal",
+            "source": "one-off",
+            "text": "Write the journal",
+            "repeat": "FREQ=DAILY;BYHOUR=21;UNTIL=20260714"
+          },
+          {
+            "id": "stretch-utc",
+            "source": "one-off",
+            "text": "Stretch again",
+            "repeat": "FREQ=DAILY;BYHOUR=7;UNTIL=20260714T150000Z"
+          },
+          {
+            "id": "journal-utc",
+            "source": "one-off",
+            "text": "Write the journal again",
+            "repeat": "FREQ=DAILY;BYHOUR=21;UNTIL=20260714T145959Z"
+          }
+        ]
+      },
+      "explain": {
+        "layers": ["trip"],
+        "fields": {
+          "/end": "trip",
+          "/legs": "trip",
+          "/name": "trip",
+          "/start": "trip",
+          "/tasks": "trip"
+        },
+        "oneOf": [],
+        "requirements": [],
+        "excluded": [],
+        "tasksOff": []
+      },
+      "findings": {
+        "errors": [
+          {
+            "check": "repeat",
+            "code": "repeat-unsupported",
+            "file": "~demo/trips/2026-07-metro-trip.json",
+            "path": "/2026-07-metro-trip/tasks/10/repeat"
+          },
+          {
+            "check": "repeat",
+            "code": "repeat-until-after-trip",
+            "file": "~demo/trips/2026-07-metro-trip.json",
+            "path": "/2026-07-metro-trip/tasks/11/repeat"
+          },
+          {
+            "check": "repeat",
+            "code": "repeat-until-after-trip",
+            "file": "~demo/trips/2026-07-metro-trip.json",
+            "path": "/2026-07-metro-trip/tasks/13/repeat"
+          },
+          {
+            "check": "resolve",
+            "code": "off-without-amends",
+            "file": "~demo/trips/2026-07-metro-trip.json",
+            "path": "/2026-07-metro-trip/tasks/8"
+          },
+          {
+            "check": "resolve",
+            "code": "restock-unrelated",
+            "file": "~demo/trips/2026-07-metro-trip.json",
+            "path": "/2026-07-metro-trip/tasks/6"
+          },
+          {
+            "check": "resolve",
+            "code": "task-id-clash",
+            "file": "~demo/trips/2026-07-metro-trip.json",
+            "path": "/2026-07-metro-trip/tasks/5"
+          },
+          {
+            "check": "resolve",
+            "code": "task-no-id",
+            "file": "~demo/trips/2026-07-metro-trip.json",
+            "path": "/2026-07-metro-trip/tasks/7"
+          }
+        ],
+        "warnings": []
+      }
+    }
+  }
+}

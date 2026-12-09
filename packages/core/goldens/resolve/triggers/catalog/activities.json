@@ -1,0 +1,6 @@
+{
+  "$schema": "urn:trip:schema:activities",
+  "hike.ridge": { "name": "Ridge hike" },
+  "tour.boat": { "name": "Boat tour" },
+  "show.early": { "name": "Early show" }
+}

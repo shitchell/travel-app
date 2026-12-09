@@ -27,7 +27,7 @@ import {
   toInstant,
   wallKey,
 } from './time.js';
-import { ancestry, readTime, zoneFor } from './zones.js';
+import { ancestry, readTime, resolvedLocation, tripLocationIds, zoneFor } from './zones.js';
 import type { Owner, TimeContext } from './zones.js';
 
 /** The data behind the functions C6 and later chunks back (C5-08). */
@@ -71,6 +71,9 @@ interface TripFields {
   legs: { location: string; from: LocalDate; to: LocalDate | null }[];
   locations: Record<string, unknown>[];
   countries: string[];
+  /** Calendar days from `start` to `end` (CEL `int`). */
+  nights: bigint;
+  languages: string[];
 }
 
 /** The trip as CEL sees it (`Trip`). */
@@ -82,6 +85,8 @@ export class CelTrip implements TripFields {
   legs: TripFields['legs'];
   locations: Record<string, unknown>[];
   countries: string[];
+  nights: bigint;
+  languages: string[];
 
   constructor(init: TripFields) {
     if (init.id !== undefined) this.id = init.id;
@@ -91,7 +96,31 @@ export class CelTrip implements TripFields {
     this.legs = init.legs;
     this.locations = init.locations;
     this.countries = init.countries;
+    this.nights = init.nights;
+    this.languages = init.languages;
   }
+}
+
+/** The distinct string values of `key` over `records`, in order; a list value adds each entry. */
+export function distinctValues(records: readonly Record<string, unknown>[], key: string): string[] {
+  const out: string[] = [];
+  for (const record of records) {
+    const value = record[key];
+    const values: unknown[] = Array.isArray(value) ? value : [value];
+    for (const v of values) if (typeof v === 'string' && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+/** Calendar days from `start` to `end` (`YYYY-MM-DD` each); 0 when either can't be read. */
+export function nightsBetween(start: string, end: string): number {
+  const day = (text: string): number | undefined => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+    return m === null ? undefined : Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  };
+  const a = day(start);
+  const b = day(end);
+  return a === undefined || b === undefined ? 0 : Math.round((b - a) / 86_400_000);
 }
 
 /** What a handler factory gets: the scope of the evaluation in progress, and the host. */
@@ -315,6 +344,8 @@ export const CEL_TABLE = {
         legs: 'list<dyn>',
         locations: 'list<dyn>',
         countries: 'list<string>',
+        nights: 'int',
+        languages: 'list<string>',
       },
     },
   },
@@ -356,17 +387,8 @@ function tripValue(ctx: TimeContext): CelTrip {
       to: leg.to === undefined ? null : date(at, leg.to),
     };
   });
-  const ids = [...new Set(legs.map((l) => l.location))];
-  const locations = ids.map((id): Record<string, unknown> => {
-    const inherited: Record<string, unknown> = {};
-    for (const [, loc] of ancestry(ctx, id).reverse()) Object.assign(inherited, loc);
-    return { ...inherited, id };
-  });
-  const countries = [
-    ...new Set(
-      locations.map((l) => l['country']).filter((c): c is string => typeof c === 'string'),
-    ),
-  ];
+  // D11's list: each Leg's location and its ancestors, then the member_of targets (C6-10).
+  const locations = tripLocationIds(ctx).map((id) => resolvedLocation(ctx, id));
   const place: Owner = { kind: 'place' };
   return new CelTrip({
     ...(ctx.trip.id === undefined ? {} : { id: ctx.trip.id }),
@@ -375,7 +397,9 @@ function tripValue(ctx: TimeContext): CelTrip {
     end: date(place, ctx.trip.end),
     legs,
     locations,
-    countries,
+    countries: distinctValues(locations, 'country'),
+    nights: BigInt(nightsBetween(ctx.trip.start, ctx.trip.end)),
+    languages: distinctValues(locations, 'languages'),
   });
 }
 

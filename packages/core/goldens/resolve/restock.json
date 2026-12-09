@@ -1,0 +1,79 @@
+{
+  "description": "Restock Tasks from consumes Relations (DESIGN 5.2; residue C6-07). printer.photo is packed and no restock.printer.cartridge template exists, so the built-in restock template gives the text. lens.contact is packed and restock.lens.solution exists, so its own CEL text and its relative due (3 days before the start, chosen through role.name) apply; with no where the due is a no-place value in the device zone. trimmer is filled by the packed combo razor's model roles. stove is not packed, so consumes.stove-fuel inserts nothing. Tasks not listed sort by id.",
+  "at": "2026-10-01T00:00:00Z",
+  "tz": "America/Los_Angeles",
+  "user": "~demo",
+  "expected": {
+    "2026-10-harbor-visit": {
+      "id": "2026-10-harbor-visit",
+      "trip": {
+        "name": "Harbor visit",
+        "start": "2026-10-10",
+        "end": "2026-10-14",
+        "legs": [{ "location": "example.harbor", "from": "2026-10-10" }],
+        "kits": ["base"]
+      },
+      "derived": {
+        "nights": 4,
+        "locations": ["example.harbor", "example"],
+        "countries": ["JP"],
+        "languages": [],
+        "events": [],
+        "loadout": [
+          { "role": "printer.photo", "qty": 1, "via": [{ "kits": ["base"] }] },
+          { "role": "lens.contact", "qty": 1, "via": [{ "kits": ["base"] }] },
+          {
+            "role": "shaver",
+            "model": "generic.razor.combo",
+            "qty": 1,
+            "via": [{ "kits": ["base"] }]
+          }
+        ],
+        "tasks": [
+          {
+            "id": "restock.lens.solution",
+            "template": "restock.lens.solution",
+            "source": "restock",
+            "by": ["consumes.lens-solution"],
+            "text": "Pack fresh Lens solution",
+            "due": {
+              "type": "date",
+              "wall": "2026-10-07",
+              "zone": "America/Los_Angeles",
+              "instant": "2026-10-07T07:00:00.000Z"
+            }
+          },
+          {
+            "id": "restock.printer.cartridge",
+            "template": "restock",
+            "source": "restock",
+            "by": ["consumes.printer-cartridge"],
+            "text": "Restock Printer cartridge"
+          },
+          {
+            "id": "restock.trimmer.blade",
+            "template": "restock",
+            "source": "restock",
+            "by": ["consumes.trimmer-blade"],
+            "text": "Restock Trimmer blade"
+          }
+        ]
+      },
+      "explain": {
+        "layers": ["trip"],
+        "fields": {
+          "/end": "trip",
+          "/kits": "trip",
+          "/legs": "trip",
+          "/name": "trip",
+          "/start": "trip"
+        },
+        "oneOf": [],
+        "requirements": [],
+        "excluded": [],
+        "tasksOff": []
+      },
+      "findings": { "errors": [], "warnings": [] }
+    }
+  }
+}

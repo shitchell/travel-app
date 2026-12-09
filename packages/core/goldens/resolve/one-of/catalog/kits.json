@@ -1,0 +1,18 @@
+{
+  "$schema": "urn:trip:schema:kits",
+  "power": {
+    "name": "Power",
+    "items": [
+      { "one_of": { "relation": "alt.power-bank-sizes", "prefer": ["b", "a"] } },
+      "power.wall"
+    ]
+  },
+  "camp": {
+    "name": "Camp",
+    "items": [
+      { "one_of": { "relation": "alt.bag-sizes" } },
+      { "one_of": ["stove.gas", "stove.wood"] }
+    ]
+  },
+  "work": { "name": "Work", "items": ["laptop"] }
+}

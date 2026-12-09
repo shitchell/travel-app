@@ -1,0 +1,13 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "camera": { "name": "Camera" },
+  "phone": { "name": "Phone" },
+  "tent": { "name": "Tent" },
+  "tent.peg": { "name": "Tent peg" },
+  "tent.mallet": { "name": "Tent mallet" },
+  "card.memory": { "name": "Memory card" },
+  "card.reader": { "name": "Card reader" },
+  "adapter.usb": { "name": "USB adapter" },
+  "cable.spare": { "name": "Spare cable" },
+  "first-aid": { "name": "First aid kit" }
+}

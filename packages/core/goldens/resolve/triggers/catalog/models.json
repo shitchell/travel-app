@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:models",
+  "generic.lamp-solar": { "name": "Solar lamp", "roles": ["lamp"] }
+}

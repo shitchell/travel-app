@@ -1,0 +1,11 @@
+{
+  "$schema": "urn:trip:schema:tasks",
+  "charge.lamp": { "text": "Charge the lamp" },
+  "rinse.snorkel": { "text": "Rinse the snorkel" },
+  "buy.sim": { "text": "Buy a SIM" },
+  "check.ferry": { "text": "Check the ferry times" },
+  "pack.hike": { "text": "Pack for the hike" },
+  "book.tour": { "text": "Book the tour" },
+  "book.show": { "text": "Book the show" },
+  "visit.far": { "text": "Visit somewhere far" }
+}

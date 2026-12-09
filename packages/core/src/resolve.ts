@@ -1,0 +1,446 @@
+/**
+ * The resolver (plan v0.1 C6; DESIGN §2.4, §3.2-§3.4, §5.2, §5.5, §7, §8; design:D11, D20, D21,
+ * D22, D28, D42-D45, D51, D73, D79; residue C6-01..C6-15; test-results/c6/contract.md).
+ *
+ * `resolveTrip` turns a loaded trip into its merged record (presets, then the trip), the derived
+ * fields (nights, locations, countries, languages, events), the Loadout and the Tasks, with the
+ * `--explain` record of each choice and the findings only the resolver can see.
+ * `findResolveFindings` is what `trip validate` adds: every trip's findings, the `repeat` of every
+ * Task template, and impossible calendar days. Browser-safe.
+ */
+import { createEvaluator, distinctValues, nightsBetween } from './cel.js';
+import type { CelHost } from './cel.js';
+import type { LoadOk } from './loader.js';
+import { MergeError, expandPresets, identityFor, merge } from './merge.js';
+import { checkRepeat } from './repeat.js';
+import { BUILTIN_RELATION_TYPES, fileOf, isObject, own, token } from './resolve-common.js';
+import type { Obj, RelationType, Scope } from './resolve-common.js';
+import { buildLoadout } from './resolve-loadout.js';
+import type { Excluded, LoadoutEntry, OneOfPick, RequirementState } from './resolve-loadout.js';
+import { assembleTasks } from './resolve-tasks.js';
+import type { ResolvedTask, TaskOff } from './resolve-tasks.js';
+import { isCalendarDate, parseTime, utcMs } from './time.js';
+import type { Finding } from './validator.js';
+import { isUnder, resolvedLocation, tripLocationIds } from './zones.js';
+import type { TimeContext } from './zones.js';
+
+export { BUILTIN_RELATION_TYPES };
+export type { RelationType };
+export type { Excluded, LoadoutEntry, OneOfPick, RequirementState, ResolvedTask, TaskOff };
+
+export interface ResolveInput {
+  load: LoadOk;
+  nowMs: number;
+  deviceZone: string;
+  /** `defaults/tasks.json`'s records (without `$schema`): the lowest Task template layer. */
+  builtinTasks?: Record<string, unknown>;
+}
+
+export interface ResolvedTrip {
+  id: string;
+  trip: Obj;
+  derived: {
+    nights: number;
+    locations: string[];
+    countries: string[];
+    languages: string[];
+    events: string[];
+    loadout: LoadoutEntry[];
+    tasks: ResolvedTask[];
+  };
+  explain: {
+    layers: string[];
+    fields: Record<string, string>;
+    oneOf: OneOfPick[];
+    requirements: RequirementState[];
+    excluded: Excluded[];
+    tasksOff: TaskOff[];
+  };
+  findings: { errors: Finding[]; warnings: Finding[] };
+}
+
+function collection(load: LoadOk, name: string): Obj {
+  return load.collections[name] ?? {};
+}
+
+// ---- the CEL host (C6-11) ----
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+/** A visit's `at` as an instant; a wall-clock value is read as UTC. */
+function visitMs(at: unknown): number | undefined {
+  if (typeof at !== 'string') return undefined;
+  try {
+    const p = parseTime(at);
+    if (p.kind === 'instant') return p.instant.getTime();
+    const [hour, minute] = p.kind === 'local-datetime' ? [p.hour, p.minute] : [0, 0];
+    return utcMs(p.year, p.month, p.day, hour, minute);
+  } catch {
+    return undefined;
+  }
+}
+
+function makeHost(load: LoadOk, templates: Obj): CelHost {
+  const roles = collection(load, 'roles');
+  const models = collection(load, 'models');
+  const record = (c: Obj, id: string): unknown => (Object.hasOwn(c, id) ? c[id] : undefined);
+  const visits = Object.values(collection(load, 'visits'));
+  const tagsOf = (id: string): string[] | undefined => {
+    if (Object.hasOwn(roles, id)) return strings(own(roles[id], 'tags'));
+    if (Object.hasOwn(models, id)) {
+      const roleTags = strings(own(models[id], 'roles')).flatMap((r) =>
+        strings(own(record(roles, r), 'tags')),
+      );
+      return [...strings(own(models[id], 'tags')), ...roleTags];
+    }
+    for (const c of [collection(load, 'kits'), templates, collection(load, 'activities')]) {
+      if (Object.hasOwn(c, id)) return strings(own(c[id], 'tags'));
+    }
+    return undefined;
+  };
+  const tables = own(collection(load, 'vocab'), 'tables');
+  return {
+    owned: (role) =>
+      Object.values(collection(load, 'owned')).some((unit) => {
+        if (own(unit, 'status') !== 'active') return false;
+        const model = own(unit, 'model');
+        return (
+          typeof model === 'string' && strings(own(record(models, model), 'roles')).includes(role)
+        );
+      }),
+    tagged: (id, tag) => tagsOf(id)?.includes(tag) ?? false,
+    table: (name, key) => {
+      const table = own(tables, name);
+      const k =
+        typeof key === 'string'
+          ? key
+          : typeof key === 'number' || typeof key === 'bigint'
+            ? String(key)
+            : undefined;
+      return k === undefined ? null : (own(table, k) ?? null);
+    },
+    visitCount: (activity) => visits.filter((v) => own(v, 'activity') === activity).length,
+    lastVisit: (activity) => {
+      const times = visits
+        .filter((v) => own(v, 'activity') === activity)
+        .map((v) => visitMs(own(v, 'at')))
+        .filter((t): t is number => t !== undefined);
+      return times.length === 0 ? null : new Date(Math.max(...times));
+    },
+  };
+}
+
+/** The built-in relation types, with `vocab.json#relations` replacing or adding entries (C6-06). */
+function relationTypes(load: LoadOk): Record<string, RelationType> {
+  const out: Record<string, RelationType> = { ...BUILTIN_RELATION_TYPES };
+  const declared = own(collection(load, 'vocab'), 'relations');
+  if (isObject(declared)) {
+    for (const [name, def] of Object.entries(declared)) {
+      out[name] = {
+        symmetric: own(def, 'symmetric') === true,
+        effects: strings(own(def, 'effects')),
+      };
+    }
+  }
+  return out;
+}
+
+// ---- presets and attribution (C6-12) ----
+
+/** Every leaf of `value` (a scalar, an array, or an empty object), as JSON pointers. */
+function leaves(value: unknown, at = ''): string[] {
+  if (!isObject(value) || Object.keys(value).length === 0) return at === '' ? [] : [at];
+  return Object.entries(value).flatMap(([k, v]) => leaves(v, `${at}/${token(k)}`));
+}
+
+function valueAt(value: unknown, pointer: string): unknown {
+  let current = value;
+  for (const raw of pointer.split('/').slice(1)) {
+    current = own(current, raw.replace(/~1/g, '/').replace(/~0/g, '~'));
+  }
+  return current;
+}
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+interface Merged {
+  trip: Obj;
+  layers: string[];
+  fields: Record<string, string>;
+}
+
+/** The trip with its presets applied, and which layer set each leaf (C6-12). */
+function mergeTrip(load: LoadOk, id: string, raw: unknown, errors: Finding[]): Merged {
+  const file = fileOf(load, 'trips', id);
+  const opts = { identity: identityFor(load.manifest.collections['trips']) };
+  try {
+    const presets = expandPresets(raw, collection(load, 'presets'));
+    const named = [
+      ...presets.map((p) => ({ name: `preset:${p.id}`, layer: p.layer })),
+      { name: 'trip', layer: raw },
+    ];
+    const steps: unknown[] = [{}];
+    let acc: unknown = {};
+    for (const { layer } of named) {
+      acc = merge(acc, layer, opts);
+      steps.push(acc);
+    }
+    const trip = isObject(acc) ? acc : {};
+    const fields: Record<string, string> = {};
+    for (const pointer of leaves(trip).sort()) {
+      named.forEach(({ name }, i) => {
+        if (!same(valueAt(steps[i], pointer), valueAt(steps[i + 1], pointer)))
+          fields[pointer] = name;
+      });
+    }
+    return { trip, layers: named.map((n) => n.name), fields };
+  } catch (err) {
+    if (!(err instanceof MergeError)) throw err;
+    errors.push({
+      check: 'resolve',
+      code: err.code,
+      file,
+      path: `/${token(id)}${err.path}`,
+      message: err.message,
+    });
+    const trip = isObject(raw) ? raw : {};
+    const fields = Object.fromEntries(
+      leaves(trip)
+        .sort()
+        .map((p) => [p, 'trip']),
+    );
+    return { trip, layers: ['trip'], fields };
+  }
+}
+
+// ---- one trip ----
+
+interface Env {
+  input: ResolveInput;
+  evaluator: ReturnType<typeof createEvaluator>;
+  templates: Obj;
+  relationTypes: Record<string, RelationType>;
+}
+
+function makeEnv(input: ResolveInput): Env {
+  const { load } = input;
+  const templates: Obj = { ...(input.builtinTasks ?? {}), ...collection(load, 'tasks') };
+  const dialect = typeof load.manifest['expr'] === 'string' ? load.manifest['expr'] : 'cel@1';
+  return {
+    input,
+    evaluator: createEvaluator(dialect, makeHost(load, templates)),
+    templates,
+    relationTypes: relationTypes(load),
+  };
+}
+
+function timeContext(load: LoadOk, id: string, trip: Obj, deviceZone: string): TimeContext {
+  const legs = (Array.isArray(trip['legs']) ? trip['legs'] : []).flatMap((leg: unknown) => {
+    const location = own(leg, 'location');
+    const from = own(leg, 'from');
+    const to = own(leg, 'to');
+    if (typeof location !== 'string' || typeof from !== 'string') return [];
+    return [{ location, from, ...(typeof to === 'string' ? { to } : {}) }];
+  });
+  const name = own(trip, 'name');
+  return {
+    trip: {
+      id,
+      ...(typeof name === 'string' ? { name } : {}),
+      start: typeof trip['start'] === 'string' ? trip['start'] : '',
+      end: typeof trip['end'] === 'string' ? trip['end'] : '',
+      legs,
+    },
+    locations: collection(load, 'locations') as TimeContext['locations'],
+    scheduled: collection(load, 'calendar') as NonNullable<TimeContext['scheduled']>,
+    deviceZone,
+  };
+}
+
+/** Calendar entries dated in `[start, end]`, under a Leg's location or with none; by `at`, ID. */
+function eventsOf(ctx: TimeContext): string[] {
+  const legs = (ctx.trip.legs ?? []).map((l) => l.location);
+  const entries = Object.entries(ctx.scheduled ?? {}).flatMap(([id, entry]) => {
+    const at = entry.at;
+    if (typeof at !== 'string') return [];
+    const date = at.slice(0, 10);
+    if (date < ctx.trip.start || date > ctx.trip.end) return [];
+    const loc = entry.location;
+    if (typeof loc === 'string' && !legs.some((leg) => isUnder(ctx, loc, leg))) return [];
+    return [{ id, at }];
+  });
+  entries.sort((a, b) => (a.at !== b.at ? (a.at < b.at ? -1 : 1) : a.id < b.id ? -1 : 1));
+  return entries.map((e) => e.id);
+}
+
+function activitiesOf(trip: Obj, ctx: TimeContext, events: readonly string[]): Set<string> {
+  const out = new Set<string>();
+  for (const a of Array.isArray(trip['optional_activities']) ? trip['optional_activities'] : []) {
+    const id = typeof a === 'string' ? a : own(a, 'activity');
+    if (typeof id === 'string') out.add(id);
+  }
+  for (const id of events) {
+    const activity = own(ctx.scheduled?.[id], 'activity');
+    if (typeof activity === 'string') out.add(activity);
+  }
+  return out;
+}
+
+const findingKey = (f: Finding): string => JSON.stringify([f.check, f.code, f.file, f.path]);
+
+function dedupe(list: readonly Finding[]): Finding[] {
+  const seen = new Set<string>();
+  return list.filter((f) => {
+    const key = findingKey(f);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function resolveOne(env: Env, id: string): ResolvedTrip {
+  const { load, nowMs, deviceZone } = env.input;
+  const errors: Finding[] = [];
+  const warnings: Finding[] = [];
+  const raw = collection(load, 'trips')[id];
+  const merged = mergeTrip(load, id, raw, errors);
+  const { trip } = merged;
+  const ctx = timeContext(load, id, trip, deviceZone);
+  const locationIds = tripLocationIds(ctx);
+  const resolved = locationIds.map((l) => resolvedLocation(ctx, l));
+  const events = eventsOf(ctx);
+  const s: Scope = {
+    tripId: id,
+    load,
+    ctx,
+    nowMs,
+    evaluator: env.evaluator,
+    roles: collection(load, 'roles'),
+    models: collection(load, 'models'),
+    kits: collection(load, 'kits'),
+    relations: collection(load, 'relations'),
+    templates: env.templates,
+    relationTypes: env.relationTypes,
+    locations: locationIds,
+    activities: activitiesOf(trip, ctx, events),
+    errors,
+    warnings,
+  };
+  const loadout = buildLoadout(s, trip['kits']);
+  const tasks = assembleTasks(s, loadout.packed, trip['tasks'], fileOf(load, 'trips', id));
+  return {
+    id,
+    trip,
+    derived: {
+      nights: nightsBetween(ctx.trip.start, ctx.trip.end),
+      locations: locationIds,
+      countries: distinctValues(resolved, 'country'),
+      languages: distinctValues(resolved, 'languages'),
+      events,
+      loadout: loadout.packed.entries,
+      tasks: tasks.tasks,
+    },
+    explain: {
+      layers: merged.layers,
+      fields: merged.fields,
+      oneOf: loadout.oneOf,
+      requirements: loadout.requirements,
+      excluded: loadout.excluded,
+      tasksOff: tasks.tasksOff,
+    },
+    findings: { errors: dedupe(errors), warnings: dedupe(warnings) },
+  };
+}
+
+/** One trip, resolved (contract "Core API"). */
+export function resolveTrip(input: ResolveInput, tripId: string): ResolvedTrip {
+  if (!Object.hasOwn(collection(input.load, 'trips'), tripId)) {
+    throw new Error(`there is no trip ${tripId}`);
+  }
+  return resolveOne(makeEnv(input), tripId);
+}
+
+/** Every trip, resolved with one evaluator, keyed by ID in sorted order. */
+export function resolveTrips(input: ResolveInput): Record<string, ResolvedTrip> {
+  const env = makeEnv(input);
+  const out: Record<string, ResolvedTrip> = {};
+  for (const id of Object.keys(collection(input.load, 'trips')).sort()) {
+    out[id] = resolveOne(env, id);
+  }
+  return out;
+}
+
+// ---- trip validate's view (C6-08, C6-09, C6-14) ----
+
+/** Whether a time literal names an impossible calendar day (`2026-02-30`; C6-14). */
+function impossibleDay(text: unknown): boolean {
+  if (typeof text !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (m === null) return false;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return month >= 1 && month <= 12 && day >= 1 && day <= 31 && !isCalendarDate(year, month, day);
+}
+
+/**
+ * What `trip validate` adds (contract "Core API"; pinned item 13): every trip's findings, then
+ * `repeat-unsupported` on each Task template's `repeat`, then `impossible-date` on calendar
+ * entries' `at`/`end` and trip Tasks' literal `due`. Deduped, in the order found.
+ */
+export function findResolveFindings(input: ResolveInput): {
+  errors: Finding[];
+  warnings: Finding[];
+} {
+  const { load } = input;
+  const trips = resolveTrips(input);
+  const errors: Finding[] = [];
+  const warnings: Finding[] = [];
+  for (const trip of Object.values(trips)) {
+    errors.push(...trip.findings.errors);
+    warnings.push(...trip.findings.warnings);
+  }
+  const templates = collection(load, 'tasks');
+  for (const id of Object.keys(templates)) {
+    const rule = own(templates[id], 'repeat');
+    if (typeof rule !== 'string') continue;
+    const check = checkRepeat(rule);
+    if (check.ok) continue;
+    errors.push({
+      check: 'repeat',
+      code: 'repeat-unsupported',
+      file: fileOf(load, 'tasks', id),
+      path: `/${token(id)}/repeat`,
+      message: check.message,
+    });
+  }
+  const impossible = (file: string, path: string, value: string): void => {
+    errors.push({
+      check: 'time',
+      code: 'impossible-date',
+      file,
+      path,
+      message: `${value} is not a calendar date`,
+    });
+  };
+  const calendar = collection(load, 'calendar');
+  for (const id of Object.keys(calendar)) {
+    for (const field of ['at', 'end']) {
+      const value = own(calendar[id], field);
+      if (typeof value === 'string' && impossibleDay(value)) {
+        impossible(fileOf(load, 'calendar', id), `/${token(id)}/${field}`, value);
+      }
+    }
+  }
+  for (const trip of Object.values(trips)) {
+    const list = Array.isArray(trip.trip['tasks']) ? trip.trip['tasks'] : [];
+    list.forEach((task: unknown, i) => {
+      const value = own(task, 'due');
+      if (typeof value === 'string' && impossibleDay(value)) {
+        const path = `/${token(trip.id)}/tasks/${String(i)}/due`;
+        impossible(fileOf(load, 'trips', trip.id), path, value);
+      }
+    });
+  }
+  return { errors: dedupe(errors), warnings: dedupe(warnings) };
+}

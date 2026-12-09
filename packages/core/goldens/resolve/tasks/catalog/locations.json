@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:locations",
+  "metro": { "name": "Metro", "kind": "city", "country": "JP", "tz": "Asia/Tokyo" }
+}

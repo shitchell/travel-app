@@ -1,0 +1,7 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "rinse": { "name": "Mouth rinse" },
+  "phone": { "name": "Phone" },
+  "camera": { "name": "Camera" },
+  "camera.battery": { "name": "Camera battery" }
+}

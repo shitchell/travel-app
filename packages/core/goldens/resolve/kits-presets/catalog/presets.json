@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:presets",
+  "common": { "name": "Common", "kits": ["base"], "notes": "from common" },
+  "city": { "extends": "common", "kits+": ["clothes"], "bagging": { "style": "carry" } }
+}

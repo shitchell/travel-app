@@ -1,0 +1,12 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "printer.photo": { "name": "Photo printer" },
+  "printer.cartridge": { "name": "Printer cartridge" },
+  "lens.contact": { "name": "Contact lenses" },
+  "lens.solution": { "name": "Lens solution" },
+  "shaver": { "name": "Shaver" },
+  "trimmer": { "name": "Trimmer" },
+  "trimmer.blade": { "name": "Trimmer blade" },
+  "stove": { "name": "Camp stove" },
+  "stove.fuel": { "name": "Stove fuel" }
+}

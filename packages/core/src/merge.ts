@@ -708,6 +708,18 @@ export function resolvePresets(
   presets: Readonly<Record<string, unknown>>,
   opts: MergeOptions = {},
 ): unknown {
+  const expanded = expandPresets(trip, presets);
+  return mergeLayers([...expanded.map((p) => p.layer), trip], opts);
+}
+
+/**
+ * A trip's presets in merge order, each with its layer (`extends` stripped), as `resolvePresets`
+ * applies them; for `--explain`'s attribution (residue C6-12). Throws as `resolvePresets` does.
+ */
+export function expandPresets(
+  trip: unknown,
+  presets: Readonly<Record<string, unknown>>,
+): { id: string; layer: unknown }[] {
   const listed = isObject(trip) && Array.isArray(trip['presets']) ? trip['presets'] : [];
   const order: string[] = [];
   const placed = new Set<string>();
@@ -734,12 +746,11 @@ export function resolvePresets(
     }
   };
   for (const name of listed) expand(name, []);
-  const layers = order.map((name) => {
+  return order.map((name) => {
     const preset = presets[name];
-    if (!isObject(preset)) return preset;
+    if (!isObject(preset)) return { id: name, layer: preset };
     const out: Obj = {};
     for (const [k, v] of Object.entries(preset)) if (k !== 'extends') put(out, k, v);
-    return out;
+    return { id: name, layer: out };
   });
-  return mergeLayers([...layers, trip], opts);
 }

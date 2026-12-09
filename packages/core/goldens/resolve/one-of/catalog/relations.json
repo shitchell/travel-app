@@ -1,0 +1,33 @@
+{
+  "$schema": "urn:trip:schema:relations",
+  "alt.power-bank-sizes": {
+    "type": "alternatives",
+    "a": { "role": "power.bank.large", "qty": 1 },
+    "b": { "role": "power.bank.small", "qty": 2 }
+  },
+  "alt.bag-sizes": {
+    "type": "alternatives",
+    "a": { "role": "bag.day" },
+    "b": { "role": "bag.sling" }
+  },
+  "requires.laptop-large-bank": {
+    "type": "requires",
+    "from": { "role": "laptop" },
+    "to": { "role": "power.bank.large" }
+  },
+  "requires.stove-gas-fuel": {
+    "type": "requires",
+    "from": { "role": "stove.gas" },
+    "to": { "role": "fuel.gas" }
+  },
+  "requires.stove-gas-lighter": {
+    "type": "requires",
+    "from": { "role": "stove.gas" },
+    "to": { "role": "lighter" }
+  },
+  "requires.stove-wood-knife": {
+    "type": "requires",
+    "from": { "role": "stove.wood" },
+    "to": { "role": "knife" }
+  }
+}

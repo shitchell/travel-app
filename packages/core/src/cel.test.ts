@@ -136,6 +136,8 @@ describe('CEL_TABLE: each name in its own slot, with its type or signature (desi
       legs: 'list<dyn>',
       locations: 'list<dyn>',
       countries: 'list<string>',
+      nights: 'int',
+      languages: 'list<string>',
     });
   });
 
@@ -330,10 +332,36 @@ describe('evaluate: values of the variables (contract "Evaluation values")', () 
     expect(evaluate('trip.legs[0].location')).toBe('jp.tokyo');
   });
 
-  it('trip.locations: each Leg location with inherited attributes and its id', () => {
-    expect(evaluate('trip.locations.map(l, l.id)')).toEqual(['jp.tokyo', 'ph.manila']);
-    expect(evaluate('trip.locations.map(l, l.country)')).toEqual(['JP', 'PH']);
-    expect(evaluate('trip.locations.map(l, l.tz)')).toEqual([TOKYO, MANILA]);
+  // C6 (design:D11, residue C6-10, contract pinned item 8): each Leg's location then its
+  // ancestors, then the member_of targets of those (asia-east, metro, islands aren't loaded, so
+  // they carry only their id).
+  it('trip.locations: each Leg location and its ancestors, then member_of targets, with ids', () => {
+    expect(evaluate('trip.locations.map(l, l.id)')).toEqual([
+      'jp.tokyo',
+      'jp',
+      'ph.manila',
+      'ph',
+      'asia-east',
+      'metro',
+      'islands',
+    ]);
+    expect(evaluate('trip.locations.filter(l, has(l.country)).map(l, l.country)')).toEqual([
+      'JP',
+      'JP',
+      'PH',
+      'PH',
+    ]);
+    expect(evaluate('trip.locations.filter(l, has(l.tz)).map(l, l.tz)')).toEqual([
+      TOKYO,
+      TOKYO,
+      MANILA,
+      MANILA,
+    ]);
+  });
+
+  it('trip.nights and trip.languages (C6-10)', () => {
+    expect(evaluate('trip.nights')).toBe(14n);
+    expect(evaluate('trip.languages')).toEqual([]);
   });
 
   it('trip.countries: the distinct inherited countries', () => {
@@ -358,7 +386,8 @@ describe('evaluate: values of the variables (contract "Evaluation values")', () 
   });
 
   it('JSON numbers in the context stay doubles', () => {
-    const v = evaluate('least(trip.locations.map(l, l.bugs))');
+    // Since C6 the ancestors are on the list too, and jp and ph carry no bugs.
+    const v = evaluate('least(trip.locations.filter(l, has(l.bugs)).map(l, l.bugs))');
     expect(typeof v).toBe('number');
     expect(v).toBe(1);
   });

@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:locations",
+  "example": { "name": "Example land", "country": "JP", "tz": "Asia/Tokyo" },
+  "example.harbor": { "name": "Example harbor", "parent": "example" }
+}

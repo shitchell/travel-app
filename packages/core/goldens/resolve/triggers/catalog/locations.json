@@ -1,0 +1,27 @@
+{
+  "$schema": "urn:trip:schema:locations",
+  "land": {
+    "name": "Land",
+    "kind": "country",
+    "country": "LA",
+    "tz": "Asia/Tokyo",
+    "languages": ["en"]
+  },
+  "land.coast": {
+    "name": "Coast",
+    "parent": "land",
+    "languages": ["es", "en"],
+    "member_of": ["region.islands"]
+  },
+  "land.coast.port": { "name": "Port", "parent": "land.coast" },
+  "other": {
+    "name": "Other",
+    "kind": "country",
+    "country": "OT",
+    "tz": "Europe/London",
+    "languages": ["fr"]
+  },
+  "elsewhere": { "name": "Elsewhere", "kind": "country", "country": "EL", "tz": "Asia/Tokyo" },
+  "region": { "name": "Region", "kind": "group" },
+  "region.islands": { "name": "Islands", "kind": "group", "parent": "region" }
+}

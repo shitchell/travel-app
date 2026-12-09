@@ -1,0 +1,13 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-10-river-visit": {
+    "name": "River visit",
+    "start": "2026-10-20",
+    "end": "2026-10-22",
+    "legs": [{ "location": "example.harbor", "from": "2026-10-20" }],
+    "kits": ["light"],
+    "tasks": [
+      { "template": "refill.rinse", "amends": true, "text": "Refill the rinse bottle at the sink" }
+    ]
+  }
+}
