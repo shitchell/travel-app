@@ -1,0 +1,77 @@
+{
+  "description": "Two phones (PA01, PB01) tick and rate offline on one trip; no prior state. Op ids share the time part 01M82V7M00 (2026-11-23T00:00:00.000Z: 1*32^8 + 20*32^7 + 8*32^6 + 2*32^5 + 27*32^4 + 7*32^3 + 20*32^2 ms) and differ in the last four chars. (1) The rating v: PB01's op was made later in real time, but its clock ran slow, so its HLC (08:14:02.900, counter 5) is earlier than PA01's (08:14:03.120, counter 0): PA01's 3 wins, though PB01's id and file order are later and its counter is larger. (2) The tick on power.bank.small: both ops share the ms 09:00:00.000; counter 2 (PA01, true) beats counter 1 (PB01, false), though PB01's device id sorts later. (3) pack-bag: PA01 ticks it, PB01 unsets it later: the key is deleted and the empty task object pruned; the clock keeps PB01's unset as the entry, with no value (editable field). (4) power.cable.short's op is on two lines of PA01's file and in the CLI device CC01's relayed file: applied once, the copies are duplicates. (5) PB01's note names instance '_' explicitly and lands in the same leaf as the v ops, which omit it. Applied counts every op whose outcome is applied in (hlc, id) order, including one later replaced in the same run: 8. The relayed file gets a watermark entry but no foldedThrough entry.",
+  "user": "~demo",
+  "now": "2026-11-25T12:00:00.000Z",
+  "expected": {
+    "files": {
+      "ratings/usage.json": {
+        "$schema": "urn:trip:schema:ratings",
+        "2026-11-demo-trip": {
+          "power.bank.small": {
+            "demo.bank-a": {
+              "_": { "note": "too heavy", "v": 3 }
+            }
+          }
+        }
+      },
+      "state/clock.json": {
+        "$schema": "urn:trip:schema:clock",
+        "fields": {
+          "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-a/_/note": {
+            "hlc": "2026-11-23T08:20:00.000Z/0000/01JC000000000000000000PB01",
+            "op": "01M82V7M00000000000000PB04"
+          },
+          "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-a/_/v": {
+            "hlc": "2026-11-23T08:14:03.120Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA01"
+          },
+          "state/ticks.json#/2026-11-demo-trip/role/power.bank.small/_/_/done": {
+            "hlc": "2026-11-23T09:00:00.000Z/0002/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA02"
+          },
+          "state/ticks.json#/2026-11-demo-trip/role/power.cable.short/_/_/done": {
+            "hlc": "2026-11-23T11:00:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA04"
+          },
+          "state/ticks.json#/2026-11-demo-trip/task/pack-bag/_/_/done": {
+            "hlc": "2026-11-23T10:05:00.000Z/0000/01JC000000000000000000PB01",
+            "op": "01M82V7M00000000000000PB03"
+          }
+        }
+      },
+      "state/quarantine.json": {
+        "$schema": "urn:trip:schema:quarantine",
+        "lines": {},
+        "ops": {}
+      },
+      "state/ticks.json": {
+        "$schema": "urn:trip:schema:ticks",
+        "2026-11-demo-trip": {
+          "role": {
+            "power.bank.small": { "_": { "_": { "done": true } } },
+            "power.cable.short": { "_": { "_": { "done": true } } }
+          }
+        }
+      },
+      "state/watermark.json": {
+        "$schema": "urn:trip:schema:watermark",
+        "files": {
+          "ops/01JC000000000000000000CC01/relayed-2026-11.jsonl": 1,
+          "ops/01JC000000000000000000PA01/2026-11.jsonl": 5,
+          "ops/01JC000000000000000000PB01/2026-11.jsonl": 4
+        }
+      }
+    },
+    "foldedThrough": {
+      "01JC000000000000000000PA01": "01M82V7M00000000000000PA04",
+      "01JC000000000000000000PB01": "01M82V7M00000000000000PB04"
+    },
+    "machineDevices": [],
+    "diagnostics": {
+      "applied": 8,
+      "quarantined": { "count": 0 },
+      "skipped": { "count": 0, "ops": [] },
+      "unterminated": []
+    }
+  }
+}

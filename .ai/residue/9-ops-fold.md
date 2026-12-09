@@ -175,6 +175,26 @@ op.id ∉ quarantine`. Diagnostics are per fold run: `applied` (count), `skipped
 - **Rationale (Claude's)**: the plan's deliverable and its "v0: no upcasters or aliases".
 - **Cost if wrong**: a later chunk adds the piece.
 
+## C7-12 · Details settled while writing the tests and the code — low
+
+- **Proposed Decision** (the test-authors' and implementer's readings, accepted by the
+  supervisor): blank lines count toward the watermark and line numbers but are neither folded nor
+  quarantined; editable fields' clock entries are exactly `{hlc, op[, machine]}`, and only authored
+  entries carry `value` / `unset`; a table holding only `$schema` counts as absent, and an `unset`
+  on a field of a missing table creates no table; within one fold ops apply one at a time in
+  `(hlc, id)` order, so an op replaced later in the same run still counts in `applied`;
+  `import-*` files are the importer's own files for `foldedThrough`, and a device with only
+  `relayed-*` files gets no entry; an `unset` on an authored field never removes the record; a
+  `device-mismatch` line is held before the dedupe; a quarantine entry whose line no longer
+  exists, and a watermark entry for an op file not in the input, are kept as they are; a table is
+  written only when its content changed; a table file that fails to parse makes `foldFiles` throw
+  (authored-file errors fail CI hard, `design:D106`) rather than be overwritten. Ops are checked
+  against a hand-written mirror of `schema/ops.json` rather than Ajv, since core's fold runs in
+  the app, whose CSP forbids compiling schemas at runtime (DESIGN §10). Refs: `design:D121`,
+  `design:D123`, `design:D106`.
+- **Rationale (Claude's)**: each is the reading closest to C7-01..C7-11; none changes a property.
+- **Cost if wrong**: the case named changes; goldens show it.
+
 ## Carried from earlier chunks (not acted on in C7)
 
 - C6: `during()` has no data behind it (DESIGN never says what it tests); visit and Activity `at`

@@ -1,0 +1,11 @@
+{
+  "$schema": "urn:trip:schema:ratings",
+  "2026-11-demo-trip": {
+    "power.bank.small": {
+      "demo.bank-a": { "_": { "v": 4 } },
+      "demo.bank-b": { "_": { "v": 3 } },
+      "demo.bank-d": { "_": { "v": 3 } },
+      "demo.bank-e": { "_": { "v": 2 } }
+    }
+  }
+}

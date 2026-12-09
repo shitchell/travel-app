@@ -895,3 +895,4 @@ ceil
 unterminated
 checkable
 crockford
+nat

@@ -1,0 +1,78 @@
+{
+  "description": "Authored trip fields (C7-06). Prior state: an earlier fold applied PA01's two ops in ops/<PA01>/2026-10.jsonl (ids with time part 01M6000000 = 1*32^8 + 20*32^7 + 6*32^6 ms = 2026-10-28T00:54:06.080Z, below the prior watermark of 2 lines), setting start 2026-11-19 and end 2026-11-28, recorded with their values in state/clock.json; since then the file was edited directly to start 2026-11-20 and end 2026-11-29. New ops (time part 01M82V7M00 = 2026-11-23T00:00:00.000Z): name, no entry, base equals the file's 'Demo trip': applied. notes, no entry, absent in the file, no base (absent equals absent): applied, the new key appended after end. start: the file differs from the entry's value and the op's base 2026-11-19 is not the file's 2026-11-20: quarantined stale-base, the entry and the file unchanged. end: the file differs from the entry's value, base 2026-11-29 equals the file: applied. PB01's later notes op with a base matching nothing: the fold applies ops one at a time in (hlc, id) order, so by then notes has PA01's entry and the file holds that entry's value, plain LWW with base not checked: applied. An op naming trip 2026-12-demo-other, which has no file: quarantined no-record. The trip file keeps its key order (name, start, end), notes appended.",
+  "user": "~demo",
+  "now": "2026-11-25T12:00:00.000Z",
+  "expected": {
+    "files": {
+      "state/clock.json": {
+        "$schema": "urn:trip:schema:clock",
+        "fields": {
+          "trips/2026-11-demo-trip.json#/2026-11-demo-trip/end": {
+            "hlc": "2026-11-23T08:03:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA04",
+            "value": "2026-11-30"
+          },
+          "trips/2026-11-demo-trip.json#/2026-11-demo-trip/name": {
+            "hlc": "2026-11-23T08:00:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA01",
+            "value": "Demo trip, coast"
+          },
+          "trips/2026-11-demo-trip.json#/2026-11-demo-trip/notes": {
+            "hlc": "2026-11-23T08:10:00.000Z/0000/01JC000000000000000000PB01",
+            "op": "01M82V7M00000000000000PB01",
+            "value": "Pack the small bank and a cable"
+          },
+          "trips/2026-11-demo-trip.json#/2026-11-demo-trip/start": {
+            "hlc": "2026-10-28T00:54:06.080Z/0000/01JC000000000000000000PA01",
+            "op": "01M6000000000000000000PA01",
+            "value": "2026-11-19"
+          }
+        }
+      },
+      "state/quarantine.json": {
+        "$schema": "urn:trip:schema:quarantine",
+        "lines": {},
+        "ops": {
+          "01M82V7M00000000000000PA03": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 3,
+            "reason": "stale-base"
+          },
+          "01M82V7M00000000000000PA05": {
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 5,
+            "reason": "no-record"
+          }
+        }
+      },
+      "state/watermark.json": {
+        "$schema": "urn:trip:schema:watermark",
+        "files": {
+          "ops/01JC000000000000000000PA01/2026-10.jsonl": 2,
+          "ops/01JC000000000000000000PA01/2026-11.jsonl": 5,
+          "ops/01JC000000000000000000PB01/2026-11.jsonl": 1
+        }
+      },
+      "trips/2026-11-demo-trip.json": {
+        "$schema": "urn:trip:schema:trips",
+        "2026-11-demo-trip": {
+          "name": "Demo trip, coast",
+          "start": "2026-11-20",
+          "end": "2026-11-30",
+          "notes": "Pack the small bank and a cable"
+        }
+      }
+    },
+    "foldedThrough": {
+      "01JC000000000000000000PA01": "01M82V7M00000000000000PA05",
+      "01JC000000000000000000PB01": "01M82V7M00000000000000PB01"
+    },
+    "machineDevices": [],
+    "diagnostics": {
+      "applied": 4,
+      "quarantined": { "count": 2 },
+      "skipped": { "count": 0, "ops": [] },
+      "unterminated": []
+    }
+  }
+}

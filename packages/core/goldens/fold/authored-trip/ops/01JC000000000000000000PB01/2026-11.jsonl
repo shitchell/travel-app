@@ -1,0 +1,1 @@
+{"v":1,"id":"01M82V7M00000000000000PB01","dev":"01JC000000000000000000PB01","actor":"~demo","hlc":"2026-11-23T08:10:00.000Z/0000/01JC000000000000000000PB01","target":{"collection":"trips","key":{"id":"2026-11-demo-trip"}},"field":"notes","op":"set","value":"Pack the small bank and a cable","base":"Charge the bank"}

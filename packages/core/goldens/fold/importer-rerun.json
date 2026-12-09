@@ -1,0 +1,112 @@
+{
+  "description": "Machine-made ops (C7-02, C7-05). Two importer devices, MA01 and MB01, each with an import-2026-11.jsonl file, so both are machine devices; PA01 is a phone whose ops carrying seeded_from are machine-made. All on ratings/usage, trip 2026-11-demo-trip, role power.bank.small, models demo.bank-a to demo.bank-e. Op ids share the time part 01M82V7M00 (2026-11-23T00:00:00.000Z). Prior state: an earlier fold took PA01's line 1 (bank-a v 4, a person's) and all four lines of MA01's run (bank-a skipped then; bank-b, bank-d, bank-e set as machine values). This run: PA01 line 2 sets bank-b with an HLC earlier than MA01's machine entry: a person's op beats a machine value whatever the HLC, applied, the entry loses machine. PA01 line 3 sets bank-a's note: applied. PA01 line 4, a seeder op on the unset bank-c: applied, machine. PA01 line 5, a seeder op on bank-a, which a person set: skipped. MB01 line 1 sets bank-d with an HLC earlier than MA01's: the earliest machine value wins, applied. MB01 lines 2 and 4 hit bank-a v and note, which a person set: skipped. MB01 line 3 hits bank-c after the earlier seeder value: skipped. MB01 line 5 hits bank-e after MA01's earlier value: skipped. Quarantine stays empty; 5 skips, listed (compared sorted by file, then line). Importer devices get foldedThrough entries: their import files are their own files, not relayed ones.",
+  "user": "~demo",
+  "now": "2026-11-25T12:00:00.000Z",
+  "expected": {
+    "files": {
+      "ratings/usage.json": {
+        "$schema": "urn:trip:schema:ratings",
+        "2026-11-demo-trip": {
+          "power.bank.small": {
+            "demo.bank-a": { "_": { "note": "Runs warm", "v": 4 } },
+            "demo.bank-b": { "_": { "v": 1 } },
+            "demo.bank-c": { "_": { "v": 2 } },
+            "demo.bank-d": { "_": { "v": 4 } },
+            "demo.bank-e": { "_": { "v": 2 } }
+          }
+        }
+      },
+      "state/clock.json": {
+        "$schema": "urn:trip:schema:clock",
+        "fields": {
+          "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-a/_/note": {
+            "hlc": "2026-11-22T08:00:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA03"
+          },
+          "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-a/_/v": {
+            "hlc": "2026-11-20T10:00:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA01"
+          },
+          "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-b/_/v": {
+            "hlc": "2026-11-21T08:00:00.000Z/0000/01JC000000000000000000PA01",
+            "op": "01M82V7M00000000000000PA02"
+          },
+          "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-c/_/v": {
+            "hlc": "2026-11-22T08:05:00.000Z/0000/01JC000000000000000000PA01",
+            "machine": true,
+            "op": "01M82V7M00000000000000PA04"
+          },
+          "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-d/_/v": {
+            "hlc": "2026-11-20T07:00:00.000Z/0000/01JC000000000000000000MB01",
+            "machine": true,
+            "op": "01M82V7M00000000000000MB01"
+          },
+          "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-e/_/v": {
+            "hlc": "2026-11-21T09:00:00.000Z/0003/01JC000000000000000000MA01",
+            "machine": true,
+            "op": "01M82V7M00000000000000MA04"
+          }
+        }
+      },
+      "state/quarantine.json": {
+        "$schema": "urn:trip:schema:quarantine",
+        "lines": {},
+        "ops": {}
+      },
+      "state/watermark.json": {
+        "$schema": "urn:trip:schema:watermark",
+        "files": {
+          "ops/01JC000000000000000000MA01/import-2026-11.jsonl": 4,
+          "ops/01JC000000000000000000MB01/import-2026-11.jsonl": 5,
+          "ops/01JC000000000000000000PA01/2026-11.jsonl": 5
+        }
+      }
+    },
+    "foldedThrough": {
+      "01JC000000000000000000MA01": "01M82V7M00000000000000MA04",
+      "01JC000000000000000000MB01": "01M82V7M00000000000000MB05",
+      "01JC000000000000000000PA01": "01M82V7M00000000000000PA05"
+    },
+    "machineDevices": ["01JC000000000000000000MA01", "01JC000000000000000000MB01"],
+    "diagnostics": {
+      "applied": 4,
+      "quarantined": { "count": 0 },
+      "skipped": {
+        "count": 5,
+        "ops": [
+          {
+            "id": "01M82V7M00000000000000MB02",
+            "file": "ops/01JC000000000000000000MB01/import-2026-11.jsonl",
+            "line": 2,
+            "field": "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-a/_/v"
+          },
+          {
+            "id": "01M82V7M00000000000000MB03",
+            "file": "ops/01JC000000000000000000MB01/import-2026-11.jsonl",
+            "line": 3,
+            "field": "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-c/_/v"
+          },
+          {
+            "id": "01M82V7M00000000000000MB04",
+            "file": "ops/01JC000000000000000000MB01/import-2026-11.jsonl",
+            "line": 4,
+            "field": "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-a/_/note"
+          },
+          {
+            "id": "01M82V7M00000000000000MB05",
+            "file": "ops/01JC000000000000000000MB01/import-2026-11.jsonl",
+            "line": 5,
+            "field": "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-e/_/v"
+          },
+          {
+            "id": "01M82V7M00000000000000PA05",
+            "file": "ops/01JC000000000000000000PA01/2026-11.jsonl",
+            "line": 5,
+            "field": "ratings/usage.json#/2026-11-demo-trip/power.bank.small/demo.bank-a/_/v"
+          }
+        ]
+      },
+      "unterminated": []
+    }
+  }
+}

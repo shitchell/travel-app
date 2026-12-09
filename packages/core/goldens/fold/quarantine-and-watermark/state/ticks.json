@@ -1,0 +1,8 @@
+{
+  "$schema": "urn:trip:schema:ticks",
+  "2026-11-demo-trip": {
+    "role": {
+      "power.bank.small": { "_": { "_": { "done": true } } }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "$schema": "urn:trip:schema:watermark",
+  "files": {
+    "ops/01JC000000000000000000MA01/import-2026-11.jsonl": 4,
+    "ops/01JC000000000000000000PA01/2026-11.jsonl": 1
+  }
+}

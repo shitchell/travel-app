@@ -241,6 +241,33 @@ export const manifest = JSON.parse(`{
         "user"
       ]
     },
+    "clock": {
+      "paths": [
+        "state/clock.json"
+      ],
+      "schema": "urn:trip:schema:clock",
+      "roots": [
+        "user"
+      ]
+    },
+    "watermark": {
+      "paths": [
+        "state/watermark.json"
+      ],
+      "schema": "urn:trip:schema:watermark",
+      "roots": [
+        "user"
+      ]
+    },
+    "quarantine": {
+      "paths": [
+        "state/quarantine.json"
+      ],
+      "schema": "urn:trip:schema:quarantine",
+      "roots": [
+        "user"
+      ]
+    },
     "users": {
       "paths": [
         "users.json"
