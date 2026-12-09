@@ -8483,7 +8483,7 @@ decisions:
     rationale: 'Claude''s call (chunk 3-schemas-validators, residue R3-02): DESIGN names no list. Spike 3 probed date and uri and found ajv-formats and @cfworker/json-schema agreeing on every probe; time and date-time share RFC 3339''s grammar with date, and the trip and op shapes need them. Any other format stays out until CI''s both-validators run (F-08) can watch it. Cost if wrong: a schema needing another format is refused by the lint; adding it is a stage-3 design change (gates.md row), as the gate''s override says.'
     refs:
       - file: packages/core/src/formats.ts
-        identifier: FORMATS
+        identifier: FORMAT_NAMES
         role: implements
       - file: packages/core/src/formats.ts
         identifier: FormatName
@@ -8638,6 +8638,117 @@ decisions:
     origin:
       - id: a2eea5bb-a994-4677-b11a-e6a2e1eda38a
         date: '2026-12-09T00:04:38.149Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D222
+    name: The validators' bundle is part of @trip/core's build, keyed by $id
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:C8
+      - travel-app:P41
+    summary: '@trip/core''s build compiles every schema/*.json to Ajv standalone ESM code with the Ajv instance createAjv configures (the one source of options: strict, allErrors, the registered x-* keywords, the fixed formats) plus only the standalone code options, then bundles it with esbuild (bundle, format esm, platform browser, metafile) into packages/core/dist/validators.js, with its metafile beside it. The bundle exports validators, a frozen map from each schema''s $id to its compiled validator, published as @trip/core/validators. Refines design:D74.'
+    rationale: 'Claude''s call (chunk 3-ajv-build, residue R3-10): one Ajv configuration means the CLI''s runtime compile (Node) and the browser''s standalone code can''t disagree about keywords or formats. Keying by $id matches R3-01''s lookup. A separate export path keeps new Ajv() (in createAjv, for the CLI) out of what the app imports. Cost if wrong: C11 imports another path or shape; the gates read the same two files.'
+    refs:
+      - file: packages/core/scripts/build-validators.mjs
+        identifier: validators
+        role: implements
+    origin:
+      - id: e2059e0e-8c20-4a82-9726-2161336b2bb7
+        date: '2026-12-09T01:04:52.068Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D223
+    name: ajv-formats (full mode) supplies the four allowed formats
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:C8
+      - travel-app:P41
+    summary: 'createAjv adds ajv-formats'' full definitions for exactly date, time, date-time and uri, the list being one exported constant (FORMAT_NAMES) that the dialect lint also reads. The format checks are ajv-formats'' own: time and date-time need a zone, and date-time takes a space or a lower-case t as its separator (only the space separator is new over the interim checks). Refines design:D98 and design:D74.'
+    rationale: 'Claude''s call (chunk 3-ajv-build, residue R3-11): the standalone code then requires ajv-formats/dist/formats, which the bundle carries, so CLI and browser run the same checks; spike 3 found ajv-formats and @cfworker/json-schema agreeing on every format probe, so the later both-validators run (F-08) starts from agreement.'
+    refs:
+      - file: packages/core/src/formats.ts
+        identifier: FORMAT_NAMES
+        role: defines
+    origin:
+      - id: a1dc7fc3-33cf-442a-b705-5f82d47791b9
+        date: '2026-12-09T01:04:52.727Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D224
+    name: ajv-build builds core afresh, then checks the bundle
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:C8
+      - travel-app:P41
+    summary: 'scripts/gates/ajv-build removes the bundle and its metafile, runs @trip/core''s build (a non-zero exit is the unresolved-import gate), then fails on any metafile import with external: true (inputs or outputs) and on any Dynamic require of in the bundle. --check <metafile> <bundle> runs only the checks, so bats can bite each verdict without a build. The CSP-strict call stays in test:e2e. Refines design:D74.'
+    rationale: 'Claude''s call (chunk 3-ajv-build, residue R3-12): removing the outputs first means a failed build can''t leave an old bundle passing the checks.'
+    refs:
+      - file: scripts/gates/ajv-build
+        identifier: check
+        role: implements
+    origin:
+      - id: 138efb01-e23e-4f72-a953-4a6187850cb3
+        date: '2026-12-09T01:04:53.361Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D225
+    name: The CSP-strict page carries spike 3's policy in a meta tag and checks the eval control first
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:C8
+      - travel-app:P41
+      - travel-app:P37
+    summary: The fixed test page carries, in a <meta> only, DESIGN §10's policy with no hosts (spike 3's string; no boot-script hash, as the page has no inline script). It loads one same-origin module script, which calls every bundled validator, then runs spike 3's new Ajv2020().compile() control. The test asserts the control is blocked first (EvalError and a script-src violation), then that the bundle holds one validator per schema/*.json $id and that each call returned a boolean with no violation. Refines design:D74; C16 swaps in the generated CSP (design:D87).
+    rationale: 'Claude''s call (chunk 3-ajv-build, residue R3-13): GitHub Pages can only deliver the <meta> form (DESIGN §10 Meta-CSP limits), so that is the form tested; header delivery is C16''s. Checking the control first makes a weakened CSP fail on the control, which is what the gate''s bite (c) is meant to prove. Cost if wrong: C16 swaps the fixed page''s policy for the generated one.'
+    refs:
+      - file: tests/e2e/csp-strict.spec.ts
+        identifier: POLICY
+        role: implements
+    origin:
+      - id: 93ae307e-5186-46ae-a4b1-3ef968844f8d
+        date: '2026-12-09T01:04:54.064Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D226
+    name: ajv-build also scans the bundle for dynamic import and runtime code generation
+    status: active
+    tags:
+      - claude-call
+      - validation
+    maps_to:
+      - travel-app:G2
+      - travel-app:C8
+      - travel-app:P41
+    summary: scripts/gates/ajv-build's checks also fail on any import( call left in the bundle (an ESM bundle with no code splitting has none once bundled) and on any eval(, Function( or new Function, matched as word-bounded calls so isFunction( and the like pass. Each hit is reported with its line, alongside the other checks. Refines design:D74; a tightening beyond the gates.md bar, which now names the scan.
+    rationale: 'Claude''s call (chunk 3-ajv-build, residue R3-14): the review lens found that an import(<expression>) and a new Function on a path the CSP-strict page''s call doesn''t take pass every other check: esbuild records no metafile import and emits no Dynamic require of stub for the first, and the page only sees code that runs. DESIGN §9''s no-runtime-code-generation is the property. Cost if wrong: a dependency that legitimately contains such text fails the gate and needs a reviewed allow.'
+    refs:
+      - file: scripts/gates/ajv-build
+        identifier: check
+        role: implements
+    origin:
+      - id: 596a5057-aa69-424f-ad8a-eb731afdd1a0
+        date: '2026-12-09T01:04:54.739Z'
         by:
           name: maintainer
           email: maintainer@example.com

@@ -154,6 +154,7 @@ are Claude's (the L1 supervisor's) calls, made at the tier-2 spec gate.
   R3-01's lookup. A separate export path keeps `new Ajv()` (in `createAjv`, for the CLI) out of
   what the app imports.
 - **Cost if wrong**: C11 imports another path or shape; the gates read the same two files.
+- **Recorded as**: `design:D222` (L0, interactive C1-finish).
 
 ## R3-11 · `ajv-formats` (full mode) supplies R3-02's four formats — low
 
@@ -167,6 +168,7 @@ are Claude's (the L1 supervisor's) calls, made at the tier-2 spec gate.
   the bundle carries, so CLI and browser run the same checks; spike 3 found `ajv-formats` and
   `@cfworker/json-schema` agreeing on every format probe, so the later both-validators run (F-08)
   starts from agreement.
+- **Recorded as**: `design:D223` (L0, interactive C1-finish).
 
 ## R3-12 · `ajv-build` builds core afresh, then checks the bundle — low
 
@@ -177,6 +179,7 @@ are Claude's (the L1 supervisor's) calls, made at the tier-2 spec gate.
   build. The CSP-strict call stays in `test:e2e` (D-05). Refs: `design:D74`.
 - **Rationale (Claude's)**: removing the outputs first means a failed build can't leave an old
   bundle passing the checks.
+- **Recorded as**: `design:D224` (L0, interactive C1-finish).
 
 ## R3-13 · The CSP-strict page: spike 3's policy in a `<meta>`, the control checked first — medium
 
@@ -193,6 +196,7 @@ connect-src 'self'` (DESIGN §10's policy with no hosts; no boot-script hash, as
   first makes a weakened CSP fail on the control, which is what the gate's bite (c) is meant to
   prove.
 - **Cost if wrong**: C16 swaps the fixed page's policy for the generated one.
+- **Recorded as**: `design:D225` (L0, interactive C1-finish).
 
 ## R3-14 · `ajv-build` also scans the bundle for dynamic `import(` and runtime code generation — low
 
@@ -208,3 +212,4 @@ connect-src 'self'` (DESIGN §10's policy with no hosts; no boot-script hash, as
   is a tightening beyond the gates.md bar.
 - **Cost if wrong**: a dependency that legitimately contains such text fails the gate and needs a
   reviewed allow.
+- **Recorded as**: `design:D226` (L0, interactive C1-finish).
