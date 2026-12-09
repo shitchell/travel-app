@@ -1,0 +1,1 @@
+{"v":1,"id":"01JB0000000000000000000006","dev":"01JC000000000000000000DB01","actor":"~demo","hlc":"2026-10-02T11:00:00.000Z/0000/01JC000000000000000000DB01","target":{"collection":"state/ticks","key":{"trip":"2026-11-harbor-visit","item":{"type":"task","id":"task-q6"}}},"field":"done","op":"set","value":"yes"}

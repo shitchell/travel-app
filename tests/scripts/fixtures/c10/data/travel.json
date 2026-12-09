@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:manifest",
+  "schema": 1,
+  "collections": {}
+}

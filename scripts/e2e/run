@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# run: the integration suite's entry point (residue C10-10, C10-11; R-10; BUILD §4.5). Run as
+# `bash scripts/e2e/run …` in the e2e repo's workflow; v0.1's suite is the race test alone.
+#
+#   run [--cli <trip cli>] [--schema-dir <dir>] [--result <file>] <e2e checkout>
+#
+# With --cli it hands that CLI to scripts/e2e/race-test (the bundled form). Without it, it builds
+# its own CLI from the travel-app tree it sits in (the release form): `pnpm install
+# --frozen-lockfile`, then the one-file bundle command (C10-06) into a scratch dir, and passes the
+# tree's schema/. Exit: the race test's status; 2 on a usage error.
+set -uo pipefail
+
+usage() {
+    echo "usage: run [--cli <trip cli>] [--schema-dir <dir>] [--result <file>] <e2e checkout>" >&2
+    exit 2
+}
+
+cli= schema_dir= result_file= checkout=
+while (($#)); do
+    case $1 in
+    --cli | --schema-dir | --result)
+        (($# >= 2)) || { echo "run: $1 needs a value" >&2; usage; }
+        case $1 in
+        --cli) cli=$2 ;;
+        --schema-dir) schema_dir=$2 ;;
+        --result) result_file=$2 ;;
+        esac
+        shift 2
+        ;;
+    -h | --help) usage ;;
+    -*)
+        echo "run: unknown option: $1" >&2
+        usage
+        ;;
+    *)
+        [[ -z $checkout ]] || { echo "run: one e2e checkout only" >&2; usage; }
+        checkout=$1
+        shift
+        ;;
+    esac
+done
+[[ -n $checkout ]] || { echo "run: the e2e checkout is required" >&2; usage; }
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+
+if [[ -n $cli ]]; then
+    echo "run: bundled form: the CLI given, $cli"
+else
+    scratch=$(mktemp -d) || { echo "run: no scratch dir" >&2; exit 1; }
+    trap 'rm -rf "$scratch"' EXIT
+    cli="$scratch/trip.mjs"
+    echo "run: release form: building the CLI from the travel-app tree at $root"
+    echo "run: build: pnpm install --frozen-lockfile && pnpm --filter @trip/cli run bundle --outfile $cli"
+    (cd "$root" && pnpm install --frozen-lockfile) || { echo "run: pnpm install failed" >&2; exit 1; }
+    (cd "$root" && pnpm --filter @trip/cli run bundle --outfile "$cli") ||
+        { echo "run: the CLI bundle failed" >&2; exit 1; }
+    [[ -s $cli ]] || { echo "run: the bundle command wrote no CLI at $cli" >&2; exit 1; }
+    [[ -n $schema_dir ]] || schema_dir="$root/schema"
+fi
+
+args=(--cli "$cli")
+[[ -n $schema_dir ]] && args+=(--schema-dir "$schema_dir")
+args+=(--repo "$checkout")
+[[ -n $result_file ]] && args+=(--result "$result_file")
+echo "run: race test: bash $here/race-test ${args[*]}"
+status=0
+bash "$here/race-test" "${args[@]}" || status=$?
+echo "run: race test exited $status"
+exit "$status"
