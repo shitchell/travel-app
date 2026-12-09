@@ -857,3 +857,11 @@ letrec
 num
 oneof
 tuple
+
+# C5 CEL env and time model: the platform's zone data (Intl, ICU, the IANA tzdb) and CEL terms
+# (an expression's AST, the evaluation context)
+intl
+icu
+iana
+ast
+ctx
