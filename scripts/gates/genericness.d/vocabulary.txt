@@ -896,3 +896,6 @@ unterminated
 checkable
 crockford
 nat
+
+# C8 CLI completed: trip fmt's report of files not in canonical form
+unformatted
