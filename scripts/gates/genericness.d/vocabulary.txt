@@ -944,3 +944,6 @@ iife
 rollup
 # C11 tests: Playwright's failed-request event
 requestfailed
+# C11 device suite: Android's input key events
+keyevent
+keycode

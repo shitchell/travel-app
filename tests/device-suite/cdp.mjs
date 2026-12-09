@@ -56,7 +56,7 @@ export async function connect(wsUrl) {
       if (msg.error) p.fail(new Error(`${p.method}: ${JSON.stringify(msg.error)}`));
       else p.ok(msg.result);
     } else if (msg.method) {
-      for (const fn of listeners.get(msg.method) ?? []) fn(msg.params);
+      for (const fn of listeners.get(msg.method) ?? []) fn(msg.params, msg.sessionId);
     }
   });
   ws.addEventListener('close', () => {
@@ -66,6 +66,10 @@ export async function connect(wsUrl) {
 
   const session = {
     send(method, params = {}, timeoutMs = 30_000) {
+      return session.sendTo(undefined, method, params, timeoutMs);
+    },
+    /** `send` on a flat child session (`Target.attachedToTarget`'s `sessionId`). */
+    sendTo(sessionId, method, params = {}, timeoutMs = 30_000) {
       const id = next++;
       return new Promise((ok, fail) => {
         const timer = setTimeout(() => {
@@ -83,7 +87,7 @@ export async function connect(wsUrl) {
             fail(e);
           },
         });
-        ws.send(JSON.stringify({ id, method, params }));
+        ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
       });
     },
     on(method, fn) {
@@ -153,4 +157,59 @@ export async function dispatchSync(session, origin, tag, lastChance) {
   });
   await session.send('ServiceWorker.disable').catch(() => undefined);
   return { registrationId, answer };
+}
+
+/**
+ * Records which target sends each request matching `match`: a browser-level session auto-attaches
+ * (flat, paused on start so a worker started for a sync event is watched from its first fetch) to
+ * every page and service worker, enables `Network` on each, then lets it run. Each record names
+ * the sending target's type (`page` or `service_worker`).
+ */
+export async function watchRequests(port, match) {
+  const res = await fetch(`http://127.0.0.1:${String(port)}/json/version`, {
+    signal: AbortSignal.timeout(5_000),
+  });
+  const info = await res.json();
+  if (typeof info.webSocketDebuggerUrl !== 'string') {
+    throw new Error(`no browser target on /json/version: ${JSON.stringify(info)}`);
+  }
+  const browser = await connect(info.webSocketDebuggerUrl);
+  const targets = new Map();
+  const seen = [];
+  browser.on('Target.attachedToTarget', (ev) => {
+    const { sessionId, targetInfo } = ev;
+    targets.set(sessionId, { type: targetInfo.type, url: targetInfo.url });
+    void (async () => {
+      if (targetInfo.type === 'page' || targetInfo.type === 'service_worker') {
+        await browser.sendTo(sessionId, 'Network.enable').catch(() => undefined);
+      }
+      await browser.sendTo(sessionId, 'Runtime.runIfWaitingForDebugger').catch(() => undefined);
+    })();
+  });
+  browser.on('Network.requestWillBeSent', (ev, sessionId) => {
+    if (!match(ev.request)) return;
+    const t = targets.get(sessionId);
+    seen.push({
+      at: new Date().toISOString(),
+      method: ev.request.method,
+      url: ev.request.url,
+      targetType: t?.type ?? 'unknown',
+      targetUrl: t?.url ?? null,
+    });
+  });
+  await browser.send('Target.setAutoAttach', {
+    autoAttach: true,
+    waitForDebuggerOnStart: true,
+    flatten: true,
+  });
+  return {
+    seen: () => seen.map((r) => ({ ...r })),
+    attached: () => [...targets.values()].map((t) => ({ ...t })),
+    async close() {
+      await browser
+        .send('Target.setAutoAttach', { autoAttach: false, waitForDebuggerOnStart: false }, 5_000)
+        .catch(() => undefined);
+      browser.close();
+    },
+  };
 }

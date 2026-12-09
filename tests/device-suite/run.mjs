@@ -10,13 +10,18 @@
  * Items, each `pass` or `fail` with evidence under `.ai/reports/device/`:
  * - offline-render: airplane mode on, the server stopped, Chrome force-stopped (a cold Chrome),
  *   the WebAPK launched; the trip list read over CDP in standalone display, and a screenshot.
- * - flush-on-reconnect: the server up, airplane mode on, a tick op enqueued through the bridge; no
- *   PUT while offline; airplane mode off; exactly one PUT of the op within 60 s from Background
- *   Sync; the outbox marks it delivered.
+ * - flush-on-reconnect: the server up, airplane mode on, a tick op enqueued through the bridge; the
+ *   registration's `sync.getTags()` holds `outbox` (spike 3 §8's evidence); no PUT while offline;
+ *   the app sent to the background (HOME), so its page's `online` fallback isn't what flushes;
+ *   airplane mode off; exactly one PUT of the op within 60 s, sent by the service worker target
+ *   (CDP `Network` on a browser-level auto-attach); the outbox marks it delivered.
  * Then, once and not as an item: `ServiceWorker.dispatchSyncEvent` over CDP, recorded.
  *
- * Cleanup on every exit path: airplane mode off, the origin's data cleared over CDP, the WebAPK
- * uninstalled, `adb reverse` and `adb forward` removed (BUILD §5.4: clear, never wipe).
+ * Cleanup on every exit path: airplane mode off, the WebAPK uninstalled, the origin's data cleared
+ * over CDP, `adb reverse` and `adb forward` removed (BUILD §5.4: clear, never wipe). The quick
+ * steps go first, since a timeout or signal leaves only avd-run's short grace. Setup also removes
+ * any WebAPK a cut-short earlier run left before taking its baseline, and clears the origin's data
+ * from the app's tab before pairing.
  *
  * Prints `device: <item> pass|fail` per item and a summary; exits 0 only if every item passed.
  */
@@ -24,7 +29,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { adb, airplane, findNodes, screenshot, shell, tap, uiDump, webapks } from './adb.mjs';
-import { connect, dispatchSync, listTargets, sleep, waitTarget } from './cdp.mjs';
+import { connect, dispatchSync, listTargets, sleep, waitTarget, watchRequests } from './cdp.mjs';
 import { ROOT, TOKEN, TRIP_NAME, OWNER, REPO, USER, startServer, tickIntent } from './fixture.mjs';
 
 const PORT = 8731;
@@ -116,8 +121,17 @@ async function pair(session) {
       ),
     15_000,
     'the trip list in the tab',
-  );
+  ).catch(async (err) => {
+    // What the tab showed and what reached the server, for the setup evidence.
+    pairFailure.text = await session.evaluate(`document.body.innerText`).catch(String);
+    pairFailure.diagnostics = await session
+      .evaluate(`window.__trip.state.diagnostics()`)
+      .catch(String);
+    pairFailure.served = served?.served() ?? null;
+    throw err;
+  });
 }
+const pairFailure = {};
 
 /** Installs the WebAPK from Chrome's menu (spike 3 §4) and returns its package. */
 async function installWebApk() {
@@ -231,7 +245,13 @@ async function pageOffline(session) {
   return true;
 }
 
-async function flushOnReconnect() {
+/** The resumed activity's line from `dumpsys activity activities`, or null. */
+async function resumedActivity() {
+  const out = await shell(['dumpsys', 'activity', 'activities'], { check: false });
+  return /(?:topResumedActivity|mResumedActivity)[^\n]*/.exec(out)?.[0].trim() ?? null;
+}
+
+async function flushOnReconnect(pkg) {
   const ev = { item: 'flush-on-reconnect', startedAt: new Date().toISOString() };
   ({ served } = await startServer(PORT));
   ev.airplane = await airplane(true);
@@ -243,15 +263,36 @@ async function flushOnReconnect() {
   );
   ev.op = op;
   ev.outboxQueued = await page.evaluate(`window.__trip.state.outbox()`);
+  // Spike 3 §8's evidence that the flush is Background Sync's: the registration's tags.
+  ev.syncTags = await page.evaluate(
+    `navigator.serviceWorker.ready.then((r) => (r.sync ? r.sync.getTags() : null))`,
+  );
+  // Which target sends the PUT: a page fetch or the service worker's own.
+  const watch = await watchRequests(
+    CDP_PORT,
+    (r) => r.method === 'PUT' && String(r.url).startsWith(`${ORIGIN}/gh/`),
+  ).catch((err) => {
+    ev.watchError = err instanceof Error ? err.message : String(err);
+    return undefined;
+  });
   await sleep(10_000);
   ev.putsWhileOffline = putsOf();
   ev.requestsWhileOffline = served.requests();
+  // The app to the background (spike 3 §8), so the page's `online` fallback isn't the flush.
+  await shell(['input', 'keyevent', 'KEYCODE_HOME']);
+  await sleep(3_000);
+  ev.resumedAfterHome = await resumedActivity();
   ev.airplaneOff = await airplane(false);
   const offAt = Date.now();
   let delivered = null;
   try {
     await waitFor(() => putsOf().length > 0, 60_000, 'a PUT');
     ev.firstPutAfterMs = Date.now() - offAt;
+    await sleep(2_000);
+    ev.putSenders = watch?.seen() ?? null;
+    ev.watchedTargets = watch?.attached() ?? null;
+    // Back to the foreground to read the outbox through the bridge.
+    ev.relaunched = await launchWebApk(pkg);
     delivered = await waitFor(
       async () => {
         const recs = await page.evaluate(`window.__trip.state.outbox()`);
@@ -264,6 +305,8 @@ async function flushOnReconnect() {
     ev.error = err instanceof Error ? err.message : String(err);
   }
   await sleep(3_000);
+  ev.putSenders ??= watch?.seen() ?? null;
+  await watch?.close();
   const month = new Date().toISOString().slice(0, 7);
   const path = `${USER}/ops/${device}/${month}.jsonl`;
   ev.puts = putsOf();
@@ -280,12 +323,18 @@ async function flushOnReconnect() {
   }
   const checks = {
     queuedUndelivered: isDeepStrictEqual(ev.outboxQueued, [{ op, delivered: false }]),
+    syncRegistered: Array.isArray(ev.syncTags) && ev.syncTags.includes('outbox'),
     airplaneWasOn: ev.airplane === '1',
     noPutWhileOffline: ev.putsWhileOffline.length === 0,
+    appInBackground: ev.resumedAfterHome === null || !ev.resumedAfterHome.includes(pkg),
     airplaneOff: ev.airplaneOff === '0',
     putWithin60s: typeof ev.firstPutAfterMs === 'number' && ev.firstPutAfterMs <= 60_000,
     exactlyOnePut: ev.puts.length === 1,
     putPath: isDeepStrictEqual(ev.puts[0], { path, branch: 'main' }),
+    putFromWorker:
+      Array.isArray(ev.putSenders) &&
+      ev.putSenders.some((s) => s.targetType === 'service_worker') &&
+      ev.putSenders.every((s) => s.targetType === 'service_worker'),
     lastLineIsOp: isDeepStrictEqual(last, op),
     delivered: isDeepStrictEqual(ev.outboxAfter, [{ op, delivered: true }]),
   };
@@ -363,6 +412,12 @@ async function clearOrigin() {
   }
 }
 
+async function uninstall(pkgs) {
+  const out = {};
+  for (const p of pkgs) out[p] = await shell(['pm', 'uninstall', p], { check: false });
+  return out;
+}
+
 async function cleanup() {
   const ev = { at: new Date().toISOString(), steps: {} };
   const step = async (name, fn) => {
@@ -372,16 +427,16 @@ async function cleanup() {
       ev.steps[name] = `failed: ${err instanceof Error ? err.message : String(err)}`;
     }
   };
+  // Quick steps first: a timeout or signal leaves only avd-run's short grace before SIGKILL.
   await step('airplaneOff', () => airplane(false));
-  await step('clearOriginData', clearOrigin);
-  page?.close();
-  page = undefined;
   await step('uninstallWebApk', async () => {
     const added = (await webapks()).filter((p) => !before.webapks.includes(p));
-    const out = {};
-    for (const p of added) out[p] = await shell(['pm', 'uninstall', p], { check: false });
-    return out;
+    return uninstall(added);
   });
+  // The WebAPK's page went with it; the clear opens its own target.
+  page?.close();
+  page = undefined;
+  await step('clearOriginData', clearOrigin);
   await step('reverseRemoveAll', async () => (await adb(['reverse', '--remove-all'])).code);
   await step('forwardRemoveAll', async () => (await adb(['forward', '--remove-all'])).code);
   await step('closeServer', async () => {
@@ -412,6 +467,12 @@ async function main() {
       await adb(['forward', `tcp:${String(CDP_PORT)}`, 'localabstract:chrome_devtools_remote'])
     ).code;
     setup.airplane = await airplane(false);
+    // A WebAPK a cut-short earlier run left (best-effort), so the install below sees a new one.
+    // The origin's data is cleared from the app's tab below, before pairing: a CDP clear from
+    // another target before the tab opens left pairing with no fetch at all on the device.
+    setup.leftoverWebApks = await uninstall(await webapks()).catch((err) =>
+      err instanceof Error ? err.message : String(err),
+    );
     before.webapks = await webapks();
     setup.webapksBefore = before.webapks;
     await shell([
@@ -442,6 +503,7 @@ async function main() {
     page = undefined;
   } catch (err) {
     setup.error = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    if (Object.keys(pairFailure).length > 0) setup.pairFailure = pairFailure;
     for (const i of ITEMS) results[i] = { pass: false, reason: `setup failed: ${setup.error}` };
   }
   save('setup.json', setup);
@@ -449,7 +511,7 @@ async function main() {
   if (setup.error === undefined) {
     for (const [name, fn] of [
       ['offline-render', () => offlineRender(pkg)],
-      ['flush-on-reconnect', flushOnReconnect],
+      ['flush-on-reconnect', () => flushOnReconnect(pkg)],
     ]) {
       try {
         results[name] = await fn();
