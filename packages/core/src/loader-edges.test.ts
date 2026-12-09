@@ -123,8 +123,9 @@ const demoMount = (files: Record<string, unknown>) => ({
   source: memorySource(files),
 });
 
-describe('only annotatable collections layer across roots (C3-06; design:D16, design:D17)', () => {
-  it('a ~demo tasks record sharing a catalog task ID is duplicate-id', async () => {
+describe('annotatable and merge collections layer across roots (C3-06, C4-10; design:D16, design:D17)', () => {
+  // C3 asserted duplicate-id here; C4-10 closes C3-06's hand-off by layering merge collections.
+  it('a ~demo tasks record sharing a catalog task ID layers over it, catalog-owned', async () => {
     const res = await load({
       builtin: BUILTIN,
       mounts: [
@@ -132,12 +133,26 @@ describe('only annotatable collections layer across roots (C3-06; design:D16, de
         demoMount({ 'tasks.json': { $schema: 'urn:trip:schema:tasks', pack: { text: 'b' } } }),
       ],
     });
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    if (!res.ok) return;
+    expect(res.collections['tasks']).toEqual({ pack: { text: 'b' } });
+    expect(res.owners['tasks']?.['pack']).toBe('catalog');
+  });
+
+  it('a ~demo presets record sharing a catalog preset ID is still duplicate-id', async () => {
+    const res = await load({
+      builtin: BUILTIN,
+      mounts: [
+        catalogMount({ 'presets.json': { $schema: 'urn:trip:schema:presets', short: { a: 1 } } }),
+        demoMount({ 'presets.json': { $schema: 'urn:trip:schema:presets', short: { a: 2 } } }),
+      ],
+    });
     expect(res.ok, JSON.stringify(res)).toBe(false);
     if (res.ok) return;
     const f = res.errors.find((e) => e.code === 'duplicate-id');
     expect(f?.check).toBe('load');
-    expect(f?.file).toBe('~demo/tasks.json');
-    expect(f?.path).toBe('/pack');
+    expect(f?.file).toBe('~demo/presets.json');
+    expect(f?.path).toBe('/short');
   });
 });
 

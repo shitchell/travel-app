@@ -9,6 +9,7 @@
  * `SCHEMA_VERSION` refuses the load before any source is touched. Browser-safe.
  */
 import type { Finding } from './validator.js';
+import { MergeError, identityFor, merge } from './merge.js';
 import { parserFor } from './sources.js';
 import type { ReadResult, Source } from './sources.js';
 
@@ -23,7 +24,8 @@ export interface Registration {
   schema: string;
   roots: Root[];
   idPattern?: string;
-  identity?: string[];
+  /** Fields for every list, or a map from a dotted list path to its fields (residue C4-02). */
+  identity?: string[] | Record<string, string[]>;
   behaviors?: string[];
 }
 
@@ -100,6 +102,23 @@ function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 }
 
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((v) => typeof v === 'string');
+
+/** Whether `value` is a well-formed identity: a list of fields, or a map of lists (C4-02). */
+function isIdentity(value: unknown): boolean {
+  return isStrings(value) || (isObject(value) && Object.values(value).every(isStrings));
+}
+
+/** A registration's identity, read leniently: malformed entries are dropped. */
+function readIdentity(value: unknown): string[] | Record<string, string[]> | undefined {
+  if (Array.isArray(value)) return strings(value);
+  if (!isObject(value)) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [path, fields] of Object.entries(value)) if (isStrings(fields)) out[path] = fields;
+  return out;
+}
+
 /** An ID as a JSON Pointer token under the file root. */
 function pointer(id: string): string {
   return `/${id.replace(/~/g, '~0').replace(/\//g, '~1')}`;
@@ -120,7 +139,8 @@ function readManifest(value: unknown): Manifest {
       roots: strings(reg['roots']).filter((x): x is Root => x === 'catalog' || x === 'user'),
     };
     if (typeof reg['idPattern'] === 'string') r.idPattern = reg['idPattern'];
-    if (Array.isArray(reg['identity'])) r.identity = strings(reg['identity']);
+    const identity = readIdentity(reg['identity']);
+    if (identity !== undefined) r.identity = identity;
     if (Array.isArray(reg['behaviors'])) r.behaviors = strings(reg['behaviors']);
     out.collections[name] = r;
   }
@@ -171,6 +191,12 @@ function manifestProblems(value: unknown): Finding[] {
       roots.some((r) => r !== 'catalog' && r !== 'user')
     ) {
       bad(`${at}/roots`, `${name} needs a non-empty list of roots, each catalog or user`);
+    }
+    if (reg['identity'] !== undefined && !isIdentity(reg['identity'])) {
+      bad(
+        `${at}/identity`,
+        `${name}'s identity is a list of fields or a map from list path to fields`,
+      );
     }
   }
   return out;
@@ -237,33 +263,14 @@ function dict<T>(): Record<string, T> {
   return Object.create(null) as Record<string, T>;
 }
 
-/** Sets `key` as an own data property, even `__proto__`. */
-function put(target: Record<string, unknown>, key: string, value: unknown): void {
-  Object.defineProperty(target, key, {
-    value,
-    enumerable: true,
-    writable: true,
-    configurable: true,
-  });
-}
-
-/** Deep merge for annotations (residue C3-06): plain objects recursively, anything else replaced. */
-function deepMerge(base: unknown, over: unknown): unknown {
-  if (!isObject(base) || !isObject(over)) return over;
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(base)) put(out, k, v);
-  for (const [k, v] of Object.entries(over)) {
-    put(out, k, Object.hasOwn(out, k) ? deepMerge(out[k], v) : v);
-  }
-  return out;
-}
-
 /**
- * Whether a collection's records layer across roots: only `annotatable` ones (design:D17). A
- * `merge` collection's layered defaults are C4's merge engine (residue C3-06).
+ * Whether a collection's records layer across roots: `annotatable` and `merge` ones, both with
+ * the §8 engine and the collection's identity (design:D17; residue C4-10, closing C3-06's
+ * hand-off).
  */
 function layers(reg: Registration): boolean {
-  return (reg.behaviors ?? []).includes('annotatable');
+  const behaviors = reg.behaviors ?? [];
+  return behaviors.includes('annotatable') || behaviors.includes('merge');
 }
 
 interface Placed {
@@ -444,19 +451,20 @@ export async function load(opts: LoadOptions): Promise<LoadResult> {
     const from = dict<string>();
     const stack = dict<Layer[]>();
     const ids = placed.get(name) ?? new Map<string, Map<string, Placed>>();
-    // The catalog first, then each overlay in mount order (annotations layer on top).
+    const opts = { identity: identityFor(reg) };
+    // The catalog first, then each overlay in mount order (later layers go on top).
     const order = [...ids.keys()].sort((a, b) => (a === 'catalog' ? -1 : b === 'catalog' ? 1 : 0));
     for (const owner of order) {
       for (const [id, p] of ids.get(owner) ?? []) {
         const first = from[id];
         const annotates = first !== undefined && layers(reg);
-        // An annotation's record stays its catalog owner's (design:D16), so its owner field
-        // must name that owner, not the overlay.
+        // A layered record stays its first owner's (design:D16; residue C4-10), so a later
+        // layer's owner field must name that owner, not the overlay.
         const expected = annotates ? (own[id] ?? owner) : owner;
         const recordOwner = isObject(p.record) ? p.record['owner'] : undefined;
         if (recordOwner !== undefined && recordOwner !== expected) {
           const why = annotates
-            ? `it annotates a record ${expected} owns`
+            ? `it layers over a record ${expected} owns`
             : `${p.file} is under ${owner}`;
           fail(
             'owner-mismatch',
@@ -472,8 +480,25 @@ export async function load(opts: LoadOptions): Promise<LoadResult> {
           from[id] = p.file;
           stack[id] = [{ file: p.file, record: p.record }];
         } else if (annotates) {
-          records[id] = deepMerge(records[id], p.record);
-          stack[id]?.push({ file: p.file, record: p.record });
+          // The left fold from {} (residue C4-01): a record with one layer stays verbatim, and
+          // the first layer is merged onto {} once a second arrives. A MergeError is a load
+          // error at the layer that raised it (residue C4-10).
+          const below = stack[id] ?? [];
+          let step: Layer | undefined;
+          try {
+            let acc = records[id];
+            if (below.length === 1) {
+              step = below[0];
+              acc = merge({}, step?.record, opts);
+            }
+            step = { file: p.file, record: p.record };
+            records[id] = merge(acc, p.record, opts);
+          } catch (err) {
+            if (!(err instanceof MergeError)) throw err;
+            fail(err.code, step?.file ?? p.file, `${pointer(id)}${err.path}`, err.message);
+            continue;
+          }
+          below.push({ file: p.file, record: p.record });
         } else {
           fail('duplicate-id', p.file, pointer(id), `${name} ID ${id} is also in ${first}`);
         }

@@ -50,7 +50,13 @@ export const manifest = JSON.parse(`{
         "catalog",
         "user"
       ],
-      "idPattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\\\.[a-z0-9]+(-[a-z0-9]+)*)*$"
+      "idPattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\\\.[a-z0-9]+(-[a-z0-9]+)*)*$",
+      "identity": {
+        "items": [
+          "role",
+          "instance"
+        ]
+      }
     },
     "relations": {
       "paths": [
@@ -72,7 +78,19 @@ export const manifest = JSON.parse(`{
         "catalog",
         "user"
       ],
-      "idPattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\\\.[a-z0-9]+(-[a-z0-9]+)*)*$"
+      "idPattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\\\.[a-z0-9]+(-[a-z0-9]+)*)*$",
+      "identity": {
+        "legs": [
+          "location",
+          "from"
+        ],
+        "tasks": [
+          "id"
+        ],
+        "optional_activities": [
+          "activity"
+        ]
+      }
     },
     "trips": {
       "paths": [
@@ -82,7 +100,19 @@ export const manifest = JSON.parse(`{
       "roots": [
         "user"
       ],
-      "idPattern": "^[0-9]{4}-(0[1-9]|1[0-2])-[a-z0-9]+(-[a-z0-9]+)*$"
+      "idPattern": "^[0-9]{4}-(0[1-9]|1[0-2])-[a-z0-9]+(-[a-z0-9]+)*$",
+      "identity": {
+        "legs": [
+          "location",
+          "from"
+        ],
+        "tasks": [
+          "id"
+        ],
+        "optional_activities": [
+          "activity"
+        ]
+      }
     },
     "locations": {
       "paths": [
@@ -268,6 +298,9 @@ export const manifest = JSON.parse(`{
       "roots": [
         "catalog",
         "user"
+      ],
+      "identity": [
+        "id"
       ],
       "behaviors": [
         "merge"

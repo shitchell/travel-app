@@ -18,6 +18,7 @@
   },
   "required": ["$schema", "schema"],
   "$defs": {
+    "fields": { "type": "array", "items": { "type": "string" } },
     "collection": {
       "type": "object",
       "properties": {
@@ -33,7 +34,13 @@
           "items": { "enum": ["catalog", "user"] }
         },
         "idPattern": { "type": "string", "minLength": 1 },
-        "identity": { "type": "array", "items": { "type": "string" } },
+        "identity": {
+          "description": "How merge matches list items (DESIGN §8; residue C4-02): fields for every object list in the collection, or a map from a dotted list path to that list's fields.",
+          "anyOf": [
+            { "$ref": "#/$defs/fields" },
+            { "type": "object", "additionalProperties": { "$ref": "#/$defs/fields" } }
+          ]
+        },
         "behaviors": {
           "type": "array",
           "items": { "enum": ["inherit", "flatten", "merge", "tickable", "annotatable"] }
