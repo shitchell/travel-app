@@ -65,12 +65,16 @@ export function utf8ToBase64(text: string): string {
   return btoa(binary);
 }
 
-/** The text of base64 UTF-8 bytes; whitespace (GitHub wraps at 60 columns) is ignored. */
+/**
+ * The text of base64 UTF-8 bytes; whitespace (GitHub wraps at 60 columns) is ignored. Strict, so
+ * the next PUT rewrites exactly the bytes read: a leading byte order mark is kept, and bytes that
+ * aren't valid UTF-8 (or input that isn't base64) throw instead of being replaced.
+ */
 export function base64ToUtf8(encoded: string): string {
   const binary = atob(encoded.replace(/\s/g, ''));
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
 async function readBody(res: Response): Promise<unknown> {
@@ -86,7 +90,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-/** Appends `lines` to a contents-API file, retrying on 409 and on a no-`sha` 422. */
+/**
+ * Appends `lines` to a contents-API file, retrying on 409 and on a no-`sha` 422.
+ *
+ * Every answer GitHub gives comes back as an {@link AppendLinesResult}. If `fetch` itself throws,
+ * or reading a response body throws, the promise rejects with that error instead: the outcome is
+ * then unknown, since the PUT may have landed with its response lost (DESIGN 11.4), so the caller
+ * keeps its outbox and a later append's ULID dedupe absorbs a line that did land.
+ */
 export async function appendLinesWithRetry(opts: AppendLinesOptions): Promise<AppendLinesResult> {
   const apiBase = opts.apiBase ?? DEFAULT_API_BASE;
   const maxAttempts = opts.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
@@ -146,6 +157,11 @@ export async function appendLinesWithRetry(opts: AppendLinesOptions): Promise<Ap
     });
     const gotBody = await readBody(got);
     if (got.status === 404) {
+      // After a 409 the file may have gone, so create it. After a no-sha 422 a 404 shows the
+      // file never appeared: that 422 wasn't a race, so it is reported (DESIGN 11.4).
+      if (res.status === 422) {
+        return { ok: false, reason: 'rejected', status: res.status, body: resBody, attempts };
+      }
       base = null;
       continue;
     }
@@ -157,6 +173,13 @@ export async function appendLinesWithRetry(opts: AppendLinesOptions): Promise<Ap
       // `encoding: 'none'` above 1 MB: the content can't be read, so it is never overwritten.
       return { ok: false, reason: 'unreadable', status: got.status, body: gotBody, attempts };
     }
-    base = { content: base64ToUtf8(encoded), sha };
+    let text: string;
+    try {
+      text = base64ToUtf8(encoded);
+    } catch {
+      // Not valid UTF-8: rewriting it would change bytes this client never understood.
+      return { ok: false, reason: 'unreadable', status: got.status, body: gotBody, attempts };
+    }
+    base = { content: text, sha };
   }
 }

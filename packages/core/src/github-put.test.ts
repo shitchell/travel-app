@@ -307,11 +307,58 @@ describe('appendLinesWithRetry retry sequence', () => {
     expect(s.calls).toHaveLength(2);
   });
 
+  it('returns rejected with the 422, without another PUT, when a no-sha 422 is followed by a re-GET 404', async () => {
+    const s = script([json(422, { message: 'other' }), json(404, { message: 'Not Found' })]);
+    const result = await appendLinesWithRetry(options(s, { base: null }));
+    expect(result).toEqual({
+      ok: false,
+      reason: 'rejected',
+      status: 422,
+      body: { message: 'other' },
+      attempts: 1,
+    });
+    expect(s.calls).toHaveLength(2);
+  });
+
+  it('keeps a leading byte order mark read on the re-GET in the next PUT', async () => {
+    const fresh = String.fromCharCode(65279) + OLD;
+    const s = script([json(409, {}), fileJson(fresh, SHA_B), putOk(200, SHA_C)]);
+    const result = await appendLinesWithRetry(options(s));
+    expect(bodyOf(s.calls[2]).content).toBe(b64(fresh + LINE));
+    expect(result).toMatchObject({ ok: true, content: fresh + LINE });
+  });
+
+  it('returns unreadable, without another PUT, when the re-GET content is not valid UTF-8', async () => {
+    const s = script([
+      json(409, {}),
+      json(200, {
+        type: 'file',
+        name: '2026-01.jsonl',
+        path: PATH,
+        sha: SHA_B,
+        size: 2,
+        encoding: 'base64',
+        content: Buffer.from([255, 10]).toString('base64') + '\n',
+      }),
+    ]);
+    const result = await appendLinesWithRetry(options(s));
+    expect(result).toMatchObject({ ok: false, reason: 'unreadable', status: 200, attempts: 1 });
+    expect(s.calls).toHaveLength(2);
+  });
+
   it('returns rejected with the re-GET status when the re-GET fails otherwise', async () => {
     const s = script([json(409, {}), json(500, { message: 'boom' })]);
     const result = await appendLinesWithRetry(options(s));
     expect(result).toMatchObject({ ok: false, reason: 'rejected', status: 500, attempts: 1 });
     expect(s.calls).toHaveLength(2);
+  });
+});
+
+describe('appendLinesWithRetry when fetch throws', () => {
+  it('rejects the promise (the outcome is unknown, so the caller keeps its outbox)', async () => {
+    const fetch = (): Promise<Response> => Promise.reject(new TypeError('network down'));
+    const s = script([]);
+    await expect(appendLinesWithRetry(options(s, { fetch }))).rejects.toThrow('network down');
   });
 });
 

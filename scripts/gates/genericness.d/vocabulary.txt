@@ -43,6 +43,7 @@ bivvy
 bivy
 biz
 bool
+bom
 boolean
 browsable
 buf
