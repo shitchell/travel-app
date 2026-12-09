@@ -103,8 +103,25 @@ td_setup() {
     # travel-data's live list is empty for v0; the fixture list gives the baseline protected paths,
     # so A1/A2 still prove travel-data's own gate refuses and passes through its lefthook.
     cp "$FIXTURE_PATHS" scripts/gates/protected-paths
+    td_pinned_stub
     printf '{"a": 1}\n' >catalog.json
     commit 'chore: travel-data baseline'
+}
+
+# td_pinned_stub: when travel-data pins a travel-app CLI (residue C9-13), copy its pin and the
+# scripts that build and run it, and plant a stub build in the fixture's cache so ci-checks' trip
+# validate runs without a sibling checkout. A travel-data without the pin gets nothing.
+td_pinned_stub() {
+    [[ -e $TD/trip-app.sha && -e $TD/scripts/gates/pinned-cli.sh ]] || return 0
+    local sha cli
+    cp "$TD/trip-app.sha" trip-app.sha
+    cp "$TD/scripts/gates/pinned-cli.sh" "$TD/scripts/gates/trip-validate" scripts/gates/
+    read -r sha <trip-app.sha
+    cli=$(git rev-parse --path-format=absolute --git-common-dir)/trip-cli/$sha
+    mkdir -p "$cli/packages/cli/bin"
+    printf '%s\n' 'process.stdout.write(JSON.stringify({ ok: true, errors: [], warnings: [] }) + "\n");' \
+        >"$cli/packages/cli/bin/trip.js"
+    : >"$cli/.complete"
 }
 
 # td_merge: L0's local --no-ff merge of the baseline into main, the approval-branches file
