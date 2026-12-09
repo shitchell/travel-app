@@ -409,6 +409,55 @@ describe('assembleBundle: version (C10-02)', () => {
   });
 });
 
+describe('bundleVersion: the content hash a reader computes again (C11-04)', () => {
+  type Hashed = Pick<Bundle, 'format' | 'schema' | 'files' | 'overlays'>;
+  const bundleVersion = (b: Hashed): string =>
+    (exported('bundleVersion') as (b: Hashed) => string)(b);
+
+  it("equals assembleBundle's version for the same bundle", () => {
+    const { bundle, version } = assemble();
+    expect(bundleVersion(bundle)).toBe(version);
+  });
+
+  it('takes only {format, schema, files, overlays}: the same value without version and built', () => {
+    const { bundle, version } = assemble();
+    const { format, schema, files, overlays } = bundle;
+    expect(bundleVersion({ format, schema, files, overlays })).toBe(version);
+  });
+
+  it('changes when a file changes', () => {
+    const { bundle } = assemble();
+    const changed = {
+      ...bundle,
+      files: { ...bundle.files, 'catalog/locations.json': { ...LOCATIONS, extra: { n: 1 } } },
+    };
+    expect(bundleVersion(changed)).not.toBe(bundleVersion(bundle));
+  });
+
+  it('changes when an overlay tail changes', () => {
+    const { bundle } = assemble();
+    const demo = bundle.overlays['~demo'];
+    if (demo === undefined) throw new Error('the fixture has a ~demo overlay');
+    const changed = {
+      ...bundle,
+      overlays: { ...bundle.overlays, '~demo': { ...demo, tail: {} } },
+    };
+    expect(bundleVersion(changed)).not.toBe(bundleVersion(bundle));
+  });
+
+  it('ignores built: two bundles that differ only in built hash the same', () => {
+    const a = assemble(dirFiles(), BUILT_MS).bundle;
+    const b = assemble(dirFiles(), BUILT_MS + 3_600_000).bundle;
+    expect(a.built).not.toBe(b.built);
+    expect(bundleVersion(b)).toBe(bundleVersion(a));
+  });
+
+  it('ignores a version member it is handed: a tampered version does not change the hash', () => {
+    const { bundle, version } = assemble();
+    expect(bundleVersion({ ...bundle, version: 'sha256-0' } as Hashed)).toBe(version);
+  });
+});
+
 describe('assembleBundle: bytes (C10-04)', () => {
   it("bytes is the text's UTF-8 length, not its character count", () => {
     const files = dirFiles({

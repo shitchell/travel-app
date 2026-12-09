@@ -152,6 +152,16 @@ function canonical(value: unknown): string {
 }
 
 /**
+ * A bundle's `version`: `sha256-<hex>` of the canonical JSON of `{format, schema, files,
+ * overlays}` (C10-02). A reader computes it again to check a fetched bundle (C11-04); any other
+ * member it is handed (`version`, `built`) is left out.
+ */
+export function bundleVersion(b: Pick<Bundle, 'format' | 'schema' | 'files' | 'overlays'>): string {
+  const { format, schema, files, overlays } = b;
+  return `sha256-${sha256Hex(canonical({ format, schema, files, overlays }))}`;
+}
+
+/**
  * Assembles the bundle from a data dir's files (C10-02). A carried `.json` that doesn't parse
  * throws: the CLI's load has refused it already.
  */
@@ -181,7 +191,7 @@ export function assembleBundle(input: AssembleBundleInput): AssembledBundle {
     overlays[name] = overlayEntry(name, byOverlay.get(name) ?? {});
   }
   const format = 1 as const;
-  const version = `sha256-${sha256Hex(canonical({ format, schema: input.schema, files, overlays }))}`;
+  const version = bundleVersion({ format, schema: input.schema, files, overlays });
   const bundle: Bundle = {
     format,
     schema: input.schema,
