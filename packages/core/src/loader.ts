@@ -58,6 +58,12 @@ export interface Refusal {
   message: string;
 }
 
+/** One file's contribution to a record. */
+export interface Layer {
+  file: string;
+  record: unknown;
+}
+
 export interface LoadOk {
   ok: true;
   schema: number;
@@ -67,6 +73,12 @@ export interface LoadOk {
   owners: Record<string, Record<string, string>>;
   /** Collection → ID → the file the record came from (`catalog/roles.json`). */
   files: Record<string, Record<string, string>>;
+  /**
+   * Collection → ID → each contributing layer in merge order: the record as its file holds it
+   * (without `$schema`) and that file. An annotated record has the catalog's layer, then the
+   * overlay's (residue C3-09 (7)).
+   */
+  layers: Record<string, Record<string, Layer[]>>;
   /** The effective manifest: built-in extended by `travel.json`. */
   manifest: Manifest;
   warnings: Finding[];
@@ -111,6 +123,55 @@ function readManifest(value: unknown): Manifest {
     if (Array.isArray(reg['identity'])) r.identity = strings(reg['identity']);
     if (Array.isArray(reg['behaviors'])) r.behaviors = strings(reg['behaviors']);
     out.collections[name] = r;
+  }
+  return out;
+}
+
+const isPositiveInteger = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1;
+
+/**
+ * The `bad-manifest` findings for a data manifest (residue C3-09 (6)): a `schema` that isn't a
+ * positive integer, or a registration lacking a string `schema`, non-empty string `paths` or
+ * non-empty `roots` of `catalog`/`user`. A malformed registration is reported, never dropped.
+ */
+function manifestProblems(value: unknown): Finding[] {
+  const out: Finding[] = [];
+  const bad = (path: string, message: string): void => {
+    out.push({ check: 'load', code: 'bad-manifest', file: 'travel.json', path, message });
+  };
+  if (!isObject(value)) {
+    bad('', 'travel.json is not an object');
+    return out;
+  }
+  if (!isPositiveInteger(value['schema'])) {
+    bad('/schema', `schema must be a positive integer, not ${JSON.stringify(value['schema'])}`);
+  }
+  const collections = value['collections'];
+  if (collections === undefined) return out;
+  if (!isObject(collections)) {
+    bad('/collections', 'collections must be an object of registrations');
+    return out;
+  }
+  for (const [name, reg] of Object.entries(collections)) {
+    const at = `/collections/${name.replace(/~/g, '~0').replace(/\//g, '~1')}`;
+    if (!isObject(reg)) {
+      bad(at, `the ${name} registration is not an object`);
+      continue;
+    }
+    if (typeof reg['schema'] !== 'string') bad(`${at}/schema`, `${name} needs a string schema`);
+    const paths = reg['paths'];
+    if (!Array.isArray(paths) || paths.length === 0 || paths.some((p) => typeof p !== 'string')) {
+      bad(`${at}/paths`, `${name} needs a non-empty list of path globs`);
+    }
+    const roots = reg['roots'];
+    if (
+      !Array.isArray(roots) ||
+      roots.length === 0 ||
+      roots.some((r) => r !== 'catalog' && r !== 'user')
+    ) {
+      bad(`${at}/roots`, `${name} needs a non-empty list of roots, each catalog or user`);
+    }
   }
   return out;
 }
@@ -179,9 +240,12 @@ function deepMerge(base: unknown, over: unknown): unknown {
   return out;
 }
 
-/** Whether a collection's records layer across roots (an annotation, or a layered default). */
+/**
+ * Whether a collection's records layer across roots: only `annotatable` ones (design:D17). A
+ * `merge` collection's layered defaults are C4's merge engine (residue C3-06).
+ */
 function layers(reg: Registration): boolean {
-  return (reg.behaviors ?? []).some((b) => b === 'annotatable' || b === 'merge');
+  return (reg.behaviors ?? []).includes('annotatable');
 }
 
 interface Placed {
@@ -210,6 +274,8 @@ const byPath = ([a]: [string, unknown], [b]: [string, unknown]): number =>
 export async function load(opts: LoadOptions): Promise<LoadResult> {
   const refusal = opts.manifest === undefined ? undefined : newerSchemaRefusal(opts.manifest);
   if (refusal !== undefined) return { ok: false, errors: [], refusal };
+  const problems = opts.manifest === undefined ? [] : manifestProblems(opts.manifest);
+  if (problems.length > 0) return { ok: false, errors: problems };
 
   const builtin = readManifest(opts.builtin);
   const data = opts.manifest === undefined ? undefined : readManifest(opts.manifest);
@@ -322,16 +388,6 @@ export async function load(opts: LoadOptions): Promise<LoadResult> {
           fail('bad-id', file, at, `${name} ID ${id} does not match ${reg.idPattern ?? ''}`);
           continue;
         }
-        const recordOwner = isObject(record) ? record['owner'] : undefined;
-        if (recordOwner !== undefined && recordOwner !== owner) {
-          fail(
-            'owner-mismatch',
-            file,
-            `${at}/owner`,
-            `${name} ${id} has owner ${JSON.stringify(recordOwner)}, but ${file} is under ${owner}`,
-          );
-          continue;
-        }
         const earlier = mine.get(id);
         if (earlier !== undefined) {
           fail('duplicate-id', file, at, `${name} ID ${id} is also in ${earlier.file}`);
@@ -345,22 +401,43 @@ export async function load(opts: LoadOptions): Promise<LoadResult> {
   const collections: Record<string, Record<string, unknown>> = {};
   const owners: Record<string, Record<string, string>> = {};
   const files: Record<string, Record<string, string>> = {};
+  const layered: Record<string, Record<string, Layer[]>> = {};
   for (const [name, reg] of Object.entries(manifest.collections)) {
     const records: Record<string, unknown> = {};
     const own: Record<string, string> = {};
     const from: Record<string, string> = {};
+    const stack: Record<string, Layer[]> = {};
     const ids = placed.get(name) ?? new Map<string, Map<string, Placed>>();
     // The catalog first, then each overlay in mount order (annotations layer on top).
     const order = [...ids.keys()].sort((a, b) => (a === 'catalog' ? -1 : b === 'catalog' ? 1 : 0));
     for (const owner of order) {
       for (const [id, p] of ids.get(owner) ?? []) {
         const first = from[id];
+        const annotates = first !== undefined && layers(reg);
+        // An annotation's record stays its catalog owner's (design:D16), so its owner field
+        // must name that owner, not the overlay.
+        const expected = annotates ? (own[id] ?? owner) : owner;
+        const recordOwner = isObject(p.record) ? p.record['owner'] : undefined;
+        if (recordOwner !== undefined && recordOwner !== expected) {
+          const why = annotates
+            ? `it annotates a record ${expected} owns`
+            : `${p.file} is under ${owner}`;
+          fail(
+            'owner-mismatch',
+            p.file,
+            `${pointer(id)}/owner`,
+            `${name} ${id} has owner ${JSON.stringify(recordOwner)}, but ${why}`,
+          );
+          continue;
+        }
         if (first === undefined) {
           records[id] = p.record;
           own[id] = owner;
           from[id] = p.file;
-        } else if (layers(reg)) {
+          stack[id] = [{ file: p.file, record: p.record }];
+        } else if (annotates) {
           records[id] = deepMerge(records[id], p.record);
+          stack[id]?.push({ file: p.file, record: p.record });
         } else {
           fail('duplicate-id', p.file, pointer(id), `${name} ID ${id} is also in ${first}`);
         }
@@ -369,8 +446,18 @@ export async function load(opts: LoadOptions): Promise<LoadResult> {
     collections[name] = records;
     owners[name] = own;
     files[name] = from;
+    layered[name] = stack;
   }
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, schema, collections, owners, files, manifest, warnings: [] };
+  return {
+    ok: true,
+    schema,
+    collections,
+    owners,
+    files,
+    layers: layered,
+    manifest,
+    warnings: [],
+  };
 }

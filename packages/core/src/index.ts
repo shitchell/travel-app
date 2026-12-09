@@ -10,6 +10,7 @@ export type { AppendLinesOptions, AppendLinesResult, GitHubFileState } from './g
 export { REGISTERED_X_KEYWORDS } from './keywords.js';
 export { SCHEMA_VERSION, load, newerSchemaRefusal } from './loader.js';
 export type {
+  Layer,
   LoadFail,
   LoadOk,
   LoadOptions,

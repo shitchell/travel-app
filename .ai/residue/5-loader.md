@@ -26,7 +26,9 @@ under `tests/fixtures/`), R4-21 (what `trip resolve demo --json` prints before t
 "idPattern"?: <pattern string>, "identity"?: [<field>…], "behaviors"?: ["inherit" | "flatten" |
 "merge" | "tickable" | "annotatable"…] } } }`; other keys (`expr`, `users`, `mounts`) are allowed
   and unread at C3. `schema/manifest.json` is its schema. Reference fields are not listed in the
-  manifest: they are the `x-ref` keywords of the collection's registered schema.
+  manifest: they are the `x-ref` keywords of the collection's registered schema. This amends D1,
+  whose summary lists reference fields among what the manifest registers: the proposal is to
+  update D1 to say the registration names them through its schema's `x-ref` keywords.
   Refs: `design:D1`.
 - **Rationale (Claude's)**: D1's fields, named once each. Reference fields already live in the
   schemas as `x-ref` (C1); a second list in the manifest would drift from them.
@@ -73,7 +75,10 @@ under `tests/fixtures/`), R4-21 (what `trip resolve demo --json` prints before t
   in both roots of a collection that isn't `annotatable`, is an error (`duplicate-id`). For an
   `annotatable` collection, a user record whose ID is in the catalog is deep-merged onto it (plain
   objects recursively; anything else replaced) and stays catalog-owned; one that isn't is a user
-  addition (D15). Refs: `design:D2`, `design:D15`, `design:D17`.
+  addition (D15). Only `annotatable` layers; a `merge` collection's same ID in both roots is
+  `duplicate-id` until C4's merge engine layers defaults. An annotation's `owner` field, if any,
+  must be `catalog` (`owner-mismatch` otherwise), since the merged record stays catalog-owned.
+  Refs: `design:D2`, `design:D15`, `design:D16`, `design:D17`.
 - **Rationale (Claude's)**: duplicates impossible by construction (D2). The plain deep merge is
   D17's "deep-merged"; C4's merge engine (`@`, null-deletes, identity) may replace it.
 - **Cost if wrong**: annotation semantics move to C4's engine; the layering tests are updated.
@@ -90,7 +95,9 @@ under `tests/fixtures/`), R4-21 (what `trip resolve demo --json` prints before t
 
 ## C3-08 · The dangling-refs check runs in `trip validate` over the loaded data — medium
 
-- **Proposed Decision**: after the schema check passes, `trip validate` loads the target (as
+- **Proposed Decision**: before the schema check, `trip validate` reads a `demo` or data-dir
+  target's `travel.json`; if it is newer than the app, the report is only the refusal (C3-09
+  (3)), since the files may not fit this app's schemas. After the schema check passes, `trip validate` loads the target (as
   `trip resolve` does, once per overlay present, or catalog alone) and reports load errors as
   check `load` and each `x-ref` value naming no record in its target collection as check `refs`
   (`file`, JSON-pointer `path`, message naming the collection and ID). `--only data` skips neither;
@@ -110,7 +117,14 @@ under `tests/fixtures/`), R4-21 (what `trip resolve demo --json` prints before t
   names follow DESIGN §2.3: `rating-dimensions` at `ratings/dimensions.json`, `ratings` at
   `ratings/*.json`, `ticks` at `state/ticks.json`, `ops` at `ops/*/*.jsonl` (skipped: no jsonl
   parser yet); a path several globs match belongs to the one with a literal path (no `*`), and is
-  an error if that still leaves several. Refs: `design:D100`, `design:D1`.
+  an error if that still leaves several. (6) A provided `travel.json` whose `schema` is missing or
+  not a positive integer, or with a collection registration lacking a string `schema`, non-empty
+  `paths` or non-empty `roots` of `catalog`/`user`, is a `load` error with code `bad-manifest`
+  (file `travel.json`, the offending pointer), never a silent drop; a newer integer `schema` is
+  still the refusal, checked first. (7) The load keeps, per collection and ID, each contributing
+  `{file, record}` layer (`LoadOk.layers`); the refs check walks each layer and reports a dangling
+  ref against the file that holds it, so a ref an overlay annotation adds is the overlay's.
+  Refs: `design:D100`, `design:D1`, `design:D77`.
 - **Rationale (Claude's)**: (1) DESIGN §11.1 says "a path collision", not a root collision. (2) and
   (4): a name or file that resolves to nothing must not pass silently. (3) `trip validate` is the
   gate's face, so a refused dataset must fail it. (5) §2.3's names; the literal-path rule lets

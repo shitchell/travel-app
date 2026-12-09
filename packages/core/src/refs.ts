@@ -87,8 +87,12 @@ export function findDanglingRefs(
     const schemaId = isObject(reg) ? reg['schema'] : undefined;
     const schema = typeof schemaId === 'string' ? byId.get(schemaId) : undefined;
     if (schema === undefined) continue;
-    for (const [id, record] of Object.entries(loaded.collections[name] ?? {})) {
-      const file = loaded.files[name]?.[id] ?? '';
+    // Each contributing layer is walked on its own, so a ref is reported against the file that
+    // holds it: an overlay annotation's ref on the overlay file (residue C3-09 (7)).
+    const pieces = Object.entries(loaded.layers[name] ?? {}).flatMap(([id, layers]) =>
+      layers.map((layer) => ({ id, ...layer })),
+    );
+    for (const { id, file, record } of pieces) {
       const refs: Ref[] = [];
       collect(schema, schema, { [id]: record }, '', refs);
       for (const ref of refs) {
