@@ -12,6 +12,6 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json"
+    "build": "node scripts/gen-manifest.mjs && tsc -p tsconfig.build.json"
   }
 }

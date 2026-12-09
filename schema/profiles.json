@@ -7,5 +7,6 @@
   "properties": {
     "$schema": { "type": "string", "format": "uri" }
   },
-  "required": ["$schema"]
+  "required": ["$schema"],
+  "additionalProperties": { "type": "object" }
 }

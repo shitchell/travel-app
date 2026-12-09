@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-11-short": { "name": "Short", "end": "2026-11-20" }
+}

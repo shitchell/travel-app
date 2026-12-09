@@ -65,6 +65,36 @@ export function readDataDir(dir: string): DataDir {
   return { documents, symlinks };
 }
 
+/** What `readTree` found: each file's bytes, and the symlinks it did not follow. */
+export interface Tree {
+  files: Record<string, Uint8Array>;
+  symlinks: string[];
+}
+
+/**
+ * Every file under `dir`, recursively, as bytes keyed by its `/`-separated path relative to
+ * `dir`: what the loader mounts (residue C3-05). Symlinks are not followed: each is listed in
+ * `symlinks` for the caller to report (residue C3-09 (10)). A top-level `.git` is not data and
+ * is skipped.
+ */
+export function readTree(dir: string): Tree {
+  const files: Record<string, Uint8Array> = {};
+  const symlinks: string[] = [];
+  const visit = (d: string): void => {
+    const entries = readdirSync(d, { withFileTypes: true }).sort((a, b) => byName(a.name, b.name));
+    for (const e of entries) {
+      const full = join(d, e.name);
+      const key = relative(dir, full).split(sep).join('/');
+      if (e.isSymbolicLink()) symlinks.push(key);
+      else if (e.isDirectory()) {
+        if (d !== dir || e.name !== '.git') visit(full);
+      } else if (e.isFile()) files[key] = readFileSync(full);
+    }
+  };
+  visit(dir);
+  return { files, symlinks };
+}
+
 /** One file, parsed or with its read error (`trip validate --file`). */
 export function readDataFile(path: string): DataDocument {
   return readJson(path);

@@ -80,6 +80,9 @@ importers:
       '@trip/core':
         specifier: workspace:*
         version: link:../core
+      '@trip/core-plugins':
+        specifier: workspace:*
+        version: link:../core-plugins
 
   packages/core:
     dependencies:

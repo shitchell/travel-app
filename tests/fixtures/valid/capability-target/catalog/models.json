@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:models",
+  "generic.camera.small": { "name": "Small camera" },
+  "generic.cable.c-c.short": { "name": "Short USB-C cable" }
+}

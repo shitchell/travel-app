@@ -14,10 +14,11 @@
  */
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { lintSchemas, validateDocuments } from '@trip/core';
+import { lintSchemas, newerSchemaRefusal, validateDocuments } from '@trip/core';
 import type { DataDocument, Finding, SchemaFile } from '@trip/core';
 import { demoFiles } from './demo.js';
-import { readDataDir, readDataFile, readSchemaDir } from './files.js';
+import { readDataDir, readDataFile, readSchemaDir, readTree } from './files.js';
+import { dataset, loadFindings } from './resolve.js';
 
 /** The repo-root `schema/` (DESIGN §2.5), the same distance from `src/` and `dist/`. */
 export const DEFAULT_SCHEMA_DIR = fileURLToPath(new URL('../../../schema', import.meta.url));
@@ -148,8 +149,51 @@ function readTarget(opts: ValidateOptions): Target {
   return { documents, problems };
 }
 
-/** Runs the checks `opts` asks for and returns the report. */
-export function validate(opts: ValidateOptions): ValidateReport {
+/**
+ * Runs the checks `opts` asks for and returns the report. When the schema check finds no error
+ * and the target is `demo` or a data dir, the target is loaded (once per overlay, or the catalog
+ * alone) and its load errors and dangling references are reported too (residue C3-08).
+ */
+export async function validate(opts: ValidateOptions): Promise<ValidateReport> {
+  const refused = refusalReport(opts);
+  if (refused !== undefined) return refused;
+  const report = schemaReport(opts);
+  if (!report.ok || opts.file !== undefined || opts.only === 'dialect') return report;
+  if (opts.target === undefined) return report;
+  const { schemas } = parsedSchemas(readSchemas(opts.schemaDir));
+  // The schema pass has already reported any symlink (readDataDir), and found none.
+  const files =
+    opts.target === 'demo' ? demoFiles(opts.seed, opts.atMs) : readTree(opts.target).files;
+  const errors = await loadFindings(dataset(files), schemas);
+  return { ok: errors.length === 0, errors, warnings: report.warnings };
+}
+
+/**
+ * For a `demo` or data-dir target (not `--file`), a `travel.json` newer than this app refuses
+ * before the schema pass, since its files may not fit this app's schemas: the report is the one
+ * `load` error `newer-schema` (DESIGN §9; design:D77; residue C3-08, C3-09 (3)).
+ */
+function refusalReport(opts: ValidateOptions): ValidateReport | undefined {
+  if (opts.file !== undefined || opts.target === undefined || opts.only === 'dialect') {
+    return undefined;
+  }
+  if (opts.target !== 'demo' && !isDirectory(opts.target)) return undefined;
+  const files =
+    opts.target === 'demo' ? demoFiles(opts.seed, opts.atMs) : readTree(opts.target).files;
+  const { manifest } = dataset(files);
+  const refusal = manifest === undefined ? undefined : newerSchemaRefusal(manifest);
+  if (refusal === undefined) return undefined;
+  const error: Finding = {
+    check: 'load',
+    code: refusal.code,
+    file: 'travel.json',
+    path: '/schema',
+    message: refusal.message,
+  };
+  return { ok: false, errors: [error], warnings: [] };
+}
+
+function schemaReport(opts: ValidateOptions): ValidateReport {
   const { schemas, unread } = parsedSchemas(readSchemas(opts.schemaDir));
   // Read the target before checking, so a bad target is a usage error whatever the schemas hold.
   const { documents, problems } =

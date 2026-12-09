@@ -1,0 +1,11 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "example.lamp": {
+    "name": "Lamp",
+    "category": "light",
+    "tags": ["small", "usb"],
+    "notes": "catalog note",
+    "x-detail": { "size": "s", "color": "red" }
+  },
+  "example.cord": { "name": "Cord", "category": "power" }
+}

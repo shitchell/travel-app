@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "example.lamp": { "name": "Lamp" }
+}

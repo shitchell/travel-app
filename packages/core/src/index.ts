@@ -8,6 +8,35 @@ export type { FormatName } from './formats.js';
 export { appendLinesWithRetry } from './github-put.js';
 export type { AppendLinesOptions, AppendLinesResult, GitHubFileState } from './github-put.js';
 export { REGISTERED_X_KEYWORDS } from './keywords.js';
+export { SCHEMA_VERSION, load, newerSchemaRefusal } from './loader.js';
+export type {
+  Layer,
+  LoadFail,
+  LoadOk,
+  LoadOptions,
+  LoadResult,
+  Manifest,
+  Mount,
+  Refusal,
+  Registration,
+  Root,
+} from './loader.js';
+export { findDanglingRefs } from './refs.js';
+export {
+  createSource,
+  memorySource,
+  parserFor,
+  registerParser,
+  registerSource,
+} from './sources.js';
+export type {
+  Parser,
+  ReadResult,
+  Source,
+  SourceCaps,
+  SourceEntry,
+  SourceFactory,
+} from './sources.js';
 export { createAjv, lintSchemas, validateDocuments } from './validator.js';
 export type {
   Check,

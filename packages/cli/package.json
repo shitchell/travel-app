@@ -18,6 +18,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@trip/core": "workspace:*"
+    "@trip/core": "workspace:*",
+    "@trip/core-plugins": "workspace:*"
   }
 }

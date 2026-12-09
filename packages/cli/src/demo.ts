@@ -160,12 +160,15 @@ function locationId(stopName: string): string {
  * The demo as DESIGN-shaped data files, path to JSON, each declaring its `$schema` (residue
  * R3-04): one `~demo/trips/<id>.json` per trip (IDs `YYYY-MM-slug`, legs `{location, from, to}`),
  * `catalog/locations.json` carrying each stop's zone as `tz`, and `catalog/users.json` (IDs
- * `~name`). It projects `demoDataset(seed, atMs)`, so the same seed and instant give the same
+ * `~name`), plus a `travel.json` at schema 1 (residue C3-03). It projects `demoDataset(seed, atMs)`, so the same seed and instant give the same
  * files, and leaves `trip demo --json` in C0's shape.
  */
 export function demoFiles(seed: number, atMs: number): Record<string, unknown> {
   const doc = demoDataset(seed, atMs);
   const files: Record<string, unknown> = {};
+
+  // The data manifest at the app's schema version, adding no collections (residue C3-03).
+  files['travel.json'] = { $schema: schemaId('manifest'), schema: 1, collections: {} };
 
   const locations = new Map<string, { name: string; tz: string }>();
   for (const trip of doc.trips) {

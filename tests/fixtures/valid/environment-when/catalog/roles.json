@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "shelter.fallback": { "name": "Fallback shelter" },
+  "fan.small": { "name": "Small fan" }
+}

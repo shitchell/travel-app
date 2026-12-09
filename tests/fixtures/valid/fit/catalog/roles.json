@@ -1,0 +1,10 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "shelter.hammock": { "name": "Hammock" },
+  "shelter.bugnet": { "name": "Bug net" },
+  "shelter.bivvy": { "name": "Bivvy" },
+  "cord.line": { "name": "Line" },
+  "cord.long": { "name": "Long cord" },
+  "bottle.water": { "name": "Water bottle" },
+  "bottle.water.large": { "name": "Large water bottle" }
+}

@@ -20,7 +20,8 @@ import { lintSchemaDialect } from './dialect.js';
 import { FORMAT_NAMES } from './formats.js';
 import { X_KEYWORD_RULES } from './keywords.js';
 
-export type Check = 'dialect' | 'data';
+/** `load` and `refs` are the loader's and the dangling-refs check's (residue C3-08). */
+export type Check = 'dialect' | 'data' | 'load' | 'refs';
 
 export interface Finding {
   check: Check;
@@ -29,6 +30,8 @@ export interface Finding {
   /** A JSON Pointer into the file ('' for the whole document). */
   path: string;
   message: string;
+  /** What kind of load or refs finding it is (`duplicate-id`, `dangling-ref`, …). */
+  code?: string;
 }
 
 export interface Findings {
@@ -92,7 +95,7 @@ function ajvMessage(e: ErrorObject): string {
 }
 
 /** Follows a same-document `$ref` (`#/…`); other refs, and non-object nodes, give `undefined`. */
-function resolveRef(root: unknown, node: unknown): Record<string, unknown> | undefined {
+export function resolveRef(root: unknown, node: unknown): Record<string, unknown> | undefined {
   let current = node;
   for (let hops = 0; hops < 16 && isObject(current); hops++) {
     const ref = current['$ref'];

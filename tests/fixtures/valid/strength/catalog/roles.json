@@ -1,0 +1,6 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "laptop": { "name": "Laptop" },
+  "phone": { "name": "Phone" },
+  "power.wall": { "name": "Wall charger" }
+}
