@@ -32,6 +32,7 @@ export interface Shell {
     outbox(): Promise<{ op: Op; delivered: boolean }[]>;
     resolvedTrip(id: string): Promise<{ id: string; resolved: unknown; ticks: unknown }>;
   };
+  sync: { flush(): Promise<unknown> };
 }
 
 type Obj = Record<string, unknown>;
@@ -248,5 +249,6 @@ export function startShell(root: HTMLElement): Shell {
         };
       },
     },
+    sync: { flush: () => flush() },
   };
 }

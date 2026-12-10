@@ -6,7 +6,7 @@
  * waits (no `skipWaiting`), so a shell update takes effect on the next start. The bundle is not
  * cached here: the page fetches it network-first.
  */
-import { START_INFO_MESSAGE } from '@trip/test-bridge';
+import { CLOCK_MESSAGE, START_INFO_MESSAGE, freezeClock } from '@trip/test-bridge';
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 import { SYNC_TAG, flush } from './outbox.js';
 
@@ -40,7 +40,12 @@ if (__TRIP_TEST__) {
   const startId = crypto.randomUUID();
   const startedAt = new Date().toISOString();
   scope.addEventListener('message', (event) => {
-    const data = event.data as { type?: unknown } | null;
+    const data = event.data as { type?: unknown; at?: unknown } | null;
     if (data?.type === START_INFO_MESSAGE) event.ports[0]?.postMessage({ startId, startedAt });
+    // Face B's world clock (BUILD 5.1-5.2): Playwright's fake clock doesn't reach workers.
+    if (data?.type === CLOCK_MESSAGE && typeof data.at === 'number') {
+      freezeClock(self, data.at);
+      event.ports[0]?.postMessage('clock-set');
+    }
   });
 }
