@@ -1,0 +1,11 @@
+{
+  "$schema": "urn:trip:schema:kits",
+  "basics": {
+    "name": "Basics",
+    "items": [{ "role": "lamp", "model": "generic.lamp-small" }, { "kit": "wash" }]
+  },
+  "wash": {
+    "name": "Wash kit",
+    "items": [{ "role": "soap", "model": "generic.soap-bar" }, "towel"]
+  }
+}
