@@ -3,7 +3,7 @@
 // main-session-only forms are denied to subagents (hook input with agent_id). Denials start with
 // [guard:git]; the canary (BUILD 3.1 item 5) is denied with [guard:git:canary].
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, resolve, sep } from 'node:path';
 import {
   Deny,
@@ -20,7 +20,6 @@ import { basename, resolvePath, walk } from './shell.mjs';
 import {
   MUTATING_NAMES,
   RISKY_CONFIG,
-  ghApiMutating,
   ghArgs,
   ghReadOnly,
   gitReadOnly,
@@ -39,6 +38,14 @@ const LABEL_SET =
   /^(tier:[0-3]|milestone:v0\.(0|[1-9][0-9]*)|stage:[0-9]|repo:(travel-app|travel-data|both))$/;
 const SPIKE = /^spike\/\d+-[a-z0-9][a-z0-9-]*$/;
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'source', '.']);
+// Env vars that change which repo, config, identity or hooks git uses, or make it run another
+// program; any other assignment may sit beside a git fetch (GIT_TERMINAL_PROMPT=0 git fetch …).
+const RISKY_ENV =
+  /^(GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|GIT_COMMON_DIR|GIT_OBJECT_DIRECTORY|GIT_ALTERNATE_OBJECT_DIRECTORIES|GIT_NAMESPACE|GIT_CEILING_DIRECTORIES|GIT_CONFIG.*|GIT_.*HOOK.*|.*AUTHOR.*|.*COMMITTER.*|GIT_SSH.*|GIT_ASKPASS|SSH_ASKPASS|GIT_EXEC_PATH|GIT_PROXY_COMMAND|GIT_EXTERNAL_DIFF|GIT_ALLOW_PROTOCOL|GIT_PROTOCOL_FROM_USER|GIT_.*EDITOR|GIT_PAGER|PAGER|EDITOR|VISUAL|PATH|LD_.*|BASH_ENV|ENV|HOME|XDG_CONFIG_HOME)$/;
+const AFTER_SUBSTITUTION =
+  'run the substitution on its own first (e.g. echo "$VAR", or cat files.txt), then repeat the command with the literal value it printed';
+const ADD_FORM =
+  'git add -- <paths> (explicit files; inside a chunk worktree, a named directory too; never ., -A, --all or -u)';
 
 function effectiveDir(cwd, cs) {
   let dir = cwd;
@@ -86,7 +93,7 @@ function checkGit(cmd, who) {
   const risky = g.configs.find((c) => RISKY_CONFIG.test(c));
   if (risky) {
     throw new Deny(
-      `-c ${risky.replace(/=.*/, '')} can make git run another program; it's denied on any git command`,
+      `-c ${risky.replace(/=.*/, '')} can make git run another program; it's denied on any git command (run it without -c)`,
     );
   }
   if (g.infoOnly || gitReadOnly(g.sub, a)) return;
@@ -112,7 +119,7 @@ function checkGit(cmd, who) {
     throw new Deny(
       a.some((t) => t.includes('refs/approvals'))
         ? 'git update-ref of refs/approvals/* is denied: only scripts/approve writes approval records (A12)'
-        : 'git update-ref is not on the allowlist',
+        : 'git update-ref is not on the allowlist; refs move only through commit, merge, fetch and the other allowed forms',
     );
   }
   if (sub === 'push') {
@@ -134,7 +141,9 @@ function checkGit(cmd, who) {
       );
     const remote = a.find((t) => !t.startsWith('-'));
     if (remote !== 'origin')
-      throw new Deny('a fetch into refs/approvals/ from anywhere but origin is denied (A12)');
+      throw new Deny(
+        "a fetch into refs/approvals/ from anywhere but origin is denied (A12); use git fetch origin 'refs/approvals/*:refs/approvals/*'",
+      );
   }
 
   if (cmd.nested) {
@@ -142,48 +151,76 @@ function checkGit(cmd, who) {
       `unparseable shape: a mutating ${what} inside sh -c, eval or a command substitution; run it as a plain command`,
     );
   }
-  if (cmd.viaXargs || [...g.C, ...g.args].some((w) => w.dynamic)) {
+  if (cmd.viaXargs) {
     throw new Deny(
-      `${what} has an argument the guard can't evaluate ($VAR or $(…)); spell out the literal value`,
+      `${what} run through xargs is denied (the guard can't see its arguments); run ${what} as a plain command with literal arguments`,
     );
   }
-  if (cmd.assigns.length) {
-    const names = cmd.assigns.map((w) => w.text.replace(/=.*/, '')).join(', ');
-    throw new Deny(`an env-var prefix (${names}) on a mutating ${what} is denied`);
-  }
-  if (who.envChange) {
+  const dyn = [...g.C, ...g.args].find((w) => w.dynamic);
+  if (dyn) {
     throw new Deny(
-      `an env-var assignment or export in the same command line as a mutating ${what} is denied`,
+      `${what} has an argument the guard can't evaluate (${dyn.text || '$VAR or $(…)'}); ${AFTER_SUBSTITUTION}`,
+    );
+  }
+  if (sub === 'fetch') checkFetchEnv(cmd, who);
+  else if (cmd.assigns.length) {
+    const names = cmd.assigns.map((w) => w.text.replace(/=.*/, '')).join(', ');
+    throw new Deny(
+      `an env-var prefix (${names}) on a mutating ${what} is denied; run ${what} without it`,
+    );
+  } else if (who.envChange) {
+    throw new Deny(
+      `an env-var assignment or export in the same command line as a mutating ${what} is denied; run ${what} in its own Bash call, without the assignment`,
     );
   }
   for (const c of g.configs) {
     if (/^core\.hookspath/i.test(c))
-      throw new Deny(`-c core.hooksPath= on a mutating ${what} is denied`);
-    if (/^wrapper\./i.test(c)) throw new Deny(`-c wrapper.* on a mutating ${what} is denied`);
-    throw new Deny(`-c ${c.replace(/=.*/, '')} on a mutating ${what} is denied`);
+      throw new Deny(`-c core.hooksPath= on a mutating ${what} is denied; run ${what} without it`);
+    if (/^wrapper\./i.test(c))
+      throw new Deny(`-c wrapper.* on a mutating ${what} is denied; run ${what} without it`);
+    throw new Deny(
+      `-c ${c.replace(/=.*/, '')} on a mutating ${what} is denied; run ${what} without -c`,
+    );
   }
-  if (g.other.length) throw new Deny(`${g.other[0]} on a mutating ${what} is denied`);
+  if (g.other.length) {
+    throw new Deny(
+      `${g.other[0]} on a mutating ${what} is denied; point git at a repo with git -C <dir> instead`,
+    );
+  }
   const opts = a.includes('--') ? a.slice(0, a.indexOf('--')) : a;
-  if (opts.includes('--no-verify')) throw new Deny(`--no-verify on a mutating ${what} is denied`);
-  if (opts.some((t) => /^-[A-Za-z]*n[A-Za-z]*$/.test(t)))
-    throw new Deny(`-n on a mutating ${what} is denied`);
+  if (opts.includes('--no-verify')) {
+    throw new Deny(
+      `--no-verify on a mutating ${what} is denied; drop it and let the hooks run (fix what a failing hook reports)`,
+    );
+  }
+  if (opts.some((t) => /^-[A-Za-z]*n[A-Za-z]*$/.test(t))) {
+    throw new Deny(
+      `-n on a mutating ${what} is denied (on commit and push it skips the hooks); drop it, or spell out the long option you meant`,
+    );
+  }
 
   const dir = effectiveDir(cmd.cwd, g.C);
   if (dir === null) {
     throw new Deny(
-      `can't tell which directory ${what} runs in (a cd or -C the guard can't evaluate); use git -C <literal path>`,
+      `can't tell which directory ${what} runs in (a cd or -C the guard can't evaluate); use git -C <literal path>, or cd <literal path> && git …`,
     );
   }
-  if (!existsSync(dir)) throw new Deny(`${what} would run in ${dir}, which doesn't exist`);
+  if (!existsSync(dir))
+    throw new Deny(`${what} would run in ${dir}, which doesn't exist; use git -C <existing path>`);
   const info = repoInfo(dir);
-  if (!info) throw new Deny(`${what}: ${dir} isn't in a git work tree`);
+  if (!info)
+    throw new Deny(
+      `${what}: ${dir} isn't in a git work tree; use git -C <a project repo or its worktree>`,
+    );
   if (!KNOWN_REPOS.has(info.repo)) {
     throw new Deny(
-      `${what}: ${info.mainRoot} isn't one of the project repos (travel-app, travel-data, travel-data-e2e)`,
+      `${what}: ${info.mainRoot} isn't one of the project repos (travel-app, travel-data, travel-data-e2e); mutating git runs only in those and their worktrees`,
     );
   }
   const worktreeOp = sub === 'worktree' && (a[0] === 'add' || a[0] === 'remove');
-  if (who.sub && !info.worktree && !worktreeOp) {
+  // A fetch writes only remote-tracking refs and FETCH_HEAD, never a working tree or a local
+  // branch, so anyone may fetch from anywhere in the project repos.
+  if (who.sub && !info.worktree && !worktreeOp && sub !== 'fetch') {
     throw new Deny(
       `a subagent's mutating ${what} must run in a worktree under .claude/worktrees/ (git -C <worktree> or cd <worktree> && git …), not in ${info.top}`,
     );
@@ -191,8 +228,16 @@ function checkGit(cmd, who) {
   const mainOnly = (form) => {
     if (who.sub)
       throw new Deny(
-        `${form} is main session only (the hook input has an agent_id, so this is a subagent)`,
+        `${form} is main session only (the hook input has an agent_id, so this is a subagent); leave it to the main session and say so in your report`,
       );
+  };
+  // Forms that touch only a chunk worktree's own files and index.
+  const worktreeOnly = (form) => {
+    if (!info.worktree) {
+      throw new Deny(
+        `${form} runs only inside a chunk worktree (git -C <repo>/.claude/worktrees/<chunk> … or cd <worktree> && git …), not in the main checkout ${info.top}`,
+      );
+    }
   };
   const onMain = (form) => {
     if (info.branch !== 'main')
@@ -203,20 +248,76 @@ function checkGit(cmd, who) {
   switch (sub) {
     case 'add': {
       if (a[0] !== '--' || a.length < 2)
-        throw new Deny('git add takes only -- <explicit file paths> (git add -- a.ts b.ts)');
+        throw new Deny(`git add takes only ${ADD_FORM}, e.g. git add -- a.ts b.ts`);
+      const top = real(info.top);
       for (const w of g.args.slice(1)) {
         if (w.glob || /[*?[\]]/.test(w.text) || w.text.startsWith(':')) {
           throw new Deny(
-            `git add -- needs explicit file paths, not globs or pathspec magic (${w.text})`,
+            `git add -- needs explicit paths, not globs or pathspec magic (${w.text}); name each file, as in ${ADD_FORM}`,
           );
         }
         const p = resolvePath(dir, w.text);
-        if (existsSync(p) && statSync(p).isDirectory()) {
-          throw new Deny(`git add -- needs explicit file paths, not directories (${w.text})`);
+        if (!existsSync(p) || !statSync(p).isDirectory()) continue;
+        if (!info.worktree) {
+          throw new Deny(
+            `git add -- in the main checkout needs explicit file paths, not directories (${w.text}); name the files (git status --short -- ${w.text} lists them), or stage the directory from inside a chunk worktree`,
+          );
+        }
+        const rp = real(p);
+        if (/^\.\/?$/.test(w.text) || rp === top || !rp.startsWith(`${top}${sep}`)) {
+          throw new Deny(
+            `git add -- ${w.text} would stage the whole worktree (the git add -A accident); name the files or a directory below the worktree root, as in ${ADD_FORM}`,
+          );
         }
       }
       return;
     }
+    case 'restore':
+      worktreeOnly('git restore');
+      return;
+    case 'rm': {
+      worktreeOnly('git rm');
+      const o = options(a, {
+        flags: ['-r', '-f', '--force', '--cached', '-q', '--quiet', '--ignore-unmatch', '--sparse'],
+      });
+      const bad = o.bad.filter((t) => !/^-[rfq]+$/.test(t));
+      if (bad.length || !o.operands.length) {
+        throw new Deny(
+          `git rm is allowed only as git rm [-r] [-f] [--cached] [-q] [--ignore-unmatch] [--] <paths>${bad.length ? ` (not ${bad[0]})` : ''}`,
+        );
+      }
+      return;
+    }
+    case 'update-index': {
+      worktreeOnly('git update-index --chmod');
+      const o = options(a, { valued: ['--chmod'] });
+      const modes = o.opts['--chmod'] ?? [];
+      if (
+        o.bad.length ||
+        !modes.length ||
+        modes.some((m) => m !== '+x' && m !== '-x') ||
+        !o.operands.length
+      ) {
+        throw new Deny(
+          'git update-index is allowed only as git update-index --chmod=+x|-x -- <paths>',
+        );
+      }
+      return;
+    }
+    case 'archive': {
+      worktreeOnly('git archive');
+      const exec = a.find((t) => /^--(remote|exec)(=|$)/.test(t));
+      if (exec) {
+        throw new Deny(
+          `git archive ${exec.replace(/=.*/, '')} is denied (it reaches another repo or runs a program); archive the local tree: git archive [--format=<fmt>] [-o <file>] <tree-ish> [<paths>]`,
+        );
+      }
+      return;
+    }
+    case 'interpret-trailers':
+      throw new Deny(
+        'git interpret-trailers --in-place is denied; print instead (git interpret-trailers --trailer "<k>: <v>" <file>) and write the result with your file tools',
+      );
     case 'commit': {
       if (a.includes('--allow-empty')) {
         mainOnly('git commit --allow-empty -F <file>');
@@ -242,7 +343,7 @@ function checkGit(cmd, who) {
         throw new Deny('git commit needs -m <msg> or -F <file> (agent templates use -F)');
       }
       if ((o.has('-o') || o.has('--only')) && !o.operands.length)
-        throw new Deny('git commit -o needs the paths to commit');
+        throw new Deny('git commit -o needs the paths to commit (git commit -o <paths> -F <file>)');
       return;
     }
     case 'worktree': {
@@ -250,7 +351,7 @@ function checkGit(cmd, who) {
       if (op === 'prune') {
         mainOnly('git worktree prune');
         if (a.slice(1).some((t) => t !== '-v' && t !== '--verbose'))
-          throw new Deny('git worktree prune takes no options here');
+          throw new Deny('git worktree prune takes no options here (git worktree prune [-v])');
         return;
       }
       const inWorktrees = (p) => {
@@ -271,7 +372,11 @@ function checkGit(cmd, who) {
           flags: ['-q', '--quiet', '--no-track', '--detach'],
           valued: ['-b', '-B'],
         });
-        if (o.bad.length) throw new Deny(`git worktree add ${o.bad[0]} isn't allowed`);
+        if (o.bad.length) {
+          throw new Deny(
+            `git worktree add ${o.bad[0]} isn't allowed; git worktree add [-q] [--detach] [-b <branch>] .claude/worktrees/<name> [<commit-ish>]`,
+          );
+        }
         if (!o.operands.length || o.operands.length > 2)
           throw new Deny('git worktree add needs <path> [<commit-ish>]');
         inWorktrees(o.operands[0]);
@@ -303,26 +408,8 @@ function checkGit(cmd, who) {
       }
       throw new Deny(`git worktree ${op ?? ''} isn't on the allowlist (add, remove, prune, list)`);
     }
-    case 'fetch': {
-      mainOnly('git fetch origin');
-      const o = options(a, { flags: ['-q', '--quiet', '-v', '--verbose'] });
-      if (o.bad.length)
-        throw new Deny(
-          `git fetch ${o.bad[0]} isn't allowed (fetch origin [main | refs/approvals/*], never forced)`,
-        );
-      if (o.operands[0] !== 'origin') throw new Deny('git fetch fetches from origin only');
-      for (const r of o.operands.slice(1)) {
-        const ok =
-          /^(refs\/heads\/)?main$/.test(r) ||
-          /^\+?(refs\/heads\/)?main:refs\/remotes\/origin\/main$/.test(r) ||
-          /^refs\/approvals\/(\*|[\w./-]+):refs\/approvals\/(\*|[\w./-]+)$/.test(r);
-        if (!ok)
-          throw new Deny(
-            `git fetch origin ${r}: only main and refs/approvals/* (never forced) are fetched`,
-          );
-      }
-      return;
-    }
+    case 'fetch':
+      return checkFetch(a, dir);
     case 'switch': {
       mainOnly('git switch');
       const o = options(a, { flags: ['-q', '--quiet'], valued: ['-c', '--create'] });
@@ -482,7 +569,99 @@ function checkGit(cmd, who) {
       );
     }
     default:
-      throw new Deny(`git ${sub} isn't on the allowlist of mutating git subcommands`);
+      throw new Deny(
+        `git ${sub} isn't on the allowlist of mutating git subcommands (add, commit, fetch, worktree, switch, checkout -b, merge, rebase, revert, tag, branch -d, reset --keep, push; inside a chunk worktree also restore, rm, update-index --chmod, archive)`,
+      );
+  }
+}
+
+const real = (p) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+};
+
+const FETCH_FORM =
+  "git fetch [-q] [-v] [-p] [--no-tags] [<remote> [<src>[:refs/remotes/<remote>/<name>]…]] or git fetch --all / --multiple <remotes>; never forced, never into a local branch or tag (origin 'refs/approvals/*:refs/approvals/*' aside)";
+
+// An env var beside a fetch is fine unless it changes git's repo, config, identity or hooks.
+function checkFetchEnv(cmd, who) {
+  const names = [...cmd.assigns.map((w) => w.text.replace(/=.*/s, '')), ...who.envNames];
+  if (cmd.assigns.some((w) => w.dynamic) || who.envUnknown) {
+    throw new Deny(
+      "git fetch beside a source, set -a or a computed assignment is denied (the guard can't tell which variables change); run git fetch in its own Bash call, with only literal VAR=value prefixes",
+    );
+  }
+  const risky = names.find((n) => RISKY_ENV.test(n));
+  if (risky) {
+    throw new Deny(
+      `${risky} beside a git fetch is denied (it changes git's repo, config, identity or hooks, or runs a program); run git fetch without it (GIT_TERMINAL_PROMPT=0 and the like are fine)`,
+    );
+  }
+}
+
+// Fetch writes only FETCH_HEAD and remote-tracking refs (and origin's refs/approvals/*, never
+// forced); a refspec into a local branch or tag, a forced fetch and an unknown remote are denied.
+function checkFetch(a, dir) {
+  const o = options(a, {
+    flags: [
+      '-q', '--quiet', '-v', '--verbose', '-p', '--prune', '--all', '--multiple', '--no-tags',
+      '--dry-run',
+    ],
+  }); // prettier-ignore
+  if (o.bad.length) throw new Deny(`git fetch ${o.bad[0]} isn't allowed; ${FETCH_FORM}`);
+  const remoteOk = (r) => {
+    if (r === 'origin' || /^[\w.-]+$/.test(r)) {
+      if (r === 'origin' || git(dir, ['config', '--get', `remote.${r}.url`]) !== null) return true;
+    }
+    if (/^[a-z][\w+.-]*:/i.test(r) || r.includes('::')) return false; // a URL or transport
+    const p = resolvePath(dir, r);
+    const info = existsSync(p) ? repoInfo(p) : null;
+    return info !== null && KNOWN_REPOS.has(info.repo);
+  };
+  const badRemote = (r) =>
+    new Deny(
+      `git fetch from ${r} is denied: fetch from origin, another configured remote, or a project repo by path (travel-app, travel-data, travel-data-e2e); ${FETCH_FORM}`,
+    );
+  const all = o.has('--all');
+  const multiple = o.has('--multiple');
+  if (all && o.operands.length) throw new Deny(`git fetch --all takes no remote; ${FETCH_FORM}`);
+  const remotes = multiple ? o.operands : o.operands.slice(0, 1);
+  const refspecs = multiple ? [] : o.operands.slice(1);
+  for (const r of remotes) if (!remoteOk(r)) throw badRemote(r);
+  if (o.has('-p') || o.has('--prune')) {
+    const config = git(dir, ['config', '--get-regexp', '^remote\\..*\\.fetch$']) ?? '';
+    if (refspecs.some((r) => r.includes('refs/approvals')) || config.includes('refs/approvals')) {
+      throw new Deny(
+        `git fetch --prune is denied where a fetch refspec names refs/approvals/ (it could delete approval records, A12); fetch without --prune`,
+      );
+    }
+  }
+  for (const r of refspecs) {
+    if (r.startsWith('^')) continue; // a negative refspec only excludes
+    const forced = r.startsWith('+');
+    const [src, dst] = (forced ? r.slice(1) : r).split(':');
+    if (dst === undefined || dst === '') {
+      if (src) continue; // FETCH_HEAD (and the configured remote-tracking ref) only
+      throw new Deny(`git fetch ${remotes[0]} ${r}: an empty refspec; ${FETCH_FORM}`);
+    }
+    if (dst.startsWith('refs/approvals/')) {
+      if (
+        /^refs\/approvals\/(\*|[\w./-]+)$/.test(src) &&
+        /^refs\/approvals\/(\*|[\w./-]+)$/.test(dst)
+      )
+        continue; // origin-only and never forced: checked above (A12)
+      throw new Deny(
+        `git fetch ${remotes[0]} ${r}: refs/approvals/ is fetched only as 'refs/approvals/*:refs/approvals/*' from origin`,
+      );
+    }
+    if (!src || !dst.startsWith('refs/remotes/')) {
+      throw new Deny(
+        `git fetch ${remotes[0]} ${r}: a fetch may write only remote-tracking refs or FETCH_HEAD, never a local branch or tag; use ${src || '<src>'}:refs/remotes/${remotes[0] ?? 'origin'}/${(src || 'main').replace(/^refs\/heads\//, '')}, or just ${src || '<src>'}`,
+      );
+    }
   }
 }
 
@@ -493,10 +672,13 @@ function checkPush(a, info, dir, who) {
       `git push ${force} is denied (force pushes are not allowed; sandbox spike/* uses a +refspec)`,
     );
   const o = options(a, { flags: ['-q', '--quiet', '-u', '--set-upstream', '-v', '--verbose'] });
-  if (o.bad.length) throw new Deny(`git push ${o.bad[0]} isn't allowed`);
+  if (o.bad.length)
+    throw new Deny(`git push ${o.bad[0]} isn't allowed; git push [-q] [-u] origin <refspec>`);
   const [remote, ...refspecs] = o.operands;
-  if (!remote || !refspecs.length) throw new Deny('git push needs origin and an explicit refspec');
-  if (remote !== 'origin') throw new Deny('git push goes to origin only');
+  if (!remote || !refspecs.length)
+    throw new Deny('git push needs origin and an explicit refspec (git push origin main)');
+  if (remote !== 'origin')
+    throw new Deny('git push goes to origin only (git push origin <refspec>)');
   const short = (r) => r.replace(/^refs\/heads\//, '');
   for (const r of refspecs) {
     const forced = r.startsWith('+');
@@ -545,38 +727,44 @@ function checkPush(a, info, dir, who) {
 function checkGh(cmd, who) {
   const t = ghArgs(cmd.words.slice(1).map((w) => w.text));
   const [group, action] = t;
+  // Read-only gh (issue/pr/run/workflow/repo view and list, run watch, a GET gh api) passes for
+  // anyone, in any shape.
+  if (ghReadOnly(t)) return;
   if (group === 'pr') {
     throw new Deny(
-      'gh pr is denied for everyone: there are no PRs (BUILD 4.1), and a PR could change main server-side, skipping the protected-range check',
+      'gh pr (beyond gh pr view / gh pr list) is denied for everyone: there are no PRs (BUILD 4.1), and a PR could change main server-side, skipping the protected-range check',
     );
   }
-  if (group === 'api' && ghApiMutating(t.slice(1))) {
+  if (group === 'api') {
     throw new Deny(
-      'a mutating gh api call (-X other than GET, -f/-F/--field/--raw-field, or --input) is denied for everyone: it could change main server-side',
+      'a mutating gh api call (-X other than GET, -f/-F/--field/--raw-field, or --input) is denied for everyone: it could change main server-side; only a GET gh api <endpoint> (query parameters in the endpoint) is allowed',
     );
   }
-  if (ghReadOnly(t)) return;
   const what = `gh ${group} ${action ?? ''}`.trim();
   if (cmd.nested)
     throw new Deny(
-      `unparseable shape: a mutating ${what} inside sh -c, eval or a command substitution`,
+      `unparseable shape: a mutating ${what} inside sh -c, eval or a command substitution; run it as a plain command`,
     );
-  if (cmd.viaXargs || cmd.words.some((w) => w.dynamic))
-    throw new Deny(`${what} has an argument the guard can't evaluate; spell out the literal value`);
+  if (cmd.viaXargs || cmd.words.some((w) => w.dynamic)) {
+    const dyn = cmd.words.find((w) => w.dynamic);
+    throw new Deny(
+      `${what} has an argument the guard can't evaluate (${dyn?.text || 'via xargs'}); ${AFTER_SUBSTITUTION}`,
+    );
+  }
   if (who.envChange) {
     throw new Deny(
-      `an env-var assignment or export in the same command line as a mutating ${what} is denied`,
+      `an env-var assignment or export in the same command line as a mutating ${what} is denied; run ${what} in its own Bash call, without the assignment`,
     );
   }
   if (cmd.assigns.length) {
     throw new Deny(
-      `an env-var prefix (${cmd.assigns.map((w) => w.text.replace(/=.*/, '')).join(', ')}) on a mutating ${what} is denied`,
+      `an env-var prefix (${cmd.assigns.map((w) => w.text.replace(/=.*/, '')).join(', ')}) on a mutating ${what} is denied; run ${what} without it`,
     );
   }
   const mainOnly = () => {
     if (who.sub)
       throw new Deny(
-        `${what} is main session only (the hook input has an agent_id, so this is a subagent)`,
+        `${what} is main session only (the hook input has an agent_id, so this is a subagent); leave it to the main session and say so in your report`,
       );
   };
   const rest = t.slice(2);
@@ -626,9 +814,6 @@ function checkGh(cmd, who) {
     case 'issue close':
     case 'issue reopen':
     case 'workflow run':
-    case 'run list':
-    case 'run watch':
-    case 'run view':
       mainOnly();
       return;
     case 'run rerun': {
@@ -649,7 +834,9 @@ function checkGh(cmd, who) {
       mainOnly();
       return checkGist(action, rest, cmd.cwd);
     default:
-      throw new Deny(`${what} isn't on the allowlist of mutating gh subcommands`);
+      throw new Deny(
+        `${what} isn't on the allowlist of mutating gh subcommands (gh issue create/comment for anyone; gh issue edit/close/reopen, label create, workflow run, run rerun <id> --failed, gist create/edit for the main session)`,
+      );
   }
 }
 
@@ -660,7 +847,11 @@ function checkGist(action, rest, cwd) {
     action === 'create'
       ? options(rest, { valued: ['-d', '--desc', '-f', '--filename'] })
       : options(rest, { valued: ['-f', '--filename'] });
-  if (o.bad.length) throw new Deny(`gh gist ${action} ${o.bad[0]} isn't allowed`);
+  if (o.bad.length) {
+    throw new Deny(
+      `gh gist ${action} ${o.bad[0]} isn't allowed; gh gist create [-d <desc>] <files under .ai/spikes/public/> or gh gist edit <id> --filename <name> <file>`,
+    );
+  }
   const files = action === 'create' ? o.operands : o.operands.slice(1);
   if (action === 'edit' && (o.operands.length !== 2 || !(o.has('-f') || o.has('--filename')))) {
     throw new Deny(
@@ -690,7 +881,13 @@ guard('git', (input) => {
   const command = bashCommand(input);
   if (command === null) return;
   const w = walk(command, cwdOf(input));
-  const who = { sub: isSubagent(input), agentType: input.agent_type ?? '', envChange: w.envChange };
+  const who = {
+    sub: isSubagent(input),
+    agentType: input.agent_type ?? '',
+    envChange: w.envChange,
+    envNames: w.envNames,
+    envUnknown: w.envUnknown,
+  };
   if (w.commands.some((c) => isApprove(c.words))) {
     throw new Deny("running scripts/approve is denied: approving is the owner's alone (A12)");
   }
