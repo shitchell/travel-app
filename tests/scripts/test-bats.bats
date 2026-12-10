@@ -14,7 +14,7 @@ setup() {
     run scripts/test-bats "$FIX/pass.bats"
     [ "$status" -eq 0 ]
     [[ $output == *"slowest files"*"pass.bats"* ]]
-    [[ ${lines[-1]} == "test-bats: "*"s wall, 2 job(s), exit 0; budget 1860s" ]]
+    [[ ${lines[-1]} == "test-bats: "*"s wall, 2 job(s), exit 0; budget 2430s" ]]
 }
 
 @test "a failing test fails the run" {
