@@ -4,7 +4,9 @@
  * design:D145; spec-gate digest `.ai/c13-spec.md` W1, GAP-W1, GAP-L2). Preact through `h()`.
  *
  * GAP-W1: `Stack`, `Columns`, `Banner`, `CollectionIndex` (Home), `CollectionList`, `RecordDetail`,
- * `SettingsRaw`, `TripList`.
+ * `SettingsRaw`, `TripList`. C14 (`.ai/c14-spec.md` GAP-B3-GAP-B7; design:D125, design:D146,
+ * design:D163): `QueryList` (a View's sections, with the rating steppers behind
+ * `ui.rating_steppers`) and `TaskList` (the trip's Tasks as ticks), both on the trip page.
  */
 import type { PluginApi, WidgetSpec } from '@trip/core';
 import { h } from 'preact';
@@ -12,6 +14,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { routeHref } from '../host/route.js';
 import type { InstanceRef, WidgetProps } from '../host/types.js';
+import type { Stepper, TripPage } from '../trip-data.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -44,7 +47,7 @@ function TripList({ ctx }: WidgetProps): ComponentChildren {
     { 'aria-label': 'Trips' },
     ctx.trips.map((t) =>
       h('li', { key: t.id, 'data-trip': t.id }, [
-        h('span', null, t.name),
+        h('a', { href: routeHref({ kind: 'trip', safe: ctx.route.safe, trip: t.id }) }, t.name),
         ' ',
         h('span', null, `${t.start} – ${t.end}`),
       ]),
@@ -164,6 +167,138 @@ function SettingsRaw({ id, ctx }: WidgetProps): ComponentChildren {
   );
 }
 
+/** The trip page's trip (`#/t/<trip>`), or undefined on any other route. */
+function routeTrip(ctx: WidgetProps['ctx']): TripPage | undefined {
+  return ctx.route.kind === 'trip' ? ctx.trip(ctx.route.trip) : undefined;
+}
+
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * One rating stepper (GAP-B6, GAP-B7): a group "<Dimension> of <Role>" reading "<v>/<max>"
+ * ("–/<max>" unrated). Each step is one `set` of the leaf's `v`; an unrated rating counts from the
+ * scale's minimum, so its first Raise sets min + 1 and Lower waits for a rating.
+ */
+function stepperNode(s: Stepper, roleName: string, ctx: WidgetProps['ctx']): ComponentChildren {
+  const what = `${s.dimension} of ${roleName}`;
+  const set = (value: number): void => {
+    void ctx.enqueue({
+      target: { collection: s.collection, key: s.key },
+      field: 'v',
+      op: 'set',
+      value,
+    });
+  };
+  const at = s.value ?? s.min;
+  return h('span', { role: 'group', 'aria-label': capital(what), class: 'stepper' }, [
+    h(
+      'button',
+      {
+        type: 'button',
+        'aria-label': `Lower ${what}`,
+        disabled: s.value === undefined || s.value <= s.min,
+        onClick: () => {
+          set(at - 1);
+        },
+      },
+      '−',
+    ),
+    h(
+      'span',
+      { class: 'stepper-value' },
+      `${s.value === undefined ? '–' : String(s.value)}/${String(s.max)}`,
+    ),
+    h(
+      'button',
+      {
+        type: 'button',
+        'aria-label': `Raise ${what}`,
+        disabled: s.value !== undefined && s.value >= s.max,
+        onClick: () => {
+          set(s.value === undefined ? s.min + 1 : at + 1);
+        },
+      },
+      '+',
+    ),
+  ]);
+}
+
+/**
+ * A View's rows in sections (design:D146; DESIGN §15.2): one list per section, named by the
+ * section's record (a kit's name for the loadout's `kit`), one item per row naming its role.
+ * Phase 1 reads the trip page's trip; `template` and `show_all` are accepted and not yet used.
+ */
+function QueryList({ id, props, ctx }: WidgetProps): ComponentChildren {
+  const trip = routeTrip(ctx);
+  if (trip === undefined) return ctx.empty();
+  const result = trip.view(str(props['view']));
+  if (!result.ok) return h('p', { role: 'alert' }, result.error.message);
+  if (result.sections.every((sec) => sec.items.length === 0)) return ctx.empty();
+  const steppers = ctx.setting('ui.rating_steppers') === true;
+  return h(
+    'div',
+    { class: 'query-list' },
+    result.sections.map((sec, i) => {
+      const name = typeof sec.section === 'string' ? trip.label('kits', sec.section) : 'Other';
+      const head = `${id}-s${String(i)}`;
+      return h('section', { key: head, class: 'query-section' }, [
+        h('h3', { id: head }, name),
+        h(
+          'ul',
+          { 'aria-labelledby': head },
+          sec.items.map((row, j) => {
+            const role = str(row['role']);
+            const roleName = role === '' ? '' : trip.label('roles', role);
+            const model = str(row['model']);
+            const qty =
+              typeof row['qty'] === 'number' && row['qty'] > 1 ? ` ×${String(row['qty'])}` : '';
+            return h('li', { key: `${role}:${model}:${String(j)}` }, [
+              h('span', null, `${roleName}${qty}`),
+              model === ''
+                ? null
+                : [' ', h('span', { class: 'muted' }, trip.label('models', model))],
+              steppers ? trip.steppers(row).map((s) => stepperNode(s, roleName, ctx)) : null,
+            ]);
+          }),
+        ),
+      ]);
+    }),
+  );
+}
+
+/** The trip's Tasks as ticks (GAP-B5, GAP-B7; design:D125: a tick targets the Task's id). */
+function TaskList({ id, ctx }: WidgetProps): ComponentChildren {
+  const trip = routeTrip(ctx);
+  if (trip === undefined || trip.tasks.length === 0) return ctx.empty();
+  return h(
+    'ul',
+    { 'aria-label': 'Tasks', class: 'task-list' },
+    trip.tasks.map((t) => {
+      const box = `${id}-${t.id}`;
+      return h('li', { key: t.id }, [
+        h('input', {
+          type: 'checkbox',
+          id: box,
+          checked: t.done,
+          onChange: (e: Event) => {
+            void ctx.enqueue({
+              target: {
+                collection: 'state/ticks',
+                key: { trip: trip.id, item: { type: 'task', id: t.id } },
+              },
+              field: 'done',
+              op: 'set',
+              value: (e.currentTarget as HTMLInputElement).checked,
+            });
+          },
+        }),
+        ' ',
+        h('label', { for: box }, t.text),
+      ]);
+    }),
+  );
+}
+
 const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
   [
     {
@@ -228,6 +363,24 @@ const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
   ],
   [{ name: 'SettingsRaw', version: 1, consumes: [], propsSchema: NONE }, SettingsRaw],
   [{ name: 'TripList', version: 1, consumes: ['trips'], propsSchema: NONE }, TripList],
+  [
+    {
+      name: 'QueryList',
+      version: 1,
+      consumes: ['route'],
+      propsSchema: {
+        ...NONE,
+        required: ['view'],
+        properties: {
+          view: { type: 'string' },
+          template: { type: 'string' },
+          show_all: { type: 'boolean' },
+        },
+      },
+    },
+    QueryList,
+  ],
+  [{ name: 'TaskList', version: 1, consumes: ['route'], propsSchema: NONE }, TaskList],
 ];
 
 /** Registers every built-in widget, through `registerWidget` only. */

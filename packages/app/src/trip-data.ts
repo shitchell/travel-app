@@ -1,0 +1,138 @@
+/**
+ * What the trip page draws for one trip (plan v0.1 C14; DESIGN §13.1, §15.2 "QueryList", §15.6,
+ * §21 phase 1; design:D33, design:D34, design:D36, design:D125, design:D146; spec-gate choices
+ * `.ai/c14-spec.md` GAP-B5-GAP-B8). Pure: the combined view's files and their load in, the trip's
+ * Views, Tasks (with their ticks) and rating steppers out. The UI and the bridge both read it.
+ */
+import { evaluateView, resolveTrip, tripEvaluator, tripTimeContext, viewSources } from '@trip/core';
+import type { LoadOk, ViewResult, ViewRow } from '@trip/core';
+import { meta } from '@trip/core-plugins';
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const child = (v: unknown, k: string): unknown =>
+  isObj(v) && Object.hasOwn(v, k) ? v[k] : undefined;
+const path = (v: unknown, keys: readonly string[]): unknown =>
+  keys.reduce<unknown>((at, k) => child(at, k), v);
+
+export interface TripTask {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+/** One rating stepper on a loadout row (GAP-B6, GAP-B7). */
+export interface Stepper {
+  dimension: string;
+  min: number;
+  max: number;
+  /** The rating's `v`, or undefined when unrated. */
+  value: number | undefined;
+  /** The op target's collection and key (DESIGN §13.1; design:D33). */
+  collection: string;
+  key: Obj;
+}
+
+export interface TripPage {
+  id: string;
+  name: string;
+  /** A View (by name) evaluated over this trip's row sources. */
+  view(name: string): ViewResult;
+  tasks: TripTask[];
+  /** The steppers for a loadout row: one per gear dimension, none when the row has no model. */
+  steppers(row: ViewRow): Stepper[];
+  /** A record's display name (its `name`, else its id). */
+  label(collection: string, id: string): string;
+}
+
+/** The ratings files of `user` (dimension → file), `dimensions.json` excluded. */
+export function ratingFiles(files: Obj, user: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const prefix = `${user}/ratings/`;
+  for (const path of Object.keys(files).sort()) {
+    if (!path.startsWith(prefix) || !path.endsWith('.json')) continue;
+    const dim = path.slice(prefix.length, -'.json'.length);
+    if (dim === 'dimensions' || dim.includes('/')) continue;
+    out[dim] = files[path];
+  }
+  return out;
+}
+
+/** The gear dimensions `user` declares, with their scales, in file order. */
+function gearDimensions(files: Obj, user: string): { id: string; min: number; max: number }[] {
+  const doc = files[`${user}/ratings/dimensions.json`];
+  if (!isObj(doc)) return [];
+  const out: { id: string; min: number; max: number }[] = [];
+  for (const [id, d] of Object.entries(doc)) {
+    if (id === '$schema' || !isObj(d) || d['subject'] !== 'gear') continue;
+    const scale = d['scale'];
+    if (!Array.isArray(scale) || typeof scale[0] !== 'number' || typeof scale[1] !== 'number') {
+      continue;
+    }
+    out.push({ id, min: scale[0], max: scale[1] });
+  }
+  return out;
+}
+
+/** The trip page's data for trip `id`, or undefined when there is no such trip. */
+export function tripPage(input: {
+  loaded: LoadOk;
+  files: Obj;
+  user: string;
+  /** The Views collection (built-in under loaded). */
+  views: Obj;
+  id: string;
+  nowMs: number;
+  deviceZone: string;
+}): TripPage | undefined {
+  const { loaded, files, user, views, id, nowMs, deviceZone } = input;
+  const trips = loaded.collections['trips'] ?? {};
+  if (!Object.hasOwn(trips, id)) return undefined;
+  const resolved = resolveTrip({ load: loaded, nowMs, deviceZone, builtinTasks: meta.tasks }, id);
+  const label = (collection: string, rid: string): string => {
+    const name = child(loaded.collections[collection], rid);
+    const n = child(name, 'name');
+    return typeof n === 'string' && n !== '' ? n : rid;
+  };
+  const ticks = child(files[`${user}/state/ticks.json`], id);
+  const tasks = resolved.derived.tasks.map((t) => ({
+    id: t.id,
+    text: typeof t.text === 'string' && t.text !== '' ? t.text : t.id,
+    // The tick of the Task itself (no instance, no occurrence): /<trip>/task/<id>/_/_/done.
+    done: child(path(ticks, ['task', t.id, '_', '_']), 'done') === true,
+  }));
+  const dims = gearDimensions(files, user);
+  const ratings = ratingFiles(files, user);
+  return {
+    id,
+    name: label('trips', id),
+    tasks,
+    label,
+    view(name) {
+      const sources = viewSources(loaded, resolved);
+      return evaluateView(views[name], {
+        sources,
+        evaluator: tripEvaluator(loaded, meta.tasks),
+        scope: { ctx: tripTimeContext(loaded, id, deviceZone), nowMs },
+      });
+    },
+    steppers(row) {
+      const role = row['role'];
+      const model = row['model'];
+      if (typeof role !== 'string' || typeof model !== 'string') return [];
+      const instance = typeof row['instance'] === 'string' ? row['instance'] : '_';
+      return dims.map((d) => {
+        const leaf = path(ratings[d.id], [id, role, model, instance]);
+        const v = child(leaf, 'v');
+        return {
+          dimension: d.id,
+          min: d.min,
+          max: d.max,
+          value: typeof v === 'number' ? v : undefined,
+          collection: `ratings/${d.id}`,
+          key: { trip: id, role, model, instance },
+        };
+      });
+    },
+  };
+}

@@ -5,6 +5,7 @@
  * its data.
  */
 import type { ComponentChildren } from 'preact';
+import type { TripPage } from '../trip-data.js';
 import type { Route } from './route.js';
 
 type Obj = Record<string, unknown>;
@@ -36,6 +37,12 @@ export interface HostContext {
   userSettings: Obj;
   /** Saves the raw-JSON edit: `[]` once its ops are enqueued, else every problem (none queued). */
   saveSettings(text: string): Promise<string[]>;
+  /** A trip's page data (`#/t/<trip>`), or undefined when there is no such trip (C14). */
+  trip(id: string): TripPage | undefined;
+  /** A setting's resolved value on this route's stack (undefined when unregistered). */
+  setting(key: string): unknown;
+  /** Enqueues one intent through the outbox (stamped, stored, flush asked, repainted). */
+  enqueue(intent: unknown): Promise<void>;
   /** The host's own rendering of child instances (containers) and of the empty state. */
   renderInstances(page: string, items: readonly InstanceRef[]): ComponentChildren;
   empty(): ComponentChildren;

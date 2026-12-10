@@ -14,5 +14,13 @@
     "description": "Profiles to apply, in order; each level adds to the ones below it.",
     "levels": ["built-in", "catalog", "user", "trip", "device"],
     "section": "Profiles"
+  },
+  "ui.rating_steppers": {
+    "type": "boolean",
+    "default": false,
+    "tier": "basic",
+    "description": "Show the rating steppers on each packed item of the trip page.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Trip page"
   }
 }

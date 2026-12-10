@@ -43,6 +43,23 @@ export const defaultFiles = JSON.parse(`[
               "props": {}
             }
           ]
+        },
+        "trip": {
+          "title": "Trip",
+          "widgets": [
+            {
+              "id": "loadout",
+              "w": "QueryList",
+              "props": {
+                "view": "loadout"
+              }
+            },
+            {
+              "id": "tasks",
+              "w": "TaskList",
+              "props": {}
+            }
+          ]
         }
       },
       "tabs": [
@@ -52,7 +69,8 @@ export const defaultFiles = JSON.parse(`[
       "menu": [
         "home",
         "trips",
-        "settings"
+        "settings",
+        "trip"
       ]
     }
   },
@@ -150,6 +168,20 @@ export const defaultFiles = JSON.parse(`[
           "device"
         ],
         "section": "Profiles"
+      },
+      "ui.rating_steppers": {
+        "type": "boolean",
+        "default": false,
+        "tier": "basic",
+        "description": "Show the rating steppers on each packed item of the trip page.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "Trip page"
       }
     }
   },

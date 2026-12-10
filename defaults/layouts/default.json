@@ -35,8 +35,25 @@
           "props": {}
         }
       ]
+    },
+    "trip": {
+      "title": "Trip",
+      "widgets": [
+        {
+          "id": "loadout",
+          "w": "QueryList",
+          "props": {
+            "view": "loadout"
+          }
+        },
+        {
+          "id": "tasks",
+          "w": "TaskList",
+          "props": {}
+        }
+      ]
     }
   },
   "tabs": ["home", "trips"],
-  "menu": ["home", "trips", "settings"]
+  "menu": ["home", "trips", "settings", "trip"]
 }
