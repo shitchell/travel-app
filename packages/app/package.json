@@ -4,13 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "build:test": "vite build --mode test"
+    "build": "node scripts/gen-tokens.mjs && vite build",
+    "build:test": "node scripts/gen-tokens.mjs && vite build --mode test"
   },
   "dependencies": {
     "@trip/core": "workspace:*",
     "@trip/core-plugins": "workspace:*",
-    "@trip/test-bridge": "workspace:*"
+    "@trip/test-bridge": "workspace:*",
+    "preact": "11.3.0"
   },
   "devDependencies": {
     "fast-check": "4.11.0",

@@ -1,0 +1,8 @@
+{
+  "$schema": "urn:trip:schema:layouts",
+  "pages": {
+    "home": {
+      "widgets": [{ "id": "trips-on-home", "w": "TripList", "props": {} }]
+    }
+  }
+}

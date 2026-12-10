@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:settings",
+  "v": 1,
+  "ui.tab_cap": 2
+}

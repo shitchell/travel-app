@@ -231,7 +231,7 @@ function deepFreeze<T>(value: T): T {
 // ---------- the registry and locate() ----------
 
 describe('EDITABLE_FIELDS (C7-03, as amended by C7-13)', () => {
-  it("registers exactly C7-03's v0.1 list, minus ratings' note (C7-13)", () => {
+  it("registers exactly C7-03's v0.1 list, minus ratings' note (C7-13), plus C13's widgets@.<id>", () => {
     const got = EDITABLE_FIELDS.map(
       (r: FieldRegistration) => `${r.collection} ${r.field} ${r.type} ${r.kind} ${r.policy}`,
     ).sort();
@@ -250,6 +250,8 @@ describe('EDITABLE_FIELDS (C7-03, as amended by C7-13)', () => {
       'trips notes string authored lww',
       'trips start date authored lww',
       'trips end date authored lww',
+      // C13 (C7-04 hand-off, GAP-S4): each widget's position is its own field.
+      'layouts widgets@.* position editable lww',
     ].sort();
     expect(got).toEqual(want);
   });

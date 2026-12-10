@@ -1,0 +1,410 @@
+/**
+ * C13 part 3, the app (plan v0.1 C13 acceptance: "a bad layout falls back; `#/safe` works; any
+ * collection is browsable", and the raw-JSON settings edit, deviation D-16; DESIGN §15.2, §15.5,
+ * §10.1; design:D141-D145, design:D155, design:D156; residue R4-28; spec-gate digest
+ * `.ai/c13-spec.md` W1, W6, L1-L4, S3-S5, §5, GAP-W1, GAP-W2, GAP-L1-L4, GAP-S1, GAP-S2, GAP-SF1).
+ *
+ * Proof is face B (`window.__trip`), `trip-drive` journeys (`screen`, `visible`, `tap`) and face A
+ * (`trip resolve --json` as the oracle for which records each collection holds); never logs.
+ *
+ * Routes (GAP-L1): `#/` (the start page), `#/p/<page>`, `#/c/<collection>`,
+ * `#/c/<collection>/<record id, URI-encoded>`, and the `#/safe` prefix.
+ *
+ * Accessible names this file and the C13 journeys fix (new; the spec names none):
+ * - Home's CollectionIndex: a list "Collections", one link per collection named exactly by the
+ *   collection's name.
+ * - A collection's list page: a list named exactly by the collection, one item per record, each
+ *   holding one link named exactly by the record id (the terse label, GAP-L2, beside it). An empty
+ *   collection shows the host's empty-state text "Nothing here yet" (GAP-W2) instead.
+ * - A record's detail page: a heading named exactly by the record id, then its fields.
+ *
+ * Bridge calls added (BUILD-v2 §5.2; GAP-L3): `state.settings.resolve(key)` → `{key, value,
+ * layer}`; `layout.instances()` → `[{page, id, w, props, stale?}]`; `layout.source()` →
+ * `"default" | "stored" | "safe" | "fallback"`; `widgets.list()` → `[{name, version}]`.
+ *
+ * Journey runner additions: a `data: <dir>` header key (fixture files laid over the demo data before
+ * the first bundle; `app: demo` only) and an `open: <#hash>` step (navigate the page to that hash
+ * route; with `app`, then wait for the bridge's `state.ready()`).
+ */
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+import { expect, test } from '@playwright/test';
+import { loadPlugins } from '../../packages/core/src/index.js';
+import { register as corePlugins } from '../../packages/core-plugins/src/index.js';
+import { openApp, pair, startApp, USER, type AppServer, type AppSession } from './support/app.js';
+import { ROOT, spawnRoot } from './support/spawn.js';
+
+test.describe.configure({ timeout: 240_000 });
+
+const JOURNEYS = join(ROOT, 'tests', 'e2e', 'journeys');
+const FIXTURES = join(ROOT, 'tests', 'e2e', 'fixtures', 'journeys');
+const BLOCKING = ['serious', 'critical'];
+const SCHEMES = ['light', 'dark'];
+
+/** GAP-W1: the built-in widgets the layouts and generic pages name. */
+const BUILTIN_WIDGETS = [
+  'Stack',
+  'Columns',
+  'Banner',
+  'CollectionIndex',
+  'CollectionList',
+  'RecordDetail',
+  'SettingsRaw',
+  'TripList',
+];
+
+interface Violation {
+  id: string;
+  impact: string;
+  nodes: number;
+}
+interface Checkpoint {
+  name: string;
+  scheme: string;
+  violations: Violation[];
+}
+interface JourneyReport {
+  journey: string;
+  file: string;
+  ok: boolean;
+  steps: { index: number; step: string; ok: boolean; error?: string }[];
+  failed: { index: number; step: string; error: string } | null;
+  checkpoints: Checkpoint[];
+}
+
+async function replay(file: string): Promise<{ code: number; report: JourneyReport }> {
+  const rel = relative(ROOT, file);
+  const res = await spawnRoot('pnpm', ['exec', 'trip-drive', 'journey', rel, '--json'], 220_000);
+  let report: JourneyReport;
+  try {
+    report = JSON.parse(res.stdout) as JourneyReport;
+  } catch {
+    throw new Error(
+      `trip-drive journey ${rel} --json printed no JSON report (exit ${String(res.code)})\n` +
+        `stdout: ${res.stdout.slice(0, 2000)}\nstderr: ${res.stderr.slice(0, 2000)}`,
+    );
+  }
+  return { code: res.code, report };
+}
+
+function stepCount(file: string): number {
+  const text = readFileSync(file, 'utf8');
+  const steps = text.slice(text.indexOf('\nsteps:\n'));
+  return steps.split('\n').filter((l) => l.startsWith('  - ')).length;
+}
+
+function checkpointNames(file: string): string[] {
+  return [...readFileSync(file, 'utf8').matchAll(/^ {2}- checkpoint: (\S+)$/gm)].map(
+    (m) => m[1] ?? '',
+  );
+}
+
+function expectPassed(code: number, report: JourneyReport, file: string): void {
+  expect(report.failed, JSON.stringify(report.failed)).toBeNull();
+  expect(report.ok).toBe(true);
+  expect(code).toBe(0);
+  expect(report.steps).toHaveLength(stepCount(file));
+  expect(report.steps.filter((s) => !s.ok)).toEqual([]);
+}
+
+/** Each C13 journey and the checkpoints it declares (a11y now; visual snapshots from part 4). */
+const C13_JOURNEYS: Record<string, string[]> = {
+  'bad-layout': ['layout-fallback'],
+  'safe-route': ['safe-mode'],
+  'browse-collections': ['collections', 'collection-list', 'record-detail', 'collection-empty'],
+  'settings-raw': ['settings-raw', 'settings-invalid'],
+};
+
+test.describe("C13's journeys, replayed through trip-drive journey", () => {
+  for (const [name, checkpoints] of Object.entries(C13_JOURNEYS)) {
+    test(`journey ${name}.yaml passes every step, and its checkpoints (${checkpoints.join(', ')}) pass axe serious+ in light then dark`, async () => {
+      const file = join(JOURNEYS, `${name}.yaml`);
+      expect(checkpointNames(file)).toEqual(checkpoints);
+      const { code, report } = await replay(file);
+      expectPassed(code, report, file);
+      expect(report.checkpoints.map((c) => [c.name, c.scheme])).toEqual(
+        checkpoints.flatMap((n) => SCHEMES.map((s) => [n, s])),
+      );
+      for (const cp of report.checkpoints) {
+        expect(
+          cp.violations.filter((v) => BLOCKING.includes(v.impact)),
+          `${cp.name} (${cp.scheme})`,
+        ).toEqual([]);
+      }
+    });
+  }
+});
+
+test.describe('the runner: open and data (C13 additions)', () => {
+  test('open: <#hash> navigates the page to that hash route (open-hash.yaml)', async () => {
+    const file = join(FIXTURES, 'open-hash.yaml');
+    const { code, report } = await replay(file);
+    expectPassed(code, report, file);
+    expect(report.steps.map((s) => s.step).filter((s) => s.includes('open'))).toHaveLength(2);
+  });
+
+  test('open: with a non-string fails the journey naming step 2, before any step runs', async () => {
+    const { code, report } = await replay(join(FIXTURES, 'open-bad.yaml'));
+    expect(code).toBe(1);
+    expect(report.failed?.index).toBe(2);
+    expect(report.failed?.step).toContain('open');
+    expect(report.steps.filter((s) => s.ok)).toEqual([]);
+  });
+
+  test('data: naming a directory that does not exist fails the journey file before the app starts', async () => {
+    const { code, report } = await replay(join(FIXTURES, 'data-missing.yaml'));
+    expect(code).toBe(1);
+    expect(report.failed?.index).toBe(0);
+    expect(report.failed?.error).toContain('no-such-overlay');
+    expect(report.steps).toEqual([]);
+  });
+
+  test('data: with page: (no demo app to overlay) is refused before any step runs', async () => {
+    const { code, report } = await replay(join(FIXTURES, 'data-on-page.yaml'));
+    expect(code).toBe(1);
+    expect(report.failed?.index).toBe(0);
+    expect(report.failed?.error).toMatch(/data/);
+    expect(report.failed?.error).toMatch(/app/);
+    expect(report.steps).toEqual([]);
+  });
+});
+
+/**
+ * Face A's view of the data the app loads: `main` as `startApp()` left it (the fixture plus what
+ * its fold wrote, e.g. `state/clock.json`), copied out and resolved → every collection's record ids.
+ */
+async function resolvedCollections(app: AppServer): Promise<Record<string, string[]>> {
+  return withMainCopy(app, resolveDir);
+}
+
+/** Runs `fn` over a temporary copy of every file on `main` (fixture, PUTs, fold output). */
+async function withMainCopy<T>(app: AppServer, fn: (dir: string) => Promise<T>): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), 'c13-folded-'));
+  try {
+    for (const path of app.mainPaths) {
+      const file = app.mock.file('main', path);
+      expect(file, `main:${path}`).toBeDefined();
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), file?.text ?? '');
+    }
+    return await fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Face A: `trip settings get <key> --json` over `dir` as the demo user. */
+async function settingsGet(dir: string, key: string): Promise<unknown> {
+  const res = await spawnRoot('pnpm', [
+    'exec',
+    'trip',
+    'settings',
+    'get',
+    '--json',
+    '--user',
+    USER,
+    key,
+    dir,
+  ]);
+  expect(res.code, res.stdout + res.stderr).toBe(0);
+  return JSON.parse(res.stdout) as unknown;
+}
+
+async function resolveDir(dir: string): Promise<Record<string, string[]>> {
+  const res = await spawnRoot('pnpm', ['exec', 'trip', 'resolve', '--json', '--user', USER, dir]);
+  expect(res.code, res.stderr).toBe(0);
+  const out = JSON.parse(res.stdout) as {
+    ok: boolean;
+    collections: Record<string, Record<string, unknown>>;
+  };
+  expect(out.ok).toBe(true);
+  return Object.fromEntries(Object.entries(out.collections).map(([c, r]) => [c, Object.keys(r)]));
+}
+
+/** What each collection's list shows: the data's records plus the built-in level's (S2, L1). */
+async function expectedRecords(app: AppServer): Promise<Record<string, string[]>> {
+  const data = await resolvedCollections(app);
+  const host = loadPlugins([{ name: 'core-plugins', register: corePlugins }]);
+  const out: Record<string, string[]> = {};
+  for (const [c, ids] of Object.entries(data)) {
+    out[c] = [...new Set([...ids, ...Object.keys(host.defaults(c))])].sort();
+  }
+  return out;
+}
+
+test.describe('the app (face B and the screen) over the demo fixture', () => {
+  test.describe.configure({ mode: 'serial' });
+  let app: AppServer | undefined;
+  let s: AppSession | undefined;
+
+  const server = (): AppServer => {
+    if (app === undefined) throw new Error('the app server did not start');
+    return app;
+  };
+
+  const session = (): AppSession => {
+    if (s === undefined) throw new Error('the app session did not open');
+    return s;
+  };
+
+  /** Calls `window.__trip.<path>(...args)` in the page. */
+  const call = (path: string, ...args: unknown[]): Promise<unknown> =>
+    session().page.evaluate(
+      ({ path, args }) => {
+        let owner: unknown;
+        let at: unknown = (window as unknown as { __trip?: unknown }).__trip;
+        for (const part of path.split('.')) {
+          owner = at;
+          at = (at as Record<string, unknown> | undefined)?.[part];
+        }
+        if (typeof at !== 'function') throw new Error(`window.__trip.${path} is not a function`);
+        return (at as (...a: unknown[]) => unknown).apply(owner, args);
+      },
+      { path, args },
+    );
+
+  const go = async (hash: string): Promise<void> => {
+    await session().page.evaluate((h) => {
+      location.hash = h;
+    }, hash);
+  };
+
+  test.beforeAll(async ({ browser }) => {
+    app = await startApp();
+    s = await openApp(browser, app);
+    await pair(s, app);
+  });
+
+  test.afterAll(async () => {
+    await s?.close();
+    await app?.close();
+  });
+
+  test('widgets.list() names every built-in widget (GAP-W1), each with a version', async () => {
+    const list = (await call('widgets.list')) as { name: string; version: unknown }[];
+    expect(list.map((w) => w.name)).toEqual(expect.arrayContaining(BUILTIN_WIDGETS));
+    for (const w of list) expect(['string', 'number']).toContain(typeof w.version);
+    expect(new Set(list.map((w) => w.name)).size).toBe(list.length);
+  });
+
+  test('state.settings.resolve(key) on a fresh app gives the built-in value and layer "built-in" (S3, T4)', async () => {
+    expect(await call('state.settings.resolve', 'ui.tab_cap')).toEqual({
+      key: 'ui.tab_cap',
+      value: 4,
+      layer: 'built-in',
+    });
+    expect(await call('state.settings.resolve', 'theme.color.surface')).toEqual({
+      key: 'theme.color.surface',
+      value: { light: '#fff', dark: '#121212' },
+      layer: 'built-in',
+    });
+  });
+
+  test('with no stored layout, layout.source() is "default" and every instance has an id (L4)', async () => {
+    expect(await call('layout.source')).toBe('default');
+    const instances = (await call('layout.instances')) as { page: string; id: string }[];
+    expect(instances.length).toBeGreaterThan(0);
+    for (const i of instances) {
+      expect(i.id.length).toBeGreaterThan(0);
+      expect(i.page.length).toBeGreaterThan(0);
+    }
+  });
+
+  test('#/ is the start page: it holds both the trip list ("Trips") and the CollectionIndex (L0 ruling (a))', async () => {
+    await go('#/');
+    const page = session().page;
+    await expect(page.getByRole('list', { name: 'Trips', exact: true })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Collections', exact: true })).toBeVisible();
+    const home = ((await call('layout.instances')) as { page: string; w: string }[])
+      .filter((i) => i.page === 'home')
+      .map((i) => i.w);
+    expect(home).toEqual(['TripList', 'CollectionIndex']);
+  });
+
+  test('Home lists every collection in the effective manifest (built-in ∪ travel.json) as a link (L3)', async () => {
+    const expected = Object.keys(await expectedRecords(server())).sort();
+    expect(expected).toEqual(expect.arrayContaining(['field-notes', 'layouts', 'trips', 'users']));
+    await go('#/');
+    const index = session().page.getByRole('list', { name: 'Collections', exact: true });
+    await expect(index).toBeVisible();
+    const names = await index.getByRole('link').allInnerTexts();
+    expect(names.map((n) => n.trim()).sort()).toEqual(expected);
+  });
+
+  test('every collection is browsable: its list shows exactly its records, and a record opens its detail page (L1, L2, W5)', async () => {
+    const page = session().page;
+    const expected = await expectedRecords(server());
+    const browsed: string[] = [];
+    for (const [collection, ids] of Object.entries(expected)) {
+      await go('#/');
+      await page
+        .getByRole('list', { name: 'Collections', exact: true })
+        .getByRole('link', { name: collection, exact: true })
+        .click();
+      await expect(page).toHaveURL(new RegExp(`#/c/${collection}$`));
+      if (ids.length === 0) {
+        await expect(page.getByText('Nothing here yet', { exact: true }), collection).toBeVisible();
+        continue;
+      }
+      const list = page.getByRole('list', { name: collection, exact: true });
+      await expect(list, collection).toBeVisible();
+      await expect(list.getByRole('listitem'), collection).toHaveCount(ids.length);
+      for (const id of ids) {
+        await expect(
+          list.getByRole('link', { name: id, exact: true }),
+          `${collection}/${id}`,
+        ).toBeVisible();
+      }
+      const first = ids[0] ?? '';
+      await list.getByRole('link', { name: first, exact: true }).click();
+      await expect(page).toHaveURL(
+        new RegExp(
+          `#/c/${collection}/${encodeURIComponent(first).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
+        ),
+      );
+      await expect(
+        page.getByRole('heading', { name: first, exact: true }),
+        `${collection}/${first}`,
+      ).toBeVisible();
+      browsed.push(collection);
+    }
+    // The data-declared collection and a collection with built-in-level records were among them.
+    expect(browsed).toEqual(expect.arrayContaining(['field-notes', 'layouts', 'tasks', 'trips']));
+  });
+
+  test("a record's detail page shows its top-level fields when no template exists (GAP-L2)", async () => {
+    const page = session().page;
+    await go('#/c/field-notes/note.harbor-fog');
+    await expect(page.getByRole('heading', { name: 'note.harbor-fog', exact: true })).toBeVisible();
+    for (const text of ['title', 'Morning fog', 'body', 'The harbor was hidden until ten.']) {
+      await expect(page.getByText(text, { exact: true }).first(), text).toBeVisible();
+    }
+  });
+
+  test('a record id that needs URI-encoding round-trips through its detail route (GAP-L1)', async () => {
+    const page = session().page;
+    await go(`#/c/users/${encodeURIComponent('~demo')}`);
+    await expect(page.getByRole('heading', { name: '~demo', exact: true })).toBeVisible();
+    await expect(page.getByText('Demo', { exact: true }).first()).toBeVisible();
+  });
+
+  // Runs last in this serial block: it changes the user level the tests above read.
+  test('a raw-JSON user-level change, flushed and folded, is what trip settings get --json reports, layer "user" (C13 acceptance; S4)', async () => {
+    const page = session().page;
+    const key = 'ui.tab_cap';
+    expect(await call('state.settings.resolve', key)).toEqual({ key, value: 4, layer: 'built-in' });
+    await go('#/p/settings');
+    await page.getByRole('textbox', { name: 'Settings JSON' }).fill(`{"${key}": 2}`);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect
+      .poll(() => call('state.settings.resolve', key), { timeout: 5_000 })
+      .toEqual({ key, value: 2, layer: 'user' });
+    await expect
+      .poll(() => call('state.outbox'), { timeout: 30_000 })
+      .toMatchObject([{ op: { field: key, op: 'set', value: 2 }, delivered: true }]);
+    await server().fold();
+    const got = await withMainCopy(server(), (dir) => settingsGet(dir, key));
+    expect(got).toMatchObject({ key, value: 2, layer: 'user' });
+  });
+});

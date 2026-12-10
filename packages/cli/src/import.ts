@@ -38,6 +38,7 @@ import {
 } from '@trip/core';
 import type { ImportInput, QuarantineFile, Refusal } from '@trip/core';
 import { textOf } from './apply-ops.js';
+import { fieldRegistry } from './builtins.js';
 import { mintDevice } from './device.js';
 import { readTree } from './files.js';
 import { UsageError, dataDirTarget, parseAt, parseFlags } from './options.js';
@@ -311,7 +312,7 @@ export async function importData(opts: ImportOptions): Promise<ImportOutput> {
     let folded;
     try {
       // Judged at --at, the import's clock, so ops stamped then are never held clock-skew.
-      folded = foldFiles({ user, nowMs: opts.atMs, files: overlay });
+      folded = foldFiles({ user, nowMs: opts.atMs, files: overlay, registry: fieldRegistry() });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const named = /^fold: (.+) is not JSON$/.exec(message)?.[1];

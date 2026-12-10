@@ -1,0 +1,8 @@
+# `open:` takes a hash route (a string starting with `#`); anything else fails the journey before
+# any step runs (plan v0.1 C13).
+journey: open-bad
+page: hash.html
+steps:
+  - expect:
+      screen: heading "Route none"
+  - open: 5

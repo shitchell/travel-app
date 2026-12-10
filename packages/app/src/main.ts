@@ -1,3 +1,4 @@
+import './tokens.css';
 import './styles.css';
 import { installBridge } from '@trip/test-bridge';
 import { startShell } from './app.js';

@@ -1,0 +1,13 @@
+/* Generated from the registered css-token settings (scripts/gen-tokens.mjs); do not edit. */
+:root {
+  --color-surface: #fff;
+  --color-text: #1a1a1a;
+  --space-page: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-surface: #121212;
+    --color-text: #ececec;
+  }
+}

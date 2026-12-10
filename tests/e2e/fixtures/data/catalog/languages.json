@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:languages",
+  "en": { "name": "English", "script": "Latn" },
+  "nl": { "name": "Dutch", "script": "Latn" }
+}

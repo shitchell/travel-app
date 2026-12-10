@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:trip:schema:settings",
   "title": "Settings",
-  "description": "settings/*.json: user and catalog settings (DESIGN §2.3, §15.5, §15.9). Keys and values are declared by the settings registry, not here, so the file is open.",
+  "description": "settings/*.json: user and catalog settings (DESIGN §2.3, §15.5, §15.9). Keys and values are declared by the settings registry (registerSettings fragments, design:D155), not here, so the file is open; v is the stored change's schema version (§15.5).",
   "type": "object",
   "properties": {
-    "$schema": { "type": "string", "format": "uri" }
+    "$schema": { "type": "string", "format": "uri" },
+    "v": { "type": "integer", "minimum": 1 }
   },
   "required": ["$schema"]
 }

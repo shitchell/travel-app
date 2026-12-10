@@ -21,6 +21,7 @@ import { now, nowText, parseNowOptions } from './now.js';
 import { UsageError, isZone, parseIsoDateTime } from './options.js';
 import type { ErrorCode } from './options.js';
 import { parseSetOptions, setField, setText } from './set.js';
+import { parseSettingsOptions, settingsCommand, settingsText } from './settings.js';
 
 /** Package identity for `@trip/cli`. */
 export const packageName = '@trip/cli';
@@ -48,7 +49,13 @@ const USAGE =
   '                      <data dir>\n' +
   '       trip import [--json] [--dry-run] [--user ~name] [--at <iso date-time>]\n' +
   '                   [--input <path>]... <adapter module> <data dir>\n' +
-  '       trip build [--json] [--out <file>] [--at <iso date-time>] <data dir>\n';
+  '       trip build [--json] [--out <file>] [--at <iso date-time>] <data dir>\n' +
+  '       trip settings (list | diff) [--json] [--user ~name] [--trip <id>] <data dir>\n' +
+  '       trip settings get [--json] [--user ~name] [--trip <id>] <key> <data dir>\n' +
+  '       trip settings set [--json] [--user ~name] [--at <iso date-time>] [--config-dir <dir>]\n' +
+  '                         [--level user|catalog|trip|device] <key> <json value> <data dir>\n' +
+  '       trip settings reset [--json] [--user ~name] [--at <iso date-time>] [--config-dir <dir>]\n' +
+  '                           [--level user|catalog|trip|device] <key> <data dir>\n';
 
 interface DemoOptions {
   seed: number;
@@ -238,6 +245,7 @@ const COMMANDS = [
   'apply-ops',
   'import',
   'build',
+  'settings',
 ] as const;
 type Command = (typeof COMMANDS)[number];
 const isCommand = (value: string | undefined): value is Command =>
@@ -263,6 +271,8 @@ async function runCommand(command: Command, json: boolean, rest: string[]): Prom
       return printed(json, await importData(parseImportOptions(rest)), importText);
     case 'build':
       return printed(json, await build(parseBuildOptions(rest)), buildText);
+    case 'settings':
+      return printed(json, settingsCommand(parseSettingsOptions(rest)), settingsText);
   }
 }
 

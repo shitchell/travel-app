@@ -7,7 +7,13 @@
  */
 import { isUlid, ulidTime } from './ulid.js';
 
-export type FieldType = 'boolean' | 'number' | 'string' | 'date' | 'object';
+/**
+ * A field's value type. `array` and `css-token` come from settings fragments (`settingsFields`,
+ * C13 GAP-S1); `position` is a widget's `widgets@.<id>` field: exactly one of `{after}`,
+ * `{before}` (a non-empty string), `{first: true}` or `{last: true}` (C13 GAP-S4; design:D144).
+ */
+export type FieldType =
+  'boolean' | 'number' | 'string' | 'date' | 'object' | 'array' | 'css-token' | 'position';
 
 /** A number's allowed range, both ends inclusive (the table schema's `minimum`/`maximum`). */
 export interface NumberRange {
@@ -18,6 +24,7 @@ export interface NumberRange {
 export interface FieldRegistration {
   /** The op target's registered collection name; `ratings/*` matches `ratings/<dimension>`. */
   collection: string;
+  /** The field name; `<prefix>.*` matches `<prefix>.<part>` (`widgets@.*`, C13 GAP-S4). */
   field: string;
   type: FieldType;
   /** A null value is allowed. */
@@ -86,7 +93,9 @@ const editable = (
  * v0.1 (C7-13: a note set before `v` would leave a leaf `schema/ratings.json` rejects), and each
  * registration carries its table schema's own constraints (`required`, `enum`, `ranges`), so the
  * fold never writes a file `trip validate` rejects. Settings and layouts are C13's (C7-03), and
- * so is the per-widget position field (C7-04).
+ * so is the per-widget position field (C7-04): `widgets@.<id>` is registered here (GAP-S4), and
+ * the settings fields come from the settings registry (`settingsFields`, GAP-S1), since their
+ * keys are whatever the fragments declare.
  */
 export const EDITABLE_FIELDS: readonly FieldRegistration[] = Object.freeze([
   editable('state/ticks', 'done', 'boolean'),
@@ -126,6 +135,7 @@ export const EDITABLE_FIELDS: readonly FieldRegistration[] = Object.freeze([
     kind: 'authored',
     required: true,
   },
+  editable('layouts', 'widgets@.*', 'position'),
 ]);
 
 export function isObject(value: unknown): value is Record<string, unknown> {
@@ -153,6 +163,8 @@ interface Place {
 interface Layout {
   /** The `$schema` of a table the fold creates. */
   schema: string;
+  /** A new table also carries the schema version `v: 1` (DESIGN §15.5: settings and layout). */
+  versioned?: true;
   place: (collection: string, key: Record<string, unknown>) => Place | null;
 }
 
@@ -189,6 +201,26 @@ const LAYOUTS: Readonly<Record<string, Layout>> = {
       return { file: `visits/${String(year)}.json`, path: [id] };
     },
   },
+  // settings/<file>.json at /<setting key> (C13 GAP-S1).
+  settings: {
+    schema: 'urn:trip:schema:settings',
+    versioned: true,
+    place: (_collection, key) => {
+      const { file } = key;
+      if (!isFileName(file)) return null;
+      return { file: `settings/${file}.json`, path: [] };
+    },
+  },
+  // layouts/<file>.json at /pages/<page>/widgets@.<id> (C13 GAP-S4).
+  layouts: {
+    schema: 'urn:trip:schema:layouts',
+    versioned: true,
+    place: (_collection, key) => {
+      const { file, page } = key;
+      if (!isFileName(file) || !isPart(page)) return null;
+      return { file: `layouts/${file}.json`, path: ['pages', page] };
+    },
+  },
   // trips/<id>.json at /<id>/<field> (authored: the fold never creates the record, C7-06).
   trips: {
     schema: 'urn:trip:schema:trips',
@@ -211,9 +243,21 @@ function matches(registered: string, collection: string): boolean {
   return isFileName(rest) && !(NOT_MATCHED[registered] ?? []).includes(rest);
 }
 
-/** The `$schema` a new table at this registration gets. */
-export function tableSchema(registration: FieldRegistration): string | undefined {
-  return LAYOUTS[registration.collection]?.schema;
+/** A new, empty table at this registration: its `$schema`, and `v: 1` where versioned. */
+export function newTable(registration: FieldRegistration): Record<string, unknown> {
+  const layout = LAYOUTS[registration.collection];
+  const table: Record<string, unknown> = { $schema: layout?.schema };
+  if (layout?.versioned === true) table['v'] = 1;
+  return table;
+}
+
+/** Whether a registration's field names this op field: exactly, or `<prefix>.*` by one part. */
+function fieldMatches(registered: string, field: unknown): boolean {
+  if (typeof field !== 'string') return false;
+  if (registered === field) return true;
+  if (!registered.endsWith('.*')) return false;
+  const prefix = registered.slice(0, -1);
+  return field.startsWith(prefix) && isPart(field.slice(prefix.length));
 }
 
 const escapePart = (part: string): string => part.replace(/~/g, '~0').replace(/\//g, '~1');
@@ -248,15 +292,17 @@ export function locate(
     (r) => matches(r.collection, collection) && LAYOUTS[r.collection] !== undefined,
   );
   if (candidates.length === 0) return { reason: 'unknown-collection' };
-  const registration = candidates.find((r) => r.field === op.field);
-  if (registration === undefined) return { reason: 'unknown-field' };
+  const registration = candidates.find((r) => fieldMatches(r.field, op.field));
+  if (registration === undefined || typeof op.field !== 'string') {
+    return { reason: 'unknown-field' };
+  }
   const key = isObject(target) ? target['key'] : undefined;
   const layout = LAYOUTS[registration.collection];
   const place = isObject(key) && layout !== undefined ? layout.place(collection, key) : null;
   if (place === null) return { reason: 'bad-key' };
   return {
     file: place.file,
-    pointer: toPointer([...place.path, registration.field]),
+    pointer: toPointer([...place.path, op.field]),
     registration,
   };
 }
@@ -290,7 +336,31 @@ function fitsBaseType(type: FieldType, value: unknown): boolean {
       return isDate(value);
     case 'object':
       return isObject(value);
+    case 'array':
+      return Array.isArray(value);
+    case 'css-token':
+      // A CSS value, or one per qualifier value (`{light, dark}` for `mode`; C13 GAP-T2).
+      return (
+        typeof value === 'string' ||
+        (isObject(value) &&
+          Object.keys(value).length > 0 &&
+          Object.values(value).every((v) => typeof v === 'string'))
+      );
+    case 'position':
+      return isPosition(value);
   }
+}
+
+/** Exactly one of `{after}`, `{before}` (a non-empty string), `{first: true}`, `{last: true}`. */
+export function isPosition(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length !== 1) return false;
+  const [key] = keys;
+  const v = key === undefined ? undefined : value[key];
+  if (key === 'after' || key === 'before') return typeof v === 'string' && v !== '';
+  if (key === 'first' || key === 'last') return v === true;
+  return false;
 }
 
 /**

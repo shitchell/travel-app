@@ -1,0 +1,18 @@
+{
+  "ui.tab_cap": {
+    "type": "number",
+    "default": 4,
+    "tier": "basic",
+    "description": "How many pages the tab bar shows; the menu always lists every page.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Layout"
+  },
+  "ui.profiles": {
+    "type": "array",
+    "default": [],
+    "tier": "advanced",
+    "description": "Profiles to apply, in order; each level adds to the ones below it.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Profiles"
+  }
+}

@@ -92,6 +92,52 @@ export type { Hlc } from './hlc.js';
 export { EDITABLE_FIELDS, locate } from './registry.js';
 export type { FieldRegistration, FieldType, Op, QuarantineReason } from './registry.js';
 export { findDanglingRefs } from './refs.js';
+export { layoutInstances, resolveLayout, validateLayout } from './layout.js';
+export type {
+  LayoutInstance,
+  LayoutLevel,
+  LayoutNotice,
+  LayoutProblem,
+  ResolveLayoutInput,
+  ResolvedLayout,
+} from './layout.js';
+export { loadPlugins } from './plugins.js';
+export type {
+  Plugin,
+  PluginApi,
+  PluginHost,
+  PluginWarning,
+  WidgetEntry,
+  WidgetSpec,
+} from './plugins.js';
+export {
+  LAYERS,
+  LEVELS,
+  PROFILES_KEY,
+  SettingsError,
+  buildSettingsStack,
+  createSettingsRegistry,
+  resolveSetting,
+  settingsFields,
+  validateSettingsChange,
+} from './settings.js';
+export type {
+  LayerName,
+  Level,
+  ProfileRecord,
+  ResolvedSetting,
+  SettingDeclaration,
+  SettingType,
+  SettingsErrorCode,
+  SettingsProblem,
+  SettingsRegistry,
+  SettingsStack,
+  SettingsStackInput,
+  SettingsWarning,
+  StackLayer,
+} from './settings.js';
+export { checkTokenUse, generateTokensCss, tokenDeclarations } from './tokens.js';
+export type { TokenDeclaration, TokenProblem } from './tokens.js';
 export { isUlid, nextUlid, ulidTime } from './ulid.js';
 export { checkRepeat, untilAfterEnd } from './repeat.js';
 export {

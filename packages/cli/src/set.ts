@@ -37,6 +37,7 @@ import {
 } from './device.js';
 import type { DeviceState } from './device.js';
 import { overlaySymlinks, textOf } from './apply-ops.js';
+import { fieldRegistry } from './builtins.js';
 import { readTree } from './files.js';
 import { UsageError, dataDirTarget, parseAt, parseFlags } from './options.js';
 import { dataset, pickUser } from './resolve.js';
@@ -227,9 +228,10 @@ export function setField(opts: SetOptions): SetOutput {
   for (const [path, value] of Object.entries(data.overlays.get(user) ?? {})) {
     texts[path] = textOf(value);
   }
+  const registry = fieldRegistry();
   let preview;
   try {
-    preview = foldFiles({ user, nowMs: opts.atMs, files: texts });
+    preview = foldFiles({ user, nowMs: opts.atMs, files: texts, registry });
   } catch (err) {
     return {
       ok: false,
@@ -247,7 +249,7 @@ export function setField(opts: SetOptions): SetOutput {
     field: opts.field,
     op: opts.change.op,
   };
-  const where = locate(draft);
+  const where = locate(draft, registry);
   if ('reason' in where)
     return denial(where.reason, `the fold would hold this op: ${where.reason}`);
 
@@ -282,6 +284,7 @@ export function setField(opts: SetOptions): SetOutput {
     user,
     nowMs: Date.now(),
     machineDevices: new Set(preview.machineDevices),
+    registry,
   });
   const outcome = outcomes[0];
   if (outcome?.outcome === 'quarantined') {

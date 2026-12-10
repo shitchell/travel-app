@@ -1,0 +1,52 @@
+# C13's "any collection is browsable" journey (plan v0.1 C13; DESIGN §15.2, §15.3; design:D143;
+# spec-gate digest L1-L3, W5, GAP-L1, GAP-L2, GAP-W2). Home (`#/`) lists every collection as a
+# link named by the collection; a collection's list page (`#/c/<collection>`) is a list named by
+# the collection with one link per record, named by its id, its terse label beside it; a record's
+# detail page (`#/c/<collection>/<id>`) has the id as its heading and shows its fields. The
+# fixture's `field-notes` collection is declared in its travel.json only (L2: no code). An empty
+# collection shows the host's empty-state text. Every collection's list and detail is walked in
+# tests/e2e/widget-host.spec.ts; the checkpoints here are the a11y (and, from part 4, visual)
+# samples of those screens.
+# The step forms are listed in tests/e2e/journeys.spec.ts (`open:` added by C13).
+journey: browse collections
+app: demo
+steps:
+  - pair
+  - open: '#/'
+  - expect:
+      bridge: layout.source
+      equals: default
+  - expect:
+      visible: { role: list, name: Collections }
+  - expect:
+      visible: { role: link, name: field-notes }
+  - checkpoint: collections
+  - tap: { role: link, name: field-notes }
+  - expect:
+      visible: { role: list, name: field-notes }
+  - expect:
+      visible: { role: link, name: note.harbor-fog }
+  - expect:
+      screen: Morning fog
+  - checkpoint: collection-list
+  - tap: { role: link, name: note.harbor-fog }
+  - expect:
+      visible: { role: heading, name: note.harbor-fog }
+  - expect:
+      screen: The harbor was hidden until ten.
+  - checkpoint: record-detail
+  - back
+  - expect:
+      visible: { role: list, name: field-notes }
+  - open: '#/c/trips'
+  - expect:
+      visible: { role: list, name: trips }
+  - tap: { role: link, name: 2026-11-harbor-visit }
+  - expect:
+      visible: { role: heading, name: 2026-11-harbor-visit }
+  - expect:
+      screen: Harbor visit
+  - open: '#/c/views'
+  - expect:
+      screen: Nothing here yet
+  - checkpoint: collection-empty

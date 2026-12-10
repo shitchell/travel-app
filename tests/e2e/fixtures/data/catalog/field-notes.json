@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:templates",
+  "note.harbor-fog": { "title": "Morning fog", "body": "The harbor was hidden until ten." }
+}

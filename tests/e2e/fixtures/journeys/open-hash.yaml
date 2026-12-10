@@ -1,0 +1,13 @@
+# `open: <hash>` (plan v0.1 C13): navigates the page to that hash route on its own URL, so a
+# journey can reach a route no control links to (`#/safe`).
+journey: open-hash
+page: hash.html
+steps:
+  - expect:
+      screen: heading "Route none"
+  - open: '#/c/field-notes'
+  - expect:
+      screen: heading "Route #/c/field-notes"
+  - open: '#/safe'
+  - expect:
+      screen: heading "Route #/safe"

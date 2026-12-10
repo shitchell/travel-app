@@ -1,0 +1,7 @@
+# The page of checkpoint-ok.yaml against baselines copied from another screen (offline-render trips)
+# (tests/e2e/visual/visual-differs/), so each snapshot differs (C13). The journey still passes:
+# the visual gate, not the runner, holds a snapshot to its threshold.
+journey: visual differs
+page: ok.html
+steps:
+  - checkpoint: ok

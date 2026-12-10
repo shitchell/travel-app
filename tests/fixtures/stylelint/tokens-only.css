@@ -1,0 +1,9 @@
+.widget {
+  padding: var(--space-page);
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  width: 100%;
+  height: auto;
+  margin: 0;
+  box-shadow: none;
+}

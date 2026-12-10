@@ -8,15 +8,96 @@
 # Threshold: VISUAL_MAX_DIFF_PIXELS differing pixels, at Playwright's default per-pixel color
 #   threshold (0.2).
 #
-# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
-# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
-# flipped on early turns ci-checks red instead of passing.
+# Replays every journey file in tests/e2e/journeys/*.yaml, in sorted order, as
+# `pnpm exec trip-drive journey <file> --json`, and reads each report's `checkpoints[].visual`
+# itself: {baseline, diffPixels}, one per checkpoint and colour scheme, the screenshot compared to
+# tests/e2e/visual/<journey>/<checkpoint>-<scheme>.png (packages/trip-drive/src/visual.ts, which
+# also pins the fonts and rendering so a baseline holds on any host). It fails on a snapshot over
+# the threshold, on a missing baseline, and closed when it sampled nothing: no journey files, a
+# journey that didn't run to a passing report, or no checkpoint at all. A differing or new
+# screenshot is written under test-results/visual/ for review. It needs the built trip-drive and
+# the app's test build (ci-checks runs `build` and `test:e2e` first).
+#
+#   scripts/gates/visual            check every checkpoint against its baseline
+#   scripts/gates/visual --update   write every checkpoint's screenshot as its baseline (an
+#                                   intended visual change; the new PNGs go in the reviewed diff)
 set -euo pipefail
 
 readonly VISUAL_MAX_DIFF_PIXELS=0
 
 cd "$(git rev-parse --show-toplevel)"
 
-echo "visual: not built yet: C13 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
-echo "visual: once built, allows at most $VISUAL_MAX_DIFF_PIXELS differing pixel(s) per snapshot" >&2
-exit 1
+case ${1:-} in
+    '') ;;
+    --update) export TRIP_DRIVE_UPDATE_VISUAL=1 ;;
+    *)
+        echo "usage: scripts/gates/visual [--update]" >&2
+        exit 2
+        ;;
+esac
+
+command -v jq >/dev/null || {
+    echo "visual: jq is required" >&2
+    exit 2
+}
+
+shopt -s nullglob
+journeys=(tests/e2e/journeys/*.yaml)
+shopt -u nullglob
+if ((${#journeys[@]} == 0)); then
+    echo "visual: no journey files in tests/e2e/journeys/: nothing was checked" >&2
+    exit 1
+fi
+mapfile -t journeys < <(printf '%s\n' "${journeys[@]}" | LC_ALL=C sort)
+
+failed=0 checkpoints=0 differing=0 missing=0
+
+for file in "${journeys[@]}"; do
+    status=0
+    out=$(pnpm exec trip-drive journey "$file" --json 2>/dev/null) || status=$?
+    if ! jq -e 'type == "object" and (.checkpoints | type == "array") and (.ok | type == "boolean")' \
+        >/dev/null 2>&1 <<<"$out"; then
+        echo "visual: $file: trip-drive gave no journey report (exit $status)" >&2
+        failed=1
+        continue
+    fi
+    n=$(jq '.checkpoints | length' <<<"$out")
+    checkpoints=$((checkpoints + n))
+    while IFS=$'\t' read -r cp scheme baseline diff actual; do
+        if [[ $baseline == - ]]; then
+            echo "visual: $file: checkpoint $cp ($scheme): the report has no visual result" >&2
+            missing=$((missing + 1))
+        elif [[ $diff == - ]]; then
+            echo "visual: MISSING BASELINE $file: checkpoint $cp ($scheme): $baseline (this run's screenshot: $actual)" >&2
+            missing=$((missing + 1))
+        elif ((diff > VISUAL_MAX_DIFF_PIXELS)); then
+            echo "visual: DIFFERS $file: checkpoint $cp ($scheme): $diff pixel(s) differ from $baseline (this run's screenshot: $actual)" >&2
+            differing=$((differing + 1))
+        fi
+    done < <(jq -r '.checkpoints[] |
+        [.name, .scheme, (.visual.baseline // "-"), (.visual.diffPixels // "-" | tostring),
+         (.visual.actual // "-")] | @tsv' <<<"$out")
+    if [[ $(jq -r .ok <<<"$out") != true || $status -ne 0 ]]; then
+        echo "visual: $file: the journey failed (exit $status): $(jq -r '.failed |
+            if . == null then "no failed step reported" else "step \(.index) \(.step): \(.error)" end' <<<"$out")" >&2
+        failed=1
+    fi
+done
+
+if ((differing > 0 || missing > 0)); then
+    echo "visual: $differing snapshot(s) over $VISUAL_MAX_DIFF_PIXELS differing pixel(s), $missing without a baseline (the lines above); an intended change: scripts/gates/visual --update and commit the PNGs" >&2
+    exit 1
+fi
+if ((failed)); then
+    echo "visual: a journey did not run to a passing report: not every checkpoint was checked" >&2
+    exit 1
+fi
+if ((checkpoints == 0)); then
+    echo "visual: the journeys name no checkpoint: nothing was checked" >&2
+    exit 1
+fi
+if [[ ${TRIP_DRIVE_UPDATE_VISUAL:-} == 1 ]]; then
+    echo "visual: ${#journeys[@]} journey(s), $checkpoints baseline(s) written under tests/e2e/visual/"
+else
+    echo "visual: ${#journeys[@]} journey(s), $checkpoints snapshot(s), all within $VISUAL_MAX_DIFF_PIXELS differing pixel(s)"
+fi

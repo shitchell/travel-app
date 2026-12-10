@@ -1,0 +1,42 @@
+{
+  "$schema": "urn:trip:schema:layouts",
+  "pages": {
+    "home": {
+      "title": "Home",
+      "widgets": [
+        {
+          "id": "trips",
+          "w": "TripList",
+          "props": {}
+        },
+        {
+          "id": "collections",
+          "w": "CollectionIndex",
+          "props": {}
+        }
+      ]
+    },
+    "trips": {
+      "title": "Trips",
+      "widgets": [
+        {
+          "id": "trips",
+          "w": "TripList",
+          "props": {}
+        }
+      ]
+    },
+    "settings": {
+      "title": "Settings",
+      "widgets": [
+        {
+          "id": "settings-raw",
+          "w": "SettingsRaw",
+          "props": {}
+        }
+      ]
+    }
+  },
+  "tabs": ["home", "trips"],
+  "menu": ["home", "trips", "settings"]
+}

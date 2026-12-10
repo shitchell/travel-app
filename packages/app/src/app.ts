@@ -4,17 +4,25 @@
  * timeout), checks it, swaps it in with the outbox retirements it allows, and renders again. The
  * view is core's fold of the bundle, its tail and the outbox (`combine.ts`).
  */
-import type { Op } from '@trip/core';
+import { loadPlugins, resolveSetting } from '@trip/core';
+import type { LayoutInstance, Op, PluginHost, ResolvedLayout, ResolvedSetting } from '@trip/core';
+import { register as corePlugins } from '@trip/core-plugins';
+import { render } from 'preact';
 import { checkBundle } from './bundle-check.js';
 import { combineView, outboxOps } from './combine.js';
 import { getKv, getStoredBundle, outboxRecords, setKv } from './db.js';
 import { exportOutbox } from './export.js';
+import { resolveFor } from './host/model.js';
+import type { Resolved } from './host/model.js';
+import { parseRoute } from './host/route.js';
+import type { TripRow } from './host/types.js';
+import { shellVNode } from './host/view.js';
 import { SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
 import { background, storage } from './platform.js';
-import { render } from './render.js';
-import type { ShellView, TripRow } from './render.js';
+import { planRawEdit } from './settings-raw.js';
 import { fetchBundle, toSource } from './source-github.js';
 import { loadFiles, resolveOne } from './view.js';
+import { register as appWidgets } from './widgets/index.js';
 
 /** Renders the shell's first text into `root`, before IndexedDB is read. */
 export function mountApp(root: HTMLElement): void {
@@ -31,8 +39,25 @@ export interface Shell {
     device(): Promise<string | null>;
     outbox(): Promise<{ op: Op; delivered: boolean }[]>;
     resolvedTrip(id: string): Promise<{ id: string; resolved: unknown; ticks: unknown }>;
+    settings: { resolve(key: string): Promise<ResolvedSetting | null> };
   };
   sync: { flush(): Promise<unknown> };
+  layout: {
+    instances(): Promise<LayoutInstance[]>;
+    source(): Promise<ResolvedLayout['source']>;
+  };
+  widgets: { list(): Promise<{ name: string; version: number | string }[]> };
+}
+
+let plugins: PluginHost | undefined;
+
+/** The app's plugin host: core-plugins, then the app's built-in widgets (DESIGN §10.1). */
+function appPlugins(): PluginHost {
+  plugins ??= loadPlugins([
+    { name: 'core-plugins', register: corePlugins },
+    { name: 'app-widgets', register: appWidgets },
+  ]);
+  return plugins;
 }
 
 type Obj = Record<string, unknown>;
@@ -77,11 +102,31 @@ function tripRows(collections: Record<string, Record<string, unknown>>): TripRow
     });
 }
 
-async function shellView(): Promise<ShellView> {
+/** What the host draws from, read once per data change; a route change only redraws. */
+interface Data {
+  status: 'not-paired' | 'no-data' | 'view';
+  user: string | undefined;
+  /** The combined view's files (`{}` with none). */
+  files: Record<string, unknown>;
+  /** The loaded collections (`{}` with none). */
+  collections: Record<string, Record<string, unknown>>;
+}
+
+async function readData(): Promise<Data> {
   const v = await currentView();
-  if (v.kind === 'not-paired') return { paired: false, trips: null };
-  if (v.kind === 'no-data' || !v.loaded.ok) return { paired: true, trips: null };
-  return { paired: true, trips: tripRows(v.loaded.collections) };
+  if (v.kind === 'not-paired') {
+    return { status: 'not-paired', user: undefined, files: {}, collections: {} };
+  }
+  if (v.kind === 'no-data' || !v.loaded.ok) {
+    const user = v.kind === 'view' ? v.user : undefined;
+    return { status: 'no-data', user, files: {}, collections: {} };
+  }
+  return { status: 'view', user: v.user, files: v.files, collections: v.loaded.collections };
+}
+
+/** The settings stack and layout for `data` on the current route (`#/safe`: defaults only). */
+function resolvedNow(data: Data): Resolved {
+  return resolveFor(appPlugins(), data.files, data.user, parseRoute(location.hash).safe);
 }
 
 /**
@@ -143,9 +188,47 @@ export function startShell(root: HTMLElement): Shell {
   const onExport = (): void => {
     void exportNow();
   };
-  const paint = async (): Promise<void> => {
-    render(root, await shellView(), onExport);
+  let data: Data | undefined;
+  let mounted = false;
+  /** Draws the cached data on the current route, synchronously (a hash change only redraws). */
+  const draw = (): void => {
+    if (data === undefined) return;
+    const route = parseRoute(location.hash);
+    const host = appPlugins();
+    const { layout, userSettings } = resolvedNow(data);
+    const current = data;
+    if (!mounted) {
+      root.textContent = '';
+      mounted = true;
+    }
+    render(
+      shellVNode({
+        status: current.status,
+        route,
+        layout,
+        widgets: host.widgets(),
+        ctx: {
+          trips: tripRows(current.collections),
+          collections: Object.keys(current.collections).sort(),
+          records: (c) => ({ ...host.defaults(c), ...(current.collections[c] ?? {}) }),
+          userSettings,
+          saveSettings: (text) => saveSettings(text),
+        },
+        onExport,
+      }),
+      root,
+    );
   };
+  let reading = 0;
+  const paint = async (): Promise<void> => {
+    const mine = ++reading;
+    const next = await readData();
+    // A later read supersedes this one.
+    if (mine !== reading) return;
+    data = next;
+    draw();
+  };
+  window.addEventListener('hashchange', draw);
 
   // Where Background Sync is unavailable (no SyncManager, no active worker within the timeout, or
   // `register` refused): flush now when online, else on the next `online`; a failed flush waits
@@ -198,6 +281,44 @@ export function startShell(root: HTMLElement): Shell {
   })();
   const ready = started.catch(() => undefined);
 
+  /** The UI's and the bridge's enqueue: stamp, store, ask for a flush, repaint. */
+  async function enqueueOne(intent: unknown): Promise<Op> {
+    await ready;
+    const op = await enqueue(intent);
+    // One-off Background Sync; where it is absent, a flush now or on the next `online`.
+    await requestFlush();
+    await paint();
+    return op;
+  }
+
+  /**
+   * The raw-JSON settings save (S4, S5; residue R4-28): one op per changed key through the outbox,
+   * or every problem and nothing enqueued.
+   */
+  async function saveSettings(text: string): Promise<string[]> {
+    await ready;
+    const now = await readData();
+    const plan = planRawEdit({
+      text,
+      current: resolvedNow(now).userSettings,
+      registry: appPlugins().settings,
+    });
+    if (!plan.ok) return plan.problems;
+    for (const intent of plan.intents) await enqueue(intent);
+    if (plan.intents.length > 0) {
+      await requestFlush();
+      await paint();
+    }
+    return [];
+  }
+
+  /** The cached data once the start-up read settled (re-read when nothing is cached). */
+  const settled = async (): Promise<Data> => {
+    await ready;
+    data ??= await readData();
+    return data;
+  };
+
   return {
     token: {
       async set(value: string): Promise<void> {
@@ -218,16 +339,7 @@ export function startShell(root: HTMLElement): Shell {
       },
       get: () => getKv('source'),
     },
-    outbox: {
-      async enqueue(intent: unknown): Promise<Op> {
-        await ready;
-        const op = await enqueue(intent);
-        // One-off Background Sync; where it is absent, a flush now or on the next `online`.
-        await requestFlush();
-        await paint();
-        return op;
-      },
-    },
+    outbox: { enqueue: enqueueOne },
     state: {
       ready: () => ready,
       async device(): Promise<string | null> {
@@ -236,6 +348,11 @@ export function startShell(root: HTMLElement): Shell {
       },
       async outbox() {
         return (await outboxRecords()).map((r) => ({ op: r.op, delivered: r.delivered }));
+      },
+      settings: {
+        async resolve(key: string): Promise<ResolvedSetting | null> {
+          return resolveSetting(resolvedNow(await settled()).stack, key) ?? null;
+        },
       },
       async resolvedTrip(id: string) {
         const v = await currentView();
@@ -250,5 +367,17 @@ export function startShell(root: HTMLElement): Shell {
       },
     },
     sync: { flush: () => flush() },
+    layout: {
+      instances: async () => resolvedNow(await settled()).layout.instances,
+      source: async () => resolvedNow(await settled()).layout.source,
+    },
+    widgets: {
+      list: () =>
+        Promise.resolve(
+          appPlugins()
+            .widgets()
+            .map((w) => ({ name: w.spec.name, version: w.spec.version })),
+        ),
+    },
   };
 }

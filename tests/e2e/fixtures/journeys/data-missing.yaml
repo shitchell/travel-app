@@ -1,0 +1,7 @@
+# `data:` names a directory of fixture files laid over the demo data (plan v0.1 C13); one that
+# doesn't exist fails the journey before the app starts.
+journey: data-missing
+app: demo
+data: ./no-such-overlay
+steps:
+  - pair

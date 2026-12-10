@@ -1,0 +1,278 @@
+/**
+ * The built-ins' plugin entry point (DESIGN §10.1, §15.2, §15.5, §15.8; design:D97, design:D143,
+ * design:D155, design:D165; plan v0.1 C13 "Also C13's", D-16; spec-gate digest
+ * `.ai/c13-spec.md` S2, T1, GAP-W1, GAP-T2).
+ *
+ * `register(api)` loads every `defaults/<collection>/*.json` (and `defaults/tasks.json`) through
+ * `api.registerDefaults(collection, records)` and every `defaults/settings/*.json` through
+ * `api.registerSettings(namespace, fragment)`; `defaults/manifest.json` goes through neither.
+ * The expected calls are read from the files here (node:fs in the test only), so a file the
+ * package forgets, or a stale generated copy, shows.
+ */
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import {
+  buildSettingsStack,
+  createAjv,
+  layoutInstances,
+  loadPlugins,
+  resolveLayout,
+  resolveSetting,
+  validateLayout,
+} from '@trip/core';
+import type { PluginApi } from '@trip/core';
+import { meta, register } from './index.js';
+
+type Obj = Record<string, unknown>;
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const DEFAULTS = join(ROOT, 'defaults');
+
+const readJson = (path: string): Obj => JSON.parse(readFileSync(path, 'utf8')) as Obj;
+const withoutSchema = (o: Obj): Obj =>
+  Object.fromEntries(Object.entries(o).filter(([k]) => k !== '$schema'));
+
+/** Every `defaults/<dir>/*.json` file's records, merged per dir (`settings` excluded). */
+function expectedDefaults(): Record<string, Obj> {
+  const out: Record<string, Obj> = {};
+  for (const dir of readdirSync(DEFAULTS).sort()) {
+    const full = join(DEFAULTS, dir);
+    if (!statSync(full).isDirectory() || dir === 'settings') continue;
+    for (const file of readdirSync(full)
+      .filter((f) => f.endsWith('.json'))
+      .sort()) {
+      out[dir] = { ...(out[dir] ?? {}), ...withoutSchema(readJson(join(full, file))) };
+    }
+  }
+  out['tasks'] = withoutSchema(readJson(join(DEFAULTS, 'tasks.json')));
+  return out;
+}
+
+function expectedSettings(): Obj {
+  const dir = join(DEFAULTS, 'settings');
+  let all: Obj = {};
+  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+    all = { ...all, ...withoutSchema(readJson(join(dir, file))) };
+  }
+  return all;
+}
+
+interface Calls {
+  defaults: { collection: string; records: Obj }[];
+  settings: { namespace: string; fragment: Obj }[];
+}
+
+function recordCalls(): Calls {
+  const calls: Calls = { defaults: [], settings: [] };
+  const api = {
+    registerDefaults: (collection: string, records: Obj) => {
+      calls.defaults.push({ collection, records });
+    },
+    registerSettings: (namespace: string, fragment: Obj) => {
+      calls.settings.push({ namespace, fragment });
+    },
+    registerWidget: () => undefined,
+  } as unknown as PluginApi;
+  register(api);
+  return calls;
+}
+
+const host = () => loadPlugins([{ name: 'core-plugins', register }]);
+
+describe('core-plugins register(api) (design:D97; S2)', () => {
+  it('is the package entry point', () => {
+    expect(typeof register).toBe('function');
+  });
+
+  it('the built-in files it needs exist', () => {
+    expect(existsSync(join(DEFAULTS, 'layouts', 'default.json'))).toBe(true);
+    expect(existsSync(join(DEFAULTS, 'settings', 'theme-tokens.json'))).toBe(true);
+    expect(readdirSync(join(DEFAULTS, 'settings')).length).toBeGreaterThan(1);
+  });
+
+  it('registers every defaults/<collection>/*.json and defaults/tasks.json through registerDefaults', () => {
+    const got: Record<string, Obj> = {};
+    for (const { collection, records } of recordCalls().defaults) {
+      got[collection] = { ...(got[collection] ?? {}), ...records };
+    }
+    expect(got).toEqual(expectedDefaults());
+  });
+
+  it('the tasks it registers are meta.tasks', () => {
+    const tasks = recordCalls().defaults.filter((c) => c.collection === 'tasks');
+    expect(Object.assign({}, ...tasks.map((c) => c.records))).toEqual(meta.tasks);
+  });
+
+  it('never registers the manifest or settings as default records, nor any $schema', () => {
+    const calls = recordCalls().defaults;
+    expect(calls.map((c) => c.collection)).not.toContain('manifest');
+    expect(calls.map((c) => c.collection)).not.toContain('settings');
+    for (const c of calls) expect(Object.keys(c.records)).not.toContain('$schema');
+  });
+
+  it('registers every defaults/settings/*.json fragment through registerSettings', () => {
+    const calls = recordCalls().settings;
+    for (const c of calls) expect(c.namespace).toMatch(/^[a-z][a-z0-9.-]*$/);
+    expect(Object.assign({}, ...calls.map((c) => c.fragment))).toEqual(expectedSettings());
+  });
+
+  it('every built-in fragment passes registration in core (no bad-declaration, no duplicate)', () => {
+    const h = host();
+    expect(h.settings.keys().sort()).toEqual(Object.keys(expectedSettings()).sort());
+    expect(h.warnings).toEqual([]);
+  });
+
+  it('a test plugin after core-plugins registering a built-in layout id wins, with a warning', () => {
+    const h = loadPlugins([
+      { name: 'core-plugins', register },
+      {
+        name: 'test-plugin',
+        register: (api) => {
+          api.registerDefaults('layouts', { pages: { only: { widgets: [] } } });
+        },
+      },
+    ]);
+    expect(h.defaults('layouts')['pages']).toEqual({ only: { widgets: [] } });
+    expect(h.warnings).toContainEqual(
+      expect.objectContaining({
+        code: 'duplicate-default',
+        collection: 'layouts',
+        id: 'pages',
+        plugins: ['core-plugins', 'test-plugin'],
+      }),
+    );
+  });
+});
+
+describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () => {
+  const file = (): Obj => readJson(join(DEFAULTS, 'layouts', 'default.json'));
+  const layout = (): Obj => withoutSchema(file());
+  const GAP_W1 = [
+    'Stack',
+    'Columns',
+    'Banner',
+    'CollectionIndex',
+    'CollectionList',
+    'RecordDetail',
+    'SettingsRaw',
+    'TripList',
+  ];
+
+  it('is a layouts document the schema accepts', () => {
+    const doc = file();
+    expect(doc['$schema']).toBe('urn:trip:schema:layouts');
+    const ajv = createAjv();
+    const validate = ajv.compile(readJson(join(ROOT, 'schema', 'layouts.json')));
+    expect(validate(doc), JSON.stringify(validate.errors)).toBe(true);
+  });
+
+  it('validates as a layout: every page and instance has an id, no duplicates', () => {
+    expect(validateLayout(layout())).toEqual([]);
+  });
+
+  it('resolves, with nothing stored, as the default with no problems', () => {
+    const r = resolveLayout({ builtin: host().defaults('layouts') });
+    expect(r.source).toBe('default');
+    expect(r.problems).toEqual([]);
+    expect(r.instances).toEqual(layoutInstances(layout()));
+  });
+
+  it('the menu lists every page; every tab is a page', () => {
+    const pages = Object.keys(layout()['pages'] as Obj);
+    expect([...(layout()['menu'] as string[])].sort()).toEqual([...pages].sort());
+    for (const tab of layout()['tabs'] as string[]) expect(pages).toContain(tab);
+  });
+
+  it('has a home page that jumps to any collection, and a Trips page', () => {
+    const inst = layoutInstances(layout());
+    expect(inst).toContainEqual(expect.objectContaining({ page: 'home', w: 'CollectionIndex' }));
+    const pages = layout()['pages'] as Record<string, Obj>;
+    expect(pages['trips']?.['title']).toBe('Trips');
+    expect(inst).toContainEqual(expect.objectContaining({ page: 'trips', w: 'TripList' }));
+  });
+
+  it('the start page (home, the first page; `#/`) holds the trip list then the CollectionIndex (L0 ruling (a): C11/C12 journeys still see list "Trips" at `#/`)', () => {
+    expect(Object.keys(layout()['pages'] as Obj)[0]).toBe('home');
+    expect(layoutInstances(layout()).filter((i) => i.page === 'home')).toEqual([
+      { page: 'home', id: 'trips', w: 'TripList', props: {} },
+      { page: 'home', id: 'collections', w: 'CollectionIndex', props: {} },
+    ]);
+  });
+
+  it('uses only the built-in widget names (GAP-W1)', () => {
+    for (const i of layoutInstances(layout())) expect(GAP_W1, i.id).toContain(i.w);
+  });
+});
+
+describe('built-in settings fragments (design:D155, design:D165; T1, GAP-T2)', () => {
+  const tokens = (): Obj =>
+    withoutSchema(readJson(join(DEFAULTS, 'settings', 'theme-tokens.json')));
+
+  it('ui.tab_cap: a number, default 4, settable at user level', () => {
+    const d = host().settings.get('ui.tab_cap');
+    expect(d).toMatchObject({ type: 'number', default: 4 });
+    expect(d?.levels).toContain('user');
+  });
+
+  it('ui.profiles: an array, default [], settable at user, trip and device', () => {
+    const d = host().settings.get('ui.profiles');
+    expect(d).toMatchObject({ type: 'array', default: [] });
+    expect(d?.levels).toEqual(expect.arrayContaining(['user', 'trip', 'device']));
+  });
+
+  it('every theme token is a css-token entry with its kind, layer, var, label, section, tier and levels', () => {
+    const entries = Object.entries(tokens());
+    expect(entries.length).toBeGreaterThan(0);
+    for (const [key, raw] of entries) {
+      const t = raw as Obj;
+      expect(key).toMatch(/^theme\./);
+      expect(t['type'], key).toBe('css-token');
+      expect(['color', 'length', 'number', 'font', 'shadow'], key).toContain(t['token_kind']);
+      expect(['primitive', 'semantic', 'component'], key).toContain(t['layer']);
+      expect(t['var'], key).toMatch(/^--[a-z0-9-]+$/);
+      expect(typeof t['label'], key).toBe('string');
+      expect(typeof t['section'], key).toBe('string');
+      expect(['basic', 'advanced'], key).toContain(t['tier']);
+      expect(t['levels'], key).toContain('built-in');
+    }
+  });
+
+  it('every color token is mode-qualified with a {light, dark} default; others a string or that pair (GAP-T2)', () => {
+    for (const [key, raw] of Object.entries(tokens())) {
+      const t = raw as Obj;
+      const d = t['default'];
+      if (t['token_kind'] === 'color') {
+        expect(t['qualifiers'], key).toContain('mode');
+        expect(typeof (d as Obj)['light'], key).toBe('string');
+        expect(typeof (d as Obj)['dark'], key).toBe('string');
+      } else if (typeof d !== 'string') {
+        expect(t['qualifiers'], key).toContain('mode');
+        expect(typeof (d as Obj)['light'], key).toBe('string');
+        expect(typeof (d as Obj)['dark'], key).toBe('string');
+      }
+    }
+  });
+
+  it("registers the app's existing CSS variables as tokens (T2: every var used is registered)", () => {
+    const vars = Object.values(tokens()).map((t) => (t as Obj)['var']);
+    expect(vars).toEqual(
+      expect.arrayContaining(['--color-surface', '--color-text', '--space-page']),
+    );
+  });
+
+  it('each token var is registered once', () => {
+    const vars = Object.values(tokens()).map((t) => (t as Obj)['var']);
+    expect(new Set(vars).size).toBe(vars.length);
+  });
+
+  it('theme.color.surface resolves to its built-in default, layer built-in (T4 in core)', () => {
+    const stack = buildSettingsStack({ registry: host().settings });
+    expect(resolveSetting(stack, 'theme.color.surface')).toMatchObject({
+      key: 'theme.color.surface',
+      layer: 'built-in',
+      value: (tokens()['theme.color.surface'] as Obj)['default'],
+    });
+  });
+});

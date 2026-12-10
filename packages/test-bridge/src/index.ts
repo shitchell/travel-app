@@ -79,9 +79,18 @@ export interface AppHooks {
     outbox(): Promise<unknown[]>;
     /** `{id, resolved, ticks}`. */
     resolvedTrip(id: string): Promise<unknown>;
+    /** The app's own setting resolution: `{key, value, layer}` (spec-gate digest S3). */
+    settings: { resolve: (key: string) => Promise<unknown> };
   };
   /** The app's outbox flush, the UI's own; rejects when the ops stay unsent. */
   sync: { flush(): Promise<unknown> };
+  /** The resolved layout: `[{page, id, w, props, stale?}]` and where it came from (GAP-L3). */
+  layout: {
+    instances: () => Promise<unknown[]>;
+    source: () => Promise<'default' | 'stored' | 'safe' | 'fallback'>;
+  };
+  /** The registered widgets, `[{name, version}]` (W1). */
+  widgets: { list: () => Promise<unknown[]> };
 }
 
 /** Control of the world (BUILD-v2 5.2; which calls ship: residue R4-26). */
@@ -102,6 +111,8 @@ export interface TripBridge {
   outbox?: AppHooks['outbox'];
   state?: AppHooks['state'];
   sync?: AppHooks['sync'];
+  layout?: AppHooks['layout'];
+  widgets?: AppHooks['widgets'];
 }
 
 /** The window shape the bridge needs: IndexedDB, the service worker container, and a slot. */
@@ -257,7 +268,14 @@ export function installBridge(win: BridgeHost, app?: AppHooks): TripBridge {
     world: worldCalls(win),
     ...(app === undefined
       ? {}
-      : { source: app.source, outbox: app.outbox, state: app.state, sync: app.sync }),
+      : {
+          source: app.source,
+          outbox: app.outbox,
+          state: app.state,
+          sync: app.sync,
+          layout: app.layout,
+          widgets: app.widgets,
+        }),
   };
   win.__trip = bridge;
   return bridge;

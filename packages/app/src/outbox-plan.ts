@@ -4,6 +4,7 @@
  * rollover, the lines a PUT appends, and retirement through core's `isRetired`.
  */
 import { hlcObserve, hlcTick, isRetired, locate, nextUlid } from '@trip/core';
+import { fieldRegistry } from './builtins.js';
 import type { BundleView, Op } from '@trip/core';
 
 /** A device rolls to a new part file before its op file passes this many bytes (DESIGN §11.4). */
@@ -65,7 +66,7 @@ export function fieldHlc(
   files: Record<string, unknown>,
   user: string,
 ): string | null {
-  const where = locate(intent as unknown as Op);
+  const where = locate(intent as unknown as Op, fieldRegistry());
   if ('reason' in where) return null;
   const clock = files[`${user}/state/clock.json`];
   if (typeof clock !== 'object' || clock === null) return null;

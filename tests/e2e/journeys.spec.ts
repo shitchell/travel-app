@@ -11,6 +11,8 @@
  *   app: demo            # serve the app's test build + the GitHub mock, seeded with the synthetic
  *                        # `~demo` data and a first bundle (C11's serveApp + fold-and-build harness)
  *   page: <path>         # or: serve the directory holding this page (path relative to the file)
+ *   data: <dir>          # app only (C13): files laid over the demo data, path for path, before
+ *                        # the first bundle (dir relative to the file; a missing one fails it)
  *   steps: [ ... ]       # run in order; the first failing step fails the journey
  *
  * Steps (a bare word, or a one-key map):
@@ -21,6 +23,8 @@
  *   bridge's `state.ready()`), `fire-sync: <tag>`; with `app` only: `pair` (source + token
  *   through the bridge, then reload), `fold` (the fold-and-build harness publishes a new bundle),
  *   `mark: <name>` (notes the server's request and PUT counts, for a later `since`)
+ * - `open: '<#hash>'` (C13): navigates the page to that hash route (with `app`, then waits for
+ *   the bridge's `state.ready()`); anything but a string starting with `#` fails the file
  * - `call: <bridge path>` with optional `args: [...]` and `save: <var>`: calls
  *   `window.__trip.<path>(...args)`, keeping the result as `$<var>` for later steps
  * - `expect:` one of
@@ -38,17 +42,27 @@
  *     any order (`[]` when it has none, or there is no registration)
  *   - optional `within: <ms>`: retry until it holds or the time is up
  * - `checkpoint: <name>`: axe on the page as it stands, in each colour scheme the build has
- *   (v0.1: light and dark), failing on any `serious` or `critical` finding
+ *   (v0.1: light and dark), failing on any `serious` or `critical` finding; and a screenshot in
+ *   each scheme compared with its baseline `tests/e2e/visual/<file basename>/<name>-<scheme>.png`
+ *   (C13). The runner reports the differing pixels and doesn't fail on them: the visual gate
+ *   (`scripts/gates/visual`) does. `TRIP_DRIVE_UPDATE_VISUAL=1` writes the baselines instead; a
+ *   fixture journey's baselines are rewritten by hand that way (the gate's `--update` only
+ *   replays tests/e2e/journeys/).
  *
  * ## The report (`--json`, on stdout; exit 0 when the journey passed, 1 when it failed)
  *
  *   { journey, file, ok, steps: [{index, step, ok, error?}], failed: {index, step, error} | null,
- *     checkpoints: [{name, scheme, violations: [{id, impact, nodes}]}] }
+ *     checkpoints: [{name, scheme, violations: [{id, impact, nodes}],
+ *                    visual: {baseline, diffPixels, actual?}}] }
+ *
+ * `visual.baseline` is the baseline's path from the workspace root, `diffPixels` the pixels that
+ * differ at Playwright's default per-pixel threshold (null: no baseline), and `actual` where this
+ * run's screenshot was written (test-results/visual/...) when it differs or has no baseline.
  *
  * `index` is 1-based; `step` names the step (its kind and target, e.g. `tap button "Missing"`).
  * The steps after a failed one are not run and not listed.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { ROOT, spawnRoot } from './support/spawn.js';
@@ -69,6 +83,7 @@ interface Checkpoint {
   name: string;
   scheme: string;
   violations: Violation[];
+  visual: { baseline: string; diffPixels: number | null; actual?: string };
 }
 interface StepResult {
   index: number;
@@ -318,5 +333,49 @@ test.describe('a11y checkpoints (axe, serious+ blocks)', () => {
       .flatMap((f) => checkpointNames(join(JOURNEYS, f)));
     expect(names.length).toBeGreaterThan(0);
     for (const n of names) expect(gates, n).toContain(`\`${n}\``);
+  });
+});
+
+test.describe('visual checkpoints (a screenshot per scheme against its baseline)', () => {
+  test('a checkpoint matching its baselines reports 0 differing pixels in light and dark, naming each baseline', async () => {
+    const file = join(FIXTURES, 'checkpoint-ok.yaml');
+    const { code, report } = await replay(file);
+    expectPassed(code, report, file);
+    expect(report.checkpoints.map((c) => [c.scheme, c.visual])).toEqual([
+      ['light', { baseline: 'tests/e2e/visual/checkpoint-ok/ok-light.png', diffPixels: 0 }],
+      ['dark', { baseline: 'tests/e2e/visual/checkpoint-ok/ok-dark.png', diffPixels: 0 }],
+    ]);
+  });
+
+  test('bite: a screen that differs from its baseline reports the differing pixels and writes the screenshot; the journey itself passes', async () => {
+    const file = join(FIXTURES, 'visual-differs.yaml');
+    const { code, report } = await replay(file);
+    expectPassed(code, report, file);
+    expect(report.checkpoints).toHaveLength(2);
+    for (const cp of report.checkpoints) {
+      expect(cp.visual.diffPixels, cp.scheme).toBeGreaterThan(0);
+      expect(cp.visual.actual).toBe(`test-results/visual/visual-differs/ok-${cp.scheme}.png`);
+      expect(existsSync(join(ROOT, cp.visual.actual ?? ''))).toBe(true);
+    }
+  });
+
+  test("a checkpoint with no baseline reports diffPixels null and writes this run's screenshot for review", async () => {
+    const file = join(FIXTURES, 'visual-no-baseline.yaml');
+    const { code, report } = await replay(file);
+    expectPassed(code, report, file);
+    expect(report.checkpoints.map((c) => [c.scheme, c.visual])).toEqual(
+      SCHEMES.map((s) => [
+        s,
+        {
+          baseline: `tests/e2e/visual/visual-no-baseline/ok-${s}.png`,
+          diffPixels: null,
+          actual: `test-results/visual/visual-no-baseline/ok-${s}.png`,
+        },
+      ]),
+    );
+    for (const cp of report.checkpoints) {
+      expect(existsSync(join(ROOT, cp.visual.baseline))).toBe(false);
+      expect(existsSync(join(ROOT, cp.visual.actual ?? ''))).toBe(true);
+    }
   });
 });

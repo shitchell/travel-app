@@ -13,5 +13,8 @@
   },
   "scripts": {
     "build": "node scripts/gen-manifest.mjs && tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@trip/core": "workspace:*"
   }
 }
