@@ -70,6 +70,9 @@ export function gitReadOnly(sub, args) {
       );
     case 'submodule':
       return !a0 || a0 === 'status' || a0 === 'summary';
+    case 'interpret-trailers':
+      // Without --in-place it only prints the message with its trailers.
+      return !args.some((t) => t === '--in-place');
     default:
       return false;
   }
@@ -82,6 +85,8 @@ const GH_RO = {
   label: ['list'],
   release: ['list', 'view'],
   workflow: ['list', 'view'],
+  run: ['list', 'view', 'watch'],
+  pr: ['list', 'view'],
   gist: ['list', 'view'],
   cache: ['list'],
   search: '*',
@@ -131,7 +136,6 @@ export function ghReadOnly(rawArgs) {
   const args = ghArgs(rawArgs);
   const [group, action] = args;
   if (!group || group.startsWith('-') || group === 'help' || group === 'version') return true;
-  if (group === 'pr') return false;
   if (group === 'api') return !ghApiMutating(args.slice(1));
   const ro = GH_RO[group];
   return ro === '*' || (Array.isArray(ro) && ro.includes(action));
