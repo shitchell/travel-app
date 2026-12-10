@@ -227,3 +227,14 @@ commit_register() {
     [ "$status" -eq 1 ]
     grep -qxF 'design:D99: added to the register since the base (it only shrinks: give the decision refs)' <<<"$output"
 }
+
+@test "cairn-coverage: no W013 at all with a non-empty register fails, printing what cairn ran and said" {
+    echo "WARN  W006  design:D1  Element design:D1 has unreviewed updates" >"$STUB_CAIRN_OUT"
+    register design:D12
+    run scripts/gates/cairn-coverage
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $output == *"cairn printed no W013 lines, but the register lists 1"* ]]
+    [[ $output == *"cairn: $STUBS/cairn"* ]]
+    [[ $output == *"  | WARN  W006  design:D1"* ]]
+}
