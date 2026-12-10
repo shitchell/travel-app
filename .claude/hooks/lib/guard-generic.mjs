@@ -1,5 +1,6 @@
 // guard-generic (BUILD 7.2, PreToolUse Edit|Write; travel-app only): runs the genericness gate
-// (scripts/gates/genericness.mjs, with its own allowlist and exemptions) on the text an Edit or
+// (scripts/gates/genericness.mjs: the identifier allowlist and the owner-word denylist, build:D20,
+// with its own exemptions) on the text an Edit or
 // Write would leave in a travel-app file, and denies it when that adds a finding. The target
 // tree's own copy of the gate runs, on a scratch copy of the file at the same repo path.
 
@@ -45,7 +46,7 @@ function newText(input, abs) {
  * copy, so an Edit of a list itself (adding a word to vocabulary.txt, as the denial says to) is
  * judged by the list it leaves, not refused for the very word it adds.
  */
-function findings(gate, repoPath, text) {
+function findings(gate, repoPath, text, privateDir) {
   const tmp = mkdtempSync(join(tmpdir(), 'guard-generic-'));
   try {
     spawnSync('git', ['init', '-q', tmp], { stdio: 'ignore' });
@@ -56,10 +57,11 @@ function findings(gate, repoPath, text) {
     const file = join(tmp, repoPath);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, text);
-    const r = spawnSync(process.execPath, [join(gates, basename(gate)), '--', repoPath], {
-      cwd: tmp,
-      encoding: 'utf8',
-    });
+    const r = spawnSync(
+      process.execPath,
+      [join(gates, basename(gate)), '--private', privateDir, '--', repoPath],
+      { cwd: tmp, encoding: 'utf8' },
+    );
     if (r.status === 0) return [];
     if (r.status !== 1)
       throw new Deny(
@@ -89,9 +91,15 @@ guard('generic', (input) => {
     throw new Deny(
       `the genericness gate is missing from ${info.top}; can't check (failing closed)`,
     );
-  const after = findings(gate, repoPath, text);
+  // The scratch tree has no sibling travel-data, so name the private lists' real place (build:D20).
+  const privateDir =
+    process.env.TRIP_GENERICNESS_PRIVATE ||
+    join(info.mainRoot, '..', 'travel-data', 'docs', 'design', 'v0');
+  const after = findings(gate, repoPath, text, privateDir);
   if (!after.length) return;
-  const before = existsSync(abs) ? findings(gate, repoPath, readFileSync(abs, 'utf8')) : [];
+  const before = existsSync(abs)
+    ? findings(gate, repoPath, readFileSync(abs, 'utf8'), privateDir)
+    : [];
   const added = after.filter((f) => {
     const i = before.indexOf(f);
     if (i < 0) return true;
@@ -101,7 +109,7 @@ guard('generic', (input) => {
   if (!added.length) return;
   throw new Deny(
     `this ${input.tool_name} adds what the genericness gate rejects in ${repoPath}: ${added.slice(0, 8).join('; ')}` +
-      `${added.length > 8 ? ` (+${added.length - 8} more)` : ''}. Generic words go in scripts/gates/genericness.d/vocabulary.txt, ` +
-      'generic hosts in identifiers.txt; owner-specific ones must go',
+      `${added.length > 8 ? ` (+${added.length - 8} more)` : ''}. Owner-specific material belongs in travel-data: ` +
+      'say "the owner" or "the deployment" here. A generic host goes in scripts/gates/genericness.d/identifiers.txt',
   );
 });
