@@ -26,13 +26,13 @@
  * the first bundle; `app: demo` only) and an `open: <#hash>` step (navigate the page to that hash
  * route; with `app`, then wait for the bridge's `state.ready()`).
  */
-import { readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { loadPlugins } from '../../packages/core/src/index.js';
 import { register as corePlugins } from '../../packages/core-plugins/src/index.js';
 import { openApp, pair, startApp, USER, type AppServer, type AppSession } from './support/app.js';
-import { FIXTURE_DIR } from './support/fold-build.js';
 import { ROOT, spawnRoot } from './support/spawn.js';
 
 test.describe.configure({ timeout: 240_000 });
@@ -170,17 +170,27 @@ test.describe('the runner: open and data (C13 additions)', () => {
   });
 });
 
-/** Face A's view of the fixture: every registered collection → its record ids. */
-async function resolvedCollections(): Promise<Record<string, string[]>> {
-  const res = await spawnRoot('pnpm', [
-    'exec',
-    'trip',
-    'resolve',
-    '--json',
-    '--user',
-    USER,
-    relative(ROOT, FIXTURE_DIR),
-  ]);
+/**
+ * Face A's view of the data the app loads: `main` as `startApp()` left it (the fixture plus what
+ * its fold wrote, e.g. `state/clock.json`), copied out and resolved → every collection's record ids.
+ */
+async function resolvedCollections(app: AppServer): Promise<Record<string, string[]>> {
+  const dir = mkdtempSync(join(tmpdir(), 'c13-folded-'));
+  try {
+    for (const path of app.mainPaths) {
+      const file = app.mock.file('main', path);
+      expect(file, `main:${path}`).toBeDefined();
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), file?.text ?? '');
+    }
+    return await resolveDir(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function resolveDir(dir: string): Promise<Record<string, string[]>> {
+  const res = await spawnRoot('pnpm', ['exec', 'trip', 'resolve', '--json', '--user', USER, dir]);
   expect(res.code, res.stderr).toBe(0);
   const out = JSON.parse(res.stdout) as {
     ok: boolean;
@@ -191,8 +201,8 @@ async function resolvedCollections(): Promise<Record<string, string[]>> {
 }
 
 /** What each collection's list shows: the data's records plus the built-in level's (S2, L1). */
-async function expectedRecords(): Promise<Record<string, string[]>> {
-  const data = await resolvedCollections();
+async function expectedRecords(app: AppServer): Promise<Record<string, string[]>> {
+  const data = await resolvedCollections(app);
   const host = loadPlugins([{ name: 'core-plugins', register: corePlugins }]);
   const out: Record<string, string[]> = {};
   for (const [c, ids] of Object.entries(data)) {
@@ -205,6 +215,11 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
   test.describe.configure({ mode: 'serial' });
   let app: AppServer | undefined;
   let s: AppSession | undefined;
+
+  const server = (): AppServer => {
+    if (app === undefined) throw new Error('the app server did not start');
+    return app;
+  };
 
   const session = (): AppSession => {
     if (s === undefined) throw new Error('the app session did not open');
@@ -286,7 +301,7 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
   });
 
   test('Home lists every collection in the effective manifest (built-in ∪ travel.json) as a link (L3)', async () => {
-    const expected = Object.keys(await expectedRecords()).sort();
+    const expected = Object.keys(await expectedRecords(server())).sort();
     expect(expected).toEqual(expect.arrayContaining(['field-notes', 'layouts', 'trips', 'users']));
     await go('#/');
     const index = session().page.getByRole('list', { name: 'Collections', exact: true });
@@ -297,7 +312,7 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
 
   test('every collection is browsable: its list shows exactly its records, and a record opens its detail page (L1, L2, W5)', async () => {
     const page = session().page;
-    const expected = await expectedRecords();
+    const expected = await expectedRecords(server());
     const browsed: string[] = [];
     for (const [collection, ids] of Object.entries(expected)) {
       await go('#/');

@@ -29,8 +29,10 @@ import {
 
 test.describe.configure({ timeout: 120_000 });
 
-/** Every call `window.__trip` ships at C12's merge, as dotted paths (functions and values). */
+/** Every call `window.__trip` ships (C12's merge plus C13's additions), as dotted paths (functions and values). */
 const SHIPPED = [
+  'layout.instances', // C13 (GAP-L3)
+  'layout.source', // C13 (GAP-L3)
   'marker',
   'outbox.enqueue',
   'source.get',
@@ -39,11 +41,13 @@ const SHIPPED = [
   'state.outbox',
   'state.ready',
   'state.resolvedTrip',
+  'state.settings.resolve', // C13
   'sw.startInfo',
   'sync.flush',
   'token.get',
   'token.set',
   'version',
+  'widgets.list', // C13 (GAP-W1)
   'world.advance',
   'world.setClock',
 ];
