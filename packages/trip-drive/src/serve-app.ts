@@ -41,6 +41,8 @@ export interface ServeAppOptions {
   port?: number;
   owner: string;
   repo: string;
+  /** The mock repo's default branch (where pairing sends ops, R6-01); default `main`. */
+  defaultBranch?: string;
 }
 
 export interface ServedApp {
@@ -89,6 +91,7 @@ export async function serveApp(opts: ServeAppOptions): Promise<ServedApp> {
     owner: opts.owner,
     repo: opts.repo,
     apiBase: new URL(GH, mockOrigin).href,
+    ...(opts.defaultBranch === undefined ? {} : { defaultBranch: opts.defaultBranch }),
   });
   const contentsPrefix = `${GH}/repos/${opts.owner}/${opts.repo}/contents/`;
 

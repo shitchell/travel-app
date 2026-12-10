@@ -21,6 +21,17 @@ export function expiryWarning(expires: string | null, nowMs: number): boolean {
   return nowMs >= at - EXPIRY_WARNING_DAYS * DAY_MS;
 }
 
+/**
+ * Whether the token has expired: from 00:00 UTC the day after the `expires` date (the date has
+ * passed). Never with no expiry (`null`) or a date that doesn't parse.
+ */
+export function tokenExpired(expires: string | null, nowMs: number): boolean {
+  if (expires === null) return false;
+  const at = Date.parse(`${expires}T00:00:00.000Z`);
+  if (Number.isNaN(at)) return false;
+  return nowMs >= at + DAY_MS;
+}
+
 export interface DiagnosticsInput {
   /** Whether storage is persisted, as the last `persist()` answered; null before any answer. */
   persisted: boolean | null;
@@ -73,15 +84,21 @@ export function diagnosticsOf(input: DiagnosticsInput): Diagnostics {
   };
 }
 
-/** The page's rows, `[label, value]`, in order; each row's accessible name is `label value`. */
-export function diagnosticsRows(d: Diagnostics): [string, string][] {
+/**
+ * The page's rows, `[label, value]`, in order; each row's accessible name is `label value`. The
+ * token row says "(expired)" once the expiry date has passed at `nowMs`, else "(expires soon)"
+ * while the warning shows.
+ */
+export function diagnosticsRows(d: Diagnostics, nowMs: number): [string, string][] {
   const persisted = d.persisted === null ? 'Unknown' : d.persisted ? 'Yes' : 'No';
   const expires =
     d.tokenExpires === null
       ? 'No expiry'
-      : d.tokenExpiryWarning
-        ? `${d.tokenExpires} (expires soon)`
-        : d.tokenExpires;
+      : tokenExpired(d.tokenExpires, nowMs)
+        ? `${d.tokenExpires} (expired)`
+        : d.tokenExpiryWarning
+          ? `${d.tokenExpires} (expires soon)`
+          : d.tokenExpires;
   return [
     ['Persistent storage', persisted],
     ['Unsynced ops', String(d.unsynced)],

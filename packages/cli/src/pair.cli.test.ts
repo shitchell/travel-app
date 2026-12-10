@@ -206,6 +206,29 @@ describe('trip pair --github: empty stdin', () => {
   });
 });
 
+describe('trip pair --github: a token outside visible ASCII or over 255 characters (SEC-1)', () => {
+  it.each([
+    ['a space inside', 'not-a-real token-c15-cli'],
+    ['a line feed inside', 'not-a-real\ntoken-c15-cli'],
+    ['a control character', 'not-a-real\u0001token-c15-cli'],
+    ['a non-ASCII letter', 'not-a-r\u00e9al-token-c15-cli'],
+    ['256 characters', 'x'.repeat(256)],
+  ])('%s: exit 2, no GitHub call, the token not echoed', async (_n, token) => {
+    for (const argv of [
+      ['pair', '--github'],
+      ['pair', '--github', '--json'],
+    ]) {
+      const gh = github(200);
+      const out = await run(argv, { stdin: stdin(`${token}\n`), fetch: gh.fetch });
+      expect(out.code).toBe(2);
+      expect(gh.calls).toHaveLength(0);
+      expect(`${out.stdout}${out.stderr}`.length).toBeGreaterThan(0);
+      expect(out.stdout).not.toContain(token);
+      expect(out.stderr).not.toContain(token);
+    }
+  });
+});
+
 describe('trip pair --github: the expiry header', () => {
   it('--json prints {v: 1, expires} with the header date as YYYY-MM-DD', async () => {
     const gh = github(200, { [HEADER]: '2027-03-01 12:34:56 UTC' });

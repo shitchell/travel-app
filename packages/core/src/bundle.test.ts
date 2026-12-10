@@ -386,9 +386,15 @@ describe('assembleBundle: version (C10-02)', () => {
     expect(assemble().version).toMatch(/^sha256-[0-9a-f]{64}$/);
   });
 
-  it('is the sha256 of the canonical JSON of {format, schema, files, overlays}', () => {
+  it('is the sha256 of the canonical JSON of {format, schema, files, overlays}, each overlay without skippedMachineOps (C15)', () => {
     const { bundle, version } = assemble();
-    const { format, schema, files, overlays } = bundle;
+    const { format, schema, files } = bundle;
+    const overlays = Object.fromEntries(
+      Object.entries(bundle.overlays).map(([name, o]) => [
+        name,
+        Object.fromEntries(Object.entries(o).filter(([key]) => key !== 'skippedMachineOps')),
+      ]),
+    );
     const hex = createHash('sha256')
       .update(canonical({ format, schema, files, overlays }), 'utf8')
       .digest('hex');
@@ -463,6 +469,19 @@ describe('bundleVersion: the content hash a reader computes again (C11-04)', () 
       overlays: { ...bundle.overlays, '~demo': { ...demo, tail: {} } },
     };
     expect(bundleVersion(changed)).not.toBe(bundleVersion(bundle));
+  });
+
+  it('ignores skippedMachineOps: two bundles that differ only in the skipped count hash the same (C15)', () => {
+    const a = assembleBundle({ files: dirFiles(), schema: 1, builtMs: BUILT_MS });
+    const b = assembleBundle({
+      files: dirFiles(),
+      schema: 1,
+      builtMs: BUILT_MS,
+      skippedMachineOps: { '~demo': 4 },
+    });
+    expect(b.bundle.overlays['~demo']?.skippedMachineOps).toBe(4);
+    expect(b.version).toBe(a.version);
+    expect(bundleVersion(b.bundle)).toBe(bundleVersion(a.bundle));
   });
 
   it('ignores built: two bundles that differ only in built hash the same', () => {

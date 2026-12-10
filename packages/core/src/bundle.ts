@@ -10,8 +10,9 @@
  *   `tail` (per op file, the `\n`-terminated lines past the watermark) and `skippedMachineOps`
  *   (the fold this bundle follows: its count of machine-made ops skipped on set fields, DESIGN
  *   §13.3; 0 when the build is handed none);
- * - `version`: `sha256-<hex>` of the canonical JSON of `{format, schema, files, overlays}`, so the
- *   same data gives the same version whatever `built` is.
+ * - `version`: `sha256-<hex>` of the canonical JSON of `{format, schema, files, overlays}` (each
+ *   overlay without `skippedMachineOps`), so the same data gives the same version whatever `built`
+ *   and the skip count are.
  */
 import { OP_FILE_RE, foldedThrough } from './fold.js';
 import type { QuarantineFile, WatermarkFile } from './fold.js';
@@ -49,7 +50,9 @@ export interface BundleOverlay {
   tail: Record<string, BundleTail>;
   /**
    * The count of machine-made ops on set fields the fold this bundle follows skipped (DESIGN
-   * §13.3; design:D128): per fold, not cumulative. Absent in a bundle built before C15 (read as 0).
+   * §13.3; design:D128): per fold, not cumulative; it means the skips of the fold that built this
+   * bundle, so a re-run fold that skips nothing new keeps the pushed one (it is left out of the
+   * version). Absent in a bundle built before C15 (read as 0).
    */
   skippedMachineOps: number;
 }
@@ -168,10 +171,22 @@ function canonical(value: unknown): string {
 /**
  * A bundle's `version`: `sha256-<hex>` of the canonical JSON of `{format, schema, files,
  * overlays}` (C10-02). A reader computes it again to check a fetched bundle (C11-04); any other
- * member it is handed (`version`, `built`) is left out.
+ * member it is handed (`version`, `built`) is left out, and so is each overlay's
+ * `skippedMachineOps` (C15): a re-run fold skips nothing new and counts 0, and must still build
+ * the same version, so fold-push exits nothing-to-fold and the pushed bundle keeps its count.
  */
 export function bundleVersion(b: Pick<Bundle, 'format' | 'schema' | 'files' | 'overlays'>): string {
-  const { format, schema, files, overlays } = b;
+  const { format, schema, files } = b;
+  const overlays: Record<string, unknown> = {};
+  for (const [name, overlay] of Object.entries(b.overlays as Record<string, unknown>)) {
+    if (isObject(overlay)) {
+      overlays[name] = Object.fromEntries(
+        Object.entries(overlay).filter(([key]) => key !== 'skippedMachineOps'),
+      );
+    } else {
+      overlays[name] = overlay;
+    }
+  }
   return `sha256-${sha256Hex(canonical({ format, schema, files, overlays }))}`;
 }
 

@@ -138,9 +138,12 @@ export type {
 } from './settings.js';
 export {
   PAT_PAYLOAD_PREFIX,
+  PAT_TOKEN_MAX_LENGTH,
+  PAT_TOKEN_RULE,
   decodePatPayload,
   encodePatPayload,
   isPatExpiryDate,
+  isPatToken,
 } from './pat-payload.js';
 export type { PatPayload, PatPayloadDecoded } from './pat-payload.js';
 export { checkTokenUse, generateTokensCss, tokenDeclarations } from './tokens.js';

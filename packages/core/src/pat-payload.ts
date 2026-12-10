@@ -1,8 +1,8 @@
 /**
  * The PAT QR payload (plan v0.1 C15; DESIGN §11.4 "PAT handoff"; design:D109): `trippat1:` + raw
  * JSON `{v: 1, token, expires}`, `expires` the token's expiry date (`YYYY-MM-DD`) or `null`. Pure,
- * so the CLI's encoder and the app's pairing screen share it (travel-app:P24). A refusal's reason
- * never carries the token.
+ * so the CLI's encoder and the app's pairing screen share it (travel-app:P24). A token is 1-255
+ * visible ASCII characters (SEC-1). A refusal's reason never carries the token.
  */
 
 /** The payload's prefix; its digit is the payload version. */
@@ -31,6 +31,21 @@ export function encodePatPayload(input: { token: string; expires: string | null 
   return `${PAT_PAYLOAD_PREFIX}${JSON.stringify(body)}`;
 }
 
+/** The longest token the payload carries. */
+export const PAT_TOKEN_MAX_LENGTH = 255;
+
+/**
+ * Whether `token` can be a PAT: 1-255 visible ASCII characters (0x21-0x7e), so no whitespace,
+ * line break or control character reaches an `Authorization` header (SEC-1). The CLI checks
+ * stdin with it; the decoder refuses a payload whose token fails it.
+ */
+export function isPatToken(token: string): boolean {
+  return token.length <= PAT_TOKEN_MAX_LENGTH && /^[\x21-\x7e]+$/.test(token);
+}
+
+/** Why a token fails {@link isPatToken}; never the token itself. */
+export const PAT_TOKEN_RULE = `the token must be 1-${String(PAT_TOKEN_MAX_LENGTH)} visible ASCII characters, with no whitespace`;
+
 const refuse = (reason: string): PatPayloadDecoded => ({ ok: false, reason });
 
 /** Reads a scanned or pasted payload; refuses anything but an exact v1 payload. */
@@ -53,6 +68,7 @@ export function decodePatPayload(text: string): PatPayloadDecoded {
   if (typeof token !== 'string' || token.length === 0) {
     return refuse('the payload has no token string');
   }
+  if (!isPatToken(token)) return refuse(PAT_TOKEN_RULE);
   if (!Object.hasOwn(doc, 'expires')) return refuse('the payload has no expires field');
   const expires = doc['expires'];
   if (expires !== null && (typeof expires !== 'string' || !isPatExpiryDate(expires))) {

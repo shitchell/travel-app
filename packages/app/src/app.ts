@@ -26,7 +26,7 @@ import type { Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
 import type { TripRow } from './host/types.js';
 import { DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
-import { PAIR_HASH, pairingVNode } from './pairing.js';
+import { PAIR_HASH, isFramed, pairingVNode } from './pairing.js';
 import type { PairingHooks } from './pairing.js';
 import { FLUSHED_MESSAGE, SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
 import { background, storage } from './platform.js';
@@ -36,8 +36,15 @@ import { ratingFiles, tripPage } from './trip-data.js';
 import { deviceZone, loadFiles, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
 
-/** Renders the shell's first text into `root`, before IndexedDB is read. */
-export function mountApp(root: HTMLElement): void {
+/**
+ * Renders the shell's first text into `root`, before IndexedDB is read; nothing on a framed
+ * pairing route, which renders nothing of its own (design:D88; SEC-3).
+ */
+export function mountApp(
+  root: HTMLElement,
+  win: Window | undefined = typeof window === 'undefined' ? undefined : window,
+): void {
+  if (win !== undefined && win.location.hash === PAIR_HASH && isFramed(win)) return;
   root.textContent = 'Trip';
 }
 
@@ -298,7 +305,9 @@ export function startShell(root: HTMLElement): Shell {
         },
         onExport,
         authFailed: current.authFailed,
-        ...(diagnostics === undefined ? {} : { diagnostics: diagnosticsRows(diagnostics) }),
+        ...(diagnostics === undefined
+          ? {}
+          : { diagnostics: diagnosticsRows(diagnostics, Date.now()) }),
       }),
       root,
     );

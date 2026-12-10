@@ -8,13 +8,13 @@
  * - textboxes "Data repo" (`owner/repo`) and "Bundle branch", empty before C16's `config.json`;
  * - the token by scan: button "Scan QR code" opens the camera (`BarcodeDetector` where present,
  *   jsQR otherwise; headless Chromium has none, so the fake camera runs jsQR), or by paste:
- *   textbox "Token payload" + button "Use pasted token"; an accepted payload shows the text
- *   "Token ready"; a refused one shows an `alert` and stores nothing;
+ *   textbox "Token payload" (masked, `type=password`) + button "Use pasted token"; an accepted
+ *   payload shows the text "Token ready"; a refused one shows an `alert` and stores nothing;
  * - button "Connect" makes the first fetch, then one button per `users` record (named by the
  *   record's `name`) picks the current user, after which the start route's trip list renders;
  * - what pairing stores is the source the shell reads, `__trip.source.get()` (R4-07): `owner`,
  *   `repo`, `bundleBranch` as entered, `user` as picked, and `branch` (where ops go) the repo's
- *   default branch, never the bundle branch (R6-01; the mock's default is `main`).
+ *   default branch, never the bundle branch (R6-01; the mock's default here is `trunk`).
  *
  * No test here calls `__trip.source.set` or `injectToken`: the screen does the pairing.
  *
@@ -51,8 +51,11 @@ const SCAN_TOKEN = 'not-a-real-token-c15-scan';
 const PASTE_TOKEN = 'not-a-real-token-c15-paste';
 const BAD_TOKEN = 'not-a-real-token-c15-refused';
 const BUNDLE_BRANCH = 'bundle';
-/** The repo's default branch on the mock, where ops go (R6-01). */
-const OPS_BRANCH = 'main';
+/**
+ * The repo's default branch on the mock, where ops go (R6-01): not `main`, so only a read of the
+ * repo's real default branch puts ops there (the app falls back to `main` when it can't read one).
+ */
+const OPS_BRANCH = 'trunk';
 /** A second user, so the pick is a real choice. */
 const OTHER_USER = '~sample';
 const OTHER_NAME = 'Sample';
@@ -76,7 +79,7 @@ const started = (): AppServer => {
 };
 
 test.beforeAll(async () => {
-  app = await startApp({ bundle: false });
+  app = await startApp({ bundle: false, defaultBranch: OPS_BRANCH });
   // Two users in `users`, so the screen offers a choice (DESIGN §10.1 "Chosen at pairing").
   await app.mock.seed(
     'main',
@@ -234,6 +237,29 @@ test.describe('pairing screen (page level)', () => {
       await expect(s.page.getByRole('heading', HEADING)).toBeVisible();
       await expect(s.page.getByRole('textbox', { name: 'Data repo' })).toHaveValue('');
       await expect(s.page.getByRole('textbox', { name: 'Bundle branch' })).toHaveValue('');
+    } finally {
+      await s.close();
+    }
+  });
+
+  test('the token payload field is masked, and a payload pasted but not used is cleared when the route is left (SEC-2)', async ({
+    browser,
+  }) => {
+    const s = await openPairing(browser, started());
+    try {
+      const page = s.page;
+      const box = page.getByRole('textbox', { name: 'Token payload' });
+      await expect(box).toHaveAttribute('type', 'password');
+      await box.fill(encodePatPayload({ token: PASTE_TOKEN, expires: null }));
+      await page.evaluate(() => {
+        location.hash = '#/';
+      });
+      await expect(page.getByRole('heading', HEADING)).toHaveCount(0);
+      await page.evaluate(() => {
+        location.hash = '#/pair';
+      });
+      await expect(page.getByRole('heading', HEADING)).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Token payload' })).toHaveValue('');
     } finally {
       await s.close();
     }

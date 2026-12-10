@@ -49,12 +49,13 @@ export function isFramed(win: Window = window): boolean {
   }
 }
 
-/** `owner/repo` split, or null when it isn't one. */
+/** `owner/repo` split, or null when it isn't one (a segment made only of dots is refused). */
 export function parseRepo(text: string): { owner: string; repo: string } | null {
   const m = /^\s*([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\s*$/.exec(text);
   if (m === null) return null;
   const [, owner, repo] = m;
   if (owner === undefined || repo === undefined) return null;
+  if (/^\.+$/.test(owner) || /^\.+$/.test(repo)) return null;
   return { owner, repo };
 }
 
@@ -112,6 +113,21 @@ export async function connect(input: {
   if (users.length === 0) return { ok: false, message: 'The data has no users to pick from.' };
   const branch = await fetchDefaultBranch(draft, input.token);
   return { ok: true, src: { ...draft, branch }, users };
+}
+
+/**
+ * {@link connect}, refused with a plain message if it throws (SEC-1): the error's own text can
+ * quote a request header, so neither it nor the token reaches the screen.
+ */
+export async function connectSafely(
+  input: { repo: string; bundleBranch: string; token: string },
+  run: typeof connect = connect,
+): Promise<ConnectResult> {
+  try {
+    return await run(input);
+  } catch {
+    return { ok: false, message: 'The first fetch failed. Try again.' };
+  }
 }
 
 interface Detected {
@@ -249,6 +265,17 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     };
   }, [scanning]);
 
+  // SEC-2: leaving the route clears a payload pasted but not used.
+  useEffect(() => {
+    const onHash = (): void => {
+      if (location.hash !== PAIR_HASH) setPasted('');
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+    };
+  }, []);
+
   const onConnect = async (): Promise<void> => {
     if (pat === null) {
       setAlert('Scan or paste a token first.');
@@ -257,7 +284,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     setBusy(true);
     setAlert(null);
     try {
-      const res = await connect({ repo, bundleBranch, token: pat.token });
+      const res = await connectSafely({ repo, bundleBranch, token: pat.token });
       if (!res.ok) {
         setAlert(res.message);
         return;
@@ -320,7 +347,8 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
           playsInline: true,
         })
       : null,
-    field('pair-token', 'Token payload', pasted, setPasted),
+    // SEC-2: masked, as it holds the token.
+    field('pair-token', 'Token payload', pasted, setPasted, { type: 'password' }),
     h(
       'p',
       null,

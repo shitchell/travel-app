@@ -19,6 +19,11 @@ export interface GitHubMockOptions {
   apiBase?: string;
   /** The branches that exist; default `['main', 'bundle']`. A read of `?ref=` names one. */
   branches?: readonly string[];
+  /**
+   * The repo's default branch: the metadata route's `default_branch`, and the branch a read with
+   * no `?ref=` or a PUT with no `branch` uses. Default `main`; it is added to `branches` if absent.
+   */
+  defaultBranch?: string;
 }
 
 /** A file as the mock holds it. */
@@ -142,7 +147,9 @@ function matchesEtag(ifNoneMatch: string | null, etag: string): boolean {
 
 export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
   const apiBase = (options.apiBase ?? DEFAULT_API_BASE).replace(/\/$/, '');
-  const knownBranches = options.branches ?? fx.refs.branches;
+  const defaultBranch = options.defaultBranch ?? DEFAULT_BRANCH;
+  const listed: readonly string[] = options.branches ?? fx.refs.branches;
+  const knownBranches = listed.includes(defaultBranch) ? listed : [...listed, defaultBranch];
   const route = `${apiBase}/repos/${options.owner}/${options.repo}/contents/*`;
   const prefix = `${new URL(apiBase).pathname.replace(/\/$/, '')}/repos/${options.owner}/${options.repo}/contents/`;
 
@@ -223,7 +230,7 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
 
     http.get(route, ({ request }) => {
       const path = pathOf(request);
-      const ref = new URL(request.url).searchParams.get('ref') ?? DEFAULT_BRANCH;
+      const ref = new URL(request.url).searchParams.get('ref') ?? defaultBranch;
       const file = branchOf(ref, false)?.files.get(path);
       if (file === undefined) return notFound();
 
@@ -260,14 +267,14 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
     }),
 
     // The repo's metadata, as far as pairing reads it: `default_branch` (residue R6-01; not
-    // transcribed, the mock's own default branch).
+    // transcribed, the mock's own default branch, `options.defaultBranch`).
     http.get(`${apiBase}/repos/${options.owner}/${options.repo}`, () =>
       HttpResponse.json(
         {
           name: options.repo,
           full_name: `${options.owner}/${options.repo}`,
           private: true,
-          default_branch: DEFAULT_BRANCH,
+          default_branch: defaultBranch,
         },
         { status: 200, headers: corsHeaders() },
       ),
@@ -284,7 +291,7 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
       return errorResponse(fx.contentMissing422.status, fx.contentMissing422.message);
     }
     const sha = typeof body['sha'] === 'string' ? body['sha'] : undefined;
-    const name = typeof body['branch'] === 'string' ? body['branch'] : DEFAULT_BRANCH;
+    const name = typeof body['branch'] === 'string' ? body['branch'] : defaultBranch;
     const branch = branchOf(name, false);
     if (branch === undefined) return notFound();
     const current = branch.files.get(path);

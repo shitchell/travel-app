@@ -8,7 +8,8 @@
 #   Unsynced ops         <n>        (undelivered outbox ops)
 #   Quarantined ops      <n>        (delivered ops the bundle lists as quarantined)
 #   Last sync            <ISO instant of the last successful flush> | Never
-#   Token expires        <YYYY-MM-DD> | No expiry; "<date> (expires soon)" from 14 days before
+#   Token expires        <YYYY-MM-DD> | No expiry; "<date> (expires soon)" from 14 days before,
+#                        "<date> (expired)" once the date has passed
 #   Dropped messages     0 (no live transport is configured)              (residue R4-12)
 #   Skipped machine ops  <n>        (the bundle's count of skipped machine-made ops, §13.3)
 # Face B `state.diagnostics()` returns the same fields: {persisted, unsynced, quarantined,

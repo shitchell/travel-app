@@ -8,7 +8,12 @@
  * UTC 14 days before it, and stays once the date has passed.
  */
 import { describe, expect, it } from 'vitest';
-import { EXPIRY_WARNING_DAYS, diagnosticsOf, expiryWarning } from './diagnostics.js';
+import {
+  EXPIRY_WARNING_DAYS,
+  diagnosticsOf,
+  diagnosticsRows,
+  expiryWarning,
+} from './diagnostics.js';
 
 const at = (iso: string): number => Date.parse(iso);
 
@@ -157,5 +162,31 @@ describe('diagnosticsOf: the seven fields', () => {
       skippedMachineOps: 1,
       authFailed: true,
     });
+  });
+});
+
+describe('diagnosticsRows: the token expires row', () => {
+  const row = (tokenExpires: string | null, now: string): string | undefined => {
+    const nowMs = at(now);
+    const rows = diagnosticsRows(diagnosticsOf({ ...BASE, tokenExpires, nowMs }), nowMs);
+    return rows.find(([label]) => label === 'Token expires')?.[1];
+  };
+
+  it('no expiry: "No expiry"', () => {
+    expect(row(null, '2026-06-01T09:00:00.000Z')).toBe('No expiry');
+  });
+
+  it('more than 14 days out: the date alone', () => {
+    expect(row('2026-06-30', '2026-06-01T09:00:00.000Z')).toBe('2026-06-30');
+  });
+
+  it('within 14 days, up to the end of the expiry date: "(expires soon)"', () => {
+    expect(row('2026-06-30', '2026-06-16T00:00:00.000Z')).toBe('2026-06-30 (expires soon)');
+    expect(row('2026-06-30', '2026-06-30T23:59:59.999Z')).toBe('2026-06-30 (expires soon)');
+  });
+
+  it('once the expiry date has passed: "(expired)", not "(expires soon)"', () => {
+    expect(row('2026-06-30', '2026-07-01T00:00:00.000Z')).toBe('2026-06-30 (expired)');
+    expect(row('2026-06-30', '2027-01-01T00:00:00.000Z')).toBe('2026-06-30 (expired)');
   });
 });

@@ -9,7 +9,7 @@
  * never the token. No message carries the token.
  */
 import QRCode from 'qrcode';
-import { encodePatPayload, isPatExpiryDate } from '@trip/core';
+import { PAT_TOKEN_RULE, encodePatPayload, isPatExpiryDate, isPatToken } from '@trip/core';
 import { UsageError } from './options.js';
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -158,6 +158,9 @@ export async function pair(json: boolean, io: PairIo): Promise<PairResult> {
   if (token === '') {
     throw new UsageError('bad-input', 'no PAT on stdin: pipe the token in (trip pair --github)');
   }
+  // SEC-1: refused before any call, so no header carries it; the message never holds it.
+  if (!isPatToken(token))
+    throw new UsageError('bad-input', `the PAT on stdin is refused: ${PAT_TOKEN_RULE}`);
   const out = await askGithub(token, io.fetch);
   if (!out.ok) {
     if (json) {

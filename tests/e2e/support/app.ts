@@ -51,6 +51,7 @@ type ServeApp = (opts: {
   port?: number;
   owner: string;
   repo: string;
+  defaultBranch?: string;
 }) => Promise<ServedApp>;
 
 export interface AppServer extends ServedApp {
@@ -61,7 +62,9 @@ export interface AppServer extends ServedApp {
 }
 
 /** Starts the server and seeds the fixture; with `bundle` (the default) also a first bundle. */
-export async function startApp(opts: { bundle?: boolean } = {}): Promise<AppServer> {
+export async function startApp(
+  opts: { bundle?: boolean; defaultBranch?: string } = {},
+): Promise<AppServer> {
   if (!existsSync(join(TEST_BUILD, 'index.html'))) {
     throw new Error(`the test build is missing: ${TEST_BUILD}/index.html (pnpm run build:test)`);
   }
@@ -69,7 +72,12 @@ export async function startApp(opts: { bundle?: boolean } = {}): Promise<AppServ
   if (typeof serveApp !== 'function') {
     throw new Error('@trip/trip-drive does not export serveApp yet');
   }
-  const served = await serveApp({ dir: TEST_BUILD, owner: OWNER, repo: REPO });
+  const served = await serveApp({
+    dir: TEST_BUILD,
+    owner: OWNER,
+    repo: REPO,
+    ...(opts.defaultBranch === undefined ? {} : { defaultBranch: opts.defaultBranch }),
+  });
   const mainPaths = new Set(await seedFiles(served.mock, 'main', readDataDir()));
   const app: AppServer = {
     url: served.url,
