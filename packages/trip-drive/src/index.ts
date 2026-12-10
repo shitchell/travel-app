@@ -86,7 +86,9 @@ export interface Session {
    * the origin's registration once it has an active worker, and resolves once the worker's push
    * event has completed, so a read after it (`notifications()`) never overlaps the handler's
    * `showNotification` (issue #18). Rejects when the origin has no such registration, or the push
-   * event does not complete successfully within PUSH_EVENT_TIMEOUT_MS.
+   * event does not complete successfully within PUSH_EVENT_TIMEOUT_MS. Calls on one session run
+   * one at a time, in call order: each watches the one push-event log, so two at once would
+   * interfere.
    */
   firePush(payload: string): Promise<void>;
   /**
@@ -241,6 +243,8 @@ class DriveSession implements Session {
   private previous: string | undefined;
   /** Pages with the `beforeinstallprompt` listener installed. */
   private readonly listening = new WeakSet<Page>();
+  /** The session's `firePush` calls, chained so they run one at a time (each watches one log). */
+  private pushes: Promise<void> = Promise.resolve();
 
   constructor(
     readonly context: BrowserContext,
@@ -324,7 +328,13 @@ class DriveSession implements Session {
     );
   }
 
-  async firePush(payload: string): Promise<void> {
+  firePush(payload: string): Promise<void> {
+    const run = this.pushes.then(() => this.pushOnce(payload));
+    this.pushes = run.catch(() => undefined);
+    return run;
+  }
+
+  private async pushOnce(payload: string): Promise<void> {
     await this.withRegistration(async (cdp, origin, registrationId) => {
       // `deliverPushMessage` returns before the event is dispatched. Chromium logs the push event's
       // end to the DevTools background-services log; a `getNotifications()` read before that end
@@ -343,11 +353,11 @@ class DriveSession implements Session {
           ended(e.eventMetadata.find((m) => m.key === 'Status')?.value ?? 'unknown');
         },
       );
-      // Cleared first, so an earlier push's logged end is not replayed as this one's.
-      await cdp.send('BackgroundService.clearEvents', { service });
-      await cdp.send('BackgroundService.setRecording', { shouldRecord: true, service });
-      await cdp.send('BackgroundService.startObserving', { service });
       try {
+        // Cleared first, so an earlier push's logged end is not replayed as this one's.
+        await cdp.send('BackgroundService.clearEvents', { service });
+        await cdp.send('BackgroundService.setRecording', { shouldRecord: true, service });
+        await cdp.send('BackgroundService.startObserving', { service });
         await cdp.send('ServiceWorker.deliverPushMessage', {
           origin,
           registrationId,
@@ -362,8 +372,12 @@ class DriveSession implements Session {
         if (status !== 'Success')
           throw new Error(`the push event for ${origin} completed with status ${status}`);
       } finally {
-        await cdp.send('BackgroundService.setRecording', { shouldRecord: false, service });
-        await cdp.send('BackgroundService.stopObserving', { service });
+        // Best effort, each on its own: a failure here (the target closed) never hides the
+        // primary error, nor skips the other.
+        await cdp
+          .send('BackgroundService.setRecording', { shouldRecord: false, service })
+          .catch(() => undefined);
+        await cdp.send('BackgroundService.stopObserving', { service }).catch(() => undefined);
       }
     });
   }
@@ -485,7 +499,7 @@ class DriveSession implements Session {
       await cdp.send('ServiceWorker.enable');
       const page = this.current;
       const waiting = (): boolean => state.waiting;
-      const watch = (async () => {
+      void (async () => {
         while (waiting()) {
           await new Promise((resolve) => setTimeout(resolve, DELETION_CHECK_MS));
           if (!waiting() || !state.pending) continue;
@@ -510,9 +524,10 @@ class DriveSession implements Session {
             return `${scope} (${statuses.join(', ') || 'no version'})`;
           });
         return `no service worker registration for ${origin} with an active worker (seen: ${seenNow.join(', ') || 'none'})`;
-      }).finally(async () => {
+      }).finally(() => {
+        // Not awaited: an in-flight `getRegistrations()` read (a navigation that never commits)
+        // must not hold the verb past its timeout. The watch ignores what it reads from here.
         state.waiting = false;
-        await watch;
       });
       await act(cdp, origin, registrationId);
     } finally {
