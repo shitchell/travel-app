@@ -3,8 +3,12 @@
  * `firePeriodicSync`) against the two race windows that made `sw-events.spec.ts` flaky on loaded
  * CI runners, each held open on purpose instead of left to load:
  *
- * - the worker is `activating` (its `activate` held open by `?activateHoldMs=`, read by the
- *   fixture's sw.js): a verb fired then must still reach the worker's handler;
+ * - the worker is `activating` (its `activate` held open by `?holdActivate=1`, read by the
+ *   fixture's sw.js, until the spec releases it): a verb fired then must still reach the worker's
+ *   handler;
+ * - the push handler is still running (its `showNotification` held by the payload's `holdMs`):
+ *   `firePush` must not resolve before it ends, so one `notifications()` read right after it lists
+ *   the push's notification;
  * - the worker script's request is held: a verb fired while the registration is mid-install (no
  *   worker version yet) must reach the worker once the script is served and the worker activates,
  *   and must reject if the script is refused (404), as there is then no worker to reach.
@@ -26,8 +30,12 @@ interface SwEvent {
   tag?: string;
 }
 
-/** How long the held worker's `activate` stays open: long enough to fire into, short of the poll. */
-const ACTIVATE_HOLD_MS = 1_500;
+/** How long to wait for the held worker to reach `activating`: covers register, fetch and install. */
+const ACTIVATING_TIMEOUT_MS = 10_000;
+/** How long after firing a verb the held `activate` is released, so the verb lands while held. */
+const RELEASE_AFTER_MS = 500;
+/** How long the push handler holds `showNotification` open. */
+const SHOW_HOLD_MS = 1_000;
 /** How long a served worker script is held before its 200. */
 const SERVED_SCRIPT_HOLD_MS = 1_500;
 /** The longest the refused worker script is held before its 404 (released earlier once the verb settles). */
@@ -53,16 +61,15 @@ function swEvents(page: Page): Promise<SwEvent[]> {
 }
 
 /**
- * Opens the fixture with its worker's `activate` held open, and returns once the registration has
- * an active worker that is still `activating` (the window `navigator.serviceWorker.ready` can
- * resolve in).
+ * Opens the fixture with its worker's `activate` held open until released, and returns once the
+ * registration has an active worker that is still `activating` (the window
+ * `navigator.serviceWorker.ready` can resolve in). The hold has no time limit, so the worker is
+ * caught `activating` however slow the runner.
  */
 async function openActivating(browser: Browser): Promise<SwSession> {
   const origin = new URL(url()).origin;
-  const s = await openSwSession(
-    browser,
-    `${url()}?activateHoldMs=${String(ACTIVATE_HOLD_MS)}`,
-    (c) => c.grantPermissions(['notifications'], { origin }),
+  const s = await openSwSession(browser, `${url()}?holdActivate=1`, (c) =>
+    c.grantPermissions(['notifications'], { origin }),
   );
   await expect
     .poll(
@@ -70,10 +77,25 @@ async function openActivating(browser: Browser): Promise<SwSession> {
         s.page.evaluate(
           async () => (await navigator.serviceWorker.getRegistration())?.active?.state ?? 'none',
         ),
-      { intervals: [10], timeout: ACTIVATE_HOLD_MS },
+      { intervals: [10], timeout: ACTIVATING_TIMEOUT_MS },
     )
     .toBe('activating');
   return s;
+}
+
+/**
+ * Starts `fire` while the worker is held `activating`, releases the hold RELEASE_AFTER_MS later
+ * (a verb waiting on the push event's end can't settle before activation completes), then awaits
+ * the verb.
+ */
+async function fireWhileActivating(s: SwSession, fire: () => Promise<void>): Promise<void> {
+  const fired = fire();
+  fired.catch(() => undefined);
+  await new Promise((resolve) => setTimeout(resolve, RELEASE_AFTER_MS));
+  await s.page.evaluate(() => {
+    (window as unknown as { swReleaseActivate(): void }).swReleaseActivate();
+  });
+  await fired;
 }
 
 test.describe('service-worker event verbs fired while the worker is activating', () => {
@@ -83,7 +105,7 @@ test.describe('service-worker event verbs fired while the worker is activating',
     const s = await openActivating(browser);
     try {
       const payload = JSON.stringify({ title: 'Activating push', body: 'i18', tag: 'i18-push' });
-      await s.firePush(payload);
+      await fireWhileActivating(s, () => s.firePush(payload));
       await expect
         .poll(
           async () =>
@@ -103,7 +125,9 @@ test.describe('service-worker event verbs fired while the worker is activating',
   }) => {
     const s = await openActivating(browser);
     try {
-      await s.firePush(JSON.stringify({ title: 'Activating title', body: 'b', tag: 'i18-n' }));
+      await fireWhileActivating(s, () =>
+        s.firePush(JSON.stringify({ title: 'Activating title', body: 'b', tag: 'i18-n' })),
+      );
       await expect
         .poll(() => s.notifications(), { timeout: 10_000 })
         .toEqual([{ title: 'Activating title', body: 'b', tag: 'i18-n' }]);
@@ -117,7 +141,7 @@ test.describe('service-worker event verbs fired while the worker is activating',
   }) => {
     const s = await openActivating(browser);
     try {
-      await s.firePeriodicSync('i18-refresh');
+      await fireWhileActivating(s, () => s.firePeriodicSync('i18-refresh'));
       await expect
         .poll(
           async () =>
@@ -138,7 +162,8 @@ test.describe('service-worker event verbs fired while the worker is activating',
     const s = await openActivating(browser);
     try {
       // `fireSync` is C11's verb (support/app.ts types it); every SwSession has it.
-      await (s as SwSession & { fireSync(tag: string): Promise<void> }).fireSync('i18-outbox');
+      const sync = s as SwSession & { fireSync(tag: string): Promise<void> };
+      await fireWhileActivating(s, () => sync.fireSync('i18-outbox'));
       await expect
         .poll(
           async () =>
@@ -148,6 +173,28 @@ test.describe('service-worker event verbs fired while the worker is activating',
           { timeout: 10_000 },
         )
         .toEqual([{ type: 'sync', tag: 'i18-outbox' }]);
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+test.describe('firePush while the push handler is still running', () => {
+  test('firePush with showNotification held, then one notifications() read: the notification is listed', async ({
+    browser,
+  }) => {
+    const origin = new URL(url()).origin;
+    const s = await openSwSession(browser, url(), (c) =>
+      c.grantPermissions(['notifications'], { origin }),
+    );
+    try {
+      await s.firePush(
+        JSON.stringify({ title: 'Held title', body: 'b', tag: 'i18-held', holdMs: SHOW_HOLD_MS }),
+      );
+      // One read, no poll: `firePush` resolving means the handler, and its notification, are done.
+      expect(await s.notifications()).toEqual([
+        { title: 'Held title', body: 'b', tag: 'i18-held' },
+      ]);
     } finally {
       await s.close();
     }
