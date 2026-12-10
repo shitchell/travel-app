@@ -191,6 +191,9 @@ function stepperNode(s: Stepper, roleName: string, ctx: WidgetProps['ctx']): Com
   };
   const at = s.value ?? s.min;
   return h('span', { role: 'group', 'aria-label': capital(what), class: 'stepper' }, [
+    ' ',
+    h('span', { 'aria-hidden': 'true' }, s.abbr),
+    ' ',
     h(
       'button',
       {
@@ -203,11 +206,13 @@ function stepperNode(s: Stepper, roleName: string, ctx: WidgetProps['ctx']): Com
       },
       '−',
     ),
+    ' ',
     h(
       'span',
       { class: 'stepper-value' },
       `${s.value === undefined ? '–' : String(s.value)}/${String(s.max)}`,
     ),
+    ' ',
     h(
       'button',
       {

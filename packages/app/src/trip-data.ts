@@ -24,6 +24,8 @@ export interface TripTask {
 /** One rating stepper on a loadout row (GAP-B6, GAP-B7). */
 export interface Stepper {
   dimension: string;
+  /** The dimension's short label (its `abbr`, else its id). */
+  abbr: string;
   min: number;
   max: number;
   /** The rating's `v`, or undefined when unrated. */
@@ -59,17 +61,20 @@ export function ratingFiles(files: Obj, user: string): Record<string, unknown> {
 }
 
 /** The gear dimensions `user` declares, with their scales, in file order. */
-function gearDimensions(files: Obj, user: string): { id: string; min: number; max: number }[] {
+type Dimension = { id: string; abbr: string; min: number; max: number };
+
+function gearDimensions(files: Obj, user: string): Dimension[] {
   const doc = files[`${user}/ratings/dimensions.json`];
   if (!isObj(doc)) return [];
-  const out: { id: string; min: number; max: number }[] = [];
+  const out: Dimension[] = [];
   for (const [id, d] of Object.entries(doc)) {
     if (id === '$schema' || !isObj(d) || d['subject'] !== 'gear') continue;
     const scale = d['scale'];
     if (!Array.isArray(scale) || typeof scale[0] !== 'number' || typeof scale[1] !== 'number') {
       continue;
     }
-    out.push({ id, min: scale[0], max: scale[1] });
+    const abbr = typeof d['abbr'] === 'string' && d['abbr'] !== '' ? d['abbr'] : id;
+    out.push({ id, abbr, min: scale[0], max: scale[1] });
   }
   return out;
 }
@@ -126,6 +131,7 @@ export function tripPage(input: {
         const v = child(leaf, 'v');
         return {
           dimension: d.id,
+          abbr: d.abbr,
           min: d.min,
           max: d.max,
           value: typeof v === 'number' ? v : undefined,
