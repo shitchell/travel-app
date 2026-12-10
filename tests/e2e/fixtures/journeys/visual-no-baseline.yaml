@@ -1,0 +1,6 @@
+# A checkpoint with no baseline under tests/e2e/visual/ (C13): the report says so (diffPixels null)
+# and writes this run's screenshot under test-results/visual/ for review; the journey still passes.
+journey: visual no baseline
+page: ok.html
+steps:
+  - checkpoint: ok

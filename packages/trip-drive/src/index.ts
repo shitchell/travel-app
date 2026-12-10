@@ -61,6 +61,12 @@ export interface Session {
   readonly page: Page;
   /** The accessibility tree: whole on the first call, then a diff against the previous one. */
   screen(): Promise<string>;
+  /**
+   * A PNG of the viewport in colour scheme `scheme` (default light), with animations disabled and
+   * the caret hidden; the page is put back in the light scheme afterwards (BUILD 5.3: `screenshot`
+   * shows themes and densities; v0.1 has one density).
+   */
+  screenshot(opts?: { scheme?: 'light' | 'dark' }): Promise<Buffer>;
   offline(): Promise<void>;
   online(): Promise<void>;
   /** Stops the service worker, closes every page, and opens a new one at the same URL. */
@@ -107,6 +113,14 @@ export interface Session {
 }
 
 export { serveApp } from './serve-app.js';
+export {
+  FONTCONFIG_FILE,
+  VISUAL_ARGS,
+  compareCheckpoint,
+  diffPixels,
+  visualEnv,
+  type VisualResult,
+} from './visual.js';
 export type { ServeAppOptions, ServedApp } from './serve-app.js';
 
 /** How long a verb waits for its target by default (ms). */
@@ -199,6 +213,15 @@ class DriveSession implements Session {
     const previous = this.previous;
     this.previous = tree;
     return previous === undefined ? tree : diffScreens(previous, tree);
+  }
+
+  async screenshot(opts: { scheme?: 'light' | 'dark' } = {}): Promise<Buffer> {
+    try {
+      await this.current.emulateMedia({ colorScheme: opts.scheme ?? 'light' });
+      return await this.current.screenshot({ animations: 'disabled', caret: 'hide' });
+    } finally {
+      await this.current.emulateMedia({ colorScheme: 'light' });
+    }
   }
 
   async offline(): Promise<void> {

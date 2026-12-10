@@ -34,6 +34,8 @@ photon.komoot.io
 climate-api.open-meteo.com
 registry.npmjs.org
 json-schema.org
+# The upstream of the font the journeys render in, named in its licence file (C13)
+dejavu-fonts.github.io
 
 # A public npm maintainer's address in glob 11's deprecation notice, which pnpm copies into
 # pnpm-lock.yaml (glob comes in through workbox-build, under vite-plugin-pwa, C11)
