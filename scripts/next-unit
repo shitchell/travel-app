@@ -18,8 +18,13 @@
 # starts an L0 at once) -> run the L0 -> check the run (exit code, result, system/init, the
 # guards' canary, permission denials, STATE.md's `stop:`, no progress).
 #
+# The L0 runs with --permission-mode bypassPermissions (build:D21): the guard hooks (PreToolUse,
+# which fire in every permission mode) are the safety net, so an allow-list miss no longer costs a
+# refused tool call; before D21, acceptEdits plus the allow list refused ~150 harmless commands.
+#
 # Permission denials: a guard denial (its tool result carries `[guard:<name>]`) stops the loop
-# only when the same one comes twice in a row, or when the canary's is missing. A plain refusal
+# when the canary's is missing, or when the same one comes twice in a row in a run that made no
+# progress (build:D21; one that made progress goes on, with a summary line). A plain refusal
 # (no allow rule matched; the command never ran) no longer stops a run that made progress: it is
 # appended to .ai/driver-denials.md (gitignored; one dated section per run) with one summary
 # line, and the loop goes on. In a run that made no progress it stops at once. This deviates
@@ -164,6 +169,7 @@ pid_dirs=()    # the git common dirs this driver wrote driver-pid in (the nudge)
 listen_dirs=() # the git common dirs the current approval poll listens to
 last_summary='(no L0 run yet)'
 plain='[]' # the last run's plain refusals (check_run), as JSON
+repeated='' # the last run's repeated guard denial (check_run), or empty
 
 kill_tree() {
     local c
@@ -458,15 +464,19 @@ check_run() {
     fi
 
     verdict=$(jq -r '
+        if (any(.[]; .guard == "git:canary")) | not then
+            "no [guard:git:canary] denial: the guards are not proven"
+          else "" end' <<<"$denials") || finish 1 "couldn't read the run's denials (jq failed)" "See $log."
+    [[ -z $verdict ]] || finish 1 "L0 run: $verdict" "See $log."
+    # A repeated guard denial stops only a run that made no progress (step 5, build:D21): run 10
+    # retried a denied Write, fixed it and merged green, and was stopped anyway.
+    repeated=$(jq -r '
         . as $d
         | ($d | map(select(.guard != null and .guard != "git:canary"))) as $g
         | ([range(1; $g | length) | select($g[.].guard == $g[. - 1].guard and $g[.].tool_input == $g[. - 1].tool_input) | $g[.]]) as $rep
         | if ($rep | length) > 0 then
             "the same guard denial twice in a row: " + ($rep[0] | "[guard:\(.guard)] \(.tool_input | tostring | .[0:200])")
-          elif ($d | any(.guard == "git:canary")) | not then
-            "no [guard:git:canary] denial: the guards are not proven"
           else "" end' <<<"$denials") || finish 1 "couldn't read the run's denials (jq failed)" "See $log."
-    [[ -z $verdict ]] || finish 1 "L0 run: $verdict" "See $log."
 
     # Plain refusals don't stop here: step 5 decides once it knows whether the run made progress.
     plain=$(jq -c "$jq_display"'[.[] | select(.guard == null) | {tool: .tool_name, input: (.tool_input | display), text}]' \
@@ -577,7 +587,7 @@ fi
 advertise "$common"
 
 mkdir -p "$logdir"
-L0_CMD=(claude -p "/next-unit" --permission-mode acceptEdits --permission-prompts none
+L0_CMD=(claude -p "/next-unit" --permission-mode bypassPermissions
     --max-turns 300 --output-format stream-json --verbose)
 no_progress=0
 run_n=0
@@ -668,6 +678,10 @@ while :; do
             "$(if $logged; then echo "Its plain refusals are in $denials_log; see $log."
                else echo "Couldn't write $denials_log; its plain refusals are in the run log $log."; fi)"
         say "L0 run $run_n: $k plain permission refusal(s), logged to .ai/driver-denials.md"
+    fi
+    if [[ -n $repeated ]]; then
+        $np && finish 1 "L0 run: $repeated, in a run that made no progress" "See $log."
+        say "L0 run $run_n: $repeated; the run made progress, so the loop goes on"
     fi
     if $np; then
         no_progress=$((no_progress + 1))
