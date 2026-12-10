@@ -17,6 +17,18 @@ export const packageName = '@trip/trip-drive';
 /** What `screen()` prints when nothing changed since the previous step. */
 export const NO_CHANGE = '(no change)';
 
+/**
+ * The environment `trip-drive` launches Chromium with: the host's D-Bus session bus cut off.
+ * Otherwise Linux Chromium hands notifications to the desktop's notification server
+ * (`org.freedesktop.Notifications`), which then owns their lifetime: when it closes one, Chromium
+ * drops it from `registration.getNotifications()`, so `notifications()` depends on the desktop
+ * (and spams it). Without the bus, Chromium keeps them itself, as on CI.
+ */
+export const BROWSER_ENV: Record<string, string | undefined> = {
+  ...process.env,
+  DBUS_SESSION_BUS_ADDRESS: 'disabled:',
+};
+
 export interface OpenSessionOptions {
   browser: Browser;
   /** The page to open, or the base a `path` is resolved against. */

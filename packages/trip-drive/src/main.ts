@@ -10,7 +10,7 @@
  *                                     stdout; exit 0 when it passed, 1 when it failed
  */
 import { chromium } from '@playwright/test';
-import { openSession } from './index.js';
+import { BROWSER_ENV, openSession } from './index.js';
 import { formatReport, runJourney } from './journey.js';
 import { serveBlank } from './serve.js';
 
@@ -29,7 +29,7 @@ function option(args: string[], name: string): string | undefined {
 async function screen(args: string[]): Promise<number> {
   const url = option(args, '--url');
   const server = url === undefined ? await serveBlank() : undefined;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ env: BROWSER_ENV });
   try {
     const session = await openSession({ browser, baseURL: url ?? server?.url ?? '' });
     process.stdout.write(`${await session.screen()}\n`);

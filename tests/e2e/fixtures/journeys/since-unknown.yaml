@@ -1,0 +1,9 @@
+# `since` must name an earlier mark: checked before any step runs.
+journey: since unknown
+app: demo
+steps:
+  - pair
+  - expect:
+      served: 0
+      since: nowhere
+  - mark: nowhere

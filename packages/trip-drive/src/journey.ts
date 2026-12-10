@@ -15,7 +15,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { chromium, devices, type Browser, type Page } from '@playwright/test';
 import { parse } from 'yaml';
 import { appReady, pairApp, startDemoApp, type DemoApp } from './demo-app.js';
-import { attachSession, openSession, type Direction, type Session } from './index.js';
+import { BROWSER_ENV, attachSession, openSession, type Direction, type Session } from './index.js';
 import { serveDir, type BlankServer } from './serve.js';
 import { checkTarget, describeTarget, type Target } from './target.js';
 
@@ -57,11 +57,19 @@ export interface JourneyOptions {
   root?: string;
 }
 
+/** How an `expect bridge` compares: deep equal, deep not-equal, or deep subset. */
+type BridgeMode = 'equals' | 'not-equals' | 'match';
+const BRIDGE_MODES: BridgeMode[] = ['equals', 'not-equals', 'match'];
+
 type Expectation =
   | { kind: 'visible'; target: Target }
   | { kind: 'screen'; text: string }
-  | { kind: 'bridge'; path: string; args: unknown[]; equals?: unknown; match?: unknown }
-  | { kind: 'puts'; count: number };
+  | { kind: 'bridge'; path: string; args: unknown[]; mode: BridgeMode; value: unknown }
+  | { kind: 'puts' | 'served'; count: number; since?: string }
+  | { kind: 'controlled'; value: boolean }
+  | { kind: 'sync-tags'; tags: string[] };
+
+const EXPECT_KINDS = ['visible', 'screen', 'bridge', 'puts', 'served', 'controlled', 'sync-tags'];
 
 type Step =
   | { kind: 'tap' | 'scroll-to' | 'long-press'; target: Target }
@@ -84,6 +92,7 @@ type Step =
   | { kind: 'fire-sync'; tag: string }
   | { kind: 'call'; path: string; args: unknown[]; save?: string }
   | { kind: 'expect'; expect: Expectation; within: number }
+  | { kind: 'mark'; name: string }
   | { kind: 'checkpoint'; name: string };
 
 interface Parsed {
@@ -105,7 +114,7 @@ const BARE = new Set([
   'fold',
   'fire-sync',
 ]);
-const APP_ONLY = new Set(['pair', 'fold']);
+const APP_ONLY = new Set(['pair', 'fold', 'mark']);
 const DIRECTIONS = new Set(['left', 'right', 'up', 'down']);
 /** How often an `expect` with `within` is retried (ms). */
 const RETRY_MS = 250;
@@ -162,10 +171,10 @@ function parseExpect(arg: unknown): { expect: Expectation; within: number } {
   if (!isRecord(arg)) throw new Error('expect: needs a map');
   const within = arg['within'] ?? 0;
   if (typeof within !== 'number' || within < 0) throw new Error('expect: within is a number (ms)');
-  const kinds = ['visible', 'screen', 'bridge', 'puts'].filter((k) => k in arg);
+  const kinds = EXPECT_KINDS.filter((k) => k in arg);
   const kind = kinds[0];
   if (kinds.length !== 1 || kind === undefined) {
-    throw new Error('expect: needs exactly one of visible, screen, bridge, puts');
+    throw new Error(`expect: needs exactly one of ${EXPECT_KINDS.join(', ')}`);
   }
   if (kind === 'visible') {
     onlyKeys(arg, ['visible', 'within'], 'expect visible');
@@ -177,26 +186,44 @@ function parseExpect(arg: unknown): { expect: Expectation; within: number } {
     if (typeof text !== 'string' || text === '') throw new Error('expect screen: needs text');
     return { expect: { kind, text }, within };
   }
-  if (kind === 'puts') {
-    onlyKeys(arg, ['puts', 'within'], 'expect puts');
-    const count = arg['puts'];
+  if (kind === 'puts' || kind === 'served') {
+    onlyKeys(arg, [kind, 'since', 'within'], `expect ${kind}`);
+    const count = arg[kind];
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) {
-      throw new Error('expect puts: needs a count');
+      throw new Error(`expect ${kind}: needs a count`);
     }
-    return { expect: { kind, count }, within };
+    const since = arg['since'];
+    if (since === undefined) return { expect: { kind, count }, within };
+    if (typeof since !== 'string' || since === '') {
+      throw new Error(`expect ${kind}: since is a mark's name`);
+    }
+    return { expect: { kind, count, since }, within };
   }
-  onlyKeys(arg, ['bridge', 'args', 'equals', 'match', 'within'], 'expect bridge');
+  if (kind === 'controlled') {
+    onlyKeys(arg, ['controlled', 'within'], 'expect controlled');
+    const value = arg['controlled'];
+    if (typeof value !== 'boolean') throw new Error('expect controlled: is true or false');
+    return { expect: { kind, value }, within };
+  }
+  if (kind === 'sync-tags') {
+    onlyKeys(arg, ['sync-tags', 'within'], 'expect sync-tags');
+    const tags = arg['sync-tags'];
+    if (!Array.isArray(tags) || !tags.every((t) => typeof t === 'string')) {
+      throw new Error('expect sync-tags: needs a list of tags');
+    }
+    return { expect: { kind, tags }, within };
+  }
+  onlyKeys(arg, ['bridge', 'args', ...BRIDGE_MODES, 'within'], 'expect bridge');
   const path = arg['bridge'];
   if (typeof path !== 'string' || path === '') throw new Error('expect bridge: needs a path');
   const args = arg['args'] ?? [];
   if (!Array.isArray(args)) throw new Error('expect bridge: args is a list');
-  if ('equals' in arg === 'match' in arg) {
-    throw new Error('expect bridge: needs exactly one of equals, match');
+  const modes = BRIDGE_MODES.filter((m) => m in arg);
+  const mode = modes[0];
+  if (modes.length !== 1 || mode === undefined) {
+    throw new Error(`expect bridge: needs exactly one of ${BRIDGE_MODES.join(', ')}`);
   }
-  const out: Expectation = { kind: 'bridge', path, args };
-  if ('equals' in arg) out.equals = arg['equals'];
-  else out.match = arg['match'];
-  return { expect: out, within };
+  return { expect: { kind: 'bridge', path, args, mode, value: arg[mode] }, within };
 }
 
 /** Parses one raw step; throws naming what is wrong. `app`: the journey has `app: demo`. */
@@ -273,7 +300,8 @@ export function parseStep(raw: unknown, app: boolean): Parsed {
       case 'expect':
         return { kind, ...parseExpect(arg) };
       case 'checkpoint':
-        if (typeof arg !== 'string' || arg === '') throw new Error('checkpoint: needs a name');
+      case 'mark':
+        if (typeof arg !== 'string' || arg === '') throw new Error(`${kind}: needs a name`);
         return { kind, name: arg };
       default:
         throw new Error(`unknown step kind ${JSON.stringify(kind)}`);
@@ -337,13 +365,19 @@ const sleep = (ms: number): Promise<void> =>
 class Runner {
   readonly checkpoints: CheckpointResult[] = [];
   private readonly vars = new Map<string, unknown>();
-  private readonly putsAtStart: number;
+  /** The demo server's counts at each `mark` (and at the start, as the unnamed mark). */
+  private readonly marks = new Map<string, { puts: number; served: number }>();
+  private readonly start: { puts: number; served: number };
 
   constructor(
     private readonly session: Session,
     private readonly demoApp: DemoApp | undefined,
   ) {
-    this.putsAtStart = demoApp?.puts().length ?? 0;
+    this.start = this.counts();
+  }
+
+  private counts(): { puts: number; served: number } {
+    return { puts: this.demoApp?.puts().length ?? 0, served: this.demoApp?.served().length ?? 0 };
   }
 
   private get page(): Page {
@@ -371,22 +405,55 @@ class Runner {
         const tree = await this.page.locator(':root').ariaSnapshot();
         return tree.includes(e.text) ? undefined : `the screen does not contain ${short(e.text)}`;
       }
-      case 'puts': {
-        const n = this.demo('expect puts').puts().length - this.putsAtStart;
+      case 'puts':
+      case 'served': {
+        const app = this.demo(`expect ${e.kind}`);
+        const from = e.since === undefined ? this.start : this.marks.get(e.since);
+        if (from === undefined) throw new Error(`expect ${e.kind}: no mark ${short(e.since)}`);
+        const n =
+          e.kind === 'puts' ? app.puts().length - from.puts : app.served().length - from.served;
         if (n === e.count) return undefined;
-        return `the mock took ${String(n)} PUT(s), not ${String(e.count)}`;
+        const what = e.kind === 'puts' ? 'the mock took' : 'the server answered';
+        const unit = e.kind === 'puts' ? 'PUT(s)' : 'request(s)';
+        const since = e.since === undefined ? '' : ` since mark ${e.since}`;
+        return `${what} ${String(n)} ${unit}${since}, not ${String(e.count)}`;
+      }
+      case 'controlled': {
+        const controlled = await this.page.evaluate(
+          () => 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null,
+        );
+        if (controlled === e.value) return undefined;
+        return controlled
+          ? 'a service worker controls the page'
+          : 'no service worker controls the page';
+      }
+      case 'sync-tags': {
+        const tags = await this.page.evaluate(async () => {
+          if (!('serviceWorker' in navigator)) return [];
+          const reg = (await navigator.serviceWorker.getRegistration()) as
+            (ServiceWorkerRegistration & { sync?: { getTags(): Promise<string[]> } }) | undefined;
+          return reg?.sync === undefined ? [] : reg.sync.getTags();
+        });
+        const got = [...tags].sort();
+        const want = [...e.tags].sort();
+        if (isDeepStrictEqual(got, want)) return undefined;
+        return `the registered sync tags are ${short(got)}, not ${short(want)}`;
       }
       case 'bridge': {
         const args = substitute(e.args, this.vars) as unknown[];
         const actual = await callBridge(this.page, e.path, args);
-        if ('equals' in e) {
-          const want = substitute(e.equals, this.vars);
-          if (isDeepStrictEqual(actual, want)) return undefined;
-          return `${e.path} returned ${short(actual)}, not ${short(want)}`;
+        const want = substitute(e.value, this.vars);
+        switch (e.mode) {
+          case 'equals':
+            if (isDeepStrictEqual(actual, want)) return undefined;
+            return `${e.path} returned ${short(actual)}, not ${short(want)}`;
+          case 'not-equals':
+            if (!isDeepStrictEqual(actual, want)) return undefined;
+            return `${e.path} returned ${short(actual)}, which equals ${short(want)} (not-equals)`;
+          case 'match':
+            if (matches(actual, want)) return undefined;
+            return `${e.path} returned ${short(actual)}, which does not match ${short(want)}`;
         }
-        const want = substitute(e.match, this.vars);
-        if (matches(actual, want)) return undefined;
-        return `${e.path} returned ${short(actual)}, which does not match ${short(want)}`;
       }
     }
   }
@@ -476,6 +543,10 @@ class Runner {
           await sleep(RETRY_MS);
         }
       }
+      case 'mark':
+        this.demo('mark');
+        this.marks.set(step.name, this.counts());
+        return;
       case 'checkpoint':
         return this.checkpoint(step.name);
     }
@@ -533,9 +604,18 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
   const app = doc['app'] !== undefined;
   const steps = doc['steps'] as unknown[];
   const parsed: Parsed[] = [];
+  const marked = new Set<string>();
   for (const [i, raw] of steps.entries()) {
     try {
-      parsed.push(parseStep(raw, app));
+      const p = parseStep(raw, app);
+      if (p.step.kind === 'mark') marked.add(p.step.name);
+      const exp = p.step.kind === 'expect' ? p.step.expect : undefined;
+      if ((exp?.kind === 'puts' || exp?.kind === 'served') && exp.since !== undefined) {
+        if (!marked.has(exp.since)) {
+          throw new Error(`expect ${exp.kind}: no earlier mark ${short(exp.since)}`);
+        }
+      }
+      parsed.push(p);
     } catch (err) {
       const label = rawLabel(raw);
       report.steps.push({ index: i + 1, step: label, ok: false, error: message(err) });
@@ -556,6 +636,7 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
         const { viewport, userAgent, deviceScaleFactor } = devices['Desktop Chrome'];
         const context = await chromium.launchPersistentContext('', {
           channel: 'chromium',
+          env: BROWSER_ENV,
           viewport,
           userAgent,
           deviceScaleFactor,
@@ -567,7 +648,7 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
       } else {
         const abs = resolve(dirname(resolve(file)), doc['page'] as string);
         fixtures = await serveDir(dirname(abs));
-        browser = await chromium.launch();
+        browser = await chromium.launch({ env: BROWSER_ENV });
         session = await openSession({
           browser,
           baseURL: fixtures.url,

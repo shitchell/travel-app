@@ -1,6 +1,8 @@
 # C11's "flush on reconnect" journey (plan v0.1 C11, C12), replayed by `trip-drive journey`.
-# An op enqueued offline stays undelivered and unsent; back online, with the Background Sync event
-# fired through CDP, it lands as one PUT and the outbox marks it delivered.
+# An op enqueued offline stays undelivered and unsent, with its Background Sync tag registered;
+# back online, Chromium dispatches that pending sync by itself (no fire-sync: CDP's fireSync runs
+# the handler even when nothing is pending), so it lands as one PUT, the outbox marks it delivered
+# and no sync is left pending.
 # The step forms are listed in tests/e2e/journeys.spec.ts.
 journey: flush on reconnect
 app: demo
@@ -20,12 +22,15 @@ steps:
       bridge: state.outbox
       equals: [{ op: $op, delivered: false }]
   - expect:
+      sync-tags: [outbox]
+  - expect:
       puts: 0
   - online
-  - fire-sync: outbox
   - expect:
       bridge: state.outbox
       equals: [{ op: $op, delivered: true }]
       within: 30000
   - expect:
       puts: 1
+  - expect:
+      sync-tags: []

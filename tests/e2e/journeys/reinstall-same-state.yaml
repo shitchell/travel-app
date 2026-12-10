@@ -1,7 +1,7 @@
 # C11's "reinstall (clear storage) → same state from the bundle" journey (plan v0.1 C11, C12;
 # residue R4-09), replayed by `trip-drive journey`. A flushed edit is folded into a new bundle;
-# then clear-storage and pairing again give face B the same `state.resolvedTrip()` and an empty
-# `state.outbox()`. The step forms are listed in tests/e2e/journeys.spec.ts.
+# then clear-storage and pairing again give a new device (`state.device()` differs: storage really
+# was cleared), the same `state.resolvedTrip()` and an empty `state.outbox()`. The step forms are listed in tests/e2e/journeys.spec.ts.
 journey: reinstall, same state
 app: demo
 steps:
@@ -33,9 +33,17 @@ steps:
       bridge: state.resolvedTrip
       args: [2026-11-harbor-visit]
       match: { id: 2026-11-harbor-visit, ticks: { task: { task-a: { _: { _: { done: true } } } } } }
+  - call: state.device
+    save: device
+  - expect:
+      bridge: state.device
+      not-equals: null
   - clear-storage
   - reload
   - pair
+  - expect:
+      bridge: state.device
+      not-equals: $device
   - expect:
       bridge: state.resolvedTrip
       args: [2026-11-harbor-visit]

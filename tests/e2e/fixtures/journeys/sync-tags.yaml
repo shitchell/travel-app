@@ -1,0 +1,10 @@
+# expect `sync-tags`: with no registration nothing is pending, so `[]` passes (step 1) and `[outbox]` fails (step 2).
+journey: sync-tags
+page: bridge.html
+steps:
+  - expect:
+      sync-tags: []
+  - expect:
+      sync-tags: [outbox]
+  - expect:
+      screen: Bridge forms

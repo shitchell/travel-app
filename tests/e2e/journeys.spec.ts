@@ -19,15 +19,23 @@
  *   name}, to: {role, name}}`, `pull-to-refresh`
  * - world: `offline`, `online`, `kill`, `clear-storage`, `reload` (with `app`, waits for the
  *   bridge's `state.ready()`), `fire-sync: <tag>`; with `app` only: `pair` (source + token
- *   through the bridge, then reload), `fold` (the fold-and-build harness publishes a new bundle)
+ *   through the bridge, then reload), `fold` (the fold-and-build harness publishes a new bundle),
+ *   `mark: <name>` (notes the server's request and PUT counts, for a later `since`)
  * - `call: <bridge path>` with optional `args: [...]` and `save: <var>`: calls
  *   `window.__trip.<path>(...args)`, keeping the result as `$<var>` for later steps
  * - `expect:` one of
  *   - `visible: {role, name}`: a control with that role and name is visible
  *   - `screen: <text>`: the accessibility tree (`screen`) contains the text
- *   - `bridge: <path>`, optional `args`, then `equals: <value>` (deep equal) or `match: <value>`
- *     (deep subset); values may use `$<var>`
- *   - `puts: <n>`: the mock has taken exactly n PUTs since the journey started (`app` only)
+ *   - `bridge: <path>`, optional `args`, then `equals: <value>` (deep equal), `not-equals:
+ *     <value>` (not deep equal) or `match: <value>` (deep subset); values may use `$<var>`
+ *   - `puts: <n>`: the mock has taken exactly n PUTs since the journey started, or since the
+ *     earlier `mark` named by an optional `since: <name>` (`app` only)
+ *   - `served: <n>`, optional `since: <name>`: the server answered exactly n requests, any path
+ *     (shell files, `/gh/`, 404s), counted as `puts` is (`app` only)
+ *   - `controlled: true|false`: a service worker controls the page (`navigator.serviceWorker
+ *     .controller`)
+ *   - `sync-tags: [<tag>...]`: the Background Sync tags pending on the page's registration, in
+ *     any order (`[]` when it has none, or there is no registration)
  *   - optional `within: <ms>`: retry until it holds or the time is up
  * - `checkpoint: <name>`: axe on the page as it stands, in each colour scheme the build has
  *   (v0.1: light and dark), failing on any `serious` or `critical` finding
@@ -171,6 +179,60 @@ test.describe('the runner', () => {
     expect(report.failed?.index).toBe(3);
     expect(report.failed?.step).toContain('Never shown');
     expect(report.steps.slice(0, 2).every((s) => s.ok)).toBe(true);
+  });
+
+  test('expect bridge not-equals: holds when the values differ, fails (naming the step) when they are equal', async () => {
+    const { code, report } = await replay(join(FIXTURES, 'not-equals.yaml'));
+    expect(code).toBe(1);
+    expect(report.failed?.index).toBe(3);
+    expect(report.failed?.step).toContain('same');
+    expect(report.failed?.error).toContain('not-equals');
+    expect(report.steps.map((s) => [s.index, s.ok])).toEqual([
+      [1, true],
+      [2, true],
+      [3, false],
+    ]);
+  });
+
+  test('expect controlled: false holds on a page no worker controls, true fails there', async () => {
+    const { code, report } = await replay(join(FIXTURES, 'controlled.yaml'));
+    expect(code).toBe(1);
+    expect(report.failed?.index).toBe(2);
+    expect(report.failed?.error).toContain('no service worker controls the page');
+    expect(report.steps.map((s) => [s.index, s.ok])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+  });
+
+  test('expect sync-tags: [] holds with nothing pending, [outbox] fails naming the tags seen', async () => {
+    const { code, report } = await replay(join(FIXTURES, 'sync-tags.yaml'));
+    expect(code).toBe(1);
+    expect(report.failed?.index).toBe(2);
+    expect(report.failed?.error).toContain('[]');
+    expect(report.failed?.error).toContain('["outbox"]');
+    expect(report.steps.map((s) => [s.index, s.ok])).toEqual([
+      [1, true],
+      [2, false],
+    ]);
+  });
+
+  test('expect served since a mark: 0 at the mark holds; after an online reload it fails, counting the requests', async () => {
+    const { code, report } = await replay(join(FIXTURES, 'served-since.yaml'));
+    expect(code).toBe(1);
+    expect(report.failed?.index).toBe(5);
+    expect(report.failed?.error).toMatch(
+      /the server answered [1-9]\d* request\(s\) since mark m, not 0/,
+    );
+    expect(report.steps.slice(0, 4).every((s) => s.ok)).toBe(true);
+  });
+
+  test('a since naming no earlier mark fails the journey before any step runs', async () => {
+    const { code, report } = await replay(join(FIXTURES, 'since-unknown.yaml'));
+    expect(code).toBe(1);
+    expect(report.failed?.index).toBe(2);
+    expect(report.failed?.error).toContain('no earlier mark "nowhere"');
+    expect(report.steps.filter((s) => s.ok)).toEqual([]);
   });
 
   test('an unknown step kind fails the journey naming it, before any step runs', async () => {
