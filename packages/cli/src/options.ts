@@ -114,7 +114,10 @@ export function parseFlags(
     const arg = args[i] ?? '';
     const kind = arg === '--json' ? 'bool' : Object.hasOwn(spec, arg) ? spec[arg] : undefined;
     if (kind === undefined) {
-      if (arg.startsWith('-')) throw new UsageError('bad-option', `unknown option ${arg}`);
+      // A negative number (`-1`) is a positional value, not an option (`trip settings set`).
+      if (arg.startsWith('-') && !/^-\d/.test(arg)) {
+        throw new UsageError('bad-option', `unknown option ${arg}`);
+      }
       out.positionals.push(arg);
       continue;
     }

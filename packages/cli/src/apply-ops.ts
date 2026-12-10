@@ -4,13 +4,14 @@
  *   trip apply-ops [--json] [--dry-run | --write] [--user ~name] [--at <iso>] <data dir>
  *
  * Folds each `~<name>/` overlay (or only `--user`'s) with core's `foldFiles` at `--at`, every
- * overlay before anything is written. A dry run (the default) prints the files the fold would
+ * overlay before anything is written, with the settings fields beside `EDITABLE_FIELDS` (C13). A dry run (the default) prints the files the fold would
  * change; `--write` writes exactly those. It never runs git and never validates (CI does both).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { foldFiles, newerSchemaRefusal } from '@trip/core';
 import type { FoldDiagnostics, Refusal } from '@trip/core';
+import { fieldRegistry } from './builtins.js';
 import { readTree } from './files.js';
 import { UsageError, dataDirTarget, parseAt, parseFlags } from './options.js';
 import { dataset } from './resolve.js';
@@ -112,6 +113,7 @@ export function applyOps(opts: ApplyOpsOptions): ApplyOpsOutput {
   }
   const users = opts.user === undefined ? names : [opts.user];
 
+  const registry = fieldRegistry();
   const out: Record<string, UserFold> = {};
   const errors: { user: string; file?: string; message: string }[] = [];
   for (const user of users) {
@@ -121,7 +123,7 @@ export function applyOps(opts: ApplyOpsOptions): ApplyOpsOutput {
     }
     let result;
     try {
-      result = foldFiles({ user, nowMs: opts.atMs, files });
+      result = foldFiles({ user, nowMs: opts.atMs, files, registry });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const named = /^fold: (.+) is not JSON$/.exec(message)?.[1];
