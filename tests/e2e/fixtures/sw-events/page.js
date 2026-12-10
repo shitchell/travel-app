@@ -1,6 +1,7 @@
 // Registers the fixture's worker. `window.swEvents()` reads what the worker recorded;
-// `window.swShow(title, body)` asks the worker to show a notification itself.
-void navigator.serviceWorker.register('/sw.js');
+// `window.swShow(title, body)` asks the worker to show a notification itself. The page's query
+// string is passed on to the worker's URL (e.g. `?activateHoldMs=1500`, read by sw.js).
+void navigator.serviceWorker.register(`/sw.js${location.search}`);
 
 const EVENTS_CACHE = 'c12-sw-events';
 const EVENTS_KEY = '/c12-events';

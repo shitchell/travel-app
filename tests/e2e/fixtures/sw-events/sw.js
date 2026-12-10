@@ -1,5 +1,5 @@
 // C12's events fixture worker. Every push it handles shows a notification (Chrome requires
-// `userVisibleOnly`; DESIGN §14.1) titled from the payload's `title`, and every push and
+// `userVisibleOnly`; DESIGN §14.1) titled from the payload's `title`, and every push, sync and
 // periodic-sync event is appended to a cache entry the page reads (`window.swEvents()`).
 const EVENTS_CACHE = 'c12-sw-events';
 const EVENTS_KEY = '/c12-events';
@@ -21,7 +21,20 @@ self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
 });
 
+// `?activateHoldMs=<n>` on the worker's URL holds `activate` open for n ms, so a spec can act while
+// the worker is `activating` (issue #18); the worker then records an `activated` event.
+const activateHoldMs = Number(new URL(self.location.href).searchParams.get('activateHoldMs') ?? 0);
+
 self.addEventListener('activate', (event) => {
+  if (activateHoldMs > 0) {
+    event.waitUntil(
+      Promise.all([
+        self.clients.claim(),
+        new Promise((resolve) => setTimeout(resolve, activateHoldMs)),
+      ]).then(() => record({ type: 'activated' })),
+    );
+    return;
+  }
   event.waitUntil(self.clients.claim());
 });
 
@@ -45,6 +58,10 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('periodicsync', (event) => {
   event.waitUntil(record({ type: 'periodicsync', tag: event.tag }));
+});
+
+self.addEventListener('sync', (event) => {
+  event.waitUntil(record({ type: 'sync', tag: event.tag }));
 });
 
 self.addEventListener('message', (event) => {
