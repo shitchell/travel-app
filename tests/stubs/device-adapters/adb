@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# A stub adb for the device-suite adapters' tests (plan v0.1 C12; residue R4-27): it never talks
+# to an adb server or a device. Each call is appended to $ADAPTER_STUB_DIR/calls as its argv
+# joined by spaces (a leading `-s <serial>` dropped). Scripted replies, all optional:
+#   dumps/            `uiautomator dump`: the k-th dump serves the k-th file (by name), the last
+#                     one sticks. `shell uiautomator dump <path>` stores it at <path> on the "device"
+#                     (read back by `shell cat <path>` or `exec-out cat <path>`);
+#                     `exec-out uiautomator dump /dev/tty` prints it, as real adb does.
+#   doze-steps        `dumpsys deviceidle step`: the k-th call prints line k, the last one sticks
+#   notification.txt  `dumpsys notification --noredact`
+#   package.txt       `dumpsys package <pkg>`
+# Any other call succeeds with no output.
+set -u
+dir=${ADAPTER_STUB_DIR:?stub adb: ADAPTER_STUB_DIR unset}
+
+if [[ ${1:-} == -s ]]; then shift 2; fi
+printf '%s\n' "$*" >>"$dir/calls"
+line="$*"
+
+counter() { # counter <name>: increments and prints a counter file
+    local f="$dir/count.$1" n=0
+    [[ -f $f ]] && n=$(<"$f")
+    n=$((n + 1))
+    printf '%s\n' "$n" >"$f"
+    printf '%s\n' "$n"
+}
+
+nth_dump() { # nth_dump <k>: the k-th file in dumps/ (the last one if fewer)
+    local files=() k=$1
+    mapfile -t files < <(find "$dir/dumps" -maxdepth 1 -type f 2>/dev/null | sort)
+    ((${#files[@]} == 0)) && return 1
+    ((k > ${#files[@]})) && k=${#files[@]}
+    printf '%s\n' "${files[k - 1]}"
+}
+
+device_file() { printf '%s/device/%s\n' "$dir" "$(printf '%s' "$1" | tr '/' '_')"; }
+
+case $line in
+    'exec-out uiautomator dump /dev/tty')
+        f=$(nth_dump "$(counter dump)") || exit 1
+        cat "$f"
+        printf 'UI hierchary dumped to: /dev/tty\n'
+        ;;
+    'shell uiautomator dump '*)
+        path=${line#shell uiautomator dump }
+        f=$(nth_dump "$(counter dump)") || { echo 'ERROR: null root node' >&2; exit 1; }
+        mkdir -p "$dir/device"
+        cp "$f" "$(device_file "$path")"
+        printf 'UI hierchary dumped to: %s\n' "$path"
+        ;;
+    'shell cat '* | 'exec-out cat '*)
+        path=${line#* cat }
+        if [[ -f $(device_file "$path") ]]; then
+            cat "$(device_file "$path")"
+        else
+            echo "cat: $path: No such file or directory" >&2
+            exit 1
+        fi
+        ;;
+    'shell dumpsys deviceidle step')
+        n=$(counter doze)
+        total=$(wc -l <"$dir/doze-steps")
+        ((n > total)) && n=$total
+        sed -n "${n}p" "$dir/doze-steps"
+        ;;
+    'shell dumpsys notification --noredact')
+        cat "$dir/notification.txt" 2>/dev/null
+        ;;
+    'shell dumpsys package '*)
+        cat "$dir/package.txt" 2>/dev/null
+        ;;
+    *) ;;
+esac
+exit 0
