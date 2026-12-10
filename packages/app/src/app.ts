@@ -24,6 +24,8 @@ import type { Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
 import type { TripRow } from './host/types.js';
 import { shellVNode } from './host/view.js';
+import { PAIR_HASH, pairingVNode } from './pairing.js';
+import type { PairingHooks } from './pairing.js';
 import { SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
 import { background, storage } from './platform.js';
 import { planRawEdit } from './settings-raw.js';
@@ -223,6 +225,11 @@ export function startShell(root: HTMLElement): Shell {
       root.textContent = '';
       mounted = true;
     }
+    // The pairing screen stands alone: no menu, no layout (and nothing at all when framed).
+    if (location.hash === PAIR_HASH) {
+      render(pairingVNode(pairingHooks), root);
+      return;
+    }
     render(
       shellVNode({
         status: current.status,
@@ -297,6 +304,26 @@ export function startShell(root: HTMLElement): Shell {
    */
   const flushPending = async (): Promise<void> => {
     if ((await outboxRecords()).some((r) => !r.delivered)) await requestFlush();
+  };
+
+  /**
+   * What the pairing screen stores (residue R4-07): the token (and its expiry, for C15's
+   * diagnostics) and the source the shell reads; then the first bundle is swapped in, painted, and
+   * the start route shown.
+   */
+  const pairingHooks: PairingHooks = {
+    async finish({ src, token, expires }) {
+      await ready;
+      await setKv('token', token);
+      await setKv('tokenExpires', expires);
+      await setKv('source', src);
+      await setKv('authFailed', false);
+      const device = await ensureDevice();
+      await refreshBundle(device, true);
+      await paint();
+      location.hash = '#/';
+      void flushPending().catch(() => undefined);
+    },
   };
 
   const started = (async () => {

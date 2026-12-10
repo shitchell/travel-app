@@ -80,6 +80,9 @@ importers:
       '@trip/test-bridge':
         specifier: workspace:*
         version: link:../test-bridge
+      jsqr:
+        specifier: 1.4.0
+        version: 1.4.0
       preact:
         specifier: 11.3.0
         version: 11.3.0

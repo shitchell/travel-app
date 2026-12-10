@@ -1,0 +1,14 @@
+# C15's pairing screen checkpoint (plan v0.1 C15; DESIGN §10.1, §11.4; `.ai/gates.md` "Journey
+# checkpoints": one per screen a journey reaches). The unpaired app opened at #/pair shows the
+# pairing screen with its fields empty (no config.json before C16); axe and the visual baseline run
+# there in light and dark. The pairing itself is proven in tests/e2e/pairing.spec.ts.
+# The step forms are listed in tests/e2e/journeys.spec.ts.
+journey: pair screen
+app: demo
+steps:
+  - open: '#/pair'
+  - expect:
+      visible: { role: heading, name: Pair this device }
+  - expect:
+      visible: { role: textbox, name: Data repo }
+  - checkpoint: pair-screen

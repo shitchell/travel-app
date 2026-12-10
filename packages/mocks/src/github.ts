@@ -240,6 +240,20 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
       const body: unknown = await request.json().catch(() => null);
       return serial(() => putFile(path, body));
     }),
+
+    // The repo's metadata, as far as pairing reads it: `default_branch` (residue R6-01; not
+    // transcribed, the mock's own default branch).
+    http.get(`${apiBase}/repos/${options.owner}/${options.repo}`, () =>
+      HttpResponse.json(
+        {
+          name: options.repo,
+          full_name: `${options.owner}/${options.repo}`,
+          private: true,
+          default_branch: DEFAULT_BRANCH,
+        },
+        { status: 200, headers: corsHeaders() },
+      ),
+    ),
   ];
 
   /**

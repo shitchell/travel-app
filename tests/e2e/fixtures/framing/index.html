@@ -1,0 +1,17 @@
+<!doctype html>
+<!--
+  The framing fixture (plan v0.1 C15; DESIGN §10 "Meta-CSP limits", design:D88): a page on another
+  origin that frames the app twice, from `?app=<app url>`: the start route as a control (it renders,
+  so `screen` is shown to read into frames) and the pairing route, which must render nothing of its
+  own when framed (`top !== self`).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Framing</title>
+    <script type="module" src="/framing.js"></script>
+  </head>
+  <body>
+    <main aria-label="framing"></main>
+  </body>
+</html>

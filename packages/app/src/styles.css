@@ -8,3 +8,8 @@ body {
 a {
   color: var(--color-text);
 }
+
+/* The pairing screen's camera view fits the page (C15). */
+.pair-camera {
+  max-width: 100%;
+}

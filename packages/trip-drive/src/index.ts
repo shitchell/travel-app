@@ -6,7 +6,7 @@
  * gestures (`swipe`, `long-press`, `drag`, `pull-to-refresh`, sent as CDP touch input), each
  * aimed at a target found by accessible role and exact name only (BUILD 5.3).
  */
-import type { Browser, BrowserContext, CDPSession, Locator, Page } from '@playwright/test';
+import type { Browser, BrowserContext, CDPSession, Frame, Locator, Page } from '@playwright/test';
 import { checkTarget, describeTarget, type Target } from './target.js';
 
 export { checkTarget, describeTarget, type Target } from './target.js';
@@ -234,6 +234,43 @@ export function diffScreens(before: string, after: string): string {
   return out.length === 0 ? NO_CHANGE : out.join('\n');
 }
 
+/** An `- iframe` line of an aria snapshot, with its indent. */
+const IFRAME_LINE = /^(\s*)- iframe\b[^:]*$/;
+
+/**
+ * A frame's accessibility tree with each iframe's own tree nested under its `- iframe` line, in
+ * document order (C15: `screen` reads into frames). A frame with no iframes reads exactly as
+ * `ariaSnapshot` prints it; when the iframe lines and elements don't pair up one to one (one
+ * hidden from the tree, say), the frames are left unexpanded rather than guessed at.
+ */
+export async function frameTree(frame: Frame): Promise<string> {
+  const tree = await frame.locator(':root').ariaSnapshot();
+  const lines = tree.split('\n');
+  const slots = lines.flatMap((line, i) => (IFRAME_LINE.test(line) ? [i] : []));
+  if (slots.length === 0) return tree;
+  const elements = await frame.locator('iframe').elementHandles();
+  if (elements.length !== slots.length) return tree;
+  const inner = new Map<number, string[]>();
+  for (const [n, el] of elements.entries()) {
+    const child = await el.contentFrame();
+    const slot = slots[n];
+    if (child === null || slot === undefined) continue;
+    const indent = `${IFRAME_LINE.exec(lines[slot] ?? '')?.[1] ?? ''}  `;
+    const sub = await frameTree(child).catch(() => '');
+    if (sub !== '')
+      inner.set(
+        slot,
+        sub.split('\n').map((l) => indent + l),
+      );
+  }
+  return lines
+    .flatMap((line, i) => {
+      const sub = inner.get(i);
+      return sub === undefined ? [line] : [`${line}:`, ...sub];
+    })
+    .join('\n');
+}
+
 interface BridgeWindow {
   __trip?: { token: { set(value: string): Promise<void> } };
 }
@@ -258,7 +295,7 @@ class DriveSession implements Session {
   }
 
   async screen(): Promise<string> {
-    const tree = await this.current.locator(':root').ariaSnapshot();
+    const tree = await frameTree(this.current.mainFrame());
     const previous = this.previous;
     this.previous = tree;
     return previous === undefined ? tree : diffScreens(previous, tree);
