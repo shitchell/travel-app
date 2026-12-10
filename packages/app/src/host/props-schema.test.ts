@@ -68,3 +68,33 @@ describe('checkProps refuses what it does not support', () => {
     expect(schemaProblems({ type: 'date' })).toEqual(['/type: unknown type date']);
   });
 });
+
+describe('checkProps: own properties only, order-insensitive enum (TV-01, TV-02)', () => {
+  it('additionalProperties false refuses an own toString, an inherited name', () => {
+    const value = JSON.parse('{"mode":"a","toString":1}') as unknown;
+    expect(checkProps(SCHEMA, value)).toEqual([{ path: '/toString', message: 'is not allowed' }]);
+  });
+
+  it('required constructor is not met by {} (inherited)', () => {
+    const schema = { type: 'object', required: ['constructor'] };
+    expect(checkProps(schema, {})).toEqual([{ path: '/constructor', message: 'is required' }]);
+  });
+
+  it('a property named for an inherited member still checks against additionalProperties', () => {
+    const schema = { type: 'object', additionalProperties: { type: 'string' } };
+    expect(checkProps(schema, JSON.parse('{"hasOwnProperty":1}'))).toHaveLength(1);
+  });
+
+  it('enum compares objects regardless of key order', () => {
+    const schema = { enum: [{ a: 1, b: 2 }] };
+    expect(checkProps(schema, { b: 2, a: 1 })).toEqual([]);
+    expect(checkProps(schema, { a: 1, b: 3 })).toHaveLength(1);
+    expect(checkProps(schema, { a: 1 })).toHaveLength(1);
+  });
+
+  it('enum compares nested objects regardless of key order, arrays by position', () => {
+    const schema = { enum: [{ x: { p: 1, q: [1, 2] } }] };
+    expect(checkProps(schema, { x: { q: [1, 2], p: 1 } })).toEqual([]);
+    expect(checkProps(schema, { x: { q: [2, 1], p: 1 } })).toHaveLength(1);
+  });
+});

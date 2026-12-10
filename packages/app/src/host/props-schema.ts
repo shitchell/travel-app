@@ -6,6 +6,8 @@
  * it never made.
  */
 
+import { sameJson } from '../json-equal.js';
+
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -45,10 +47,6 @@ function hasType(v: unknown, type: string): boolean {
   if (type === 'integer') return Number.isInteger(v);
   if (type === 'number') return typeof v === 'number' && Number.isFinite(v);
   return typeOf(v) === type;
-}
-
-function equal(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** Every unsupported keyword or malformed value in `schema`, as `<schema path>: <why>`. */
@@ -106,7 +104,7 @@ function check(schema: unknown, value: unknown, path: string, out: PropsProblem[
     }
   }
   const allowed = schema['enum'];
-  if (Array.isArray(allowed) && !allowed.some((a) => equal(a, value))) {
+  if (Array.isArray(allowed) && !allowed.some((a) => sameJson(a, value))) {
     out.push({ path, message: `must be one of ${JSON.stringify(allowed)}` });
   }
   if (typeof value === 'number') {
@@ -122,14 +120,14 @@ function check(schema: unknown, value: unknown, path: string, out: PropsProblem[
     const req = schema['required'];
     if (Array.isArray(req)) {
       for (const r of req) {
-        if (typeof r === 'string' && !(r in value)) {
+        if (typeof r === 'string' && !Object.hasOwn(value, r)) {
           out.push({ path: `${path}/${escape(r)}`, message: 'is required' });
         }
       }
     }
     for (const [k, v] of Object.entries(value)) {
       const at = `${path}/${escape(k)}`;
-      if (k in props) check(props[k], v, at, out);
+      if (Object.hasOwn(props, k)) check(props[k], v, at, out);
       else if (schema['additionalProperties'] !== undefined) {
         check(schema['additionalProperties'], v, at, out);
       }

@@ -7,6 +7,7 @@
 import { validateSettingsChange } from '@trip/core';
 import type { SettingsRegistry } from '@trip/core';
 import { HOST_TEXT } from './host/boundary.js';
+import { sameJson } from './json-equal.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -26,18 +27,6 @@ export interface SettingIntent {
 
 export type RawEditPlan =
   { ok: true; intents: SettingIntent[] } | { ok: false; problems: string[] };
-
-/** Deep equality over JSON values (key order ignored). */
-function same(a: unknown, b: unknown): boolean {
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((v, i) => same(v, b[i]));
-  }
-  if (isObj(a) && isObj(b)) {
-    const ka = Object.keys(a);
-    return ka.length === Object.keys(b).length && ka.every((k) => k in b && same(a[k], b[k]));
-  }
-  return Object.is(a, b);
-}
 
 const target = (): SettingIntent['target'] => ({
   collection: SETTINGS_TARGET.collection,
@@ -65,7 +54,7 @@ export function planRawEdit(input: {
   const intents: SettingIntent[] = [];
   for (const [field, value] of Object.entries(parsed)) {
     if (ENVELOPE.has(field)) continue;
-    if (field in input.current && same(input.current[field], value)) continue;
+    if (field in input.current && sameJson(input.current[field], value)) continue;
     intents.push({ target: target(), field, op: 'set', value });
   }
   for (const field of Object.keys(input.current)) {
