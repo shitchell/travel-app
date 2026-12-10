@@ -48,6 +48,9 @@ steps:
   - expect:
       screen: 3/5
   - checkpoint: trip-page
+  # Offline, so the op stays queued long enough to be seen undelivered (online, the app sends it
+  # at once, C11); back online, the sync delivers it.
+  - offline
   - tap: { role: button, name: Raise usage of Lamp }
   - expect:
       bridge: state.outbox
@@ -61,6 +64,7 @@ steps:
             value: 4
           delivered: false
       within: 5000
+  - online
   - fire-sync: outbox
   - expect:
       bridge: state.outbox
