@@ -112,8 +112,10 @@ or deployment infra. Say "the owner", "the deployment"; owner-specific material 
 `travel-data` (BUILD §6 genericness gate; `travel-app:R2`; BUILD §8 stage 2 "Genericness"). App
 tests use synthetic data only (`travel-app:R16`; DESIGN §21 "Data import").
 _Caught by:_ `guard-generic.sh` on Edit/Write (BUILD §7.2); the genericness gate in pre-commit
-(staged) and `ci-checks` (BUILD §6, §7.1). A word the gate rejects that is generic goes in
-`scripts/gates/genericness.d/vocabulary.txt` (the hook's own message).
+(staged) and `ci-checks` (BUILD §6, §7.1). Since build:D20 the gate fails only on the
+owner's own words (from travel-data's private lists, hashed into `genericness.d/deny.sha256`) and
+on hosts, emails, IPs, `~name` forms and home paths not in `identifiers.txt`; ordinary technical
+words need no list entry. A generic host the gate rejects goes in `identifiers.txt`.
 
 ---
 

@@ -707,3 +707,26 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D20
+    name: The genericness gate denies the owner's own words, not every unfamiliar word
+    status: active
+    tags:
+      - owner-rationale
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:G1
+      - travel-app:V1
+      - travel-app:R2
+    summary: 'Identifiers (hosts, emails, IPs, ~name forms, home paths) stay a total allowlist. Words fail only when they are the owner''s: from travel-data''s export-docs.owners and export-docs.scrub, read live when present and committed as SHA-256 hashes in genericness.d/deny.sha256 for CI. Ordinary technical words need no list entry.'
+    rationale: 'Owner direction (2026-12-09, interactive session): "would you mind tweaking that guard a bit? imho: the guards are a little overzealous. some personal considerations for guards: * we are aiming to prevent accidents, not cage a hostile actor * if guards keep getting tripped, there is some error in instruction. if everyone coming to your business constantly tries to push the door instead of pulling, and the door''s glass keeps shattering... sure it makes sense to put a guard up so the glass doesn''t shatter, but you put a sign up to prevent accidents, too. prevent the errant action, not just block it when it happens. * if guards keep getting tripped, maybe examine rearchitecting or retooling. if the guards fight intuitive processes, try to asses how to make the process more intuitive." Measured by Claude on the C0-C11 transcripts: guard-generic denied 168 Edits and Writes; 157 of them were "word not in vocabulary", and every flagged word was a generic technical term (crc, zlib, regex, nullable, etag, rollover, hex pieces of 0xEDB88320...), none an owner identifier; each denial cost a retry plus a vocabulary edit. The total word allowlist (BUILD-v51 §6 "a total check, not a denylist") was a design-review call, with no owner rationale on record. Claude''s call: keep identifiers (hosts, emails, IPs, ~name forms, home paths) a total allowlist, since they are the real leak channels and rarely trip (18 of 168); make words a denylist of the owner''s own terms, taken from the private lists travel-data already keeps for export-docs (export-docs.owners, export-docs.scrub), so there is one source; read them live where they exist (the machine agents run on) and commit their SHA-256 hashes so CI, which cannot read travel-data, checks them without the public repo spelling them out. Considered: a plaintext denylist in travel-app (rejected: it would publish the very words); keeping the allowlist with auto-suggested vocabulary entries (rejected: it keeps the push-the-door denial and retry). Cost if wrong: an owner-specific word that is in neither private list (a new place or person) passes; mitigated by adding it to export-docs.owners and running genericness --sync-deny, and by the export-docs scrub, which fails on leftovers.'
+    refs:
+      - file: scripts/gates/genericness.mjs
+        identifier: wordDenied
+        role: implements
+    origin:
+      - id: c1c8b622-dd44-4ed6-b78a-88082bd85f88
+        date: '2026-12-10T00:43:10.665Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com

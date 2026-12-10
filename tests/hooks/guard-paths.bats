@@ -8,6 +8,7 @@ setup_file() {
     export BATS_NO_PARALLELIZE_WITHIN_FILE=true
     load helpers
     export T="$BATS_FILE_TMPDIR"
+    export TRIP_GENERICNESS_PRIVATE="$ROOT/tests/fixtures/genericness/private"
     build_tree "$T"
     # travel-app gets the genericness gate (guard-generic runs the target tree's own copy).
     local g
@@ -389,19 +390,28 @@ planted() { cat "$ROOT/tests/fixtures/genericness/planted/$1"; }
     allowed
 }
 
-@test "generic: an Edit adding a word to vocabulary.txt is judged by the list it leaves" {
-    # The new word is built at run time, so this file itself stays generic.
-    local vocab=$WT/scripts/gates/genericness.d/vocabulary.txt word
+@test "generic: an unfamiliar generic word is allowed (build:D20)" {
+    # A word in no list at all: once a denial, now fine, since only the owner's words fail.
+    local word
     word=$(printf '%s' trip stop plan)
-    # Not yet in the vocabulary: prose using it is denied.
     run_hook guard-generic.sh "$(write_input "$WT/notes.md" "The $word runs." "$WT")"
-    denied generic "$word"
+    allowed
+}
+
+@test "generic: an Edit adding a host to identifiers.txt is judged by the list it leaves" {
+    # The new host is built at run time, so this file itself stays generic.
+    local ids=$WT/scripts/gates/genericness.d/identifiers.txt host anchor
+    host="$(printf '%s' trip stop plan).org"
+    anchor=$(grep -v '^#' "$ids" | grep -m1 .)
+    # Not yet listed: prose naming it is denied.
+    run_hook guard-generic.sh "$(write_input "$WT/notes.md" "See $host for it." "$WT")"
+    denied generic "$host"
     # Adding it to the list itself, as the denial says to, is allowed.
-    run_hook guard-generic.sh "$(hook_input Edit "$(jq -nc --arg f "$vocab" --arg n "anonymization
-$word" '{file_path: $f, old_string: "anonymization", new_string: $n}')" "$WT")"
+    run_hook guard-generic.sh "$(hook_input Edit "$(jq -nc --arg f "$ids" --arg o "$anchor" --arg n "$anchor
+$host" '{file_path: $f, old_string: $o, new_string: $n}')" "$WT")"
     allowed
     # The check ran on a scratch copy: the tree's list is unchanged.
-    ! grep -qx "$word" "$vocab"
+    ! grep -qxF "$host" "$ids"
 }
 
 @test "generic: identifiers already in the file don't block an unrelated edit" {

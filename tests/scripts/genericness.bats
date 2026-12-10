@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# scripts/gates/genericness: a total allowlist of identifier vocabulary (BUILD 6).
+# scripts/gates/genericness (BUILD 6; build:D20): an identifier allowlist and an owner-word denylist.
 # The owner-specific strings live only in tests/fixtures/genericness/, which the gate exempts;
 # each planted/<case>.<ext> has a planted/<case>.expect naming the one token it must be caught on.
 
@@ -7,6 +7,7 @@ setup() {
     ROOT=$(cd "$BATS_TEST_DIRNAME/../.." && pwd)
     GATE="$ROOT/scripts/gates/genericness"
     FIX="$ROOT/tests/fixtures/genericness"
+    export TRIP_GENERICNESS_PRIVATE="$FIX/private"
 }
 
 # A scratch repo holding a copy of the gate, so staged and whole-tree runs can be planted.
@@ -56,7 +57,7 @@ scratch_repo() {
     cp "$FIX/planted/owner-handle.txt" readme.txt
     run "$GATE"
     [ "$status" -eq 1 ]
-    [[ $output == *"readme.txt:1: word not in vocabulary: \"$(<"$FIX/planted/owner-handle.expect")\""* ]]
+    [[ $output == *"readme.txt:1: owner-specific word: \"$(<"$FIX/planted/owner-handle.expect")\""* ]]
 }
 
 @test "the same file under tests/fixtures/genericness/ passes the whole-tree run" {
@@ -74,23 +75,104 @@ scratch_repo() {
     printf 'Ask the owner.\n' >staged.md
     run "$GATE" --staged
     [ "$status" -eq 1 ]
-    [[ $output == *"staged.md:1: word not in vocabulary: \"$(<"$FIX/planted/owner-name.expect")\""* ]]
+    [[ $output == *"staged.md:1: owner-specific word: \"$(<"$FIX/planted/owner-name.expect")\""* ]]
     run "$GATE"
     [ "$status" -eq 0 ]
 }
 
-@test "UUIDs (cairn provenance ids) are skipped, but a word beside one is still checked" {
+@test "UUIDs (cairn provenance ids) are skipped, but an owner word beside one is still caught" {
     scratch_repo
     printf 'id: 0%s-9f2e-4c1a-bd7e-a1c3e5f7b9d2\n' "$(printf '%s' ec f adb3)" >ids.yaml
     run "$GATE" ids.yaml
     echo "$output"
     [ "$status" -eq 0 ]
-    # A UUID-shaped run that isn't one (a letter outside hex) is read as words. Built at run
-    # time, so this file's own text stays generic.
-    printf 'id: 0%s-9f2e-4c1a-bd7e-a1c3e5f7b9dz\n' "$(printf '%s' ec f adb3)" >ids.yaml
+    printf 'id: 0%s-9f2e-4c1a-bd7e-a1c3e5f7b9d2 by %s\n' "$(printf '%s' ec f adb3)" "$(<"$FIX/planted/owner-name.expect")" >ids.yaml
     run "$GATE" ids.yaml
     echo "$output"
     [ "$status" -eq 1 ]
+}
+
+# ---- build:D20: words fail only when they are the owner's. The synthetic owner words come from
+# the exempt fixtures at run time, so this file's own text stays generic.
+
+d20_words() {
+    OWN=$(<"$FIX/planted/owner-name.expect")
+    HOST=$(<"$FIX/planted/owner-host.expect")
+    TOWN=$(sed -n 's/^\([A-Za-z]*\),.*/\1/p' "$FIX/private/export-docs.scrub")
+    LOCAL_GATE="$REPO/scripts/gates/genericness"
+    DENY="$REPO/scripts/gates/genericness.d/deny.sha256"
+}
+
+@test "unfamiliar generic words, hex constants and camelCase identifiers pass" {
+    scratch_repo
+    # Every one of these was a denial under the old total word allowlist.
+    printf 'const crc = zlibDeflate(0xEDB88320); // a nullable etag, rollover, requestfinished\n' >code.ts
+    run "$GATE" code.ts
+    echo "$output"
+    [ "$status" -eq 0 ]
+}
+
+@test "an owner word fails whole, inside camelCase, and with a suffix" {
+    scratch_repo
+    d20_words
+    printf 'ask%s()\nThe %ss ran.\n' "${OWN^}" "$HOST" >a.ts
+    run "$GATE" a.ts
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $output == *"a.ts:1: owner-specific word: \"$OWN\""* ]]
+    [[ $output == *"a.ts:2: owner-specific word: \"${HOST}s\""* ]]
+}
+
+@test "the scrub list's left side counts, its replacement side and known words don't" {
+    scratch_repo
+    d20_words
+    printf '%s is in the province.\n' "$TOWN" >a.md
+    run "$GATE" a.md
+    [ "$status" -eq 1 ]
+    [[ $output == *"owner-specific word: \"${TOWN,,}\""* ]]
+    # "home town" is the replacement side; "province" is a known word; and a known word that
+    # starts with a short listed stem plus a suffix ("surly") is still just a known word.
+    printf 'The home town is in the province; a surly reply.\n' >a.md
+    run "$GATE" a.md
+    echo "$output"
+    [ "$status" -eq 0 ]
+}
+
+@test "with no private lists, the committed hashes still catch the words (as in CI)" {
+    scratch_repo
+    d20_words
+    export TRIP_GENERICNESS_PRIVATE="$BATS_TEST_TMPDIR/none"
+    printf 'Ask %s.\n' "$OWN" >a.md
+    run "$LOCAL_GATE" a.md
+    [ "$status" -eq 0 ] # not in the committed hashes yet
+    printf '%s\n' "$(printf '%s' "$OWN" | sha256sum | cut -d' ' -f1)" >>"$DENY"
+    run "$LOCAL_GATE" a.md
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $output == *"owner-specific word: \"$OWN\""* ]]
+}
+
+@test "--sync-deny writes hashes only, never the words, and clears the behind note" {
+    scratch_repo
+    d20_words
+    run "$LOCAL_GATE" notes.md
+    [[ $output == *"genericness: note: the private lists hold"* ]]
+    run "$LOCAL_GATE" --sync-deny
+    echo "$output"
+    [ "$status" -eq 0 ]
+    grep -q "$(printf '%s' "$OWN" | sha256sum | cut -d' ' -f1)" "$DENY"
+    ! grep -qi -e "$OWN" -e "$HOST" -e "$TOWN" "$DENY"
+    run "$LOCAL_GATE" notes.md
+    [[ $output != *"note:"* ]]
+    [ "$status" -eq 0 ]
+}
+
+@test "--sync-deny refuses without private lists" {
+    scratch_repo
+    d20_words
+    run "$LOCAL_GATE" --sync-deny --private "$BATS_TEST_TMPDIR/none"
+    [ "$status" -eq 2 ]
+    [[ $output == *"no private lists"* ]]
 }
 
 @test "file paths are checked too" {
@@ -100,7 +182,7 @@ scratch_repo() {
     printf 'plan\n' >"$name/notes.md"
     run "$GATE"
     [ "$status" -eq 1 ]
-    [[ $output == *"$name/notes.md (path): word not in vocabulary: \"$name\""* ]]
+    [[ $output == *"$name/notes.md (path): owner-specific word: \"$name\""* ]]
 }
 
 @test "a symlink to an absolute home path fails" {
