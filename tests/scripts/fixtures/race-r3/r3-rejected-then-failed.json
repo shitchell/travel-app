@@ -1,0 +1,40 @@
+{
+  "run": "48402486844/1",
+  "result": "failed",
+  "reason": "push rejected (non-fast-forward) and the cap of 2 attempts is reached",
+  "main": "2d5f8b6b19db3a5ba0742a76e54a877827789fa4",
+  "bundleCommit": null,
+  "attempts": [
+    {
+      "n": 1,
+      "head": "0fed7cd5bc6f79e3568ed4011b30c98c728e7052",
+      "applyOps": { "applied": 5, "skipped": 0, "quarantined": 0, "changed": 1 },
+      "foldRan": { "opLines": 6, "watermark": 6, "files": 3 },
+      "committed": true,
+      "bundle": {
+        "version": "sha256-9b2d4e6f8a0c1e3b5d7f9a1c3e5b7d9f0a2c4e6b8d0f1a3c5e7b9d1f3a5c7e90",
+        "bytes": 3354
+      },
+      "push": {
+        "rejected": "non-fast-forward",
+        "message": "To /tmp/race/origin.git\n ! [rejected]        HEAD -> e2e-race-48402486844-1 (non-fast-forward)\nerror: failed to push some refs to '/tmp/race/origin.git'"
+      },
+      "resetTo": "2d5f8b6b19db3a5ba0742a76e54a877827789fa4"
+    },
+    {
+      "n": 2,
+      "head": "2d5f8b6b19db3a5ba0742a76e54a877827789fa4",
+      "applyOps": { "applied": 0, "skipped": 0, "quarantined": 0, "changed": 0 },
+      "foldRan": { "opLines": 6, "watermark": 6, "files": 3 },
+      "committed": false,
+      "bundle": {
+        "version": "sha256-9b2d4e6f8a0c1e3b5d7f9a1c3e5b7d9f0a2c4e6b8d0f1a3c5e7b9d1f3a5c7e90",
+        "bytes": 3354
+      },
+      "push": {
+        "rejected": "non-fast-forward",
+        "message": "To /tmp/race/origin.git\n ! [rejected]        HEAD -> e2e-race-48402486844-1 (non-fast-forward)\nerror: failed to push some refs to '/tmp/race/origin.git'"
+      }
+    }
+  ]
+}

@@ -64,10 +64,19 @@ result() { jq -r "$@" "$RESULT"; }
     [ "$(result '.details.r1.attempts[0].committed')" = true ]
     [ "$(result '.details.r1.attempts[0].foldRan.opLines')" -eq 1 ]
     [ "$(result '.details.r1.attempts[0].push.rejected')" = "fetch first" ]
-    # R3 sat under R1's fold commit: rejected as non-fast-forward, reset, then converged.
+    # R3 sat under R1's fold commit. Either it was rejected as non-fast-forward, reset, then
+    # converged; or it folded in the same second as R1's last attempt, so its fold commit was
+    # byte-identical to R1's pushed one and it finished nothing-to-fold on its one attempt (issue
+    # #15; CI run 48402486844).
     [ "$(result '.details.r3.attempts[0].committed')" = true ]
-    [ "$(result '.details.r3.attempts[0].push.rejected')" = non-fast-forward ]
-    [ -n "$(result '[.details.r3.attempts[].resetTo // empty][0] // empty')" ]
+    if [ "$(result '.details.r3.attempts | length')" -eq 1 ]; then
+        [ "$(result '.details.r3.result')" = nothing-to-fold ]
+        [ "$(result '.details.r3.main')" != null ]
+        [ "$(result '.details.r3.main')" = "$(result '.details.r1.main')" ]
+    else
+        [ "$(result '.details.r3.attempts[0].push.rejected')" = non-fast-forward ]
+        [ -n "$(result '[.details.r3.attempts[].resetTo // empty][0] // empty')" ]
+    fi
     # Every fixture id is a clock entry, c0's included: 01JB…10 (c0), 11, 12 (c1), 13 (c2), 14 (c3).
     [ "$(result '.details.ids.clock | sort | join(" ")')" = \
         "01JB0000000000000000000010 01JB0000000000000000000011 01JB0000000000000000000012 01JB0000000000000000000013 01JB0000000000000000000014" ]

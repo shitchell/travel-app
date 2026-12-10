@@ -11,8 +11,9 @@
 # folds and commits c0's op; c1, c2, c3 push op lines (race-fixture-ops/) during the pause; c2's
 # run is the cancelled one and never runs; R3 runs fold-push at c3's commit after R1 ends. Then it
 # asserts, from fold-push's reports and the branches, that the fold ran on every attempt, R1 folded
-# a real op, was rejected, reset, folded again and pushed, R3 was rejected (R1's fold commit sits
-# on c3), reset and converged, and the bundle holds every op once with nothing left over; and, in Actions, that
+# a real op, was rejected, reset, folded again and pushed, R3 either was rejected (R1's fold commit
+# sits on c3), reset and converged, or made R1's byte-identical fold commit and found nothing to
+# fold, and the bundle holds every op once with nothing left over; and, in Actions, that
 # no workflow run exists for any branch or sha the race pushed. Each check is printed with the run
 # id and written to --result. Scratch branches are deleted on a pass, kept on a fail.
 # Exit 0 pass, 1 fail, 2 usage.
@@ -259,12 +260,15 @@ if [[ -s $work/r1.json ]] && jq -e '(.attempts | length) >= 2
     and .attempts[-1].push == "pushed" and .result == "pushed"' "$work/r1.json" >/dev/null; then
     check r1-rejected-reset-refold-pushed pass
 fi
-# R3 starts at c3, under R1's fold commit, whose object its clone already has: its first push is
-# rejected as non-fast-forward; it resets and then converges.
-if [[ -s $work/r3.json ]] && jq -e '(.attempts | length) >= 2
-    and (.attempts[0].push | type == "object" and .rejected == "non-fast-forward")
-    and ([.attempts[].resetTo // empty] | length) > 0
-    and (.result == "pushed" or .result == "nothing-to-fold")' "$work/r3.json" >/dev/null; then
+# R3 starts at c3, under R1's fold commit, whose object its clone already has. Either its first
+# push is rejected as non-fast-forward and it resets and then converges; or it folds in the same
+# second as R1's last attempt, makes R1's byte-identical fold commit and finds nothing to fold on
+# its one attempt, at R1's main (issue #15). The predicate is r3-converged.jq; with no R1 report,
+# $r1 is empty and only the first shape can pass.
+r1_report=/dev/null
+[[ -s $work/r1.json ]] && r1_report="$work/r1.json"
+if [[ -s $work/r3.json ]] &&
+    jq -e --slurpfile r1 "$r1_report" -f "$here/r3-converged.jq" "$work/r3.json" >/dev/null; then
     check r3-converged pass
 fi
 
