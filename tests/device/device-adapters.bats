@@ -150,6 +150,24 @@ dump_queue() { # dump_queue <fixture>...: the screens `uiautomator dump` shows, 
     [ "${lines[-1]}" = '[]' ]
 }
 
+# ---------------------------------------------------------------- screencap
+
+@test "screenshot: the PNG bytes of exec-out screencap -p come back unchanged (binary-safe)" {
+    # The PNG signature, then bytes text handling would mangle: CR LF, NUL, 0xff.
+    printf '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\xff\xfe\r\n\n\x00end' >"$ADAPTER_STUB_DIR/screen.png"
+    want=$(base64 -w0 "$ADAPTER_STUB_DIR/screen.png")
+    run js <<<'const b = await a.screenshot(); out(Buffer.from(b).toString("base64"));'
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = "\"$want\"" ]
+    grep -qx 'exec-out screencap -p' "$ADAPTER_STUB_DIR/calls"
+}
+
+@test "screenshot: a failing screencap rejects instead of returning empty bytes" {
+    run js <<<'try { await a.screenshot(); out("resolved"); } catch (e) { out("rejected: " + e.message); }'
+    [ "$status" -eq 0 ]
+    [[ ${lines[-1]} == '"rejected: '* ]]
+}
+
 # ---------------------------------------------------------------- recording
 
 @test "startRecording: scrcpy --no-window --record <file>; stop() ends it with SIGINT (so the file is finalized) and resolves" {

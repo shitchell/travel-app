@@ -3,7 +3,7 @@
  * BUILD-v2 5.2: the bridge is compiled only into test builds; residue R4-02 for `--at`).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { bridgeMarker } from './support/drive.js';
 import { ROOT, spawnRoot } from './support/spawn.js';
@@ -14,6 +14,12 @@ function filesUnder(dir: string): string[] {
     const p = join(dir, name);
     return statSync(p).isDirectory() ? filesUnder(p) : [p];
   });
+}
+
+/** The bridge's `CLOCK_MESSAGE`, read from its source (the root can't import the package). */
+function clockMessage(): string {
+  const src = readFileSync(join(ROOT, 'packages', 'test-bridge', 'src', 'index.ts'), 'utf8');
+  return /export const CLOCK_MESSAGE = '([^']+)';/.exec(src)?.[1] ?? '';
 }
 
 function filesWith(dir: string, marker: string): string[] {
@@ -59,5 +65,21 @@ test.describe('build flag', () => {
     expect(filesUnder(dist).length).toBeGreaterThan(0);
     expect(filesWith(distTest, marker).length).toBeGreaterThan(0);
     expect(filesWith(dist, marker)).toEqual([]);
+  });
+
+  test("build flag: the service worker's clock patch (CLOCK_MESSAGE) is in the test build only", async () => {
+    // world.setClock's worker half (BUILD 5.1-5.2) is test-only, like the bridge itself.
+    const testBuild = await spawnRoot('pnpm', ['run', 'build:test'], 240_000);
+    expect(testBuild.code, testBuild.stderr).toBe(0);
+    const prodBuild = await spawnRoot('pnpm', ['run', 'build'], 240_000);
+    expect(prodBuild.code, prodBuild.stderr).toBe(0);
+
+    const distTest = join(ROOT, 'packages', 'app', 'dist-test');
+    const dist = join(ROOT, 'packages', 'app', 'dist');
+    const CLOCK_MESSAGE = clockMessage();
+    expect(CLOCK_MESSAGE).toBe('trip:set-clock');
+    expect(filesUnder(dist).length).toBeGreaterThan(0);
+    expect(filesWith(distTest, CLOCK_MESSAGE).map((f) => basename(f))).toContain('sw.js');
+    expect(filesWith(dist, CLOCK_MESSAGE)).toEqual([]);
   });
 });

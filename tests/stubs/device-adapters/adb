@@ -9,6 +9,7 @@
 #   doze-steps        `dumpsys deviceidle step`: the k-th call prints line k, the last one sticks
 #   notification.txt  `dumpsys notification --noredact`
 #   package.txt       `dumpsys package <pkg>`
+#   screen.png        `exec-out screencap -p`: its bytes, as is (missing: exit 1)
 # Any other call succeeds with no output.
 set -u
 dir=${ADAPTER_STUB_DIR:?stub adb: ADAPTER_STUB_DIR unset}
@@ -65,6 +66,10 @@ case $line in
         ;;
     'shell dumpsys notification --noredact')
         cat "$dir/notification.txt" 2>/dev/null
+        ;;
+    'exec-out screencap -p')
+        [[ -f $dir/screen.png ]] || { echo 'screencap: no screen' >&2; exit 1; }
+        cat "$dir/screen.png"
         ;;
     'shell dumpsys package '*)
         cat "$dir/package.txt" 2>/dev/null
