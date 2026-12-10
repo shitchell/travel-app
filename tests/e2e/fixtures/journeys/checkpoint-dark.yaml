@@ -1,0 +1,5 @@
+# A finding only the dark scheme has fails the checkpoint: both schemes are checked (C12).
+journey: checkpoint dark
+page: dark-contrast.html
+steps:
+  - checkpoint: dark-only

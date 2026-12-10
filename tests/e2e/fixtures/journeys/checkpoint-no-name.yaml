@@ -1,0 +1,9 @@
+# The a11y gate's bite: a button with no accessible name fails its checkpoint (C12).
+journey: checkpoint no-name
+page: no-name-button.html
+steps:
+  - expect:
+      screen: No name
+  - checkpoint: no-name
+  - expect:
+      screen: No name

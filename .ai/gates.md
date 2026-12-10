@@ -186,3 +186,15 @@ One dated break, observe, restore cycle per active member, both outputs pasted:
 per member, a one-time dated record, no freshness test, never a gate input; re-proof only when a
 member is added or replaced. Deferred gates are bitten by their trigger chunk (the bite fixture
 column above), as part of its acceptance.
+
+## Journey checkpoints
+
+C12's list (BUILD §5.3; residue R-02: one checkpoint per screen a journey reaches). The a11y gate
+(`scripts/gates/a11y`) runs axe at each, in light and dark (the schemes v0.1 has, one density),
+blocking on serious and critical; C13 reuses the same list for visual snapshots and adds the
+`test:e2e` budget.
+
+| Checkpoint   | Journey file                             | Screen                                  |
+| ------------ | ---------------------------------------- | --------------------------------------- |
+| `not-paired` | `tests/e2e/journeys/offline-render.yaml` | the shell with no source ("Not paired") |
+| `trips`      | `tests/e2e/journeys/offline-render.yaml` | the paired shell's trip list ("Trips")  |

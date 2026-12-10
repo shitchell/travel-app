@@ -18,9 +18,12 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.0",
+    "@trip/cli": "workspace:*",
     "@trip/mocks": "workspace:*",
     "@trip/test-bridge": "workspace:*",
-    "msw": "3.0.4"
+    "msw": "3.0.4",
+    "yaml": "2.9.1"
   }
 }

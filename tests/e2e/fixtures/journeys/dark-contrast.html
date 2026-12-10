@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Fails axe only in the dark scheme: text with too little contrast under prefers-color-scheme: dark (color-contrast, serious). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dark contrast</title>
+    <style>
+      body {
+        background: #fff;
+        color: #111;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #777;
+        }
+        .faint {
+          color: #888;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main aria-label="dark contrast">
+      <h1>Dark contrast</h1>
+      <p class="faint">Faint in the dark</p>
+    </main>
+  </body>
+</html>

@@ -7,15 +7,73 @@
 # Cap: blocks at serious and above.
 # Threshold: A11Y_BLOCKING_IMPACTS, the axe impact levels that block.
 #
-# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
-# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
-# flipped on early turns ci-checks red instead of passing.
+# Replays every journey file in tests/e2e/journeys/*.yaml, in sorted order, as
+# `pnpm exec trip-drive journey <file> --json`, and reads each report's checkpoints itself (the
+# checkpoint list: .ai/gates.md "Journey checkpoints"; residue R-02). It blocks on the impacts in
+# A11Y_BLOCKING_IMPACTS, prints lower ones, and fails closed when it sampled nothing: no journey
+# files, a journey that didn't run to a report or failed, or no checkpoint at all. A checkpoint
+# counts once per colour scheme it ran in. It needs the built trip-drive and the app's test build
+# (ci-checks runs `build` and `test:e2e` first).
 set -euo pipefail
 
 readonly A11Y_BLOCKING_IMPACTS="serious critical"
 
 cd "$(git rev-parse --show-toplevel)"
 
-echo "a11y: not built yet: C12 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
-echo "a11y: once built, blocks on axe impacts: $A11Y_BLOCKING_IMPACTS" >&2
-exit 1
+command -v jq >/dev/null || {
+    echo "a11y: jq is required" >&2
+    exit 2
+}
+
+shopt -s nullglob
+journeys=(tests/e2e/journeys/*.yaml)
+shopt -u nullglob
+if ((${#journeys[@]} == 0)); then
+    echo "a11y: no journey files in tests/e2e/journeys/: nothing was checked" >&2
+    exit 1
+fi
+mapfile -t journeys < <(printf '%s\n' "${journeys[@]}" | LC_ALL=C sort)
+
+blocking_json=$(jq -cn --arg s "$A11Y_BLOCKING_IMPACTS" '$s | split(" ")')
+failed=0 checkpoints=0 blocking=0
+
+for file in "${journeys[@]}"; do
+    status=0
+    out=$(pnpm exec trip-drive journey "$file" --json 2>/dev/null) || status=$?
+    if ! jq -e 'type == "object" and (.checkpoints | type == "array") and (.ok | type == "boolean")' \
+        >/dev/null 2>&1 <<<"$out"; then
+        echo "a11y: $file: trip-drive gave no journey report (exit $status)" >&2
+        failed=1
+        continue
+    fi
+    n=$(jq '.checkpoints | length' <<<"$out")
+    checkpoints=$((checkpoints + n))
+    while IFS=$'\t' read -r cp scheme id impact nodes; do
+        if jq -e --arg i "$impact" 'index($i) != null' >/dev/null <<<"$blocking_json"; then
+            echo "a11y: BLOCKING $file: checkpoint $cp ($scheme): $id, $impact, $nodes node(s)" >&2
+            blocking=$((blocking + 1))
+        else
+            echo "a11y: note $file: checkpoint $cp ($scheme): $id, $impact, $nodes node(s)"
+        fi
+    done < <(jq -r '.checkpoints[] | .name as $n | .scheme as $s | .violations[] |
+        [$n, $s, .id, .impact, (.nodes | tostring)] | @tsv' <<<"$out")
+    if [[ $(jq -r .ok <<<"$out") != true || $status -ne 0 ]]; then
+        echo "a11y: $file: the journey failed (exit $status): $(jq -r '.failed |
+            if . == null then "no failed step reported" else "step \(.index) \(.step): \(.error)" end' <<<"$out")" >&2
+        failed=1
+    fi
+done
+
+if ((blocking > 0)); then
+    echo "a11y: $blocking finding(s) at $A11Y_BLOCKING_IMPACTS block (the lines above)" >&2
+    exit 1
+fi
+if ((failed)); then
+    echo "a11y: a journey did not run to a passing report: not every checkpoint was checked" >&2
+    exit 1
+fi
+if ((checkpoints == 0)); then
+    echo "a11y: the journeys name no checkpoint: nothing was checked" >&2
+    exit 1
+fi
+echo "a11y: ${#journeys[@]} journey(s), $checkpoints checkpoint(s), 0 blocking finding(s)"

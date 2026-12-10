@@ -1,0 +1,239 @@
+<!doctype html>
+<!--
+  trip-drive's verb fixture (plan v0.1 C12; BUILD 5.3): one page whose accessibility tree changes
+  when each verb's handler runs. Every handler appends a line to the "Events" list, so `screen`
+  shows the verb taking effect as a "+ ... listitem: <event>" line.
+
+  The gestures listen to touch events only (no mouse or pointer fallback), so a verb that sends
+  mouse input in place of a touch gesture logs nothing. "Buy" sits under a transparent overlay, so
+  a real hit-tested tap can't reach it. "Fake" is a clickable div with no role: a control
+  `trip-drive` must not be able to target.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Verbs</title>
+    <style>
+      body {
+        margin: 0;
+        font: 16px sans-serif;
+      }
+      header {
+        padding: 48px 16px 24px;
+      }
+      main {
+        padding: 0 16px;
+      }
+      .covered {
+        position: relative;
+        display: inline-block;
+      }
+      .overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+      }
+      [data-gesture] {
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #card {
+        width: 320px;
+        height: 120px;
+        border: 1px solid #333;
+        margin: 16px 0;
+      }
+      #order li {
+        margin: 12px 0;
+      }
+      #order button {
+        width: 160px;
+        height: 40px;
+      }
+      .spacer {
+        height: 3000px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Verbs</h1>
+    </header>
+    <main aria-label="verbs">
+      <p>
+        <button type="button" id="go">Go</button>
+        <button type="button" id="go-back">Go back</button>
+        <button type="button" class="twin">Twin</button>
+        <button type="button" class="twin">Twin</button>
+      </p>
+      <p>
+        <label>Name <input id="name" value="Old" autocomplete="off" /></label>
+      </p>
+      <p>
+        <span class="covered">
+          <button type="button" id="buy">Buy</button>
+          <span class="overlay"></span>
+        </span>
+        <span id="fake">Fake</span>
+      </p>
+      <p><button type="button" id="hold" data-gesture>Hold</button></p>
+      <section id="card" aria-label="Card" data-gesture>Card</section>
+      <ul id="order" aria-label="Order">
+        <li><button type="button" data-gesture>Alpha</button></li>
+        <li><button type="button" data-gesture>Beta</button></li>
+        <li><button type="button" data-gesture>Gamma</button></li>
+      </ul>
+      <p><a href="#details">Details</a></p>
+      <h2 id="route">Home</h2>
+      <ul id="events" aria-label="Events"></ul>
+      <div class="spacer"></div>
+      <p><button type="button" id="bottom">Bottom</button></p>
+    </main>
+    <script>
+      const events = document.getElementById('events');
+      const log = (text) => {
+        const li = document.createElement('li');
+        li.textContent = text;
+        events.append(li);
+      };
+
+      // tap
+      for (const id of ['go', 'go-back', 'buy']) {
+        const el = document.getElementById(id);
+        el.addEventListener('click', () => log(`Tapped ${el.textContent}`));
+      }
+      for (const el of document.querySelectorAll('.twin')) {
+        el.addEventListener('click', () => log('Tapped Twin'));
+      }
+      document.getElementById('fake').addEventListener('click', () => log('Tapped Fake'));
+
+      // fill
+      document.getElementById('name').addEventListener('input', (e) => {
+        log(`Name is ${e.target.value}`);
+      });
+
+      // tab
+      document.addEventListener('focusin', (e) => {
+        const name = e.target.id === 'name' ? 'Name' : e.target.textContent.trim();
+        log(`Focused ${name}`);
+      });
+
+      // back (hash routes)
+      const route = document.getElementById('route');
+      window.addEventListener('hashchange', () => {
+        const details = location.hash === '#details';
+        route.textContent = details ? 'Details' : 'Home';
+        log(`Route ${details ? 'details' : 'home'}`);
+      });
+
+      // scroll-to
+      new IntersectionObserver((entries) => {
+        for (const entry of entries) if (entry.isIntersecting) log('Seen Bottom');
+      }).observe(document.getElementById('bottom'));
+
+      // Touch helpers: the last known point of the one active touch.
+      const point = (e) => {
+        const t = e.touches[0] ?? e.changedTouches[0];
+        return { x: t.clientX, y: t.clientY };
+      };
+
+      // long-press: held 500 ms or more.
+      const hold = document.getElementById('hold');
+      let holdTimer;
+      hold.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        holdTimer = setTimeout(() => {
+          holdTimer = undefined;
+          log('Long pressed Hold');
+        }, 500);
+      });
+      hold.addEventListener('touchend', () => {
+        if (holdTimer !== undefined) {
+          clearTimeout(holdTimer);
+          holdTimer = undefined;
+          log('Short touch Hold');
+        }
+      });
+
+      // swipe: more than 50 px along the dominant axis.
+      const card = document.getElementById('card');
+      let swipeStart;
+      let swipeLast;
+      card.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        swipeStart = swipeLast = point(e);
+      });
+      card.addEventListener('touchmove', (e) => {
+        swipeLast = point(e);
+      });
+      card.addEventListener('touchend', (e) => {
+        if (swipeStart === undefined) return;
+        const end = e.changedTouches.length > 0 ? point(e) : swipeLast;
+        const dx = end.x - swipeStart.x;
+        const dy = end.y - swipeStart.y;
+        swipeStart = undefined;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) <= 50) return;
+        const dir =
+          Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+        log(`Swiped ${dir}`);
+      });
+
+      // drag: an Order button dropped on another swaps the two items.
+      const order = document.getElementById('order');
+      let dragged;
+      let dragLast;
+      for (const button of order.querySelectorAll('button')) {
+        button.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          dragged = button;
+          dragLast = point(e);
+        });
+        button.addEventListener('touchmove', (e) => {
+          dragLast = point(e);
+        });
+        button.addEventListener('touchend', (e) => {
+          if (dragged === undefined) return;
+          const end = e.changedTouches.length > 0 ? point(e) : dragLast;
+          const over = document.elementFromPoint(end.x, end.y)?.closest('#order button');
+          const from = dragged;
+          dragged = undefined;
+          if (!over || over === from) return;
+          const a = from.parentElement;
+          const b = over.parentElement;
+          const marker = document.createElement('li');
+          order.replaceChild(marker, a);
+          order.replaceChild(a, b);
+          order.replaceChild(b, marker);
+          log(`Moved ${from.textContent} onto ${over.textContent}`);
+        });
+      }
+
+      // pull-to-refresh: from the top of the page (scrolled to the top), down more than 80 px,
+      // starting outside the other gesture targets.
+      let refreshed = 0;
+      let pullStart;
+      let pullLast;
+      document.addEventListener('touchstart', (e) => {
+        pullStart = undefined;
+        if (window.scrollY !== 0) return;
+        if (e.target instanceof Element && e.target.closest('[data-gesture]')) return;
+        pullStart = pullLast = point(e);
+      });
+      document.addEventListener('touchmove', (e) => {
+        if (pullStart !== undefined) pullLast = point(e);
+      });
+      document.addEventListener('touchend', (e) => {
+        if (pullStart === undefined) return;
+        const end = e.changedTouches.length > 0 ? point(e) : pullLast;
+        const dy = end.y - pullStart.y;
+        pullStart = undefined;
+        if (dy > 80) {
+          refreshed += 1;
+          log(`Refreshed ${refreshed}`);
+        }
+      });
+    </script>
+  </body>
+</html>

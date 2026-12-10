@@ -1,0 +1,36 @@
+# Every C12 verb and gesture as a journey step, on the verb fixture page (C12; BUILD 5.3).
+journey: verbs
+page: ../drive/verbs.html
+steps:
+  - tab
+  - expect:
+      screen: Focused Go
+  - pull-to-refresh
+  - expect:
+      screen: Refreshed 1
+  - tap: { role: button, name: Go }
+  - expect:
+      screen: Tapped Go
+  - fill: { role: textbox, name: Name, value: Demo }
+  - expect:
+      screen: Name is Demo
+  - long-press: { role: button, name: Hold }
+  - expect:
+      screen: Long pressed Hold
+  - swipe: { role: region, name: Card, direction: left }
+  - expect:
+      screen: Swiped left
+  - drag:
+      from: { role: button, name: Alpha }
+      to: { role: button, name: Gamma }
+  - expect:
+      screen: Moved Alpha onto Gamma
+  - tap: { role: link, name: Details }
+  - expect:
+      visible: { role: heading, name: Details }
+  - back
+  - expect:
+      visible: { role: heading, name: Home }
+  - scroll-to: { role: button, name: Bottom }
+  - expect:
+      screen: Seen Bottom

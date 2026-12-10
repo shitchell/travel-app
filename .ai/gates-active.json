@@ -13,8 +13,8 @@
       "until": "C1 flipped it: the validators bundle (build error, metafile `external: true`, `Dynamic require of`); the CSP-strict page is in test:e2e"
     },
     "a11y": {
-      "active": false,
-      "until": "C12 flips it: axe serious+ at the journey checkpoints"
+      "active": true,
+      "until": "C12 flipped it: axe serious+ at the journey checkpoints (scripts/gates/a11y replays tests/e2e/journeys/; the list in .ai/gates.md)"
     },
     "visual": {
       "active": false,

@@ -2,9 +2,14 @@
  * `trip-drive` (face C; plan v0.1 C0; design:D196): a session over one browser context, with
  * `screen` and C0's world verbs (`offline`/`online`, `kill`, `clear-storage`, token injection
  * through the bridge). One session is one context, held for one journey file or one test
- * (residue R4-17); `tap`/`fill`/`tab`/`back`/`scroll-to` are C12's.
+ * (residue R4-17). C12 adds the basic verbs (`tap`, `fill`, `tab`, `back`, `scroll-to`) and the
+ * gestures (`swipe`, `long-press`, `drag`, `pull-to-refresh`, sent as CDP touch input), each
+ * aimed at a target found by accessible role and exact name only (BUILD 5.3).
  */
-import type { Browser, BrowserContext, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
+import { checkTarget, describeTarget, type Target } from './target.js';
+
+export { checkTarget, describeTarget, type Target } from './target.js';
 
 /** Package identity for `@trip/trip-drive`. */
 export const packageName = '@trip/trip-drive';
@@ -17,6 +22,13 @@ export interface OpenSessionOptions {
   /** The page to open, or the base a `path` is resolved against. */
   baseURL: string;
   path?: string;
+}
+
+export type Direction = 'left' | 'right' | 'up' | 'down';
+
+export interface VerbOptions {
+  /** How long (ms) a verb waits for its target to be actionable. */
+  timeout?: number;
 }
 
 export interface Session {
@@ -39,11 +51,43 @@ export interface Session {
    * `ServiceWorker.dispatchSyncEvent`.
    */
   fireSync(tag?: string, opts?: { lastChance?: boolean }): Promise<void>;
+  /** Clicks the target with real hit-testing (never forced): an obscured control fails. */
+  tap(target: Target, opts?: VerbOptions): Promise<void>;
+  /** Replaces a textbox's value. */
+  fill(target: Target, value: string, opts?: VerbOptions): Promise<void>;
+  /** Presses Tab: focus moves on in document order. */
+  tab(): Promise<void>;
+  /** The browser's back (history). */
+  back(): Promise<void>;
+  scrollTo(target: Target, opts?: VerbOptions): Promise<void>;
+  /** A one-finger swipe across the target, toward `direction`. */
+  swipe(target: Target, direction: Direction, opts?: VerbOptions): Promise<void>;
+  /** A touch held on the target for LONG_PRESS_MS. */
+  longPress(target: Target, opts?: VerbOptions): Promise<void>;
+  /** A touch from one target's centre to another's. */
+  drag(from: Target, to: Target, opts?: VerbOptions): Promise<void>;
+  /** A downward pull from near the top of the viewport. */
+  pullToRefresh(opts?: VerbOptions): Promise<void>;
   close(): Promise<void>;
 }
 
 export { serveApp } from './serve-app.js';
 export type { ServeAppOptions, ServedApp } from './serve-app.js';
+
+/** How long a verb waits for its target by default (ms). */
+const VERB_TIMEOUT_MS = 10_000;
+/** How long a long press holds (ms). */
+export const LONG_PRESS_MS = 800;
+/** How far a swipe travels (CSS px), and in how many moves a gesture travels. */
+const SWIPE_PX = 100;
+const PULL_PX = 200;
+const MOVES = 8;
+const MOVE_GAP_MS = 16;
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 /** How long `fireSync` waits for the origin's service worker registration. */
 const REGISTRATION_TIMEOUT_MS = 10_000;
@@ -202,15 +246,154 @@ class DriveSession implements Session {
     }
   }
 
+  /** The one control with `target`'s role and exact name (strict: two matches fail an action). */
+  private find(target: Target): Locator {
+    const t = checkTarget(target);
+    return this.current.getByRole(t.role as Parameters<Page['getByRole']>[0], {
+      name: t.name,
+      exact: true,
+    });
+  }
+
+  /** Runs `act` on the target, naming the target in any failure. */
+  private async on<T>(target: Target, verb: string, act: (l: Locator) => Promise<T>): Promise<T> {
+    const locator = this.find(target);
+    try {
+      return await act(locator);
+    } catch (err) {
+      const why = err instanceof Error ? err.message.split('\n')[0] : String(err);
+      throw new Error(`${verb} ${describeTarget(target)}: ${why ?? ''}`, { cause: err });
+    }
+  }
+
+  /** Lets the page's handlers and observers run after a verb (two animation frames). */
+  private async settle(): Promise<void> {
+    await this.current.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
+  }
+
+  async tap(target: Target, opts: VerbOptions = {}): Promise<void> {
+    await this.on(target, 'tap', (l) => l.click({ timeout: opts.timeout ?? VERB_TIMEOUT_MS }));
+    await this.settle();
+  }
+
+  async fill(target: Target, value: string, opts: VerbOptions = {}): Promise<void> {
+    await this.on(target, 'fill', (l) =>
+      l.fill(value, { timeout: opts.timeout ?? VERB_TIMEOUT_MS }),
+    );
+    await this.settle();
+  }
+
+  async tab(): Promise<void> {
+    await this.current.keyboard.press('Tab');
+    await this.settle();
+  }
+
+  async back(): Promise<void> {
+    await this.current.goBack();
+    await this.settle();
+  }
+
+  async scrollTo(target: Target, opts: VerbOptions = {}): Promise<void> {
+    await this.on(target, 'scroll-to', (l) =>
+      l.scrollIntoViewIfNeeded({ timeout: opts.timeout ?? VERB_TIMEOUT_MS }),
+    );
+    await this.settle();
+  }
+
+  /** The target's centre in viewport coordinates, scrolled into view first. */
+  private async centre(target: Target, verb: string, opts: VerbOptions): Promise<Point> {
+    return this.on(target, verb, async (l) => {
+      const timeout = opts.timeout ?? VERB_TIMEOUT_MS;
+      await l.scrollIntoViewIfNeeded({ timeout });
+      const box = await l.boundingBox({ timeout });
+      if (box === null) throw new Error('it has no box on screen');
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    });
+  }
+
+  /** One touch: down at `path[0]`, through the rest, held `holdMs` at the end, then up. */
+  private async touch(path: Point[], holdMs = 0): Promise<void> {
+    const cdp = await this.context.newCDPSession(this.current);
+    const at = (p: Point): { x: number; y: number; id: number } => ({
+      x: Math.round(p.x),
+      y: Math.round(p.y),
+      id: 0,
+    });
+    try {
+      const [first, ...rest] = path;
+      if (first === undefined) return;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(first)] });
+      for (const p of rest) {
+        await this.current.waitForTimeout(MOVE_GAP_MS);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(p)] });
+      }
+      if (holdMs > 0) await this.current.waitForTimeout(holdMs);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+      await cdp.detach();
+    }
+    await this.settle();
+  }
+
+  async swipe(target: Target, direction: Direction, opts: VerbOptions = {}): Promise<void> {
+    const from = await this.centre(target, 'swipe', opts);
+    const dx = direction === 'left' ? -SWIPE_PX : direction === 'right' ? SWIPE_PX : 0;
+    const dy = direction === 'up' ? -SWIPE_PX : direction === 'down' ? SWIPE_PX : 0;
+    if (dx === 0 && dy === 0) throw new Error(`swipe: unknown direction ${direction}`);
+    await this.touch(line(from, { x: from.x + dx, y: from.y + dy }));
+  }
+
+  async longPress(target: Target, opts: VerbOptions = {}): Promise<void> {
+    const at = await this.centre(target, 'long-press', opts);
+    await this.touch([at], LONG_PRESS_MS);
+  }
+
+  async drag(from: Target, to: Target, opts: VerbOptions = {}): Promise<void> {
+    const start = await this.centre(from, 'drag', opts);
+    const end = await this.centre(to, 'drag', opts);
+    await this.touch(line(start, end));
+  }
+
+  async pullToRefresh(): Promise<void> {
+    const width = await this.current.evaluate(() => window.innerWidth);
+    const start = { x: width / 2, y: 16 };
+    await this.touch(line(start, { x: start.x, y: start.y + PULL_PX }));
+  }
+
   async close(): Promise<void> {
     await this.context.close();
   }
 }
 
+/** The points of a straight touch path from `a` to `b`, `a` first, in MOVES steps. */
+function line(a: Point, b: Point): Point[] {
+  const out: Point[] = [];
+  for (let i = 0; i <= MOVES; i++) {
+    out.push({ x: a.x + ((b.x - a.x) * i) / MOVES, y: a.y + ((b.y - a.y) * i) / MOVES });
+  }
+  return out;
+}
+
 /** Opens a session: a new context with one page at `path` (resolved against `baseURL`). */
 export async function openSession(opts: OpenSessionOptions): Promise<Session> {
   const url = opts.path === undefined ? opts.baseURL : new URL(opts.path, opts.baseURL).href;
-  const context = await opts.browser.newContext();
+  return attachSession(await opts.browser.newContext(), url);
+}
+
+/**
+ * A session over a context the caller made (e.g. a persistent one, where Background Sync is
+ * enabled): a new page at `url`. Closing the session closes the context.
+ */
+export async function attachSession(context: BrowserContext, url: string): Promise<Session> {
   const page = await context.newPage();
   await page.goto(url);
   return new DriveSession(context, page);

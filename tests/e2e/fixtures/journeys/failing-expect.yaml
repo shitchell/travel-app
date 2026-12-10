@@ -1,0 +1,9 @@
+# A journey whose assertion doesn't hold fails, naming that step.
+journey: failing expect
+page: ok.html
+steps:
+  - tap: { role: button, name: Go }
+  - expect:
+      screen: Tapped Go
+  - expect:
+      screen: Never shown

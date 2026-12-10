@@ -1,0 +1,8 @@
+# A journey whose second step can't find its target fails, naming that step; step 3 never runs.
+journey: failing tap
+page: ok.html
+steps:
+  - tap: { role: button, name: Go }
+  - tap: { role: button, name: Missing }
+  - expect:
+      screen: Tapped Go
