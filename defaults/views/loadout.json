@@ -1,0 +1,8 @@
+{
+  "$schema": "urn:trip:schema:views",
+  "loadout": {
+    "name": "Packing list",
+    "source": "loadout",
+    "group_by": "kit"
+  }
+}

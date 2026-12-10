@@ -152,5 +152,17 @@ export const defaultFiles = JSON.parse(`[
         "section": "Profiles"
       }
     }
+  },
+  {
+    "dir": "views",
+    "name": "loadout",
+    "doc": {
+      "$schema": "urn:trip:schema:views",
+      "loadout": {
+        "name": "Packing list",
+        "source": "loadout",
+        "group_by": "kit"
+      }
+    }
   }
 ]`) as DefaultFile[];
