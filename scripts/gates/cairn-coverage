@@ -45,8 +45,11 @@ if ((${#found[@]} == 0 && ${#listed[@]} > 0)); then
     {
         echo "cairn-coverage: cairn printed no W013 lines, but the register lists ${#listed[@]}; what it ran and printed:"
         echo "  cairn: $(command -v cairn) ($(cairn --version 2>&1 | head -1)); node $(node --version 2>&1); cwd $PWD"
-        printf '%s\n' "$out" | head -40 | sed 's/^/  | /'
-        echo "  ($(printf '%s\n' "$out" | wc -l) line(s) in all)"
+        printf '%s\n' "$out" | awk '{ print $1, $2 }' | sort | uniq -c | sed 's/^/  codes: /'
+        echo "  active decisions per cairn query: $(cairn query --category decision --format compact 2>&1 | grep -c .)"
+        echo "  uncommitted or untracked files in the checkout (first 20):"
+        git status --porcelain=v1 --untracked-files=all 2>&1 | head -20 | sed 's/^/  | /'
+        printf '%s\n' "$out" | grep -v ' W012 ' | head -20 | sed 's/^/  | /'
     } >&2
     exit 1
 fi
