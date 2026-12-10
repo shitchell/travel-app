@@ -6,12 +6,8 @@
  *
  * Contract (what the specs define; session verbs, not bridge calls, residue R4-26):
  * - `firePush(payload: string): Promise<void>`: delivers `payload` as a push message's data to the
- *   page origin's service worker over CDP (`ServiceWorker.deliverPushMessage`) once its
- *   registration has an active worker, resolving once the push event has completed (issue #18).
- *   Rejects when the origin has no service worker registration, or it is deleted before it has an
- *   active worker.
- * - `fireSync(tag?: string, opts?): Promise<void>`: C11's verb (residue C11-09), typed here too for
- *   the specs that fire it at this fixture.
+ *   page origin's service worker over CDP (`ServiceWorker.deliverPushMessage`). Rejects when the
+ *   origin has no service worker registration.
  * - `firePeriodicSync(tag: string): Promise<void>`: dispatches a periodic-sync event with `tag`
  *   over CDP (`ServiceWorker.dispatchPeriodicSyncEvent`).
  * - `notifications(): Promise<ShownNotification[]>`: the notifications the origin's registration
@@ -42,19 +38,12 @@ export interface InstallPromptResult {
 
 export interface SwSession extends Session {
   firePush(payload: string): Promise<void>;
-  fireSync(tag?: string, opts?: { lastChance?: boolean }): Promise<void>;
   firePeriodicSync(tag: string): Promise<void>;
   notifications(): Promise<ShownNotification[]>;
   installPrompt(opts?: { timeout?: number }): Promise<InstallPromptResult>;
 }
 
-export const SW_VERBS = [
-  'firePush',
-  'fireSync',
-  'firePeriodicSync',
-  'notifications',
-  'installPrompt',
-] as const;
+export const SW_VERBS = ['firePush', 'firePeriodicSync', 'notifications', 'installPrompt'] as const;
 
 export const FIXTURES = join(ROOT, 'tests', 'e2e', 'fixtures');
 

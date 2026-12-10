@@ -1,7 +1,6 @@
 // Registers the fixture's worker. `window.swEvents()` reads what the worker recorded;
-// `window.swShow(title, body)` asks the worker to show a notification itself. The page's query
-// string is passed on to the worker's URL (e.g. `?holdActivate=1`, read by sw.js); `window.swReleaseActivate()` releases that hold.
-void navigator.serviceWorker.register(`/sw.js${location.search}`);
+// `window.swShow(title, body)` asks the worker to show a notification itself.
+void navigator.serviceWorker.register('/sw.js');
 
 const EVENTS_CACHE = 'c12-sw-events';
 const EVENTS_KEY = '/c12-events';
@@ -21,10 +20,4 @@ window.swShow = async (title, body) => {
     channel.port1.onmessage = () => resolve();
     worker.postMessage({ type: 'c12:show', title, body }, [channel.port2]);
   });
-};
-
-window.swReleaseActivate = () => {
-  const channel = new BroadcastChannel('sw-events-hold');
-  channel.postMessage('release-activate');
-  channel.close();
 };
