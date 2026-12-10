@@ -21,6 +21,8 @@ import { appendLines, toSource } from './source-github.js';
 
 /** The Web Lock every flush runs under, page and service worker alike. */
 export const FLUSH_LOCK = 'trip-outbox-flush';
+/** What the service worker posts to its pages once a Background Sync flush settles. */
+export const FLUSHED_MESSAGE = 'trip:outbox-flushed';
 /** The Background Sync tag that flushes the outbox. */
 export const SYNC_TAG = 'outbox';
 
@@ -144,13 +146,15 @@ async function flushNow(): Promise<FlushResult> {
   }
 
   const deliveredAt = new Date().toISOString();
-  await inTx(['outbox', 'files'], 'readwrite', async (tx) => {
+  await inTx(['outbox', 'files', 'kv'], 'readwrite', async (tx) => {
     const outbox = tx.objectStore('outbox');
     for (const r of pending) {
       const current: unknown = await request(outbox.get(r.op.id));
       if (current !== undefined) await request(outbox.put({ ...r, delivered: true, deliveredAt }));
     }
     await request(tx.objectStore('files').put({ path, content: res.content, sha: res.sha }));
+    // Diagnostics' "last sync": the time of the last flush that delivered ops (plan v0.1 C15).
+    await request(tx.objectStore('kv').put(deliveredAt, 'lastSync'));
   });
   return { sent: pending.length, path };
 }

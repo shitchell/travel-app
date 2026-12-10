@@ -74,6 +74,29 @@ setup() {
     [[ $output == *"fold-ran: run 4242/3 attempt 1: op_lines=2 watermark=2 PASS"* ]]
 }
 
+@test "a fold that skips a machine op (C15): the bundle counts it; a re-fold exits nothing-to-fold and keeps that count" {
+    c10_clone w
+    fold_push "$T/w"
+    [ "$status" -eq 0 ]
+    add_ops "$T/w" s7.jsonl "$OPS_A"
+    commit_push "$T/w" "a seeded op on a ticked task" >/dev/null
+    fold_push "$T/w"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(report .result)" = pushed ]
+    [ "$(report '.attempts[0].applyOps.skipped')" -eq 1 ]
+    bundle=$(remote_sha bundle)
+    [ "$(bundle_of "$bundle" | jq '.overlays["~demo"].skippedMachineOps')" -eq 1 ]
+    before=$(remote_refs)
+    fold_push "$T/w"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(report .result)" = nothing-to-fold ]
+    [ "$(report '.attempts[0].push')" = nothing-to-fold ]
+    [ "$(remote_refs)" = "$before" ]
+    [ "$(bundle_of "$(remote_sha bundle)" | jq '.overlays["~demo"].skippedMachineOps')" -eq 1 ]
+}
+
 @test "ops pushed by another clone: one fold commit on top; watermark reaches every op line; every op id is a clock entry in the bundle; tail empty" {
     c10_clone w
     fold_push "$T/w"

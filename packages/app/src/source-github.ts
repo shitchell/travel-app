@@ -119,3 +119,26 @@ export function appendLines(opts: {
     message: opts.message,
   });
 }
+
+/**
+ * The repo's default branch, where ops go (residue R6-01): `GET /repos/{owner}/{repo}`'s
+ * `default_branch`, which a fine-grained PAT can read (metadata). `main` when the read fails or
+ * the reply has none, so a repo whose metadata can't be read still pairs to the usual branch.
+ */
+export async function fetchDefaultBranch(src: GithubSource, token: string | null): Promise<string> {
+  try {
+    const res = await fetch(`${apiBaseOf(src)}/repos/${src.owner}/${src.repo}`, {
+      headers: { Accept: 'application/vnd.github+json', ...authHeaders(token) },
+      cache: 'no-store',
+    });
+    if (res.status !== 200) return 'main';
+    const body = (await res.json()) as unknown;
+    const branch =
+      typeof body === 'object' && body !== null
+        ? (body as Record<string, unknown>)['default_branch']
+        : undefined;
+    return text(branch) ? branch : 'main';
+  } catch {
+    return 'main';
+  }
+}

@@ -77,6 +77,8 @@ export interface AppHooks {
     device(): Promise<string | null>;
     /** The outbox's records not yet retired, `{op, delivered}`, in op id order. */
     outbox(): Promise<unknown[]>;
+    /** The diagnostics page's fields (plan v0.1 C15; DESIGN §21 phase 1). */
+    diagnostics(): Promise<unknown>;
     /** `{id, resolved, ticks}`. */
     resolvedTrip(id: string): Promise<unknown>;
     /** The app's own setting resolution: `{key, value, layer}` (spec-gate digest S3). */
@@ -99,7 +101,18 @@ export interface WorldCalls {
   setClock(iso: string): Promise<void>;
   /** Moves the frozen clock forward by `ms` (from now when it was not set). */
   advance(ms: number): Promise<void>;
+  /**
+   * Expires this device's PAT (design:D109): hands the token to the test harness's
+   * `EXPIRE_PAT_BINDING`, after which the GitHub mock answers 401 to it.
+   */
+  expirePat(): Promise<void>;
 }
+
+/**
+ * The window function `trip-drive` exposes behind `world.expirePat` (a Playwright binding, so it
+ * works offline); it takes the token and makes the GitHub mock refuse it.
+ */
+export const EXPIRE_PAT_BINDING = '__tripExpirePat';
 
 export interface TripBridge {
   version: number;
@@ -222,7 +235,7 @@ async function freezeWorkerClock(
   });
 }
 
-function worldCalls(win: BridgeHost): WorldCalls {
+function worldCalls(win: BridgeHost, token: () => Promise<string | null>): WorldCalls {
   const set = async (at: number): Promise<void> => {
     freezeClock(win, at);
     await freezeWorkerClock(win.navigator.serviceWorker, at);
@@ -236,6 +249,13 @@ function worldCalls(win: BridgeHost): WorldCalls {
     advance(ms: number): Promise<void> {
       if (!Number.isFinite(ms)) return Promise.reject(new Error('advance needs a finite ms'));
       return set(win.Date.now() + ms);
+    },
+    async expirePat(): Promise<void> {
+      const value = await token();
+      if (value === null) throw new Error('expirePat: this device has no token');
+      const hook = (win as unknown as Record<string, unknown>)[EXPIRE_PAT_BINDING];
+      if (typeof hook !== 'function') throw new Error('expirePat: no test harness to expire it');
+      await (hook as (token: string) => Promise<void>)(value);
     },
   };
 }
@@ -258,14 +278,15 @@ function ownTokenStore(idb: IDBFactory): TokenCalls {
 
 /** Installs `window.__trip` on `win` and returns it; with `app`, its calls are the shell's. */
 export function installBridge(win: BridgeHost, app?: AppHooks): TripBridge {
+  const token = app?.token ?? ownTokenStore(win.indexedDB);
   const bridge: TripBridge = {
     version: BRIDGE_VERSION,
     marker: BRIDGE_MARKER,
-    token: app?.token ?? ownTokenStore(win.indexedDB),
+    token,
     sw: {
       startInfo: () => askStartInfo(win.navigator.serviceWorker),
     },
-    world: worldCalls(win),
+    world: worldCalls(win, () => token.get()),
     ...(app === undefined
       ? {}
       : {

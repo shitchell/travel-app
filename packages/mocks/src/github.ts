@@ -19,6 +19,11 @@ export interface GitHubMockOptions {
   apiBase?: string;
   /** The branches that exist; default `['main', 'bundle']`. A read of `?ref=` names one. */
   branches?: readonly string[];
+  /**
+   * The repo's default branch: the metadata route's `default_branch`, and the branch a read with
+   * no `?ref=` or a PUT with no `branch` uses. Default `main`; it is added to `branches` if absent.
+   */
+  defaultBranch?: string;
 }
 
 /** A file as the mock holds it. */
@@ -40,7 +45,12 @@ export interface GitHubMock {
    * appended first, and that PUT gets the race 409 (spike 1 §3).
    */
   raceNext(branch: string, path: string, otherContent: string | Uint8Array): void;
-  /** Forgets every file, pending race and commit. */
+  /**
+   * Test only (face B `world.expirePat`, design:D109): from now on every request that sends
+   * `token` (`Authorization: Bearer <token>`) is answered 401, as GitHub answers an expired PAT.
+   */
+  expireToken(token: string): void;
+  /** Forgets every file, pending race, commit and expired token. */
   reset(): void;
 }
 
@@ -137,13 +147,16 @@ function matchesEtag(ifNoneMatch: string | null, etag: string): boolean {
 
 export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
   const apiBase = (options.apiBase ?? DEFAULT_API_BASE).replace(/\/$/, '');
-  const knownBranches = options.branches ?? fx.refs.branches;
+  const defaultBranch = options.defaultBranch ?? DEFAULT_BRANCH;
+  const listed: readonly string[] = options.branches ?? fx.refs.branches;
+  const knownBranches = listed.includes(defaultBranch) ? listed : [...listed, defaultBranch];
   const route = `${apiBase}/repos/${options.owner}/${options.repo}/contents/*`;
   const prefix = `${new URL(apiBase).pathname.replace(/\/$/, '')}/repos/${options.owner}/${options.repo}/contents/`;
 
   let branches = new Map<string, Branch>();
   let races = new Map<string, Uint8Array<ArrayBuffer>>();
   let commits = 0;
+  let expired = new Set<string>();
   /** The tail of the chain every PUT and seed runs on, one at a time. */
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -158,6 +171,7 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
     branches = new Map(knownBranches.map((name) => [name, { files: new Map(), head: undefined }]));
     races = new Map();
     commits = 0;
+    expired = new Set();
   }
   init();
 
@@ -197,7 +211,18 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
     return decodeURIComponent(new URL(request.url).pathname.slice(prefix.length));
   }
 
+  /** The 401 GitHub answers an expired token with, or undefined to fall through. */
+  function expiredAnswer(request: Request): Response | undefined {
+    const auth = request.headers.get('Authorization') ?? '';
+    const token = /^(?:Bearer|token)\s+(\S+)$/i.exec(auth)?.[1];
+    if (token === undefined || !expired.has(token)) return undefined;
+    return errorResponse(401, 'Bad credentials');
+  }
+
   const handlers: HttpHandler[] = [
+    // First, so an expired token is refused whatever it asks for (the preflight sends none).
+    http.all(`${apiBase}/*`, ({ request }) => expiredAnswer(request)),
+
     http.options(
       route,
       () => new HttpResponse(null, { status: fx.preflight.status, headers: fx.preflight.headers }),
@@ -205,7 +230,7 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
 
     http.get(route, ({ request }) => {
       const path = pathOf(request);
-      const ref = new URL(request.url).searchParams.get('ref') ?? DEFAULT_BRANCH;
+      const ref = new URL(request.url).searchParams.get('ref') ?? defaultBranch;
       const file = branchOf(ref, false)?.files.get(path);
       if (file === undefined) return notFound();
 
@@ -240,6 +265,20 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
       const body: unknown = await request.json().catch(() => null);
       return serial(() => putFile(path, body));
     }),
+
+    // The repo's metadata, as far as pairing reads it: `default_branch` (residue R6-01; not
+    // transcribed, the mock's own default branch, `options.defaultBranch`).
+    http.get(`${apiBase}/repos/${options.owner}/${options.repo}`, () =>
+      HttpResponse.json(
+        {
+          name: options.repo,
+          full_name: `${options.owner}/${options.repo}`,
+          private: true,
+          default_branch: defaultBranch,
+        },
+        { status: 200, headers: corsHeaders() },
+      ),
+    ),
   ];
 
   /**
@@ -252,7 +291,7 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
       return errorResponse(fx.contentMissing422.status, fx.contentMissing422.message);
     }
     const sha = typeof body['sha'] === 'string' ? body['sha'] : undefined;
-    const name = typeof body['branch'] === 'string' ? body['branch'] : DEFAULT_BRANCH;
+    const name = typeof body['branch'] === 'string' ? body['branch'] : defaultBranch;
     const branch = branchOf(name, false);
     if (branch === undefined) return notFound();
     const current = branch.files.get(path);
@@ -318,6 +357,9 @@ export function createGitHubMock(options: GitHubMockOptions): GitHubMock {
         text: decoder.decode(stored.bytes),
         sha: stored.sha,
       };
+    },
+    expireToken(token) {
+      expired.add(token);
     },
     raceNext(branchName, path, otherContent) {
       races.set(`${branchName}\0${path}`, toBytes(otherContent));

@@ -25,6 +25,7 @@ interface Overlay {
   foldedThrough: Record<string, string>;
   quarantine: { ops: Record<string, unknown>; lines: Record<string, unknown> };
   tail: Record<string, Tail>;
+  skippedMachineOps: number;
 }
 interface Bundle {
   format: number;
@@ -44,6 +45,7 @@ interface AssembleInput {
   files: Record<string, string>;
   schema: number;
   builtMs: number;
+  skippedMachineOps?: Record<string, number>;
 }
 interface Budget {
   status: 'ok' | 'warn' | 'fail';
@@ -277,12 +279,30 @@ describe('assembleBundle: files (C10-02)', () => {
 });
 
 describe('assembleBundle: overlays (C10-02)', () => {
-  it('one entry per top-level ~name with files, keys sorted, each {foldedThrough, quarantine, tail}', () => {
+  it('one entry per top-level ~name with files, keys sorted, each {foldedThrough, quarantine, skippedMachineOps, tail}', () => {
     const { overlays } = assemble().bundle;
     expect(Object.keys(overlays)).toEqual(['~demo', '~user']);
     for (const o of Object.values(overlays)) {
-      expect(Object.keys(o).sort(byString)).toEqual(['foldedThrough', 'quarantine', 'tail']);
+      expect(Object.keys(o).sort(byString)).toEqual([
+        'foldedThrough',
+        'quarantine',
+        'skippedMachineOps',
+        'tail',
+      ]);
     }
+  });
+
+  it("skippedMachineOps is the fold's count handed in per overlay, 0 for one not named (C15; DESIGN §13.3)", () => {
+    const { overlays } = assembleBundle({
+      files: dirFiles(),
+      schema: 1,
+      builtMs: 0,
+      skippedMachineOps: { '~demo': 3 },
+    }).bundle;
+    expect([overlays['~demo']?.skippedMachineOps, overlays['~user']?.skippedMachineOps]).toEqual([
+      3, 0,
+    ]);
+    expect(assemble().bundle.overlays['~demo']?.skippedMachineOps).toBe(0);
   });
 
   it("foldedThrough is core's foldedThrough over the overlay's files and watermark", () => {
@@ -366,9 +386,15 @@ describe('assembleBundle: version (C10-02)', () => {
     expect(assemble().version).toMatch(/^sha256-[0-9a-f]{64}$/);
   });
 
-  it('is the sha256 of the canonical JSON of {format, schema, files, overlays}', () => {
+  it('is the sha256 of the canonical JSON of {format, schema, files, overlays}, each overlay without skippedMachineOps (C15)', () => {
     const { bundle, version } = assemble();
-    const { format, schema, files, overlays } = bundle;
+    const { format, schema, files } = bundle;
+    const overlays = Object.fromEntries(
+      Object.entries(bundle.overlays).map(([name, o]) => [
+        name,
+        Object.fromEntries(Object.entries(o).filter(([key]) => key !== 'skippedMachineOps')),
+      ]),
+    );
     const hex = createHash('sha256')
       .update(canonical({ format, schema, files, overlays }), 'utf8')
       .digest('hex');
@@ -443,6 +469,19 @@ describe('bundleVersion: the content hash a reader computes again (C11-04)', () 
       overlays: { ...bundle.overlays, '~demo': { ...demo, tail: {} } },
     };
     expect(bundleVersion(changed)).not.toBe(bundleVersion(bundle));
+  });
+
+  it('ignores skippedMachineOps: two bundles that differ only in the skipped count hash the same (C15)', () => {
+    const a = assembleBundle({ files: dirFiles(), schema: 1, builtMs: BUILT_MS });
+    const b = assembleBundle({
+      files: dirFiles(),
+      schema: 1,
+      builtMs: BUILT_MS,
+      skippedMachineOps: { '~demo': 4 },
+    });
+    expect(b.bundle.overlays['~demo']?.skippedMachineOps).toBe(4);
+    expect(b.version).toBe(a.version);
+    expect(bundleVersion(b.bundle)).toBe(bundleVersion(a.bundle));
   });
 
   it('ignores built: two bundles that differ only in built hash the same', () => {

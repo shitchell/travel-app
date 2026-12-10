@@ -11,6 +11,7 @@
     "@trip/core": "workspace:*",
     "@trip/core-plugins": "workspace:*",
     "@trip/test-bridge": "workspace:*",
+    "jsqr": "1.4.0",
     "preact": "11.3.0"
   },
   "devDependencies": {

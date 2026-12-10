@@ -1,0 +1,402 @@
+/**
+ * The pairing screen, `#/pair` (plan v0.1 C15; DESIGN §10.1 "Entered at pairing", "Chosen at
+ * pairing"; §10 "Meta-CSP limits"; §11.4 "PAT handoff"; design:D88, design:D102, design:D109;
+ * residue R4-07, R6-01). The token comes by scan (`BarcodeDetector` where present, the in-page
+ * jsQR fallback otherwise) or by paste, as core's `trippat1:` payload; the data repo and bundle
+ * branch are entered (empty until C16's `config.json` can prefill them); Connect makes the first
+ * fetch and offers the manifest's `users`; picking one stores the source the shell reads. Framed
+ * (`top !== self`), the screen renders nothing at all.
+ */
+import { decodePatPayload } from '@trip/core';
+import type { PatPayload } from '@trip/core';
+import jsQR from 'jsqr';
+import { h } from 'preact';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { checkBundle } from './bundle-check.js';
+import { fetchBundle, fetchDefaultBranch } from './source-github.js';
+import type { GithubSource } from './source-github.js';
+import { loadFiles } from './view.js';
+
+/** The pairing screen's hash route. */
+export const PAIR_HASH = '#/pair';
+
+/** How often a camera frame is decoded while scanning. */
+const SCAN_INTERVAL_MS = 150;
+
+export interface PairingHooks {
+  /** Stores the source and token, fetches and paints; then the start route shows. */
+  finish(input: { src: GithubSource; token: string; expires: string | null }): Promise<void>;
+  /** The data repo and bundle branch to prefill (C16's `config.json` `source`), if any. */
+  prefill?: { repo: string; bundleBranch: string };
+}
+
+export interface PairUser {
+  id: string;
+  name: string;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** True when the page is framed: the pairing screen then renders nothing (design:D88). */
+export function isFramed(win: Window = window): boolean {
+  try {
+    return win.top !== win.self;
+  } catch {
+    // A cross-origin parent can make `top` unreadable: that is framed too.
+    return true;
+  }
+}
+
+/** `owner/repo` split, or null when it isn't one (a segment made only of dots is refused). */
+export function parseRepo(text: string): { owner: string; repo: string } | null {
+  const m = /^\s*([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\s*$/.exec(text);
+  if (m === null) return null;
+  const [, owner, repo] = m;
+  if (owner === undefined || repo === undefined) return null;
+  if (/^\.+$/.test(owner) || /^\.+$/.test(repo)) return null;
+  return { owner, repo };
+}
+
+/** The manifest's users (`users` collection), id and display name, sorted by id. */
+export function usersOf(collections: Record<string, Obj>): PairUser[] {
+  const users = collections['users'] ?? {};
+  return Object.keys(users)
+    .filter((id) => isObj(users[id]))
+    .sort()
+    .map((id) => {
+      const rec = users[id] as Obj;
+      const name = typeof rec['name'] === 'string' && rec['name'] !== '' ? rec['name'] : id;
+      return { id, name };
+    });
+}
+
+export type ConnectResult =
+  { ok: true; src: GithubSource; users: PairUser[] } | { ok: false; message: string };
+
+/**
+ * The first fetch: the bundle from the bundle branch (checked as the shell checks it) and the
+ * repo's default branch for ops (R6-01). Messages never carry the token.
+ */
+export async function connect(input: {
+  repo: string;
+  bundleBranch: string;
+  token: string;
+}): Promise<ConnectResult> {
+  const parsed = parseRepo(input.repo);
+  if (parsed === null) return { ok: false, message: 'Enter the data repo as owner/repo.' };
+  const bundleBranch = input.bundleBranch.trim();
+  if (bundleBranch === '') return { ok: false, message: 'Enter the bundle branch.' };
+  const draft: GithubSource = {
+    kind: 'github',
+    ...parsed,
+    branch: 'main',
+    bundleBranch,
+    user: '',
+    // The test build talks to the same-origin GitHub mock; production has no override.
+    ...(__TRIP_TEST__ ? { apiBase: new URL('/gh', location.href).href } : {}),
+  };
+  const res = await fetchBundle(draft, input.token, null);
+  if (res.kind === 'unauthorized') {
+    return { ok: false, message: 'GitHub refused the token (401). Check the token and repo.' };
+  }
+  if (res.kind === 'missing') {
+    return { ok: false, message: `No bundle found on branch ${bundleBranch} of ${input.repo}.` };
+  }
+  if (res.kind !== 'ok') return { ok: false, message: 'The first fetch failed. Try again.' };
+  const checked = await checkBundle(res.value);
+  if (!checked.ok) return { ok: false, message: 'The bundle is not one this app can read.' };
+  const loaded = await loadFiles(checked.bundle.files, undefined);
+  if (!loaded.ok) return { ok: false, message: 'The bundle is not one this app can read.' };
+  const users = usersOf(loaded.collections);
+  if (users.length === 0) return { ok: false, message: 'The data has no users to pick from.' };
+  const branch = await fetchDefaultBranch(draft, input.token);
+  return { ok: true, src: { ...draft, branch }, users };
+}
+
+/**
+ * {@link connect}, refused with a plain message if it throws (SEC-1): the error's own text can
+ * quote a request header, so neither it nor the token reaches the screen.
+ */
+export async function connectSafely(
+  input: { repo: string; bundleBranch: string; token: string },
+  run: typeof connect = connect,
+): Promise<ConnectResult> {
+  try {
+    return await run(input);
+  } catch {
+    return { ok: false, message: 'The first fetch failed. Try again.' };
+  }
+}
+
+interface Detected {
+  rawValue: string;
+}
+interface Detector {
+  detect(source: CanvasImageSource): Promise<Detected[]>;
+}
+type DetectorCtor = new (opts: { formats: string[] }) => Detector;
+
+/** Reads one QR text from the video's current frame, or null. */
+function frameReader(video: HTMLVideoElement): () => Promise<string | null> {
+  const Ctor = (window as unknown as { BarcodeDetector?: DetectorCtor }).BarcodeDetector;
+  if (Ctor !== undefined) {
+    const detector = new Ctor({ formats: ['qr_code'] });
+    return async () => (await detector.detect(video))[0]?.rawValue ?? null;
+  }
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  return () => {
+    const { videoWidth: w, videoHeight: h } = video;
+    if (ctx === null || w === 0 || h === 0) return Promise.resolve(null);
+    canvas.width = w;
+    canvas.height = h;
+    ctx.drawImage(video, 0, 0, w, h);
+    const img = ctx.getImageData(0, 0, w, h);
+    return Promise.resolve(jsQR(img.data, w, h)?.data ?? null);
+  };
+}
+
+/** Starts the camera into `video` and calls `onText` with the first QR read; returns a stop. */
+async function startScan(
+  video: HTMLVideoElement,
+  onText: (text: string) => void,
+): Promise<() => void> {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: 'environment' },
+    audio: false,
+  });
+  let stopped = false;
+  const isStopped = (): boolean => stopped;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = (): void => {
+    stopped = true;
+    if (timer !== undefined) clearTimeout(timer);
+    for (const track of stream.getTracks()) track.stop();
+    video.srcObject = null;
+  };
+  video.srcObject = stream;
+  await video.play();
+  const read = frameReader(video);
+  const tick = async (): Promise<void> => {
+    if (isStopped()) return;
+    const text = await read().catch(() => null);
+    if (isStopped()) return;
+    if (text !== null) {
+      stop();
+      onText(text);
+      return;
+    }
+    timer = setTimeout(() => void tick(), SCAN_INTERVAL_MS);
+  };
+  void tick();
+  return stop;
+}
+
+function field(
+  id: string,
+  label: string,
+  value: string,
+  onInput: (v: string) => void,
+  extra: Obj = {},
+): ComponentChildren {
+  return h('p', null, [
+    h('label', { for: id }, label),
+    ' ',
+    h('input', {
+      id,
+      type: 'text',
+      value,
+      autocomplete: 'off',
+      spellcheck: false,
+      onInput: (e: Event) => {
+        onInput((e.currentTarget as HTMLInputElement).value);
+      },
+      ...extra,
+    }),
+  ]);
+}
+
+function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
+  const [repo, setRepo] = useState(hooks.prefill?.repo ?? '');
+  const [bundleBranch, setBundleBranch] = useState(hooks.prefill?.bundleBranch ?? '');
+  const [pasted, setPasted] = useState('');
+  const [pat, setPat] = useState<PatPayload | null>(null);
+  const [alert, setAlert] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<{ src: GithubSource; users: PairUser[] } | null>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const stopScan = useRef<(() => void) | null>(null);
+
+  /** A scanned or pasted payload: accepted, or refused with core's reason (never the token). */
+  const take = (text: string): void => {
+    const res = decodePatPayload(text.trim());
+    if (!res.ok) {
+      setPat(null);
+      setAlert(`That token payload was refused: ${res.reason}.`);
+      return;
+    }
+    setAlert(null);
+    setPat(res.payload);
+  };
+
+  useEffect(() => {
+    if (!scanning || video.current === null) return undefined;
+    let cancelled = false;
+    startScan(video.current, (text) => {
+      setScanning(false);
+      take(text);
+    }).then(
+      (stop) => {
+        if (cancelled) stop();
+        else stopScan.current = stop;
+      },
+      () => {
+        setScanning(false);
+        setAlert('The camera could not be opened. Paste the token payload instead.');
+      },
+    );
+    return () => {
+      cancelled = true;
+      stopScan.current?.();
+      stopScan.current = null;
+    };
+  }, [scanning]);
+
+  // SEC-2: leaving the route clears a payload pasted but not used.
+  useEffect(() => {
+    const onHash = (): void => {
+      if (location.hash !== PAIR_HASH) setPasted('');
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+    };
+  }, []);
+
+  const onConnect = async (): Promise<void> => {
+    if (pat === null) {
+      setAlert('Scan or paste a token first.');
+      return;
+    }
+    setBusy(true);
+    setAlert(null);
+    try {
+      const res = await connectSafely({ repo, bundleBranch, token: pat.token });
+      if (!res.ok) {
+        setAlert(res.message);
+        return;
+      }
+      setFound({ src: res.src, users: res.users });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onPick = async (user: string): Promise<void> => {
+    if (found === null || pat === null) return;
+    setBusy(true);
+    try {
+      await hooks.finish({
+        src: { ...found.src, user },
+        token: pat.token,
+        expires: pat.expires,
+      });
+    } catch {
+      setAlert('Pairing could not be saved. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return h('section', { 'aria-labelledby': 'pair-heading' }, [
+    h('h2', { id: 'pair-heading' }, 'Pair this device'),
+    alert === null ? null : h('p', { role: 'alert' }, alert),
+    h('h3', null, 'Token'),
+    pat === null
+      ? null
+      : h(
+          'p',
+          { role: 'status' },
+          pat.expires === null ? 'Token ready' : `Token ready (expires ${pat.expires})`,
+        ),
+    h(
+      'p',
+      null,
+      h(
+        'button',
+        {
+          type: 'button',
+          disabled: scanning,
+          onClick: () => {
+            setAlert(null);
+            setScanning(true);
+          },
+        },
+        'Scan QR code',
+      ),
+    ),
+    scanning
+      ? h('video', {
+          ref: video,
+          class: 'pair-camera',
+          'aria-label': 'Camera',
+          muted: true,
+          playsInline: true,
+        })
+      : null,
+    // SEC-2: masked, as it holds the token.
+    field('pair-token', 'Token payload', pasted, setPasted, { type: 'password' }),
+    h(
+      'p',
+      null,
+      h(
+        'button',
+        {
+          type: 'button',
+          onClick: () => {
+            take(pasted);
+            setPasted('');
+          },
+        },
+        'Use pasted token',
+      ),
+    ),
+    h('h3', null, 'Data'),
+    field('pair-repo', 'Data repo', repo, setRepo, { placeholder: 'owner/repo' }),
+    field('pair-bundle-branch', 'Bundle branch', bundleBranch, setBundleBranch),
+    h(
+      'p',
+      null,
+      h('button', { type: 'button', disabled: busy, onClick: () => void onConnect() }, 'Connect'),
+    ),
+    found === null
+      ? null
+      : h('section', { 'aria-labelledby': 'pair-users' }, [
+          h('h3', { id: 'pair-users' }, 'Who are you?'),
+          h(
+            'ul',
+            null,
+            found.users.map((u) =>
+              h(
+                'li',
+                { key: u.id },
+                h(
+                  'button',
+                  { type: 'button', disabled: busy, onClick: () => void onPick(u.id) },
+                  u.name,
+                ),
+              ),
+            ),
+          ),
+        ]),
+  ]);
+}
+
+/** The pairing screen's root, or null when framed (it renders nothing of its own then). */
+export function pairingVNode(hooks: PairingHooks): ComponentChildren {
+  if (isFramed()) return null;
+  return h('div', null, [h('h1', null, 'Trip'), h(Pairing, { hooks })]);
+}

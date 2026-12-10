@@ -18,13 +18,17 @@ import { render } from 'preact';
 import { checkBundle } from './bundle-check.js';
 import { combineView, outboxOps } from './combine.js';
 import { getKv, getStoredBundle, outboxRecords, setKv } from './db.js';
+import { diagnosticsOf, diagnosticsRows } from './diagnostics.js';
+import type { Diagnostics } from './diagnostics.js';
 import { exportOutbox } from './export.js';
 import { resolveFor } from './host/model.js';
 import type { Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
 import type { TripRow } from './host/types.js';
-import { shellVNode } from './host/view.js';
-import { SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
+import { DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
+import { PAIR_HASH, isFramed, pairingVNode } from './pairing.js';
+import type { PairingHooks } from './pairing.js';
+import { FLUSHED_MESSAGE, SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
 import { background, storage } from './platform.js';
 import { planRawEdit } from './settings-raw.js';
 import { fetchBundle, toSource } from './source-github.js';
@@ -32,8 +36,15 @@ import { ratingFiles, tripPage } from './trip-data.js';
 import { deviceZone, loadFiles, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
 
-/** Renders the shell's first text into `root`, before IndexedDB is read. */
-export function mountApp(root: HTMLElement): void {
+/**
+ * Renders the shell's first text into `root`, before IndexedDB is read; nothing on a framed
+ * pairing route, which renders nothing of its own (design:D88; SEC-3).
+ */
+export function mountApp(
+  root: HTMLElement,
+  win: Window | undefined = typeof window === 'undefined' ? undefined : window,
+): void {
+  if (win !== undefined && win.location.hash === PAIR_HASH && isFramed(win)) return;
   root.textContent = 'Trip';
 }
 
@@ -46,6 +57,7 @@ export interface Shell {
     ready(): Promise<void>;
     device(): Promise<string | null>;
     outbox(): Promise<{ op: Op; delivered: boolean }[]>;
+    diagnostics(): Promise<Diagnostics>;
     resolvedTrip(
       id: string,
     ): Promise<{ id: string; resolved: unknown; ticks: unknown; ratings: Record<string, unknown> }>;
@@ -112,6 +124,34 @@ function tripRows(collections: Record<string, Record<string, unknown>>): TripRow
     });
 }
 
+/**
+ * The diagnostics fields from IndexedDB (plan v0.1 C15; DESIGN §21 phase 1): the stored persist
+ * answer, the outbox, the current bundle's quarantine list and skipped count for this user, the
+ * last flush, the token's expiry and a refused token, on the (bridge-patchable) clock.
+ */
+async function readDiagnostics(): Promise<Diagnostics> {
+  const [persisted, records, stored, src, lastSync, tokenExpires, authFailed] = await Promise.all([
+    getKv('persisted'),
+    outboxRecords(),
+    getStoredBundle(),
+    getKv('source').then(toSource),
+    getKv('lastSync'),
+    getKv('tokenExpires'),
+    getKv('authFailed'),
+  ]);
+  const overlay = src === null ? undefined : stored?.bundle.overlays[src.user];
+  return diagnosticsOf({
+    persisted: typeof persisted === 'boolean' ? persisted : null,
+    outbox: records,
+    quarantine: Object.keys(overlay?.quarantine.ops ?? {}),
+    skippedMachineOps: overlay?.skippedMachineOps ?? 0,
+    lastSync: typeof lastSync === 'string' ? lastSync : null,
+    tokenExpires: typeof tokenExpires === 'string' ? tokenExpires : null,
+    authFailed: authFailed === true,
+    nowMs: Date.now(),
+  });
+}
+
 /** What the host draws from, read once per data change; a route change only redraws. */
 interface Data {
   status: 'not-paired' | 'no-data' | 'view';
@@ -122,16 +162,19 @@ interface Data {
   collections: Record<string, Record<string, unknown>>;
   /** The successful load (absent with no data). */
   loaded?: LoadOk;
+  /** GitHub refused the token (design:D109): the re-pair banner. */
+  authFailed: boolean;
 }
 
 async function readData(): Promise<Data> {
   const v = await currentView();
+  const authFailed = (await getKv('authFailed')) === true;
   if (v.kind === 'not-paired') {
-    return { status: 'not-paired', user: undefined, files: {}, collections: {} };
+    return { status: 'not-paired', user: undefined, files: {}, collections: {}, authFailed };
   }
   if (v.kind === 'no-data' || !v.loaded.ok) {
     const user = v.kind === 'view' ? v.user : undefined;
-    return { status: 'no-data', user, files: {}, collections: {} };
+    return { status: 'no-data', user, files: {}, collections: {}, authFailed };
   }
   return {
     status: 'view',
@@ -139,6 +182,7 @@ async function readData(): Promise<Data> {
     files: v.files,
     collections: v.loaded.collections,
     loaded: v.loaded,
+    authFailed,
   };
 }
 
@@ -207,6 +251,7 @@ export function startShell(root: HTMLElement): Shell {
     void exportNow();
   };
   let data: Data | undefined;
+  let diagnostics: Diagnostics | undefined;
   let mounted = false;
   /** Draws the cached data on the current route, synchronously (a hash change only redraws). */
   const draw = (): void => {
@@ -222,6 +267,11 @@ export function startShell(root: HTMLElement): Shell {
     if (!mounted) {
       root.textContent = '';
       mounted = true;
+    }
+    // The pairing screen stands alone: no menu, no layout (and nothing at all when framed).
+    if (location.hash === PAIR_HASH) {
+      render(pairingVNode(pairingHooks), root);
+      return;
     }
     render(
       shellVNode({
@@ -254,9 +304,24 @@ export function startShell(root: HTMLElement): Shell {
           },
         },
         onExport,
+        authFailed: current.authFailed,
+        ...(diagnostics === undefined
+          ? {}
+          : { diagnostics: diagnosticsRows(diagnostics, Date.now()) }),
       }),
       root,
     );
+  };
+  /** On the diagnostics page, reads its fields again and redraws (each visit shows them fresh). */
+  let reads = 0;
+  const readDiagnosticsPage = async (): Promise<void> => {
+    const route = parseRoute(location.hash);
+    if (route.kind !== 'page' || route.page !== DIAGNOSTICS_PAGE) return;
+    const mine = ++reads;
+    const next = await readDiagnostics();
+    if (mine !== reads) return;
+    diagnostics = next;
+    draw();
   };
   let reading = 0;
   const paint = async (): Promise<void> => {
@@ -266,8 +331,21 @@ export function startShell(root: HTMLElement): Shell {
     if (mine !== reading) return;
     data = next;
     draw();
+    await readDiagnosticsPage();
   };
-  window.addEventListener('hashchange', draw);
+  window.addEventListener('hashchange', () => {
+    draw();
+    void readDiagnosticsPage();
+  });
+  // The service worker's flush (Background Sync) says when it settles: what it changed (the
+  // outbox, a refused token) is read and drawn again.
+  (navigator as Partial<Navigator>).serviceWorker?.addEventListener(
+    'message',
+    (event: MessageEvent<unknown>) => {
+      const msg = event.data as { type?: unknown } | null;
+      if (msg?.type === FLUSHED_MESSAGE) void paint().catch(() => undefined);
+    },
+  );
 
   // Where Background Sync is unavailable (no SyncManager, no active worker within the timeout, or
   // `register` refused): flush now when online, else on the next `online`; a failed flush waits
@@ -278,9 +356,11 @@ export function startShell(root: HTMLElement): Shell {
       flushOnOnline = true;
       return;
     }
-    void flush().catch(() => {
-      flushOnOnline = true;
-    });
+    void flush()
+      .catch(() => {
+        flushOnOnline = true;
+      })
+      .finally(() => void paint().catch(() => undefined));
   };
   window.addEventListener('online', () => {
     if (!flushOnOnline) return;
@@ -297,6 +377,26 @@ export function startShell(root: HTMLElement): Shell {
    */
   const flushPending = async (): Promise<void> => {
     if ((await outboxRecords()).some((r) => !r.delivered)) await requestFlush();
+  };
+
+  /**
+   * What the pairing screen stores (residue R4-07): the token (and its expiry, for C15's
+   * diagnostics) and the source the shell reads; then the first bundle is swapped in, painted, and
+   * the start route shown.
+   */
+  const pairingHooks: PairingHooks = {
+    async finish({ src, token, expires }) {
+      await ready;
+      await setKv('token', token);
+      await setKv('tokenExpires', expires);
+      await setKv('source', src);
+      await setKv('authFailed', false);
+      const device = await ensureDevice();
+      await refreshBundle(device, true);
+      await paint();
+      location.hash = '#/';
+      void flushPending().catch(() => undefined);
+    },
   };
 
   const started = (async () => {
@@ -388,6 +488,7 @@ export function startShell(root: HTMLElement): Shell {
       async outbox() {
         return (await outboxRecords()).map((r) => ({ op: r.op, delivered: r.delivered }));
       },
+      diagnostics: () => readDiagnostics(),
       settings: {
         async resolve(key: string): Promise<ResolvedSetting | null> {
           return resolveSetting(resolvedNow(await settled()).stack, key) ?? null;

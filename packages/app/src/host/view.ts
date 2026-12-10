@@ -25,6 +25,29 @@ export interface ShellModel {
   /** The page context, less what the host adds itself. */
   ctx: Omit<HostContext, 'renderInstances' | 'empty' | 'route'>;
   onExport: () => void;
+  /** GitHub refused the token (401): the re-pair banner shows (design:D109). */
+  authFailed?: boolean;
+  /** The diagnostics page's rows (`#/p/diagnostics`, plan v0.1 C15), once read. */
+  diagnostics?: readonly (readonly [string, string])[];
+}
+
+/** The built-in diagnostics page's id: `#/p/diagnostics` (DESIGN §21 phase 1). */
+export const DIAGNOSTICS_PAGE = 'diagnostics';
+
+/** The diagnostics page: a heading and a table, one row (row header, cell) per field. */
+function diagnosticsPage(rows: readonly (readonly [string, string])[]): ComponentChildren {
+  return h('section', { 'aria-label': 'Diagnostics' }, [
+    h('h2', { id: 'diagnostics-heading' }, 'Diagnostics'),
+    h('table', { 'aria-labelledby': 'diagnostics-heading' }, [
+      h(
+        'tbody',
+        null,
+        rows.map(([label, value]) =>
+          h('tr', { key: label }, [h('th', { scope: 'row' }, label), h('td', null, value)]),
+        ),
+      ),
+    ]),
+  ]);
 }
 
 /** The error boundary every instance sits in: a throw names the instance (W3). */
@@ -171,6 +194,14 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
     empty: emptyState,
   };
   nodes.push(menu(layout.layout, route.safe));
+  if (model.authFailed === true) {
+    nodes.push(
+      h('p', { role: 'alert' }, [
+        "GitHub refused this device's token; unsent changes are kept. ",
+        h('a', { href: '#/pair' }, 'Pair again'),
+      ]),
+    );
+  }
   if (layout.source === 'fallback') nodes.push(h('p', { role: 'alert' }, HOST_TEXT.badLayout));
   if (route.safe) {
     nodes.push(
@@ -185,7 +216,11 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
     h(
       'main',
       null,
-      model.status === 'no-data' ? h('p', null, 'No data yet') : routePage(model, ctx),
+      route.kind === 'page' && route.page === DIAGNOSTICS_PAGE && model.diagnostics !== undefined
+        ? diagnosticsPage(model.diagnostics)
+        : model.status === 'no-data'
+          ? h('p', null, 'No data yet')
+          : routePage(model, ctx),
     ),
   );
   nodes.push(h('button', { type: 'button', onClick: model.onExport }, 'Export outbox'));

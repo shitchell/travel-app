@@ -19,7 +19,7 @@ const isStringMap = (value: unknown): boolean =>
 
 /**
  * Why an overlay's shape is wrong, or null when it is right: `foldedThrough` a map of strings,
- * `quarantine` `{ops, lines}` objects, and each `tail` entry `{from: integer >= 0, lines:
+ * `quarantine` `{ops, lines}` objects, `skippedMachineOps` (when present) a count, and each `tail` entry `{from: integer >= 0, lines:
  * string[]}`. The view folds the tail at every start, so a bad one would break every paint.
  */
 function overlayProblem(overlay: unknown): string | null {
@@ -28,6 +28,10 @@ function overlayProblem(overlay: unknown): string | null {
   const q = overlay['quarantine'];
   if (!isObject(q) || !isObject(q['ops']) || !isObject(q['lines'])) {
     return 'quarantine is not {ops, lines}';
+  }
+  const skipped = overlay['skippedMachineOps'];
+  if (skipped !== undefined && !(Number.isInteger(skipped) && (skipped as number) >= 0)) {
+    return 'skippedMachineOps is not a count';
   }
   const tail = overlay['tail'];
   if (!isObject(tail)) return 'tail is not an object';

@@ -20,9 +20,11 @@
   },
   "dependencies": {
     "@trip/core": "workspace:*",
-    "@trip/core-plugins": "workspace:*"
+    "@trip/core-plugins": "workspace:*",
+    "qrcode": "1.5.4"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "@types/qrcode": "1.5.6"
   }
 }

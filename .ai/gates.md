@@ -189,12 +189,12 @@ column above), as part of its acceptance.
 
 ## Journey checkpoints
 
-C12's list, extended by C13 for its new screens (BUILD §5.3; residue R-02: one checkpoint per
+C12's list, extended by C13 for its new screens and by C15 for the pairing screen and the diagnostics page (BUILD §5.3; residue R-02: one checkpoint per
 screen a journey reaches; spec-gate digest `.ai/c13-spec.md` G4). The a11y gate
 (`scripts/gates/a11y`) runs axe at each, in light and dark (the schemes v0.1 has, one density),
 blocking on serious and critical. The visual gate (`scripts/gates/visual`, C13) takes a
 screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file>/<checkpoint>-<scheme>.png`
-(22 snapshots for the 11 checkpoints below); the journeys' Chromium sees only the font in
+(26 snapshots for the 13 checkpoints below); the journeys' Chromium sees only the font in
 `packages/trip-drive/fonts/`, so the baselines hold on any Linux host with the same Playwright.
 
 | Checkpoint         | Journey file                                 | Screen                                                          |
@@ -210,3 +210,5 @@ screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file
 | `settings-raw`     | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings page ("Settings JSON", "Save")                 |
 | `settings-invalid` | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings page refusing invalid JSON (alert)             |
 | `trip-page`        | `tests/e2e/journeys/rate-trip-item.yaml`     | the trip page: loadout by kit, steppers on, Tasks               |
+| `pair-screen`      | `tests/e2e/journeys/pair-screen.yaml`        | the pairing screen, unpaired (`#/pair`, "Pair this device")     |
+| `diagnostics`      | `tests/e2e/journeys/diagnostics.yaml`        | the diagnostics page (`#/p/diagnostics`), clock frozen (R6-03)  |

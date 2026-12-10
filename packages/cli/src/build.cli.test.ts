@@ -178,6 +178,7 @@ interface BundleDoc {
       foldedThrough: Record<string, string>;
       quarantine: { ops: Record<string, unknown>; lines: Record<string, unknown> };
       tail: Record<string, { from: number; lines: string[] }>;
+      skippedMachineOps?: number;
     }
   >;
 }
@@ -249,6 +250,33 @@ describe('trip build --json --out --at <dir>: a demo data dir (C10-01, C10-02)',
     expect(bundle.files).toEqual(expected.bundle.files);
     expect(bundle.overlays).toEqual(expected.bundle.overlays);
     expect(readFileSync(out, 'utf8')).toBe(expected.text);
+  });
+
+  it("--apply-ops carries each user's skipped machine-op count into its overlay (C15; DESIGN §13.3)", async () => {
+    const dir = dataDir();
+    const fold = join(tempDir('trip-c15-fold-'), 'apply-ops.json');
+    writeFileSync(
+      fold,
+      JSON.stringify({ ok: true, users: { '~demo': { diagnostics: { skipped: { count: 2 } } } } }),
+    );
+    const out = outPath();
+    const res = await build('--out', out, '--at', AT, '--apply-ops', fold, dir);
+    expect(res.code).toBe(0);
+    expect(readBundle(out).overlays['~demo']?.skippedMachineOps).toBe(2);
+    const without = outPath();
+    await build('--out', without, '--at', AT, dir);
+    expect(readBundle(without).overlays['~demo']?.skippedMachineOps).toBe(0);
+  });
+
+  it('--apply-ops naming a file that is not apply-ops output refuses and writes nothing', async () => {
+    const dir = dataDir();
+    const fold = join(tempDir('trip-c15-fold-'), 'apply-ops.json');
+    writeFileSync(fold, '{"ok":true}');
+    const out = outPath();
+    const res = await build('--out', out, '--at', AT, '--apply-ops', fold, dir);
+    expect(res.code).not.toBe(0);
+    expect(res.out.errors?.map((e) => e.code)).toEqual(['apply-ops-unreadable']);
+    expect(existsSync(out)).toBe(false);
   });
 
   it('the build writes nothing into the data dir', async () => {
