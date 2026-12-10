@@ -210,6 +210,30 @@ describe('resolveLayout: the built-in default and the stack (S7; GAP-L3)', () =>
     expect(r.instances.find((i) => i.id === 'b')?.stale).toBeUndefined();
   });
 
+  it("a later level's valid move of the instance clears an earlier missing anchor's stale mark", () => {
+    const r = resolveLayout({
+      builtin: builtin(),
+      levels: {
+        catalog: { pages: { home: { 'widgets@.a': { after: 'gone' } } } },
+        user: { pages: { home: { 'widgets@.a': { first: true } } } },
+      },
+    });
+    expect(r.source).toBe('stored');
+    expect(ids(r, 'home')).toEqual(['a', 'b', 'c']);
+    expect(r.instances.find((i) => i.id === 'a')?.stale).toBeUndefined();
+  });
+
+  it("a later level's move of another instance leaves the stale mark", () => {
+    const r = resolveLayout({
+      builtin: builtin(),
+      levels: {
+        catalog: { pages: { home: { 'widgets@.a': { after: 'gone' } } } },
+        user: { pages: { home: { 'widgets@.c': { first: true } } } },
+      },
+    });
+    expect(r.instances.find((i) => i.id === 'a')?.stale).toBe(true);
+  });
+
   it('a stored change whose target is gone is reported, never silently dropped', () => {
     const r = resolveLayout({
       builtin: builtin(),

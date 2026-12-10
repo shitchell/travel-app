@@ -282,19 +282,31 @@ export function resolveLayout(input: ResolveLayoutInput): ResolvedLayout {
       if (!(e instanceof MergeError)) throw e;
       return fallback('fallback', [{ code: e.code, level, path: e.path, message: e.message }]);
     }
+    const noticed = new Set<string>();
+    const missing = new Set<string>();
     for (const n of levelNotices) {
       notices.push({ ...n, level });
-      if (n.code !== 'missing-anchor') continue;
       const target = noticeTarget(n, operands);
-      if (target !== undefined) stale.add(staleKey(target.page, target.id));
+      if (target === undefined) continue;
+      noticed.add(staleKey(target.page, target.id));
+      if (n.code === 'missing-anchor') missing.add(staleKey(target.page, target.id));
     }
+    // This level's move of an item that resolved without a notice clears an earlier stale mark.
+    for (const [page, moves] of operands) {
+      for (const m of moves) {
+        if (!isObject(m) || typeof m['id'] !== 'string') continue;
+        const key = staleKey(page, m['id']);
+        if (!noticed.has(key)) stale.delete(key);
+      }
+    }
+    for (const key of missing) stale.add(key);
   }
   if (!stored) return fallback('default', []);
   const problems = validateLayout(acc);
   if (problems.length > 0) return fallback('fallback', problems);
   const layout = acc as Obj;
-  // A later level's move of the item clears an earlier missing anchor only by moving it again; an
-  // instance that is no longer on its page is simply not reported.
+  // A later level's move of the item clears an earlier missing anchor only by moving it again
+  // (without a notice); an instance that is no longer on its page is simply not reported.
   return {
     layout,
     source: 'stored',
