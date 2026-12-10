@@ -2,10 +2,66 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:trip:schema:layouts",
   "title": "Layouts",
-  "description": "layouts/*.json: widgets, pages and layout as data (DESIGN §2.3, §15.2). Records are open until the UI chunks fix their shape.",
+  "description": "layouts/*.json: pages as layout data (DESIGN §2.3, §15.2, §15.5; design:D143, design:D144). The built-in default is a whole layout; a stored level holds only its changes over the levels below, §8-merged, so a page may carry merge operators (widgets*, widgets@) and per-widget position fields (widgets@.<id>).",
   "type": "object",
   "properties": {
-    "$schema": { "type": "string", "format": "uri" }
+    "$schema": { "type": "string", "format": "uri" },
+    "v": { "type": "integer", "minimum": 1 },
+    "pages": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/page" }
+    },
+    "tabs": { "type": "array", "items": { "type": "string" } },
+    "menu": { "type": "array", "items": { "type": "string" } }
   },
-  "required": ["$schema"]
+  "required": ["$schema"],
+  "$defs": {
+    "page": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "widgets": { "type": "array", "items": { "$ref": "#/$defs/instance" } }
+      },
+      "patternProperties": {
+        "^widgets@\\.": { "$ref": "#/$defs/position" }
+      }
+    },
+    "instance": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "w": { "type": "string", "minLength": 1 },
+        "props": { "type": "object" }
+      },
+      "required": ["id", "w"]
+    },
+    "position": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": { "after": { "type": "string", "minLength": 1 } },
+          "required": ["after"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "before": { "type": "string", "minLength": 1 } },
+          "required": ["before"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "first": { "const": true } },
+          "required": ["first"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "last": { "const": true } },
+          "required": ["last"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
 }

@@ -126,7 +126,11 @@ importers:
         specifier: 4.11.0
         version: 4.11.0
 
-  packages/core-plugins: {}
+  packages/core-plugins:
+    dependencies:
+      '@trip/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/mocks:
     dependencies:

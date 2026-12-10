@@ -1,0 +1,37 @@
+{
+  "theme.color.surface": {
+    "type": "css-token",
+    "token_kind": "color",
+    "layer": "semantic",
+    "var": "--color-surface",
+    "label": "Page background",
+    "section": "Theme › Colors › Surfaces",
+    "tier": "advanced",
+    "levels": ["built-in", "catalog", "device"],
+    "qualifiers": ["mode"],
+    "default": { "light": "#fff", "dark": "#121212" }
+  },
+  "theme.color.text": {
+    "type": "css-token",
+    "token_kind": "color",
+    "layer": "semantic",
+    "var": "--color-text",
+    "label": "Text",
+    "section": "Theme › Colors › Text",
+    "tier": "advanced",
+    "levels": ["built-in", "catalog", "device"],
+    "qualifiers": ["mode"],
+    "default": { "light": "#1a1a1a", "dark": "#ececec" }
+  },
+  "theme.space.page": {
+    "type": "css-token",
+    "token_kind": "length",
+    "layer": "semantic",
+    "var": "--space-page",
+    "label": "Page margin",
+    "section": "Theme › Sizing",
+    "tier": "advanced",
+    "levels": ["built-in", "catalog", "device"],
+    "default": "16px"
+  }
+}

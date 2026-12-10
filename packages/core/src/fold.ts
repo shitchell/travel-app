@@ -15,14 +15,7 @@
  * here, since runtime schema compilation is refused under the app's CSP (DESIGN §9; R3-10).
  */
 import { CLOCK_SKEW_BOUND_MS, compareHlc, parseHlc } from './hlc.js';
-import {
-  EDITABLE_FIELDS,
-  fitsType,
-  fromPointer,
-  isObject,
-  locate,
-  tableSchema,
-} from './registry.js';
+import { EDITABLE_FIELDS, fitsType, fromPointer, isObject, locate, newTable } from './registry.js';
 import type { FieldRegistration, Op, QuarantineReason } from './registry.js';
 
 /** One field's winning op (C7-05, C7-06, C7-08). Authored fields also record the value set. */
@@ -320,7 +313,7 @@ function applyOne(
   } else {
     let table = doc;
     if (!isObject(table)) {
-      table = { $schema: tableSchema(registration) };
+      table = newTable(registration);
       tables[file] = table;
     }
     setAt(table as Record<string, unknown>, parts, structuredClone(op.value));
