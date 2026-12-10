@@ -77,13 +77,24 @@ export interface Session {
   injectToken(token: string): Promise<void>;
   /**
    * Fires a Background Sync event at the page origin's service worker over CDP (residue C11-09):
-   * `ServiceWorker.enable`, the registration from `workerRegistrationUpdated`, then
-   * `ServiceWorker.dispatchSyncEvent`.
+   * `ServiceWorker.enable`, the registration once it has an active worker, then
+   * `ServiceWorker.dispatchSyncEvent`. Rejects when the origin has no such registration.
    */
   fireSync(tag?: string, opts?: { lastChance?: boolean }): Promise<void>;
-  /** Delivers `payload` as a push message's data over CDP (`ServiceWorker.deliverPushMessage`). */
+  /**
+   * Delivers `payload` as a push message's data over CDP (`ServiceWorker.deliverPushMessage`) to
+   * the origin's registration once it has an active worker, and resolves once the worker's push
+   * event has completed, so a read after it (`notifications()`) never overlaps the handler's
+   * `showNotification` (issue #18). Rejects when the origin has no such registration, or the push
+   * event does not complete successfully within PUSH_EVENT_TIMEOUT_MS. Calls on one session run
+   * one at a time, in call order: each watches the one push-event log, so two at once would
+   * interfere.
+   */
   firePush(payload: string): Promise<void>;
-  /** Fires a periodic-sync event with `tag` over CDP (`ServiceWorker.dispatchPeriodicSyncEvent`). */
+  /**
+   * Fires a periodic-sync event with `tag` over CDP (`ServiceWorker.dispatchPeriodicSyncEvent`) at
+   * the origin's registration once it has an active worker. Rejects when there is none.
+   */
   firePeriodicSync(tag: string): Promise<void>;
   /** The notifications the origin's registration shows, via `registration.getNotifications()`. */
   notifications(): Promise<ShownNotification[]>;
@@ -138,8 +149,17 @@ interface Point {
   y: number;
 }
 
-/** How long the CDP service-worker verbs wait for the origin's registration. */
+/** How long the CDP service-worker verbs wait for the origin's registration to have an active worker. */
 const REGISTRATION_TIMEOUT_MS = 10_000;
+/** How long `firePush` waits for the push event it delivered to complete. */
+const PUSH_EVENT_TIMEOUT_MS = 10_000;
+/** How often a verb waiting on a registration mid-install checks whether the page still has it. */
+const DELETION_CHECK_MS = 100;
+/**
+ * The version statuses of a registration's active worker. An event sent while it is `activating`
+ * is held by Chromium until activation ends, not dropped (issue #18), so either one will do.
+ */
+const ACTIVE_STATUSES = new Set(['activating', 'activated']);
 /** How long `installPrompt` waits for `beforeinstallprompt` by default (ms). */
 const INSTALL_PROMPT_TIMEOUT_MS = 10_000;
 /** The window slot the install-prompt listener writes the event's platforms to. */
@@ -147,6 +167,33 @@ const INSTALL_PROMPT_KEY = '__tripDriveInstallPrompt';
 
 interface RegistrationEvent {
   registrations: { registrationId: string; scopeURL: string; isDeleted: boolean }[];
+}
+
+interface VersionEvent {
+  versions: { versionId: string; registrationId: string; status: string }[];
+}
+
+interface BackgroundServiceEvent {
+  backgroundServiceEvent: {
+    serviceWorkerRegistrationId: string;
+    eventName: string;
+    eventMetadata: { key: string; value: string }[];
+  };
+}
+
+/** `promise`, or a rejection with `message()` when it has not settled within `ms`. */
+async function within<T>(promise: Promise<T>, ms: number, message: () => string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(message()));
+    }, ms);
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -196,6 +243,8 @@ class DriveSession implements Session {
   private previous: string | undefined;
   /** Pages with the `beforeinstallprompt` listener installed. */
   private readonly listening = new WeakSet<Page>();
+  /** The session's `firePush` calls, chained so they run one at a time (each watches one log). */
+  private pushes: Promise<void> = Promise.resolve();
 
   constructor(
     readonly context: BrowserContext,
@@ -279,10 +328,58 @@ class DriveSession implements Session {
     );
   }
 
-  async firePush(payload: string): Promise<void> {
-    await this.withRegistration((cdp, origin, registrationId) =>
-      cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data: payload }),
-    );
+  firePush(payload: string): Promise<void> {
+    const run = this.pushes.then(() => this.pushOnce(payload));
+    this.pushes = run.catch(() => undefined);
+    return run;
+  }
+
+  private async pushOnce(payload: string): Promise<void> {
+    await this.withRegistration(async (cdp, origin, registrationId) => {
+      // `deliverPushMessage` returns before the event is dispatched. Chromium logs the push event's
+      // end to the DevTools background-services log; a `getNotifications()` read before that end
+      // can overlap the handler's `showNotification`, and Chromium then prunes the notification
+      // as no longer on display, for good (issue #18).
+      const service = 'pushMessaging';
+      let ended: (status: string) => void = () => undefined;
+      const completed = new Promise<string>((resolve) => {
+        ended = resolve;
+      });
+      cdp.on(
+        'BackgroundService.backgroundServiceEventReceived',
+        ({ backgroundServiceEvent: e }: BackgroundServiceEvent) => {
+          if (e.serviceWorkerRegistrationId !== registrationId) return;
+          if (e.eventName !== 'Push event completed') return;
+          ended(e.eventMetadata.find((m) => m.key === 'Status')?.value ?? 'unknown');
+        },
+      );
+      try {
+        // Cleared first, so an earlier push's logged end is not replayed as this one's.
+        await cdp.send('BackgroundService.clearEvents', { service });
+        await cdp.send('BackgroundService.setRecording', { shouldRecord: true, service });
+        await cdp.send('BackgroundService.startObserving', { service });
+        await cdp.send('ServiceWorker.deliverPushMessage', {
+          origin,
+          registrationId,
+          data: payload,
+        });
+        const status = await within(
+          completed,
+          PUSH_EVENT_TIMEOUT_MS,
+          () =>
+            `the push event for ${origin} did not complete within ${String(PUSH_EVENT_TIMEOUT_MS)} ms`,
+        );
+        if (status !== 'Success')
+          throw new Error(`the push event for ${origin} completed with status ${status}`);
+      } finally {
+        // Best effort, each on its own: a failure here (the target closed) never hides the
+        // primary error, nor skips the other.
+        await cdp
+          .send('BackgroundService.setRecording', { shouldRecord: false, service })
+          .catch(() => undefined);
+        await cdp.send('BackgroundService.stopObserving', { service }).catch(() => undefined);
+      }
+    });
   }
 
   async firePeriodicSync(tag: string): Promise<void> {
@@ -334,9 +431,15 @@ class DriveSession implements Session {
   }
 
   /**
-   * Runs `act` with the page origin's service worker registration, found over CDP (residue
-   * C11-09): `ServiceWorker.enable`, then the registration from `workerRegistrationUpdated`.
-   * Rejects when the origin has none within REGISTRATION_TIMEOUT_MS.
+   * Runs `act` with the page origin's service worker registration once it has an active worker,
+   * found over CDP (residue C11-09): `ServiceWorker.enable`, then the registrations from
+   * `workerRegistrationUpdated` and their versions' statuses from `workerVersionUpdated`. A
+   * registration exists while its worker script is still being fetched (its one version `new`),
+   * and Chromium silently drops an event sent to it then (issue #18), so `act` waits for a version
+   * in ACTIVE_STATUSES. Rejects as soon as the origin's registrations are all deleted, or when none
+   * has an active worker within REGISTRATION_TIMEOUT_MS. CDP reports no event when a registration
+   * whose script was refused is dropped, so while one is pending the page's own
+   * `getRegistrations()` is read every DELETION_CHECK_MS to see it go.
    */
   private async withRegistration(
     act: (cdp: CDPSession, origin: string, registrationId: string) => Promise<unknown>,
@@ -344,33 +447,89 @@ class DriveSession implements Session {
     const origin = new URL(this.current.url()).origin;
     const cdp = await this.context.newCDPSession(this.current);
     try {
-      const live = new Map<string, string>();
+      const scopes = new Map<string, string>();
+      const versions = new Map<string, { registrationId: string; status: string }>();
+      let seen = false;
+      // Set from the CDP listeners and the wait below, read by the deletion watch.
+      const state = { pending: false, waiting: true };
+      const ours = (registrationId: string): boolean => {
+        const scope = scopes.get(registrationId);
+        return scope !== undefined && new URL(scope).origin === origin;
+      };
       let found: (id: string) => void = () => undefined;
-      const registration = new Promise<string>((resolve) => {
+      let gone: (err: Error) => void = () => undefined;
+      const registration = new Promise<string>((resolve, reject) => {
         found = resolve;
+        gone = reject;
       });
+      // Awaited below; this only keeps a rejection during `enable` from counting as unhandled.
+      registration.catch(() => undefined);
+      const deleted = (): void => {
+        gone(
+          new Error(
+            `the service worker registration for ${origin} was deleted before it had an active worker`,
+          ),
+        );
+      };
+      const check = (): void => {
+        for (const v of versions.values()) {
+          if (ours(v.registrationId) && ACTIVE_STATUSES.has(v.status)) {
+            found(v.registrationId);
+            return;
+          }
+        }
+        state.pending = [...versions.values()].some((v) => ours(v.registrationId));
+        if (seen && ![...scopes.keys()].some(ours)) deleted();
+      };
       cdp.on('ServiceWorker.workerRegistrationUpdated', (event: RegistrationEvent) => {
         for (const r of event.registrations) {
-          if (r.isDeleted) live.delete(r.registrationId);
-          else live.set(r.registrationId, r.scopeURL);
+          if (new URL(r.scopeURL).origin === origin) seen = true;
+          if (r.isDeleted) scopes.delete(r.registrationId);
+          else scopes.set(r.registrationId, r.scopeURL);
         }
-        for (const [id, scope] of live) {
-          if (new URL(scope).origin === origin) found(id);
+        check();
+      });
+      cdp.on('ServiceWorker.workerVersionUpdated', (event: VersionEvent) => {
+        for (const v of event.versions) {
+          if (v.status === 'redundant') versions.delete(v.versionId);
+          else versions.set(v.versionId, { registrationId: v.registrationId, status: v.status });
         }
+        check();
       });
       await cdp.send('ServiceWorker.enable');
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          const seen = [...live.values()].join(', ') || 'none';
-          reject(new Error(`no service worker registration for ${origin} (seen: ${seen})`));
-        }, REGISTRATION_TIMEOUT_MS);
+      const page = this.current;
+      const waiting = (): boolean => state.waiting;
+      void (async () => {
+        while (waiting()) {
+          await new Promise((resolve) => setTimeout(resolve, DELETION_CHECK_MS));
+          if (!waiting() || !state.pending) continue;
+          // Only a registration CDP has shown a version of: the page sees it from then on.
+          const live = await page
+            .evaluate(async () =>
+              (await navigator.serviceWorker.getRegistrations()).map((r) => r.scope),
+            )
+            .catch(() => undefined);
+          const ourScopes = [...scopes].filter(([id]) => ours(id)).map(([, scope]) => scope);
+          if (waiting() && live !== undefined && !ourScopes.some((s) => live.includes(s)))
+            deleted();
+        }
+      })();
+      const registrationId = await within(registration, REGISTRATION_TIMEOUT_MS, () => {
+        const seenNow = [...scopes]
+          .filter(([id]) => ours(id))
+          .map(([id, scope]) => {
+            const statuses = [...versions.values()]
+              .filter((v) => v.registrationId === id)
+              .map((v) => v.status);
+            return `${scope} (${statuses.join(', ') || 'no version'})`;
+          });
+        return `no service worker registration for ${origin} with an active worker (seen: ${seenNow.join(', ') || 'none'})`;
+      }).finally(() => {
+        // Not awaited: an in-flight `getRegistrations()` read (a navigation that never commits)
+        // must not hold the verb past its timeout. The watch ignores what it reads from here.
+        state.waiting = false;
       });
-      try {
-        await act(cdp, origin, await Promise.race([registration, timeout]));
-      } finally {
-        clearTimeout(timer);
-      }
+      await act(cdp, origin, registrationId);
     } finally {
       await cdp.detach();
     }
