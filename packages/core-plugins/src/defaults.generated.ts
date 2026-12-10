@@ -13,6 +13,11 @@ export const defaultFiles = JSON.parse(`[
           "title": "Home",
           "widgets": [
             {
+              "id": "trips",
+              "w": "TripList",
+              "props": {}
+            },
+            {
               "id": "collections",
               "w": "CollectionIndex",
               "props": {}

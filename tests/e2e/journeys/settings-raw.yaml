@@ -1,0 +1,109 @@
+# C13's raw-JSON settings journey (plan v0.1 C13 acceptance, D-16; DESIGN §15.5, §21 phase 1;
+# design:D155, design:D156; residue R4-28; spec-gate digest S3-S5, GAP-S1, GAP-S2). The settings
+# page holds a textbox "Settings JSON" (the user level, as `key: value`) and a button "Save". A
+# valid user-level change wins over the built-in (face B state.settings.resolve names layer
+# "user") and is one `set` op in the outbox; after the flush and a fold it still wins, now from
+# the folded `~demo/settings/user.json`. Invalid raw JSON (a parse error, a wrong type, an unknown
+# key, a key whose levels exclude user) is refused with a message (role alert) and changes
+# neither the setting nor the outbox; a save with any problem enqueues nothing.
+# The step forms are listed in tests/e2e/journeys.spec.ts (`open:` added by C13).
+journey: raw settings
+app: demo
+steps:
+  - pair
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.tab_cap]
+      equals: { key: ui.tab_cap, value: 4, layer: built-in }
+  - offline
+  - open: '#/p/settings'
+  - expect:
+      visible: { role: textbox, name: Settings JSON }
+  - checkpoint: settings-raw
+  - fill: { role: textbox, name: Settings JSON, value: '{"ui.tab_cap": 2}' }
+  - tap: { role: button, name: Save }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.tab_cap]
+      equals: { key: ui.tab_cap, value: 2, layer: user }
+      within: 5000
+  - expect:
+      bridge: state.outbox
+      match:
+        - op:
+            target: { collection: settings, key: { file: user } }
+            field: ui.tab_cap
+            op: set
+            value: 2
+          delivered: false
+  - call: state.outbox
+    save: outbox
+  - fill: { role: textbox, name: Settings JSON, value: '{"ui.tab_cap": ' }
+  - tap: { role: button, name: Save }
+  - expect:
+      screen: Invalid JSON
+      within: 5000
+  - expect:
+      screen: '- alert'
+  - checkpoint: settings-invalid
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.tab_cap]
+      equals: { key: ui.tab_cap, value: 2, layer: user }
+  - expect:
+      bridge: state.outbox
+      equals: $outbox
+  - fill: { role: textbox, name: Settings JSON, value: '{"ui.tab_cap": true}' }
+  - tap: { role: button, name: Save }
+  - expect:
+      screen: ui.tab_cap takes a number
+      within: 5000
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.tab_cap]
+      equals: { key: ui.tab_cap, value: 2, layer: user }
+  - expect:
+      bridge: state.outbox
+      equals: $outbox
+  - fill: { role: textbox, name: Settings JSON, value: '{"ui.tab_cap": 3, "ui.no_such_key": 1}' }
+  - tap: { role: button, name: Save }
+  - expect:
+      screen: ui.no_such_key is not a registered setting
+      within: 5000
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.tab_cap]
+      equals: { key: ui.tab_cap, value: 2, layer: user }
+  - expect:
+      bridge: state.outbox
+      equals: $outbox
+  - fill:
+      role: textbox
+      name: Settings JSON
+      value: '{"ui.tab_cap": 2, "theme.color.surface": {"light": "#000", "dark": "#fff"}}'
+  - tap: { role: button, name: Save }
+  - expect:
+      screen: theme.color.surface can't be set at the user level
+      within: 5000
+  - expect:
+      bridge: state.settings.resolve
+      args: [theme.color.surface]
+      match: { key: theme.color.surface, layer: built-in }
+  - expect:
+      bridge: state.outbox
+      equals: $outbox
+  - online
+  - expect:
+      bridge: state.outbox
+      match: [{ delivered: true }]
+      within: 30000
+  - fold
+  - reload
+  - expect:
+      bridge: state.outbox
+      equals: []
+      within: 10000
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.tab_cap]
+      equals: { key: ui.tab_cap, value: 2, layer: user }

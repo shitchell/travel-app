@@ -1,0 +1,50 @@
+/**
+ * What a widget component gets from the host (DESIGN §15.2 "Widget contract (firm)", page context
+ * signals; design:D141): its instance id, its props (already checked against its `propsSchema`)
+ * and the page context. The host renders loading, empty and error states; a widget renders only
+ * its data.
+ */
+import type { ComponentChildren } from 'preact';
+import type { Route } from './route.js';
+
+type Obj = Record<string, unknown>;
+
+export interface TripRow {
+  id: string;
+  name: string;
+  start: string;
+  end: string;
+}
+
+/** One layout instance as the host renders it. */
+export interface InstanceRef {
+  id: string;
+  w: string;
+  props: Obj;
+}
+
+/** The page context (signals `route`, `trips`, the loaded collections, the settings). */
+export interface HostContext {
+  route: Route;
+  /** The trips, sorted by id; `[]` with no data. */
+  trips: TripRow[];
+  /** Every collection in the effective manifest, sorted. */
+  collections: string[];
+  /** A collection's records, the loaded view's over the built-in level's: id → record. */
+  records(collection: string): Obj;
+  /** The user level's settings as stored now (`$schema`, `v` dropped). */
+  userSettings: Obj;
+  /** Saves the raw-JSON edit: `[]` once its ops are enqueued, else every problem (none queued). */
+  saveSettings(text: string): Promise<string[]>;
+  /** The host's own rendering of child instances (containers) and of the empty state. */
+  renderInstances(page: string, items: readonly InstanceRef[]): ComponentChildren;
+  empty(): ComponentChildren;
+}
+
+/** A widget component's input. */
+export interface WidgetProps {
+  id: string;
+  page: string;
+  props: Obj;
+  ctx: HostContext;
+}

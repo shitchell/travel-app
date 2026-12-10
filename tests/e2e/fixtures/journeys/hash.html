@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- A page that names its hash route in its heading, for the runner's `open` step (plan v0.1 C13). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hash route</title>
+  </head>
+  <body>
+    <main aria-label="hash route">
+      <h1 id="route">Route none</h1>
+    </main>
+    <script>
+      const show = () => {
+        document.getElementById('route').textContent = `Route ${location.hash || 'none'}`;
+      };
+      window.addEventListener('hashchange', show);
+      show();
+    </script>
+  </body>
+</html>

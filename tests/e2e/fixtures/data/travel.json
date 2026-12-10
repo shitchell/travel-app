@@ -1,5 +1,11 @@
 {
   "$schema": "urn:trip:schema:manifest",
   "schema": 1,
-  "collections": {}
+  "collections": {
+    "field-notes": {
+      "paths": ["field-notes.json"],
+      "schema": "urn:trip:schema:templates",
+      "roots": ["catalog", "user"]
+    }
+  }
 }

@@ -25,15 +25,22 @@ export interface DemoApp extends ServedApp {
   fold(): Promise<FoldBuildResult>;
 }
 
-/** Starts the demo app from the workspace at `root` (its test build and fixture data). */
-export async function startDemoApp(root: string): Promise<DemoApp> {
+/**
+ * Starts the demo app from the workspace at `root` (its test build and fixture data). `overlay`
+ * (a journey's `data:`, plan v0.1 C13) is a directory whose files are laid over the fixture data,
+ * path for path, before the first bundle is built.
+ */
+export async function startDemoApp(root: string, overlay?: string): Promise<DemoApp> {
   const dir = join(root, 'packages', 'app', 'dist-test');
   if (!existsSync(join(dir, 'index.html'))) {
     throw new Error(`the test build is missing: ${dir}/index.html (pnpm run build:test)`);
   }
   const served = await serveApp({ dir, owner: DEMO.owner, repo: DEMO.repo });
   try {
-    const data = readDataDir(join(root, 'tests', 'e2e', 'fixtures', 'data'));
+    const data = {
+      ...readDataDir(join(root, 'tests', 'e2e', 'fixtures', 'data')),
+      ...(overlay === undefined ? {} : readDataDir(overlay)),
+    };
     const mainPaths = new Set(await seedFiles(served.mock, 'main', data));
     const app: DemoApp = {
       url: served.url,

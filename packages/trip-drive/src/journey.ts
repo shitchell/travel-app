@@ -7,7 +7,7 @@
  * step is checked before any runs, so a file with a step the runner doesn't know runs nothing.
  * The first failing step ends the journey; the ones after it are not run and not listed.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -90,6 +90,7 @@ type Step =
         | 'fold';
     }
   | { kind: 'fire-sync'; tag: string }
+  | { kind: 'open'; hash: string }
   | { kind: 'call'; path: string; args: unknown[]; save?: string }
   | { kind: 'expect'; expect: Expectation; within: number }
   | { kind: 'mark'; name: string }
@@ -297,6 +298,11 @@ export function parseStep(raw: unknown, app: boolean): Parsed {
         if (typeof save !== 'string' || save === '') throw new Error('call: save is a name');
         return { kind, path: arg, args, save };
       }
+      case 'open':
+        if (typeof arg !== 'string' || !arg.startsWith('#')) {
+          throw new Error(`open: takes a hash route (a string starting with #), not ${short(arg)}`);
+        }
+        return { kind, hash: arg };
       case 'expect':
         return { kind, ...parseExpect(arg) };
       case 'checkpoint':
@@ -489,6 +495,20 @@ class Runner {
     switch (step.kind) {
       case 'tap':
         return s.tap(step.target);
+      case 'open':
+        // Then two frames, so the page's hashchange handlers have run.
+        await this.page.evaluate(async (hash) => {
+          location.hash = hash;
+          await new Promise<void>((done) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                done();
+              });
+            });
+          });
+        }, step.hash);
+        if (this.demoApp !== undefined) await appReady(this.page);
+        return;
       case 'scroll-to':
         return s.scrollTo(step.target);
       case 'long-press':
@@ -561,13 +581,22 @@ function message(err: unknown): string {
 /** Checks the file's header; returns why it is bad, or undefined. */
 function headerProblem(doc: Record<string, unknown>): string | undefined {
   const { journey, app, page, steps } = doc;
-  const extra = Object.keys(doc).filter((k) => !['journey', 'app', 'page', 'steps'].includes(k));
+  const { data } = doc;
+  const extra = Object.keys(doc).filter(
+    (k) => !['journey', 'app', 'page', 'data', 'steps'].includes(k),
+  );
   if (extra.length > 0) return `unexpected key(s) ${extra.join(', ')}`;
   if (typeof journey !== 'string' || journey === '') return 'journey: needs a name';
   if ((app === undefined) === (page === undefined)) return 'needs exactly one of app, page';
   if (app !== undefined && app !== 'demo') return 'app: is demo';
   if (page !== undefined && (typeof page !== 'string' || page === '')) {
     return 'page: is a path relative to the journey file';
+  }
+  if (data !== undefined) {
+    if (typeof data !== 'string' || data === '') {
+      return 'data: is a directory relative to the journey file';
+    }
+    if (app === undefined) return 'data: overlays the demo data, so it needs app: demo';
   }
   if (!Array.isArray(steps) || steps.length === 0) return 'steps: needs a list of steps';
   return undefined;
@@ -602,6 +631,13 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
   const problem = headerProblem(doc);
   if (problem !== undefined) return fail(0, 'journey file', problem);
   const app = doc['app'] !== undefined;
+  let overlay: string | undefined;
+  if (typeof doc['data'] === 'string') {
+    overlay = resolve(dirname(resolve(file)), doc['data']);
+    if (!existsSync(overlay) || !statSync(overlay).isDirectory()) {
+      return fail(0, 'journey file', `data: no such directory ${overlay}`);
+    }
+  }
   const steps = doc['steps'] as unknown[];
   const parsed: Parsed[] = [];
   const marked = new Set<string>();
@@ -630,7 +666,7 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
   try {
     try {
       if (app) {
-        demo = await startDemoApp(root);
+        demo = await startDemoApp(root, overlay);
         // A persistent (on-the-record) context: Chromium disables Background Sync off the record
         // (residue C11-13).
         const { viewport, userAgent, deviceScaleFactor } = devices['Desktop Chrome'];

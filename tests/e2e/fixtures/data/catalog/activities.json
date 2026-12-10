@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:activities",
+  "example.harbor.walk": { "name": "Harbor walk", "where": ["example.harbor"] }
+}

@@ -1,0 +1,11 @@
+{
+  "$schema": "urn:trip:schema:layouts",
+  "pages": {
+    "home": {
+      "widgets": [
+        { "id": "twice", "w": "TripList", "props": {} },
+        { "id": "twice", "w": "TripList", "props": {} }
+      ]
+    }
+  }
+}

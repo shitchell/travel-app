@@ -5,6 +5,7 @@
  */
 import { foldFiles } from '@trip/core';
 import type { Bundle, BundleTail, FoldDiagnostics, Op } from '@trip/core';
+import { fieldRegistry } from './builtins.js';
 
 /**
  * A tail entry as its op file's text: the `from` folded lines as blank lines (they count toward
@@ -61,7 +62,7 @@ export function combineView(input: CombineInput): CombinedView {
       .map((op) => `${JSON.stringify(op)}\n`)
       .join('');
   }
-  const folded = foldFiles({ user, nowMs, files: userFiles });
+  const folded = foldFiles({ user, nowMs, files: userFiles, registry: fieldRegistry() });
   const files: Record<string, unknown> = { ...bundle.files };
   for (const [path, doc] of Object.entries(folded.files)) files[`${prefix}${path}`] = doc;
   return { files, diagnostics: folded.diagnostics };

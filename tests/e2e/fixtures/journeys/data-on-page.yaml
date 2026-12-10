@@ -1,0 +1,8 @@
+# `data:` overlays the demo data, so it needs `app: demo`; with `page:` the file is refused
+# (plan v0.1 C13).
+journey: data-on-page
+page: hash.html
+data: ../data-overlays/safe-route
+steps:
+  - expect:
+      screen: heading "Route none"

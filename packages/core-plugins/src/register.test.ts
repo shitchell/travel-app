@@ -188,10 +188,17 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
   it('has a home page that jumps to any collection, and a Trips page', () => {
     const inst = layoutInstances(layout());
     expect(inst).toContainEqual(expect.objectContaining({ page: 'home', w: 'CollectionIndex' }));
-    expect(inst.some((i) => i.w === 'TripList')).toBe(true);
     const pages = layout()['pages'] as Record<string, Obj>;
-    const tripsPage = inst.find((i) => i.w === 'TripList')?.page ?? '';
-    expect(pages[tripsPage]?.['title']).toBe('Trips');
+    expect(pages['trips']?.['title']).toBe('Trips');
+    expect(inst).toContainEqual(expect.objectContaining({ page: 'trips', w: 'TripList' }));
+  });
+
+  it('the start page (home, the first page; `#/`) holds the trip list then the CollectionIndex (L0 ruling (a): C11/C12 journeys still see list "Trips" at `#/`)', () => {
+    expect(Object.keys(layout()['pages'] as Obj)[0]).toBe('home');
+    expect(layoutInstances(layout()).filter((i) => i.page === 'home')).toEqual([
+      { page: 'home', id: 'trips', w: 'TripList', props: {} },
+      { page: 'home', id: 'collections', w: 'CollectionIndex', props: {} },
+    ]);
   });
 
   it('uses only the built-in widget names (GAP-W1)', () => {

@@ -3,15 +3,38 @@
   "pages": {
     "home": {
       "title": "Home",
-      "widgets": [{ "id": "collections", "w": "CollectionIndex", "props": {} }]
+      "widgets": [
+        {
+          "id": "trips",
+          "w": "TripList",
+          "props": {}
+        },
+        {
+          "id": "collections",
+          "w": "CollectionIndex",
+          "props": {}
+        }
+      ]
     },
     "trips": {
       "title": "Trips",
-      "widgets": [{ "id": "trips", "w": "TripList", "props": {} }]
+      "widgets": [
+        {
+          "id": "trips",
+          "w": "TripList",
+          "props": {}
+        }
+      ]
     },
     "settings": {
       "title": "Settings",
-      "widgets": [{ "id": "settings-raw", "w": "SettingsRaw", "props": {} }]
+      "widgets": [
+        {
+          "id": "settings-raw",
+          "w": "SettingsRaw",
+          "props": {}
+        }
+      ]
     }
   },
   "tabs": ["home", "trips"],

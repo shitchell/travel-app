@@ -1,0 +1,71 @@
+# C13's "#/safe works" journey (plan v0.1 C13 acceptance; DESIGN §15.2 "a #/safe boot route loads
+# defaults only", §10.1; design:D142, design:D156; spec-gate digest §5, GAP-SF1, GAP-L3, S3). The
+# overlay stores a valid user layout (page home holds only `trips-on-home`) and a user setting
+# (`ui.tab_cap` 2). Booted at #/safe the app uses built-in layout and settings only: face B's
+# layout.instances() is the default's instances, layout.source() "safe", and
+# state.settings.resolve('ui.tab_cap') names the built-in layer; a status says "Safe mode:
+# defaults only" with a link "Leave safe mode", which restores the stored values (nothing was
+# deleted) and leaves the outbox untouched.
+# The step forms are listed in tests/e2e/journeys.spec.ts (`data:` and `open:` added by C13).
+journey: safe route
+app: demo
+data: ../fixtures/data-overlays/safe-route
+steps:
+  - pair
+  - expect:
+      bridge: layout.source
+      equals: stored
+  - expect:
+      bridge: layout.instances
+      equals:
+        - { page: home, id: trips-on-home, w: TripList, props: {} }
+        - { page: trips, id: trips, w: TripList, props: {} }
+        - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.tab_cap]
+      equals: { key: ui.tab_cap, value: 2, layer: user }
+  - open: '#/safe'
+  - reload
+  - expect:
+      screen: 'Safe mode: defaults only'
+  - expect:
+      visible: { role: link, name: Leave safe mode }
+  - expect:
+      bridge: layout.source
+      equals: safe
+  - expect:
+      bridge: layout.instances
+      equals:
+        - { page: home, id: trips, w: TripList, props: {} }
+        - { page: home, id: collections, w: CollectionIndex, props: {} }
+        - { page: trips, id: trips, w: TripList, props: {} }
+        - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.tab_cap]
+      equals: { key: ui.tab_cap, value: 4, layer: built-in }
+  - expect:
+      visible: { role: list, name: Collections }
+  - checkpoint: safe-mode
+  - expect:
+      bridge: state.outbox
+      equals: []
+  - tap: { role: link, name: Leave safe mode }
+  - expect:
+      bridge: layout.source
+      equals: stored
+      within: 5000
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.tab_cap]
+      equals: { key: ui.tab_cap, value: 2, layer: user }
+  - expect:
+      bridge: layout.instances
+      equals:
+        - { page: home, id: trips-on-home, w: TripList, props: {} }
+        - { page: trips, id: trips, w: TripList, props: {} }
+        - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
+  - expect:
+      bridge: state.outbox
+      equals: []

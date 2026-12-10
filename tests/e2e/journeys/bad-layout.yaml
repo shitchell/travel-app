@@ -1,0 +1,37 @@
+# C13's "a bad layout falls back" journey (plan v0.1 C13 acceptance; DESIGN §15.2 "Robustness";
+# design:D142, design:D144; spec-gate digest W6, L4, GAP-L3). The overlay stores a user layout
+# that fails validation (two instances on page home share an id), so the app renders the
+# built-in default layout with a banner (role alert, its text starting "The stored layout is
+# invalid"), on every page; face B's layout.instances() is the default's instances and
+# layout.source() is "fallback".
+# The step forms are listed in tests/e2e/journeys.spec.ts (`data:` and `open:` added by C13).
+journey: bad layout falls back
+app: demo
+data: ../fixtures/data-overlays/bad-layout
+steps:
+  - pair
+  - open: '#/'
+  - expect:
+      bridge: layout.source
+      equals: fallback
+  - expect:
+      bridge: layout.instances
+      equals:
+        - { page: home, id: trips, w: TripList, props: {} }
+        - { page: home, id: collections, w: CollectionIndex, props: {} }
+        - { page: trips, id: trips, w: TripList, props: {} }
+        - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
+  - expect:
+      screen: '- alert'
+  - expect:
+      screen: The stored layout is invalid
+  - expect:
+      visible: { role: list, name: Collections }
+  - checkpoint: layout-fallback
+  - open: '#/p/trips'
+  - expect:
+      visible: { role: list, name: Trips }
+  - expect:
+      screen: Harbor visit
+  - expect:
+      screen: The stored layout is invalid

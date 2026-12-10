@@ -11,6 +11,8 @@
  *   app: demo            # serve the app's test build + the GitHub mock, seeded with the synthetic
  *                        # `~demo` data and a first bundle (C11's serveApp + fold-and-build harness)
  *   page: <path>         # or: serve the directory holding this page (path relative to the file)
+ *   data: <dir>          # app only (C13): files laid over the demo data, path for path, before
+ *                        # the first bundle (dir relative to the file; a missing one fails it)
  *   steps: [ ... ]       # run in order; the first failing step fails the journey
  *
  * Steps (a bare word, or a one-key map):
@@ -21,6 +23,8 @@
  *   bridge's `state.ready()`), `fire-sync: <tag>`; with `app` only: `pair` (source + token
  *   through the bridge, then reload), `fold` (the fold-and-build harness publishes a new bundle),
  *   `mark: <name>` (notes the server's request and PUT counts, for a later `since`)
+ * - `open: '<#hash>'` (C13): navigates the page to that hash route (with `app`, then waits for
+ *   the bridge's `state.ready()`); anything but a string starting with `#` fails the file
  * - `call: <bridge path>` with optional `args: [...]` and `save: <var>`: calls
  *   `window.__trip.<path>(...args)`, keeping the result as `$<var>` for later steps
  * - `expect:` one of

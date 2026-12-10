@@ -189,12 +189,21 @@ column above), as part of its acceptance.
 
 ## Journey checkpoints
 
-C12's list (BUILD §5.3; residue R-02: one checkpoint per screen a journey reaches). The a11y gate
+C12's list, extended by C13 for its new screens (BUILD §5.3; residue R-02: one checkpoint per
+screen a journey reaches; spec-gate digest `.ai/c13-spec.md` G4). The a11y gate
 (`scripts/gates/a11y`) runs axe at each, in light and dark (the schemes v0.1 has, one density),
 blocking on serious and critical; C13 reuses the same list for visual snapshots and adds the
 `test:e2e` budget.
 
-| Checkpoint   | Journey file                             | Screen                                  |
-| ------------ | ---------------------------------------- | --------------------------------------- |
-| `not-paired` | `tests/e2e/journeys/offline-render.yaml` | the shell with no source ("Not paired") |
-| `trips`      | `tests/e2e/journeys/offline-render.yaml` | the paired shell's trip list ("Trips")  |
+| Checkpoint         | Journey file                                 | Screen                                                          |
+| ------------------ | -------------------------------------------- | --------------------------------------------------------------- |
+| `not-paired`       | `tests/e2e/journeys/offline-render.yaml`     | the shell with no source ("Not paired")                         |
+| `trips`            | `tests/e2e/journeys/offline-render.yaml`     | the paired shell's trip list ("Trips")                          |
+| `layout-fallback`  | `tests/e2e/journeys/bad-layout.yaml`         | the default layout's start page under the invalid-layout banner |
+| `safe-mode`        | `tests/e2e/journeys/safe-route.yaml`         | the `#/safe` start page with "Safe mode: defaults only"         |
+| `collections`      | `tests/e2e/journeys/browse-collections.yaml` | Home's list of every collection ("Collections")                 |
+| `collection-list`  | `tests/e2e/journeys/browse-collections.yaml` | a collection's list page (`field-notes`)                        |
+| `record-detail`    | `tests/e2e/journeys/browse-collections.yaml` | a record's detail page (`note.harbor-fog`)                      |
+| `collection-empty` | `tests/e2e/journeys/browse-collections.yaml` | an empty collection ("Nothing here yet")                        |
+| `settings-raw`     | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings page ("Settings JSON", "Save")                 |
+| `settings-invalid` | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings page refusing invalid JSON (alert)             |
