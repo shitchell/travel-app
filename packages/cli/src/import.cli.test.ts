@@ -608,6 +608,24 @@ describe('trip import: an op the fold would quarantine is refused (C9-03; C8-07)
   });
 });
 
+describe('trip import: a settings op is folded with the settings registry (C13 F1)', () => {
+  it('an import setting ui.tab_cap at the user level is not refused and folds into settings/user.json', async () => {
+    const dir = dataDir();
+    const op: Intent = {
+      target: { collection: 'settings', key: { file: 'user' } },
+      field: 'ui.tab_cap',
+      op: 'set',
+      value: 6,
+    };
+    const out = succeeded(await importResult(dir, { files: {}, ops: [op] }));
+    expect(out.denials).toBeUndefined();
+    const fold = await applyOps(dir);
+    expect(fold.users?.['~demo']?.files['~demo/settings/user.json']).toMatchObject({
+      'ui.tab_cap': 6,
+    });
+  });
+});
+
 describe('trip import: a newer travel.json (C9-03; design:D77)', () => {
   const newer = { $schema: 'urn:trip:schema:manifest', schema: 2, collections: {} };
 
