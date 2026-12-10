@@ -60,3 +60,42 @@ setup() {
     [ "$(cat "$STUB_RUNS")" = "pnpm exec vitest run --project golden" ]
     [ ! -e "$SKIP_FILE" ]
 }
+
+# The e2e budget (BUILD 5.3; residue R-02; C13): the run is timed and ends with a budget line,
+# a warning by default, failing only with TEST_E2E_BUDGET_STRICT=1.
+e2e_files() { mkdir -p tests/e2e && touch tests/e2e/a.spec.ts; }
+
+@test "e2e: runs playwright and ends with its wall time and the 333 s budget" {
+    e2e_files
+    run scripts/test-tier e2e
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(cat "$STUB_RUNS")" = "pnpm exec playwright test" ]
+    [[ ${lines[${#lines[@]} - 1]} =~ ^test:e2e:\ [0-9]+s\ wall,\ exit\ 0\;\ budget\ 333s$ ]]
+}
+
+@test "e2e: over TEST_E2E_BUDGET it prints OVER BUDGET but still exits 0 (a warning by default)" {
+    e2e_files
+    printf '#!/usr/bin/env bash\necho "pnpm $*" >>"$STUB_RUNS"\nsleep 1.2\n' >"$STUBS/pnpm"
+    TEST_E2E_BUDGET=0 run scripts/test-tier e2e
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [[ $output == *"test:e2e: OVER BUDGET: "*"s > 0s (TEST_E2E_BUDGET)"* ]]
+    [[ ${lines[${#lines[@]} - 1]} == *"OVER BUDGET (0s)" ]]
+}
+
+@test "e2e: over budget with TEST_E2E_BUDGET_STRICT=1 it fails" {
+    e2e_files
+    printf '#!/usr/bin/env bash\necho "pnpm $*" >>"$STUB_RUNS"\nsleep 1.2\n' >"$STUBS/pnpm"
+    TEST_E2E_BUDGET=0 TEST_E2E_BUDGET_STRICT=1 run scripts/test-tier e2e
+    echo "$output"
+    [ "$status" -eq 1 ]
+}
+
+@test "e2e: playwright's own failure is the exit code, within budget or not" {
+    e2e_files
+    printf '#!/usr/bin/env bash\nexit 3\n' >"$STUBS/pnpm"
+    run scripts/test-tier e2e
+    [ "$status" -eq 3 ]
+    [[ ${lines[${#lines[@]} - 1]} == *"exit 3; budget 333s" ]]
+}

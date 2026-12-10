@@ -3,11 +3,13 @@
 #
 # A tier with no test files passes and says so ("SKIPPED"), so a skipped tier is reported as
 # skipped, never as a pass with tests (BUILD 6, "tests per tier"). golden and cli run vitest's
-# project of that name; e2e runs Playwright (playwright.config.ts, wired by C0).
+# project of that name; e2e runs Playwright (playwright.config.ts, wired by C0), timed against a
+# budget (below; C13).
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 tier=${1:?usage: test-tier <golden|cli|e2e>}
+shift
 
 case $tier in
     golden) pattern='packages/*/src/**/*.golden.test.ts' ;;
@@ -28,5 +30,26 @@ fi
 
 case $tier in
     golden | cli) exec pnpm exec vitest run --project "$tier" ;;
-    e2e) exec pnpm exec playwright test ;;
 esac
+
+# e2e is timed and held to a budget, as scripts/test-bats is (BUILD 5.3; residue R-02): a run
+# longer than TEST_E2E_BUDGET seconds ends with a loud "OVER BUDGET" line, a warning by default
+# (a machine with other work is slow without anything being wrong); TEST_E2E_BUDGET_STRICT=1 makes
+# it fail. The budget: 333 s, 1.25 x the full suite's measured 266 s (97 tests, 2026-12-10) when
+# C13 turned the visual gate on (C12's suite took 235 s).
+budget=${TEST_E2E_BUDGET:-333}
+start=$(date +%s%N)
+rc=0
+pnpm exec playwright test "$@" || rc=$?
+secs=$((($(date +%s%N) - start) / 1000000000))
+summary="test:e2e: ${secs}s wall, exit ${rc}"
+if ((secs > budget)); then
+    echo "test:e2e: OVER BUDGET: ${secs}s > ${budget}s (TEST_E2E_BUDGET). Find the slow spec in the list above; don't raise the budget to fit."
+    if [[ ${TEST_E2E_BUDGET_STRICT:-} == 1 ]]; then
+        ((rc == 0)) && rc=1
+    fi
+    echo "$summary; OVER BUDGET (${budget}s)"
+else
+    echo "$summary; budget ${budget}s"
+fi
+exit "$rc"
