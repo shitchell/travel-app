@@ -136,6 +136,13 @@ export type {
   SettingsWarning,
   StackLayer,
 } from './settings.js';
+export {
+  PAT_PAYLOAD_PREFIX,
+  decodePatPayload,
+  encodePatPayload,
+  isPatExpiryDate,
+} from './pat-payload.js';
+export type { PatPayload, PatPayloadDecoded } from './pat-payload.js';
 export { checkTokenUse, generateTokensCss, tokenDeclarations } from './tokens.js';
 export type { TokenDeclaration, TokenProblem } from './tokens.js';
 export { isUlid, nextUlid, ulidTime } from './ulid.js';

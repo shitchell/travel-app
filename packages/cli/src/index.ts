@@ -20,6 +20,8 @@ import { importData, importText, parseImportOptions } from './import.js';
 import { now, nowText, parseNowOptions } from './now.js';
 import { UsageError, isZone, parseIsoDateTime } from './options.js';
 import type { ErrorCode } from './options.js';
+import { noIo, pair, parsePairOptions } from './pair.js';
+import type { PairIo } from './pair.js';
 import { parseSetOptions, setField, setText } from './set.js';
 import { parseSettingsOptions, settingsCommand, settingsText } from './settings.js';
 
@@ -55,7 +57,8 @@ const USAGE =
   '       trip settings set [--json] [--user ~name] [--at <iso date-time>] [--config-dir <dir>]\n' +
   '                         [--level user|catalog|trip|device] <key> <json value> <data dir>\n' +
   '       trip settings reset [--json] [--user ~name] [--at <iso date-time>] [--config-dir <dir>]\n' +
-  '                           [--level user|catalog|trip|device] <key> <data dir>\n';
+  '                           [--level user|catalog|trip|device] <key> <data dir>\n' +
+  '       trip pair --github [--json]        (reads the PAT from stdin)\n';
 
 interface DemoOptions {
   seed: number;
@@ -246,12 +249,18 @@ const COMMANDS = [
   'import',
   'build',
   'settings',
+  'pair',
 ] as const;
 type Command = (typeof COMMANDS)[number];
 const isCommand = (value: string | undefined): value is Command =>
   (COMMANDS as readonly (string | undefined)[]).includes(value);
 
-async function runCommand(command: Command, json: boolean, rest: string[]): Promise<RunResult> {
+async function runCommand(
+  command: Command,
+  json: boolean,
+  rest: string[],
+  io: PairIo,
+): Promise<RunResult> {
   switch (command) {
     case 'demo':
       return runDemo(json, rest);
@@ -273,6 +282,9 @@ async function runCommand(command: Command, json: boolean, rest: string[]): Prom
       return printed(json, await build(parseBuildOptions(rest)), buildText);
     case 'settings':
       return printed(json, settingsCommand(parseSettingsOptions(rest)), settingsText);
+    case 'pair':
+      parsePairOptions(rest);
+      return pair(json, io);
   }
 }
 
@@ -283,8 +295,12 @@ function fail(json: boolean, code: ErrorCode, message: string): RunResult {
   return { code: 2, stdout: '', stderr: `trip: ${message}\n${USAGE}` };
 }
 
-/** Runs the CLI on `argv` (the arguments after `trip`) and returns its exit code and output. */
-export async function run(argv: string[]): Promise<RunResult> {
+/**
+ * Runs the CLI on `argv` (the arguments after `trip`) and returns its exit code and output. `io` is
+ * what `trip pair` reads (stdin, GitHub); `main.ts` passes the process's, and without it there is
+ * no stdin and no network.
+ */
+export async function run(argv: string[], io: PairIo = noIo): Promise<RunResult> {
   const json = argv.includes('--json');
   const [command, ...rest] = argv;
   if (!isCommand(command)) {
@@ -295,7 +311,7 @@ export async function run(argv: string[]): Promise<RunResult> {
     return fail(json, 'unknown-command', message);
   }
   try {
-    return await runCommand(command, json, rest);
+    return await runCommand(command, json, rest, io);
   } catch (err) {
     if (err instanceof UsageError) return fail(json, err.code, err.message);
     if (err instanceof ResolveInputError) return fail(json, 'bad-input', err.message);

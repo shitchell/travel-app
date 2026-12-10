@@ -105,7 +105,13 @@ importers:
       '@trip/core-plugins':
         specifier: workspace:*
         version: link:../core-plugins
+      qrcode:
+        specifier: 1.5.4
+        version: 1.5.4
     devDependencies:
+      '@types/qrcode':
+        specifier: 1.5.6
+        version: 1.5.6
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
