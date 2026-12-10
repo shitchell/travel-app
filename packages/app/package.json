@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "build:test": "vite build --mode test"
+    "build": "node scripts/gen-tokens.mjs && vite build",
+    "build:test": "node scripts/gen-tokens.mjs && vite build --mode test"
   },
   "dependencies": {
     "@trip/core": "workspace:*",

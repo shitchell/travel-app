@@ -136,6 +136,8 @@ export type {
   SettingsWarning,
   StackLayer,
 } from './settings.js';
+export { checkTokenUse, generateTokensCss, tokenDeclarations } from './tokens.js';
+export type { TokenDeclaration, TokenProblem } from './tokens.js';
 export { isUlid, nextUlid, ulidTime } from './ulid.js';
 export { checkRepeat, untilAfterEnd } from './repeat.js';
 export {

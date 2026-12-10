@@ -12,8 +12,10 @@ pre-commit:
     - name: lint
       glob: '*.{ts,tsx,js,mjs,cjs}'
       run: scripts/gates/lint-staged-cached {staged_files}
+    # The same scope as `pnpm stylelint` (packages/**/*.css): tests/fixtures/stylelint holds bite
+    # fixtures that are raw on purpose (C13 style-rules.test.ts).
     - name: stylelint
-      glob: '*.css'
+      glob: 'packages/**/*.css'
       run: scripts/gates/lint-staged-cached {staged_files}
     - name: typecheck
       glob: '*.{ts,tsx}'

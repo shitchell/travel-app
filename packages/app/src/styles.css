@@ -1,9 +1,3 @@
-:root {
-  --color-surface: #fff;
-  --color-text: #1a1a1a;
-  --space-page: 16px;
-}
-
 body {
   margin: 0;
   padding: var(--space-page);
