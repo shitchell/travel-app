@@ -1,0 +1,106 @@
+[
+  {
+    "id": "data-host",
+    "party": "Data host (the private repo's git host, and its hosted CI)",
+    "hosts": ["source"],
+    "when": "always: the source of truth",
+    "reads": "everything in the private store, in plaintext: trips, ops, ratings, settings",
+    "status": "named-limit"
+  },
+  {
+    "id": "static-host",
+    "party": "The deployment's static host",
+    "hosts": ["self"],
+    "when": "each app-shell fetch",
+    "reads": "the IP address and the time; no trip data (the bundle comes from the data host)",
+    "status": "named-limit"
+  },
+  {
+    "id": "relay",
+    "party": "Relay (the operator's MQTT broker)",
+    "hosts": ["relay.url"],
+    "when": "when live sync is configured",
+    "reads": "no content (ciphertext); metadata: which topic roots are active and when, from which address, message sizes (padded to size steps), the device's client id and the relay username, connect and disconnect times, message counts and rates",
+    "status": "named-limit"
+  },
+  {
+    "id": "push-service",
+    "party": "Push service (the browser vendor's, or the notification host)",
+    "hosts": [],
+    "when": "each push",
+    "reads": "when and how often a device is pinged, so roughly when the data changes; payloads are encrypted or empty",
+    "status": "named-limit"
+  },
+  {
+    "id": "push-sender",
+    "party": "Push sender (the operator's)",
+    "hosts": ["push.senderUrl"],
+    "when": "if the user enables the digest or the sealed queue",
+    "reads": "push subscriptions; for the sealed queue, per item an opaque occurrence id, a delivery time and ciphertext; no content, no zone, no data credential",
+    "status": "opt-in"
+  },
+  {
+    "id": "calendar-feed",
+    "party": "Opt-in calendar feed",
+    "hosts": [],
+    "when": "only if the user turns it on",
+    "reads": "the items the user marked shareable, in plaintext, to anyone holding the URL",
+    "status": "opt-in"
+  },
+  {
+    "id": "place-search",
+    "party": "Photon (place search)",
+    "hosts": ["seeders.photon"],
+    "when": "only once enabled",
+    "reads": "each search's text as it is typed, and a location bias if one is sent; the IP address and the time",
+    "status": "opt-in"
+  },
+  {
+    "id": "geocoding",
+    "party": "Nominatim (geocoding, reverse lookups)",
+    "hosts": ["seeders.nominatim"],
+    "when": "only once enabled",
+    "reads": "a geocoding query's text, or for a reverse lookup the exact coordinates looked up; the IP address and the time",
+    "status": "opt-in"
+  },
+  {
+    "id": "map-tiles",
+    "party": "Map tile server",
+    "hosts": ["tiles"],
+    "when": "only once the map is enabled",
+    "reads": "the tile coordinates of every map view, so the area and zoom being looked at; the IP address and the time",
+    "status": "opt-in"
+  },
+  {
+    "id": "seeders",
+    "party": "Seeders (Photon or Nominatim, Open-Meteo)",
+    "hosts": ["seeders.photon", "seeders.nominatim", "seeders.openMeteo"],
+    "when": "only on a tap to seed one place",
+    "reads": "the place's name or coordinates, and for climate the period asked for, so together the trip's destinations, close to when the trip is planned; the IP address and the time",
+    "status": "opt-in"
+  },
+  {
+    "id": "browser-location",
+    "party": "The browser's location service",
+    "hosts": [],
+    "when": "when location is on (the app-level setting is authoritative)",
+    "reads": "what the browser's own location provider receives; the app sends it nothing",
+    "status": "browser"
+  },
+  {
+    "id": "extra-hosts",
+    "party": "Hosts the deployment adds for users who bring their own infra (extraHosts)",
+    "hosts": ["extraHosts"],
+    "when": "when a user points a join code, a pairing source or a device setting at one",
+    "reads": "what the feature using it sends: as for the relay, data host or push sender it stands in for",
+    "status": "named-limit"
+  },
+  {
+    "id": "plugins",
+    "party": "Hosts the deployment's plugins declare",
+    "hosts": ["plugins"],
+    "when": "when the plugin's feature is used",
+    "reads": "what the plugin sends there, as its package documents it; the IP address and the time",
+    "status": "named-limit"
+  }
+]
