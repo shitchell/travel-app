@@ -125,6 +125,17 @@ function fits(decl: SettingDeclaration, value: unknown): boolean {
   return value !== null && fitsType(fieldFor(decl), value);
 }
 
+/**
+ * Why a key cannot name a setting, or undefined. `$schema` and `v` are a stored file's own
+ * members, so a setting under them would let the fold write a file `trip validate` rejects
+ * (C7-13); a `*` would turn the key into a wildcard field registration.
+ */
+function keyProblem(key: string): string | undefined {
+  if (NOT_SETTINGS.has(key)) return 'is a settings file member, not a setting';
+  if (key.includes('*')) return 'a setting key holds no *';
+  return undefined;
+}
+
 /** A fragment member as a declaration, or the reason it is not one. */
 function readDeclaration(
   namespace: string,
@@ -171,7 +182,12 @@ export function createSettingsRegistry(): SettingsRegistry {
     registerSettings(namespace, fragment) {
       const fresh: SettingDeclaration[] = [];
       for (const [key, raw] of Object.entries(fragment)) {
-        if (key === '$schema') continue;
+        // A fragment file's own `$schema` tag (a string) is not a setting.
+        if (key === '$schema' && typeof raw === 'string') continue;
+        const badKey = keyProblem(key);
+        if (badKey !== undefined) {
+          throw new SettingsError('bad-declaration', key, `${key}: ${badKey}`);
+        }
         if (decls.has(key) || fresh.some((d) => d.key === key)) {
           throw new SettingsError('duplicate-key', key, `${key} is already registered`);
         }

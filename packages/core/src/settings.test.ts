@@ -117,6 +117,26 @@ describe('registerSettings: contributed fragments (design:D155)', () => {
     expect(reg.get('demo.x')).toBeUndefined();
   });
 
+  it.each([
+    ["v (the stored file's integer version)", 'v'],
+    ['$schema declared as a setting', '$schema'],
+    ['a key ending in .* (a wildcard field)', 'demo.*'],
+    ['a key holding a *', 'demo.*.x'],
+    ['a bare *', '*'],
+  ])('a key that is %s is refused: bad-declaration (C7-13)', (_name, key) => {
+    const reg = createSettingsRegistry();
+    let error: unknown;
+    try {
+      reg.registerSettings('demo', { [key]: decl() });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(SettingsError);
+    expect((error as SettingsError).code).toBe('bad-declaration');
+    expect(reg.get(key)).toBeUndefined();
+    expect(reg.keys()).toEqual([]);
+  });
+
   it('a fragment with one bad declaration registers none of its keys', () => {
     const reg = createSettingsRegistry();
     expect(() => {
