@@ -55,9 +55,9 @@ export function resolveFor(
     },
     safe,
   });
-  const builtin = host.defaults('layouts')['default'];
+  // The built-in layout file's top-level keys (pages, tabs, menu) are the collection's records.
   const layout = resolveLayout({
-    builtin: isObj(builtin) ? builtin : {},
+    builtin: host.defaults('layouts'),
     levels: { catalog: mergedDir(files, 'catalog/layouts'), user: userDir('layouts') },
     safe,
   });
