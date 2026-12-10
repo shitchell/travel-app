@@ -2,22 +2,86 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:trip:schema:views",
   "title": "Views",
-  "description": "Saved CEL queries over rows, {source, where, group_by, order_by, params, sections} (DESIGN §4.3, §15.2).",
+  "description": "Saved CEL queries over rows, {source, where, group_by, group_mode, order_by, params, sections} (DESIGN §4.3, §15.2). Phase 1 evaluates source, where, group_by and order_by by field; a scorer entry is valid data, refused at evaluation until phase 2.",
   "type": "object",
   "properties": {
-    "$schema": { "type": "string", "format": "uri" }
+    "$schema": {
+      "type": "string",
+      "format": "uri"
+    }
   },
   "required": ["$schema"],
   "additionalProperties": {
     "type": "object",
     "properties": {
-      "name": { "type": "string" },
-      "source": { "type": "string" },
-      "where": { "type": "string" },
-      "group_by": {},
-      "order_by": {},
-      "params": { "type": "object" },
-      "sections": { "type": "array" }
-    }
+      "name": {
+        "type": "string"
+      },
+      "source": {
+        "type": "string",
+        "description": "The row source: `loadout`, or a collection name."
+      },
+      "where": {
+        "type": "string",
+        "x-cel": "bool",
+        "description": "CEL over `row` (and `trip`, `today`, …); keeps a row when true."
+      },
+      "group_by": {
+        "type": "string",
+        "description": "A field name (dotted path allowed); one section per value."
+      },
+      "group_mode": {
+        "type": "string",
+        "enum": ["each", "first"],
+        "description": "A multi-valued field puts the row under each value (default) or its first only."
+      },
+      "order_by": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string"
+            },
+            "scorer": {
+              "type": "string"
+            },
+            "dir": {
+              "type": "string",
+              "enum": ["asc", "desc"]
+            },
+            "nulls": {
+              "type": "string",
+              "enum": ["first", "last"]
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "field": {
+                  "type": "string"
+                }
+              },
+              "required": ["field"]
+            },
+            {
+              "properties": {
+                "scorer": {
+                  "type": "string"
+                }
+              },
+              "required": ["scorer"]
+            }
+          ]
+        }
+      },
+      "params": {
+        "type": "object"
+      },
+      "sections": {
+        "type": "array"
+      }
+    },
+    "required": ["source"]
   }
 }
