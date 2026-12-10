@@ -194,7 +194,7 @@ screen a journey reaches; spec-gate digest `.ai/c13-spec.md` G4). The a11y gate
 (`scripts/gates/a11y`) runs axe at each, in light and dark (the schemes v0.1 has, one density),
 blocking on serious and critical. The visual gate (`scripts/gates/visual`, C13) takes a
 screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file>/<checkpoint>-<scheme>.png`
-(20 snapshots for the 10 checkpoints below); the journeys' Chromium sees only the font in
+(22 snapshots for the 11 checkpoints below); the journeys' Chromium sees only the font in
 `packages/trip-drive/fonts/`, so the baselines hold on any Linux host with the same Playwright.
 
 | Checkpoint         | Journey file                                 | Screen                                                          |
@@ -209,3 +209,4 @@ screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file
 | `collection-empty` | `tests/e2e/journeys/browse-collections.yaml` | an empty collection ("Nothing here yet")                        |
 | `settings-raw`     | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings page ("Settings JSON", "Save")                 |
 | `settings-invalid` | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings page refusing invalid JSON (alert)             |
+| `trip-page`        | `tests/e2e/journeys/rate-trip-item.yaml`     | the trip page: loadout by kit, steppers on, Tasks               |

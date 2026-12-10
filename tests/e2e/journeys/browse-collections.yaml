@@ -46,7 +46,7 @@ steps:
       visible: { role: heading, name: 2026-11-harbor-visit }
   - expect:
       screen: Harbor visit
-  - open: '#/c/views'
+  - open: '#/c/kits'
   - expect:
       screen: Nothing here yet
   - checkpoint: collection-empty

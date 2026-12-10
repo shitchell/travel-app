@@ -158,6 +158,9 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     'RecordDetail',
     'SettingsRaw',
     'TripList',
+    // C14's trip page (`.ai/c14-spec.md` GAP-B3, GAP-B4).
+    'QueryList',
+    'TaskList',
   ];
 
   it('is a layouts document the schema accepts', () => {

@@ -1,0 +1,89 @@
+# C14's "rate 4/5 → op → fold → bundle" journey (plan v0.1 C14 acceptance, Q35; DESIGN §4.1,
+# §13.1, §15.6, §21 phase 1; design:D33, design:D34, design:D36, design:D163; residue R4-09;
+# spec-gate choices .ai/c14-spec.md GAP-B1-GAP-B9). On the trip page (#/t/<trip>) the rating
+# steppers are hidden until the user turns ui.rating_steppers on; then the Lamp's usage stepper
+# (a group "Usage of Lamp" with buttons "Lower usage of Lamp" / "Raise usage of Lamp", reading
+# "<v>/<max>") goes from the seeded 3/5 to 4/5 with one tap. That is one ratings/usage set op of
+# 4, flushed to the mock; the fold-and-build harness folds it and publishes a new bundle; after a
+# reload the outbox has retired and the rating reads 4/5 from the bundle (face B and the screen).
+# The readings 3/5 and 4/5 are each unique on this page (the other steppers read –/5 and 5/5).
+# The fuller checks (the hidden default, the scale bound, the reword journey) are in
+# tests/e2e/trip-page.spec.ts. The step forms are listed in tests/e2e/journeys.spec.ts.
+journey: rate a trip item
+app: demo
+data: ../fixtures/data-overlays/trip-page
+steps:
+  - pair
+  - open: '#/t/2026-12-kit-check'
+  - expect:
+      visible: { role: heading, name: Kit check }
+  - expect:
+      visible: { role: list, name: Basics }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.rating_steppers]
+      equals: { key: ui.rating_steppers, value: false, layer: built-in }
+  - open: '#/p/settings'
+  - fill: { role: textbox, name: Settings JSON, value: '{"ui.rating_steppers": true}' }
+  - tap: { role: button, name: Save }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.rating_steppers]
+      equals: { key: ui.rating_steppers, value: true, layer: user }
+      within: 5000
+  - fire-sync: outbox
+  - expect:
+      bridge: state.outbox
+      match: [{ delivered: true }]
+      within: 30000
+  - fold
+  - reload
+  - expect:
+      bridge: state.outbox
+      equals: []
+      within: 10000
+  - open: '#/t/2026-12-kit-check'
+  - expect:
+      visible: { role: group, name: Usage of Lamp }
+  - expect:
+      screen: 3/5
+  - checkpoint: trip-page
+  # Offline, so the op stays queued long enough to be seen undelivered (online, the app sends it
+  # at once, C11); back online, the sync delivers it.
+  - offline
+  - tap: { role: button, name: Raise usage of Lamp }
+  - expect:
+      bridge: state.outbox
+      match:
+        - op:
+            target:
+              collection: ratings/usage
+              key: { trip: 2026-12-kit-check, role: lamp, model: generic.lamp-small, instance: _ }
+            field: v
+            op: set
+            value: 4
+          delivered: false
+      within: 5000
+  - online
+  - fire-sync: outbox
+  - expect:
+      bridge: state.outbox
+      match: [{ delivered: true }]
+      within: 30000
+  - fold
+  - reload
+  - expect:
+      bridge: state.outbox
+      equals: []
+      within: 10000
+  - expect:
+      bridge: state.resolvedTrip
+      args: [2026-12-kit-check]
+      match:
+        {
+          id: 2026-12-kit-check,
+          ratings: { usage: { lamp: { generic.lamp-small: { _: { v: 4 } } } } },
+        }
+  - open: '#/t/2026-12-kit-check'
+  - expect:
+      screen: 4/5

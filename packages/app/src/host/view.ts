@@ -145,6 +145,13 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
           props: { collection: route.collection, id: route.id },
         },
       ]);
+    case 'trip': {
+      // The layout's `trip` page, titled by the trip's name (`.ai/c14-spec.md` GAP-B1, GAP-B5).
+      const page = pageOf(layout.layout, 'trip');
+      const trip = ctx.trips.find((t) => t.id === route.trip);
+      if (page === undefined || trip === undefined) return missing();
+      return draw('trip', trip.name, page.widgets);
+    }
     case 'unknown':
       return missing();
   }

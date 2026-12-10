@@ -1,0 +1,4 @@
+{
+  "$schema": "urn:trip:schema:ratings",
+  "2026-12-kit-check": { "lamp": { "generic.lamp-small": { "_": { "v": 3 } } } }
+}

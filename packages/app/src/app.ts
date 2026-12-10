@@ -5,7 +5,14 @@
  * view is core's fold of the bundle, its tail and the outbox (`combine.ts`).
  */
 import { loadPlugins, resolveSetting } from '@trip/core';
-import type { LayoutInstance, Op, PluginHost, ResolvedLayout, ResolvedSetting } from '@trip/core';
+import type {
+  LayoutInstance,
+  LoadOk,
+  Op,
+  PluginHost,
+  ResolvedLayout,
+  ResolvedSetting,
+} from '@trip/core';
 import { register as corePlugins } from '@trip/core-plugins';
 import { render } from 'preact';
 import { checkBundle } from './bundle-check.js';
@@ -21,7 +28,8 @@ import { SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js'
 import { background, storage } from './platform.js';
 import { planRawEdit } from './settings-raw.js';
 import { fetchBundle, toSource } from './source-github.js';
-import { loadFiles, resolveOne } from './view.js';
+import { ratingFiles, tripPage } from './trip-data.js';
+import { deviceZone, loadFiles, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
 
 /** Renders the shell's first text into `root`, before IndexedDB is read. */
@@ -38,7 +46,9 @@ export interface Shell {
     ready(): Promise<void>;
     device(): Promise<string | null>;
     outbox(): Promise<{ op: Op; delivered: boolean }[]>;
-    resolvedTrip(id: string): Promise<{ id: string; resolved: unknown; ticks: unknown }>;
+    resolvedTrip(
+      id: string,
+    ): Promise<{ id: string; resolved: unknown; ticks: unknown; ratings: Record<string, unknown> }>;
     settings: { resolve(key: string): Promise<ResolvedSetting | null> };
   };
   sync: { flush(): Promise<unknown> };
@@ -110,6 +120,8 @@ interface Data {
   files: Record<string, unknown>;
   /** The loaded collections (`{}` with none). */
   collections: Record<string, Record<string, unknown>>;
+  /** The successful load (absent with no data). */
+  loaded?: LoadOk;
 }
 
 async function readData(): Promise<Data> {
@@ -121,7 +133,13 @@ async function readData(): Promise<Data> {
     const user = v.kind === 'view' ? v.user : undefined;
     return { status: 'no-data', user, files: {}, collections: {} };
   }
-  return { status: 'view', user: v.user, files: v.files, collections: v.loaded.collections };
+  return {
+    status: 'view',
+    user: v.user,
+    files: v.files,
+    collections: v.loaded.collections,
+    loaded: v.loaded,
+  };
 }
 
 /** The settings stack and layout for `data` on the current route (`#/safe`: defaults only). */
@@ -195,8 +213,12 @@ export function startShell(root: HTMLElement): Shell {
     if (data === undefined) return;
     const route = parseRoute(location.hash);
     const host = appPlugins();
-    const { layout, userSettings } = resolvedNow(data);
+    const { layout, userSettings, stack } = resolvedNow(data);
     const current = data;
+    const records = (c: string): Record<string, unknown> => ({
+      ...host.defaults(c),
+      ...(current.collections[c] ?? {}),
+    });
     if (!mounted) {
       root.textContent = '';
       mounted = true;
@@ -210,9 +232,26 @@ export function startShell(root: HTMLElement): Shell {
         ctx: {
           trips: tripRows(current.collections),
           collections: Object.keys(current.collections).sort(),
-          records: (c) => ({ ...host.defaults(c), ...(current.collections[c] ?? {}) }),
+          records,
           userSettings,
           saveSettings: (text) => saveSettings(text),
+          trip: (id) => {
+            const { loaded, user } = current;
+            if (loaded === undefined || user === undefined) return undefined;
+            return tripPage({
+              loaded,
+              files: current.files,
+              user,
+              views: records('views'),
+              id,
+              nowMs: Date.now(),
+              deviceZone: deviceZone(),
+            });
+          },
+          setting: (key) => resolveSetting(stack, key)?.value,
+          enqueue: async (intent) => {
+            await enqueueOne(intent);
+          },
         },
         onExport,
       }),
@@ -359,10 +398,16 @@ export function startShell(root: HTMLElement): Shell {
         if (v.kind !== 'view') throw new Error(`no data to resolve ${id} from`);
         if (!v.loaded.ok) throw new Error('the bundle did not load');
         const ticks = v.files[`${v.user}/state/ticks.json`];
+        // Each rating dimension's subtree for the trip, beside the ticks (GAP-B8).
+        const ratings: Record<string, unknown> = {};
+        for (const [dim, doc] of Object.entries(ratingFiles(v.files, v.user))) {
+          if (isObj(doc) && Object.hasOwn(doc, id)) ratings[dim] = doc[id];
+        }
         return {
           id,
           resolved: resolveOne(v.loaded, id, Date.now()),
           ticks: isObj(ticks) ? (ticks[id] ?? null) : null,
+          ratings,
         };
       },
     },

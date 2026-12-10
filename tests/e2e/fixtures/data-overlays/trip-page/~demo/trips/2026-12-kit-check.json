@@ -1,0 +1,14 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-12-kit-check": {
+    "name": "Kit check",
+    "start": "2026-12-14",
+    "end": "2026-12-16",
+    "legs": [{ "location": "example.harbor", "from": "2026-12-14", "to": "2026-12-16" }],
+    "kits": ["basics"],
+    "tasks": [
+      { "id": "task-bag", "text": "Pack the bag" },
+      { "id": "task-keys", "text": "Leave the keys" }
+    ]
+  }
+}

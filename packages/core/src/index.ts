@@ -190,6 +190,16 @@ export {
 } from './time.js';
 export type { ResolvedTime, TimeValue } from './time.js';
 export { createAjv, lintSchemas, validateDocuments } from './validator.js';
+export { evaluateView, loadoutRows, viewSources } from './views.js';
+export type {
+  LoadoutRow,
+  ViewError,
+  ViewErrorCode,
+  ViewInput,
+  ViewResult,
+  ViewRow,
+  ViewSection,
+} from './views.js';
 export type {
   Check,
   CreateAjvOptions,

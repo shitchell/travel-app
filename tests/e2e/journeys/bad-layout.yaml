@@ -21,6 +21,8 @@ steps:
         - { page: home, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
         - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
+        - { page: trip, id: loadout, w: QueryList, props: { view: loadout } }
+        - { page: trip, id: tasks, w: TaskList, props: {} }
   - expect:
       screen: '- alert'
   - expect:
