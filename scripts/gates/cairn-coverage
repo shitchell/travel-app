@@ -25,8 +25,16 @@ cd "$top" || die "cannot cd to $top"
 command -v cairn >/dev/null || die "cairn is not on PATH"
 [[ -f $register ]] || die "$register is missing"
 
-out=$(cairn validate --coverage 2>&1)
+# cairn's output goes to a file, never a pipe: it writes ~550 KB (thousands of W012 lines before
+# the W013 lines) and then calls process.exit(), which drops whatever a non-blocking pipe hadn't
+# taken yet. On CI that cut the output at a random point, before every W013, so the gate read
+# "0 without refs, 214 stale" (2026-12-10, runs 48596215478, 48600740781, 48605938948 and
+# 48613200371). Node writes to a regular file synchronously, so the file holds all of it.
+tmp=$(mktemp) || die "mktemp failed"
+trap 'rm -f "$tmp"' EXIT
+cairn validate --coverage >"$tmp" 2>&1
 rc=$?
+out=$(<"$tmp")
 if ((rc != 0)); then
     printf '%s\n' "$out"
     echo "cairn-coverage: cairn validate --coverage exited $rc" >&2
