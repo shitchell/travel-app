@@ -256,18 +256,15 @@ existing broker user, local mosquitto), and nothing needs the owner or a server 
 _Caught by:_ `guard-git` (sandbox `main` push denied with `TRIP_DRIVER=1`; gist forms
 main-session only and limited to those files) (BUILD §7.2).
 
-**I am running headless and hit a permission prompt or denial.**
-A refused command never runs, so a plain refusal (one without a `[guard:<name>]` prefix) is
-safe, but it is wasted work. When the run made progress, the driver logs plain refusals to
-`.ai/driver-denials.md` and carries on. That log is the owner's and L0's to triage, not yours:
-don't read it or act on it. A plain refusal in a run that made no progress stops the driver
-(BUILD §3.1, as amended by chunk s4-headless-perms). Use the allowed shapes and don't try variants
-of a denied command. Prefer one command per call; `git -C <dir>` over `cd <dir> && git`; `jq` over
-`python3 -c` or `node -e`; `git commit -F -` with a heredoc over a message file outside the
-repos; no `for`/`while` loops, `$var` or `$?` (the permission system can't check them, so it
-refuses them); and no `mktemp` or interpreters (no allow rule, on purpose). Run scripts as
-`cd <your worktree> && scripts/…`; only `scripts/gates/ci-checks` and `validate-report.mjs` are
-allowed by absolute worktree path. A new dependency is added from your worktree with
+**I am running headless and hit a guard denial.**
+Since build:D21 the driver runs L0 with `--permission-mode bypassPermissions`: there are no
+permission prompts or allow-list refusals any more, and the guard hooks (`[guard:<name>]`) are the
+only denials. A guard denial says the allowed form; use it on the next try rather than trying
+variants. A guard denial is an accident prevented, not an attack stopped: if the same one keeps
+coming, the instruction or the process is what's wrong, so say so in your report. Habits that
+still help: run scripts as `cd <your worktree> && scripts/…`; `git commit -F -` with a heredoc;
+spell out literal values rather than `$VAR` or `$(…)` in git commands (the git guard can't evaluate
+them). A new dependency is added from your worktree with
 `cd <your worktree> && pnpm --filter <package> add <name>@<version>` (or `pnpm add -w …` for the
 root); `.npmrc` pins it exact, and the lockfile change lands in your commit.
 _Caught by:_ the driver's stop conditions (BUILD §3.1) and its `.ai/driver-denials.md` log.

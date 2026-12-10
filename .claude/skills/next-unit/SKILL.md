@@ -94,8 +94,7 @@ or before an interactive unit: the driver sends that stop's one push.
 Never run `git clean`; if a later step needs one, it must exclude `.ai/` (`-e .ai/`, which holds
 even with `-x`).
 
-Headless, a plain permission refusal (one without a `[guard:` prefix) is wasted work, not a stop,
-while the run makes progress. The driver logs it to `.ai/driver-denials.md`; that log is not
-yours or your workers' to act on. Tell your workers what `.ai/operating-rules.md` ("running
-headless and hit a permission prompt") prefers: one command per call, `git -C`, `jq`, and
-`git commit -F -` with a heredoc, over the forms that get refused.
+Headless, you run with `--permission-mode bypassPermissions` (build:D21): the guard hooks are the
+only denials, and each one names its allowed form. The same guard denial twice in a row stops the
+driver only in a run that made no progress. Tell your workers what `.ai/operating-rules.md`
+("running headless and hit a guard denial") says.

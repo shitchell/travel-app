@@ -730,3 +730,25 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D21
+    name: Headless runs skip permission prompts, and the guards block only real accidents
+    status: active
+    tags:
+      - owner-rationale
+      - claude-call
+      - process
+    maps_to:
+      - travel-app:G1
+      - travel-app:V1
+    summary: The driver runs L0 with --permission-mode bypassPermissions, so the guard hooks are the only denials; guard-git allows fetch, read-only gh and worktree-local edits; a repeated guard denial stops the driver only in a run that made no progress.
+    rationale: 'Owner direction (2026-12-09, interactive session), answering Claude''s measured proposals: "i''m good with skipping the permission prompts" and, on loosening guard-git, "yeah, let''s tackle those, too :)". His guard principles, quoted in full in build:D20: "we are aiming to prevent accidents, not cage a hostile actor"; "if guards keep getting tripped, there is some error in instruction"; "if the guards fight intuitive processes, try to asses how to make the process more intuitive". Measured by Claude on the C0-C11 runs: about 150 plain permission refusals (allow-list misses on harmless commands such as `cd <worktree> && git status && ls`, `pnpm --dir`, `chmod +x`) and 50 guard-git denials of intuitive, harmless actions (subagent git fetch, read-only gh run view, git restore or git rm or git add <dir> inside a worktree); each cost a turn at the agent''s context size. Claude''s calls: (1) the headless L0 runs with --permission-mode bypassPermissions, so the guard hooks (PreToolUse, which fire in every permission mode) are the only denials; verified live with tests/driver/live/canary.sh, which passed with the hook and stopped without it. (2) guard-git allows fetch, read-only gh and worktree-local edits, and keeps denying what causes real accidents (pushes and rewrites of main, force, --no-verify, git add . or -A, prune of approval refs). (3) The same guard denial twice in a row stops the driver only in a run that made no progress: run 10 retried a denied write, fixed it and merged green, and was stopped anyway. Cost if wrong: an action no guard covers now runs unasked in a headless run; the guards cover the irreversible git and gh actions, protected paths, STATE.md and the reviewer''s read-only mode.'
+    refs:
+      - file: tests/driver/live/canary.sh
+        identifier: check
+        role: implements
+    origin:
+      - id: 7eb4c3ab-8d37-4dbc-bef1-5a2fb92db9fb
+        date: '2026-12-10T02:02:03.589Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
