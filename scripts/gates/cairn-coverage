@@ -37,6 +37,20 @@ mapfile -t found < <(awk '$2 == "W013" && NF >= 3 { print $3 }' <<<"$out" | LC_A
 mapfile -t listed < <(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$register" |
     grep -v '^$' | LC_ALL=C sort -u)
 
+# No W013 at all while the register lists decisions is far likelier a cairn that saw nothing (a
+# different binary, library or output format) than every decision gaining refs at once. Say what
+# was measured instead of reporting the whole register stale (2026-12-10: CI went red this way
+# with no visible cause).
+if ((${#found[@]} == 0 && ${#listed[@]} > 0)); then
+    {
+        echo "cairn-coverage: cairn printed no W013 lines, but the register lists ${#listed[@]}; what it ran and printed:"
+        echo "  cairn: $(command -v cairn) ($(cairn --version 2>&1 | head -1)); node $(node --version 2>&1); cwd $PWD"
+        printf '%s\n' "$out" | head -40 | sed 's/^/  | /'
+        echo "  ($(printf '%s\n' "$out" | wc -l) line(s) in all)"
+    } >&2
+    exit 1
+fi
+
 mapfile -t new < <(LC_ALL=C comm -23 <(printf '%s\n' "${found[@]}" | grep -v '^$') \
     <(printf '%s\n' "${listed[@]}" | grep -v '^$'))
 mapfile -t stale < <(LC_ALL=C comm -13 <(printf '%s\n' "${found[@]}" | grep -v '^$') \
