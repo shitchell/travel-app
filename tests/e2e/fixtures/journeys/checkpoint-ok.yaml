@@ -1,0 +1,5 @@
+# A checkpoint on a page with nothing at serious or above passes, in light and dark (C12).
+journey: checkpoint ok
+page: ok.html
+steps:
+  - checkpoint: ok

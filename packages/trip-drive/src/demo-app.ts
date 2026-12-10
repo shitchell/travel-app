@@ -1,0 +1,103 @@
+/**
+ * The demo app a journey's `app: demo` runs against (plan v0.1 C11, C12; residue C11-02, C11-03,
+ * C11-10): `serveApp` with the test build, the synthetic `~demo` fixture data seeded on the mock's
+ * `main`, and a first bundle built by the fold-and-build harness; plus the bridge's `ready` and
+ * the `pair` step (source + token through the bridge, then reload), as pairing (C15) would.
+ */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { foldAndBuild, readDataDir, seedFiles, type FoldBuildResult } from './fold-build.js';
+import type { Session } from './index.js';
+import { serveApp, type ServedApp } from './serve-app.js';
+
+export const DEMO = {
+  owner: 'demo-owner',
+  repo: 'demo-data',
+  user: '~demo',
+  token: 'synthetic-token-c12',
+} as const;
+
+export interface DemoApp extends ServedApp {
+  /** Every path known to be on `main`: the fixture's, each PUT's, and what folds wrote. */
+  readonly mainPaths: Set<string>;
+  /** The fold-and-build harness over `main`, publishing a new bundle (C11-10). */
+  fold(): Promise<FoldBuildResult>;
+}
+
+/** Starts the demo app from the workspace at `root` (its test build and fixture data). */
+export async function startDemoApp(root: string): Promise<DemoApp> {
+  const dir = join(root, 'packages', 'app', 'dist-test');
+  if (!existsSync(join(dir, 'index.html'))) {
+    throw new Error(`the test build is missing: ${dir}/index.html (pnpm run build:test)`);
+  }
+  const served = await serveApp({ dir, owner: DEMO.owner, repo: DEMO.repo });
+  try {
+    const data = readDataDir(join(root, 'tests', 'e2e', 'fixtures', 'data'));
+    const mainPaths = new Set(await seedFiles(served.mock, 'main', data));
+    const app: DemoApp = {
+      url: served.url,
+      mock: served.mock,
+      puts: () => served.puts(),
+      requests: () => served.requests(),
+      served: () => served.served(),
+      close: () => served.close(),
+      mainPaths,
+      async fold() {
+        for (const put of served.puts()) if (put.branch === 'main') mainPaths.add(put.path);
+        const res = await foldAndBuild({ mock: served.mock, paths: mainPaths });
+        for (const path of res.changed) mainPaths.add(path);
+        return res;
+      },
+    };
+    await app.fold();
+    return app;
+  } catch (err) {
+    await served.close();
+    throw err;
+  }
+}
+
+interface ReadyWindow {
+  __trip?: { state?: { ready?: () => Promise<void> } };
+}
+
+/** Waits for the bridge's `state.ready`, then for the start-up render and fetch to settle. */
+export async function appReady(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => typeof (window as unknown as ReadyWindow).__trip?.state?.ready === 'function',
+    undefined,
+    { timeout: 10_000 },
+  );
+  await page.evaluate(async () => {
+    await (window as unknown as ReadyWindow).__trip?.state?.ready?.();
+  });
+}
+
+interface SourceWindow {
+  __trip: { source: { set(src: Record<string, unknown>): Promise<void> } };
+}
+
+/** Sets the source and token through the bridge, reloads, and waits for the installed app. */
+export async function pairApp(session: Session, app: DemoApp): Promise<void> {
+  await appReady(session.page);
+  const source = {
+    kind: 'github',
+    owner: DEMO.owner,
+    repo: DEMO.repo,
+    branch: 'main',
+    bundleBranch: 'bundle',
+    user: DEMO.user,
+    apiBase: new URL('/gh', app.url).href,
+  };
+  await session.page.evaluate(async (src) => {
+    await (window as unknown as SourceWindow).__trip.source.set(src);
+  }, source);
+  await session.injectToken(DEMO.token);
+  await session.page.reload();
+  await appReady(session.page);
+  // The worker's install (its precache) has finished, so going offline next can't fail it.
+  await session.page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+}

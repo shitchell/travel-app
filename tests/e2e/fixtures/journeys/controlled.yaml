@@ -1,0 +1,10 @@
+# expect `controlled`: a page no service worker controls passes `false` (step 1) and fails `true` (step 2).
+journey: controlled
+page: bridge.html
+steps:
+  - expect:
+      controlled: false
+  - expect:
+      controlled: true
+  - expect:
+      screen: Bridge forms

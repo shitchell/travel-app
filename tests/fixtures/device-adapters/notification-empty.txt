@@ -1,0 +1,6 @@
+Current Notification Manager state:
+  Housekeeping
+  Notification List:
+
+  mArchive=Archive (0 notifications)
+  Snoozed notifications:

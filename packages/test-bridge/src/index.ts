@@ -22,6 +22,41 @@ export interface StartInfo {
 /** The message the bridge posts to the service worker to ask for its start info. */
 export const START_INFO_MESSAGE = 'trip:start-info';
 
+/** The message the bridge posts to the service worker to freeze its clock (`{type, at}`). */
+export const CLOCK_MESSAGE = 'trip:set-clock';
+
+/** A realm whose `Date` the world clock patches: the page's window or the worker's scope. */
+export interface ClockScope {
+  Date: DateConstructor;
+}
+
+const realDates = new WeakMap<ClockScope, DateConstructor>();
+const frozenAt = new WeakMap<ClockScope, number>();
+
+/**
+ * Freezes `scope`'s clock at `at` (ms since the epoch): `Date.now()`, `new Date()` and `Date()`
+ * read it until the next call; `new Date(x)` and the statics behave as the real `Date`. Run in the
+ * page by `world.setClock` and in the service worker on `CLOCK_MESSAGE` (BUILD 5.1-5.2).
+ */
+export function freezeClock(scope: ClockScope, at: number): void {
+  frozenAt.set(scope, at);
+  if (realDates.has(scope)) return;
+  const Real = scope.Date;
+  realDates.set(scope, Real);
+  const now = (): number => frozenAt.get(scope) ?? Real.now();
+  function FrozenDate(this: unknown, ...args: unknown[]): Date | string {
+    // Called without `new`, `Date()` is a string (TS types `new.target` here as never undefined).
+    if ((new.target as unknown) === undefined) return new Real(now()).toString();
+    return args.length === 0 ? new Real(now()) : (Reflect.construct(Real, args) as Date);
+  }
+  FrozenDate.prototype = Real.prototype;
+  // The statics (`parse`, `UTC`) are the real ones; only `now` reads the frozen clock.
+  Object.setPrototypeOf(FrozenDate, Real);
+  const patched = FrozenDate as unknown as DateConstructor & { now: () => number };
+  patched.now = now;
+  scope.Date = patched;
+}
+
 export interface TokenCalls {
   set(value: string): Promise<void>;
   get(): Promise<string | null>;
@@ -45,6 +80,16 @@ export interface AppHooks {
     /** `{id, resolved, ticks}`. */
     resolvedTrip(id: string): Promise<unknown>;
   };
+  /** The app's outbox flush, the UI's own; rejects when the ops stay unsent. */
+  sync: { flush(): Promise<unknown> };
+}
+
+/** Control of the world (BUILD-v2 5.2; which calls ship: residue R4-26). */
+export interface WorldCalls {
+  /** Freezes the clock at `iso` in the page and in the active service worker. */
+  setClock(iso: string): Promise<void>;
+  /** Moves the frozen clock forward by `ms` (from now when it was not set). */
+  advance(ms: number): Promise<void>;
 }
 
 export interface TripBridge {
@@ -52,13 +97,15 @@ export interface TripBridge {
   marker: string;
   token: TokenCalls;
   sw: { startInfo(): Promise<StartInfo | null> };
+  world: WorldCalls;
   source?: AppHooks['source'];
   outbox?: AppHooks['outbox'];
   state?: AppHooks['state'];
+  sync?: AppHooks['sync'];
 }
 
 /** The window shape the bridge needs: IndexedDB, the service worker container, and a slot. */
-export interface BridgeHost {
+export interface BridgeHost extends ClockScope {
   indexedDB: IDBFactory;
   navigator: { serviceWorker?: ServiceWorkerContainer };
   __trip?: TripBridge;
@@ -138,6 +185,51 @@ function askStartInfo(container: ServiceWorkerContainer | undefined): Promise<St
 }
 
 /**
+ * Tells the active service worker (if any) to freeze its clock at `at`, resolving once it has.
+ * The registration's active worker, not `controller`: a first visit's page is not controlled.
+ */
+async function freezeWorkerClock(
+  container: ServiceWorkerContainer | undefined,
+  at: number,
+): Promise<void> {
+  if (container === undefined) return;
+  const reg = await container.getRegistration();
+  const worker = reg?.active ?? container.controller;
+  if (!worker) return;
+  await new Promise<void>((resolve, reject) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => {
+      channel.port1.close();
+      reject(new Error('the service worker did not answer the set-clock message'));
+    }, START_INFO_TIMEOUT_MS);
+    channel.port1.onmessage = () => {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve();
+    };
+    worker.postMessage({ type: CLOCK_MESSAGE, at }, [channel.port2]);
+  });
+}
+
+function worldCalls(win: BridgeHost): WorldCalls {
+  const set = async (at: number): Promise<void> => {
+    freezeClock(win, at);
+    await freezeWorkerClock(win.navigator.serviceWorker, at);
+  };
+  return {
+    setClock(iso: string): Promise<void> {
+      const at = Date.parse(iso);
+      if (Number.isNaN(at)) return Promise.reject(new Error(`not an ISO instant: ${iso}`));
+      return set(at);
+    },
+    advance(ms: number): Promise<void> {
+      if (!Number.isFinite(ms)) return Promise.reject(new Error('advance needs a finite ms'));
+      return set(win.Date.now() + ms);
+    },
+  };
+}
+
+/**
  * The bridge's own token store, for a page with no app shell (C0's blank fixture). The app passes
  * its hooks instead, so its token lives in its own `kv` store (residue C11-01).
  */
@@ -162,7 +254,10 @@ export function installBridge(win: BridgeHost, app?: AppHooks): TripBridge {
     sw: {
       startInfo: () => askStartInfo(win.navigator.serviceWorker),
     },
-    ...(app === undefined ? {} : { source: app.source, outbox: app.outbox, state: app.state }),
+    world: worldCalls(win),
+    ...(app === undefined
+      ? {}
+      : { source: app.source, outbox: app.outbox, state: app.state, sync: app.sync }),
   };
   win.__trip = bridge;
   return bridge;

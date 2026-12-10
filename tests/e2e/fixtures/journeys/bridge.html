@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- A page with a stand-in `window.__trip` and no service worker, for the runner's expect forms (plan v0.1 C12). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bridge forms</title>
+  </head>
+  <body>
+    <main aria-label="bridge forms">
+      <h1>Bridge forms</h1>
+    </main>
+    <script>
+      window.__trip = {
+        same: () => 'device-a',
+        other: () => 'device-b',
+      };
+    </script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+# expect bridge `not-equals`: holds when the values differ (step 2), fails when they are equal (step 3).
+journey: not-equals
+page: bridge.html
+steps:
+  - call: same
+    save: before
+  - expect:
+      bridge: other
+      not-equals: $before
+  - expect:
+      bridge: same
+      not-equals: $before
+  - expect:
+      screen: Bridge forms

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# A stub scrcpy for the device-suite adapters' tests (plan v0.1 C12; residue R4-27): it opens no
+# window and records nothing real. It appends its argv to $ADAPTER_STUB_DIR/scrcpy.calls, writes
+# a placeholder to the file named by `--record <file>` (or `--record=<file>`), and runs until
+# signalled, writing the signal's name (INT, TERM) to $ADAPTER_STUB_DIR/scrcpy.signal.
+set -u
+dir=${ADAPTER_STUB_DIR:?stub scrcpy: ADAPTER_STUB_DIR unset}
+printf '%s\n' "$*" >>"$dir/scrcpy.calls"
+echo $$ >"$dir/scrcpy.pid"
+out=
+while (($#)); do
+    case $1 in
+        --record) out=${2:-}; shift 2 || shift ;;
+        --record=*) out=${1#--record=}; shift ;;
+        *) shift ;;
+    esac
+done
+[[ -n $out ]] && printf 'stub recording\n' >"$out"
+trap 'echo INT >"$dir/scrcpy.signal"; exit 0' INT
+trap 'echo TERM >"$dir/scrcpy.signal"; exit 0' TERM
+while :; do
+    sleep 0.1 &
+    wait $!
+done

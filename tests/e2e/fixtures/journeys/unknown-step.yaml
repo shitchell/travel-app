@@ -1,0 +1,6 @@
+# A step kind the runner doesn't know fails the journey, naming the step, before anything runs.
+journey: unknown step
+page: ok.html
+steps:
+  - tap: { role: button, name: Go }
+  - wiggle: { role: button, name: Go }

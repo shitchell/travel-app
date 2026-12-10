@@ -1,0 +1,10 @@
+Packages:
+  Package [org.chromium.webapk.a1b2c3d4e5_v2] (5a1c3e7):
+    userId=10170
+    pkg=Package{8e2b1d4 org.chromium.webapk.a1b2c3d4e5_v2}
+    versionCode=1 minSdk=21 targetSdk=35
+    install permissions:
+      android.permission.INTERNET: granted=true
+    User 0: ceDataInode=0 installed=true hidden=false suspended=false distractionFlags=0 stopped=false notLaunched=false enabled=0 instant=false virtual=false
+      runtime permissions:
+        android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED]

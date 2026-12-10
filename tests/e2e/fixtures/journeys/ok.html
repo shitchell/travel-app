@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- A checkpoint page with no axe findings at serious or above, light or dark: the control for the bites (plan v0.1 C12). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Checkpoint</title>
+  </head>
+  <body>
+    <main aria-label="checkpoint">
+      <h1>Checkpoint</h1>
+      <button type="button" id="go">Go</button>
+      <ul id="events" aria-label="Events"></ul>
+    </main>
+    <script>
+      document.getElementById('go').addEventListener('click', () => {
+        const li = document.createElement('li');
+        li.textContent = 'Tapped Go';
+        document.getElementById('events').append(li);
+      });
+    </script>
+  </body>
+</html>

@@ -5,12 +5,18 @@
  *                                     fixture page, served for the call (a one-step session, R4-17)
  *   trip-drive serve-blank [--port N] serve the blank fixture page until stopped (the e2e runner's
  *                                     web server)
+ *   trip-drive journey <file.yaml> [--json]
+ *                                     replay a journey file (C12); `--json` prints the report on
+ *                                     stdout; exit 0 when it passed, 1 when it failed
  */
 import { chromium } from '@playwright/test';
-import { openSession } from './index.js';
+import { BROWSER_ENV, openSession } from './index.js';
+import { formatReport, runJourney } from './journey.js';
 import { serveBlank } from './serve.js';
 
-const USAGE = 'usage: trip-drive screen [--url <url>] | trip-drive serve-blank [--port N]\n';
+const USAGE =
+  'usage: trip-drive screen [--url <url>] | trip-drive serve-blank [--port N] |' +
+  ' trip-drive journey <file.yaml> [--json]\n';
 
 function option(args: string[], name: string): string | undefined {
   const i = args.indexOf(name);
@@ -23,7 +29,7 @@ function option(args: string[], name: string): string | undefined {
 async function screen(args: string[]): Promise<number> {
   const url = option(args, '--url');
   const server = url === undefined ? await serveBlank() : undefined;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ env: BROWSER_ENV });
   try {
     const session = await openSession({ browser, baseURL: url ?? server?.url ?? '' });
     process.stdout.write(`${await session.screen()}\n`);
@@ -47,10 +53,24 @@ async function serve(args: string[]): Promise<number> {
   return 0;
 }
 
+async function journey(args: string[]): Promise<number> {
+  const json = args.includes('--json');
+  const files = args.filter((a) => a !== '--json');
+  const [file] = files;
+  if (file === undefined || files.length !== 1 || file.startsWith('-')) {
+    process.stderr.write(USAGE);
+    return 2;
+  }
+  const report = await runJourney(file);
+  process.stdout.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatReport(report));
+  return report.ok ? 0 : 1;
+}
+
 async function main(args: string[]): Promise<number> {
   const [command, ...rest] = args;
   if (command === 'screen') return screen(rest);
   if (command === 'serve-blank') return serve(rest);
+  if (command === 'journey') return journey(rest);
   process.stderr.write(USAGE);
   return 2;
 }

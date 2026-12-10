@@ -1,0 +1,16 @@
+# expect `served` since a mark: an online reload after the mark reaches the server, so `served: 0`
+# fails (step 4); `served: 0` right at the mark holds (step 3).
+journey: served since a mark
+app: demo
+steps:
+  - pair
+  - mark: m
+  - expect:
+      served: 0
+      since: m
+  - reload
+  - expect:
+      served: 0
+      since: m
+  - expect:
+      screen: Harbor visit

@@ -16,6 +16,12 @@ import { defineConfig, devices } from '@playwright/test';
  * The port is derived from this checkout's path, so worktrees running the tier side by side don't
  * share one server. One worker: some specs rebuild the packages the others load.
  */
+// Every browser the tier starts (the fixture's, the specs' own, the `trip-drive` bins') runs with
+// the host's D-Bus session bus cut off, as `trip-drive`'s BROWSER_ENV does: otherwise Linux
+// Chromium hands notifications to the desktop's notification server, whose closing one drops it
+// from `registration.getNotifications()` (the flaky `notifications()` specs), as on CI.
+process.env['DBUS_SESSION_BUS_ADDRESS'] = 'disabled:';
+
 const root = fileURLToPath(new URL('.', import.meta.url));
 const port = 20_000 + (createHash('sha256').update(root).digest().readUInt16BE(0) % 10_000);
 const baseURL = new URL('http://127.0.0.1/');

@@ -79,3 +79,55 @@ export async function serveBlank(port = 0): Promise<BlankServer> {
       }),
   };
 }
+
+const STATIC_TYPES: Record<string, string> = {
+  ...TYPES,
+  '.mjs': JS,
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+};
+
+/**
+ * Serves `dir`'s files (top level only, read once at start) on 127.0.0.1 at a free port, with no
+ * caching: the page a journey's `page:` names, and its neighbours.
+ */
+export async function serveDir(dir: string): Promise<BlankServer> {
+  const files = new Map<string, { type: string; body: Buffer }>();
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const type = STATIC_TYPES[extname(entry.name)];
+    if (entry.isFile() && type !== undefined) {
+      files.set(`/${entry.name}`, { type, body: readFileSync(join(dir, entry.name)) });
+    }
+  }
+  const base = new URL('http://127.0.0.1/');
+  const server = createServer((req, res) => {
+    const file = files.get(decodeURIComponent(new URL(req.url ?? '/', base).pathname));
+    if (file === undefined) {
+      res.writeHead(404, { 'content-type': 'text/plain' });
+      res.end('not found');
+      return;
+    }
+    res.writeHead(200, { 'content-type': file.type, 'cache-control': 'no-store' });
+    res.end(file.body);
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, base.hostname, () => {
+      resolve();
+    });
+  });
+  base.port = String((server.address() as AddressInfo).port);
+  return {
+    url: base.href,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((err) => {
+          if (err) reject(err);
+          else resolve();
+        });
+        server.closeAllConnections();
+      }),
+  };
+}

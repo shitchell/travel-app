@@ -1,0 +1,35 @@
+# C11's "offline render" journey (plan v0.1 C11, C12), replayed by `trip-drive journey`.
+# After a cold service worker start, offline, a reload still renders the trip list from the bundle:
+# the worker controls the reloaded page and the server answered no request after going offline.
+# The step forms are listed in tests/e2e/journeys.spec.ts.
+journey: offline render
+app: demo
+steps:
+  - checkpoint: not-paired
+  - pair
+  - expect:
+      visible: { role: list, name: Trips }
+  - expect:
+      screen: Harbor visit
+  - checkpoint: trips
+  - kill
+  - offline
+  - mark: offline
+  - reload
+  - expect:
+      controlled: true
+  - expect:
+      screen: Harbor visit
+  - expect:
+      screen: 2026-11-06 – 2026-11-12
+  - expect:
+      visible: { role: list, name: Trips }
+  - expect:
+      puts: 0
+  - expect:
+      served: 0
+      since: offline
+  - expect:
+      bridge: state.outbox
+      equals: []
+  - online

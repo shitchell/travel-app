@@ -1,0 +1,5 @@
+# Moderate findings are reported at the checkpoint and do not block (C12; .ai/gates.md a11y row).
+journey: checkpoint moderate
+page: moderate-only.html
+steps:
+  - checkpoint: moderate
