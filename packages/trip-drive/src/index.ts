@@ -6,7 +6,7 @@
  * gestures (`swipe`, `long-press`, `drag`, `pull-to-refresh`, sent as CDP touch input), each
  * aimed at a target found by accessible role and exact name only (BUILD 5.3).
  */
-import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
+import type { Browser, BrowserContext, CDPSession, Locator, Page } from '@playwright/test';
 import { checkTarget, describeTarget, type Target } from './target.js';
 
 export { checkTarget, describeTarget, type Target } from './target.js';
@@ -31,6 +31,18 @@ export interface VerbOptions {
   timeout?: number;
 }
 
+export interface ShownNotification {
+  title: string;
+  body: string;
+  tag: string;
+}
+
+export interface InstallPromptResult {
+  fired: boolean;
+  /** The event's `platforms` when it fired, else `[]`. */
+  platforms: string[];
+}
+
 export interface Session {
   readonly context: BrowserContext;
   /** The session's current page (a new one after `kill()`). */
@@ -51,6 +63,17 @@ export interface Session {
    * `ServiceWorker.dispatchSyncEvent`.
    */
   fireSync(tag?: string, opts?: { lastChance?: boolean }): Promise<void>;
+  /** Delivers `payload` as a push message's data over CDP (`ServiceWorker.deliverPushMessage`). */
+  firePush(payload: string): Promise<void>;
+  /** Fires a periodic-sync event with `tag` over CDP (`ServiceWorker.dispatchPeriodicSyncEvent`). */
+  firePeriodicSync(tag: string): Promise<void>;
+  /** The notifications the origin's registration shows, via `registration.getNotifications()`. */
+  notifications(): Promise<ShownNotification[]>;
+  /**
+   * Whether `beforeinstallprompt` fired on the current page within `timeout` ms, listening from
+   * document start (the page is reloaded the first time, so an early event is not missed).
+   */
+  installPrompt(opts?: { timeout?: number }): Promise<InstallPromptResult>;
   /** Clicks the target with real hit-testing (never forced): an obscured control fails. */
   tap(target: Target, opts?: VerbOptions): Promise<void>;
   /** Replaces a textbox's value. */
@@ -89,8 +112,12 @@ interface Point {
   y: number;
 }
 
-/** How long `fireSync` waits for the origin's service worker registration. */
+/** How long the CDP service-worker verbs wait for the origin's registration. */
 const REGISTRATION_TIMEOUT_MS = 10_000;
+/** How long `installPrompt` waits for `beforeinstallprompt` by default (ms). */
+const INSTALL_PROMPT_TIMEOUT_MS = 10_000;
+/** The window slot the install-prompt listener writes the event's platforms to. */
+const INSTALL_PROMPT_KEY = '__tripDriveInstallPrompt';
 
 interface RegistrationEvent {
   registrations: { registrationId: string; scopeURL: string; isDeleted: boolean }[];
@@ -141,6 +168,8 @@ interface BridgeWindow {
 class DriveSession implements Session {
   private current: Page;
   private previous: string | undefined;
+  /** Pages with the `beforeinstallprompt` listener installed. */
+  private readonly listening = new WeakSet<Page>();
 
   constructor(
     readonly context: BrowserContext,
@@ -205,6 +234,78 @@ class DriveSession implements Session {
   }
 
   async fireSync(tag = 'outbox', opts: { lastChance?: boolean } = {}): Promise<void> {
+    await this.withRegistration((cdp, origin, registrationId) =>
+      cdp.send('ServiceWorker.dispatchSyncEvent', {
+        origin,
+        registrationId,
+        tag,
+        lastChance: opts.lastChance ?? false,
+      }),
+    );
+  }
+
+  async firePush(payload: string): Promise<void> {
+    await this.withRegistration((cdp, origin, registrationId) =>
+      cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data: payload }),
+    );
+  }
+
+  async firePeriodicSync(tag: string): Promise<void> {
+    await this.withRegistration((cdp, origin, registrationId) =>
+      cdp.send('ServiceWorker.dispatchPeriodicSyncEvent', { origin, registrationId, tag }),
+    );
+  }
+
+  async notifications(): Promise<ShownNotification[]> {
+    return this.current.evaluate(async () => {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg === undefined) return [];
+      return (await reg.getNotifications()).map((n) => ({
+        title: n.title,
+        body: n.body,
+        tag: n.tag,
+      }));
+    });
+  }
+
+  async installPrompt(opts: { timeout?: number } = {}): Promise<InstallPromptResult> {
+    const page = this.current;
+    if (!this.listening.has(page)) {
+      // From document start, so an event fired before any test code runs is still seen.
+      await page.addInitScript((key) => {
+        window.addEventListener('beforeinstallprompt', (event) => {
+          const platforms = (event as Event & { platforms?: unknown }).platforms;
+          (window as unknown as Record<string, unknown>)[key] = Array.isArray(platforms)
+            ? platforms.map(String)
+            : [];
+        });
+      }, INSTALL_PROMPT_KEY);
+      this.listening.add(page);
+      await page.reload();
+    }
+    try {
+      const handle = await page.waitForFunction(
+        (key) => (window as unknown as Record<string, unknown>)[key],
+        INSTALL_PROMPT_KEY,
+        { timeout: opts.timeout ?? INSTALL_PROMPT_TIMEOUT_MS },
+      );
+      const platforms = (await handle.jsonValue()) as string[];
+      return { fired: true, platforms };
+    } catch (err) {
+      if (err instanceof Error && err.name === 'TimeoutError')
+        return { fired: false, platforms: [] };
+      throw err;
+    }
+  }
+
+  /**
+   * Runs `act` with the page origin's service worker registration, found over CDP (residue
+   * C11-09): `ServiceWorker.enable`, then the registration from `workerRegistrationUpdated`.
+   * Rejects when the origin has none within REGISTRATION_TIMEOUT_MS.
+   */
+  private async withRegistration(
+    act: (cdp: CDPSession, origin: string, registrationId: string) => Promise<unknown>,
+  ): Promise<void> {
     const origin = new URL(this.current.url()).origin;
     const cdp = await this.context.newCDPSession(this.current);
     try {
@@ -231,13 +332,7 @@ class DriveSession implements Session {
         }, REGISTRATION_TIMEOUT_MS);
       });
       try {
-        const registrationId = await Promise.race([registration, timeout]);
-        await cdp.send('ServiceWorker.dispatchSyncEvent', {
-          origin,
-          registrationId,
-          tag,
-          lastChance: opts.lastChance ?? false,
-        });
+        await act(cdp, origin, await Promise.race([registration, timeout]));
       } finally {
         clearTimeout(timer);
       }

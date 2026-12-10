@@ -1,0 +1,18 @@
+<!doctype html>
+<!--
+  C12's fake-camera fixture (plan v0.1 C12; BUILD §5.3): the page opens the camera with
+  getUserMedia, and `window.grabFrame()` returns one frame's RGBA pixels, which the test decodes
+  with trip-drive's QR decoder (jsQR, the fallback path).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Camera</title>
+    <script type="module" src="/camera.js"></script>
+  </head>
+  <body>
+    <main aria-label="camera">
+      <video muted playsinline></video>
+    </main>
+  </body>
+</html>
