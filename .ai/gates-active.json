@@ -17,8 +17,8 @@
       "until": "C12 flipped it: axe serious+ at the journey checkpoints (scripts/gates/a11y replays tests/e2e/journeys/; the list in .ai/gates.md)"
     },
     "visual": {
-      "active": false,
-      "until": "C13 flips it: visual snapshots at the journey checkpoints"
+      "active": true,
+      "until": "C13 flipped it: a screenshot per scheme at each journey checkpoint vs tests/e2e/visual/ (scripts/gates/visual; fonts pinned by packages/trip-drive/fonts/)"
     },
     "mutation-floor": {
       "active": false,
