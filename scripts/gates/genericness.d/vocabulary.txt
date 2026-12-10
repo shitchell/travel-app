@@ -1,6 +1,9 @@
 # Project vocabulary for the genericness gate: generic words the base list lacks
 # (tool names, technical terms, abbreviations). One lowercase word per line.
 # Owner-specific words (names, handles, hosts) never belong here.
+# Since build:D20 a word needn't be listed to pass: the gate fails only on the owner's own words.
+# This list now only marks words as known-generic, so they're never read from the private lists
+# as owner words. There's no need to add new words here.
 
 # Tool, library, format and technical terms, abbreviations, and words from the design docs
 abaca

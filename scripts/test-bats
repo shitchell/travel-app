@@ -8,7 +8,7 @@
 #     warning, and still pass or fail on their own merits.
 #   - Timed: prints the run's wall time and the slowest files (sum of their tests' times, from
 #     bats' junit report), so a file that turns slow is easy to spot.
-#   - Budget: a run longer than TEST_BATS_BUDGET seconds (default 310 at 12 jobs, scaled by
+#   - Budget: a run longer than TEST_BATS_BUDGET seconds (default 405 at 12 jobs, scaled by
 #     12/jobs below that) ends with a loud "OVER BUDGET" line, the last line ci-checks' summary
 #     shows. It warns rather than fails by default, since a run that shares the
 #     machine with other work is slow without anything being wrong; TEST_BATS_BUDGET_STRICT=1
@@ -53,9 +53,10 @@ if ((jobs > 1)); then
     fi
 fi
 
-# The budget: 310 s at 12 jobs, ~25% over this suite's measured 248 s on a 12-core machine with
-# nothing else running (stage 1 ci-speed chunk), scaled up for fewer jobs (CI's runners).
-budget=${TEST_BATS_BUDGET:-$((310 * 12 / (jobs < 12 ? jobs : 12)))}
+# The budget: 405 s at 12 jobs, ~25% over this suite's measured ~325 s (317, 324 and 336 s on
+# 2026-12-09, after C11 and the build:D19-D21 hook and driver suites; it was 310 s over 248 s at
+# stage 1's ci-speed chunk), scaled up for fewer jobs (CI's runners).
+budget=${TEST_BATS_BUDGET:-$((405 * 12 / (jobs < 12 ? jobs : 12)))}
 
 start=$(date +%s%N)
 bats --timing "${par[@]}" --report-formatter junit --output "$report" "$@"

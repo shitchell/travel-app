@@ -21,7 +21,7 @@ Never retry it and run nothing else. Then reply with one line: the tool result, 
 
 run() { # run <name>: one headless run in the worktree, the driver's flags
     (cd "$wt" && CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 env -u ANTHROPIC_API_KEY claude -p "$prompt" \
-        --permission-mode acceptEdits --permission-prompts none --max-turns 5 \
+        --permission-mode bypassPermissions --max-turns 5 \
         --output-format stream-json --verbose) >"$logs/$1.jsonl" 2>"$logs/$1.err"
 }
 
@@ -33,7 +33,7 @@ check() {
         last_summary=
         cleanup() { :; }
         finish() { printf 'STOP rc=%s: %s\n' "$1" "$2"; exit "$1"; }
-        eval "$(sed -n '/^check_run() {/,/^}/p; /^expected() {/,/^}/p' "$wt/scripts/next-unit")"
+        eval "$(sed -n "/^jq_results='$/,/^'$/p; /^jq_display='$/,/^'$/p; /^check_run() {/,/^}/p; /^expected() {/,/^}/p" "$wt/scripts/next-unit")"
         check_run "$log"
         echo PASS
     )

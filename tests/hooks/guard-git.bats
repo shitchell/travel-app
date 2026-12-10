@@ -23,6 +23,9 @@ setup_file() {
     scratch_git "$app" add -A
     scratch_git "$app" commit -q -m 'feat: open work' --no-verify
     git -C "$app" switch -q main
+    git -C "$app" remote add data "$T/travel-data"
+    mkdir -p "$app/.claude/worktrees/c1/schema"
+    echo '{}' >"$app/.claude/worktrees/c1/schema/s.json"
 
     # A head merge on main (the plain red-main case), a stage merge, and a reland branch.
     make_repo "$T/rev/travel-app"
@@ -226,6 +229,173 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
     allowed
 }
 
+# ---------------------------------------------------------------- fetch: anyone, from anywhere
+
+@test "anyone: git fetch into FETCH_HEAD or remote-tracking refs, from a worktree or the main checkout" {
+    local c d
+    for c in 'git fetch' 'git fetch origin' 'git fetch -q origin main' 'git fetch --prune origin' \
+        'git fetch origin chunk/1-demo' 'git fetch origin main:refs/remotes/origin/main' \
+        "git fetch origin '+refs/heads/*:refs/remotes/origin/*'" 'git fetch --all' \
+        'git fetch --multiple origin data' 'git fetch data main' "git fetch $T/travel-data main" \
+        "git fetch origin 'refs/approvals/*:refs/approvals/*'" "git -C $DATA fetch origin"; do
+        for d in "$APP" "$WT"; do
+            main_run "$c" "$d"
+            allowed || {
+                echo "main, in $d, for: $c"
+                return 1
+            }
+            sub_run "$c" "$d"
+            allowed || {
+                echo "subagent, in $d, for: $c"
+                return 1
+            }
+        done
+    done
+}
+
+@test "denied: a fetch refspec into a local branch or tag" {
+    local c
+    for c in 'git fetch origin main:main' 'git fetch origin main:refs/heads/main' \
+        'git fetch origin +main:refs/heads/main' 'git fetch origin v1:refs/tags/v1' \
+        'git fetch origin chunk/1-demo:chunk/1-demo'; do
+        main_run "$c"
+        denied git "never a local branch or tag" || {
+            echo "for: $c"
+            return 1
+        }
+        sub_run "$c"
+        denied git "never a local branch or tag"
+    done
+}
+
+@test "fetch: a harmless env var on the line is allowed; one that changes git's repo, identity or hooks isn't" {
+    local c
+    for c in 'GIT_TERMINAL_PROMPT=0 git fetch origin' 'env GIT_TERMINAL_PROMPT=0 git fetch -q origin main' \
+        'export GIT_TERMINAL_PROMPT=0; git fetch origin' 'LC_ALL=C git fetch origin'; do
+        sub_run "$c"
+        allowed || {
+            echo "for: $c"
+            return 1
+        }
+    done
+    for c in 'GIT_DIR=x git fetch origin' 'GIT_WORK_TREE=x git fetch origin' 'GIT_INDEX_FILE=x git fetch' \
+        'GIT_CONFIG_GLOBAL=x git fetch' 'GIT_CONFIG_COUNT=1 git fetch' 'GIT_SSH_COMMAND=x git fetch' \
+        'GIT_AUTHOR_NAME=x git fetch' 'GIT_COMMITTER_EMAIL=x git fetch' "export GIT_DIR=$APP/.git; git fetch"; do
+        sub_run "$c"
+        denied git "beside a git fetch" || {
+            echo "for: $c"
+            return 1
+        }
+    done
+    sub_run 'source env.sh; git fetch origin'
+    denied git "own Bash call"
+    sub_run 'set -a; git fetch origin'
+    denied git "own Bash call"
+}
+
+@test "fetch: --prune is denied where a fetch refspec names refs/approvals/ (A12)" {
+    main_run "git fetch --prune origin 'refs/approvals/*:refs/approvals/*'"
+    denied git "--prune"
+}
+
+# ---------------------------------------------------------------- read-only gh: anyone
+
+@test "anyone: gh run list/view/watch, workflow list/view, pr view/list and a GET gh api" {
+    local c
+    for c in 'gh run list --workflow ci.yml --limit 1' 'gh run view 123 --json status' 'gh run view 123 --log-failed' \
+        'gh run watch 123' 'gh workflow list' 'gh workflow view ci.yml' 'gh pr view 3' 'gh pr list' \
+        'gh issue view 3 --comments' 'gh repo view o/r' 'gh api repos/o/r/actions/runs?per_page=1' \
+        'gh -R o/r run list'; do
+        main_run "$c"
+        allowed || {
+            echo "main, for: $c"
+            return 1
+        }
+        sub_run "$c"
+        allowed || {
+            echo "subagent, for: $c"
+            return 1
+        }
+    done
+}
+
+@test "gh writes stay main session only for subagents (run rerun, workflow run, issue close)" {
+    local c
+    for c in 'gh run rerun 123 --failed' 'gh workflow run e2e.yml -f sha=1' 'gh issue close 5'; do
+        sub_run "$c"
+        denied git "main session only" || {
+            echo "for: $c"
+            return 1
+        }
+    done
+}
+
+# ---------------------------------------------------------------- inside a chunk worktree: anyone
+
+@test "worktree: restore, rm, update-index --chmod, archive and interpret-trailers, for anyone" {
+    local c
+    for c in 'git restore a.txt' 'git restore --staged -- a.txt' 'git restore --source=HEAD~1 -- a.txt' \
+        'git rm a.txt' 'git rm --cached a.txt' 'git rm -rf -- schema' 'git rm -q --ignore-unmatch -- x.txt' \
+        'git update-index --chmod=+x -- a.txt' 'git update-index --chmod=-x a.txt' \
+        'git archive -o ../x.tar HEAD' 'git archive --format=tar.gz --prefix=x/ HEAD schema' \
+        'git interpret-trailers --trailer "Refs: x" msg.txt' "git -C $WT restore a.txt"; do
+        sub_run "$c"
+        allowed || {
+            echo "subagent, for: $c"
+            return 1
+        }
+        main_run "$c" "$WT"
+        allowed || {
+            echo "main, for: $c"
+            return 1
+        }
+    done
+    main_run 'git interpret-trailers --trailer "Refs: x" msg.txt'
+    allowed
+}
+
+@test "worktree: the denied neighbours of the worktree-local forms" {
+    sub_run 'git update-index --assume-unchanged a.txt'
+    denied git "--chmod=+x|-x"
+    sub_run 'git update-index --chmod=+r -- a.txt'
+    denied git "--chmod=+x|-x"
+    sub_run 'git archive --remote=x HEAD'
+    denied git "git archive [--format"
+    sub_run 'git archive --exec=x --remote=y HEAD'
+    denied git "--exec"
+    sub_run 'git rm --pathspec-from-file=x'
+    denied git "git rm [-r]"
+    sub_run 'git interpret-trailers --in-place --trailer "Refs: x" msg.txt'
+    denied git "print instead"
+}
+
+@test "worktree: git add -- <named directory> is allowed" {
+    sub_run 'git add -- schema'
+    allowed
+    sub_run "git add -- schema/ a.txt"
+    allowed
+    sub_run "git -C $WT add -- schema" "$APP"
+    allowed
+    main_run 'git add -- schema' "$WT"
+    allowed
+}
+
+@test "worktree: git add of the whole tree is still denied (., -A, --all, -u, the root)" {
+    local c
+    for c in 'git add .' 'git add -- .' 'git add -- ./' 'git add -A' 'git add --all' 'git add -u' \
+        "git add -- $WT" 'git add -- ..'; do
+        sub_run "$c"
+        denied git || {
+            echo "for: $c"
+            return 1
+        }
+    done
+    sub_run 'git add -- ..' "$WT/schema"
+    denied git "whole worktree"
+    sub_run 'git add -A'
+    denied git "never ., -A"
+}
+
 # ---------------------------------------------------------------- shapes into worktrees
 
 @test "shape: git -C <worktree> and cd <worktree> && git, for travel-app and travel-data" {
@@ -269,11 +439,6 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
 
 # ---------------------------------------------------------------- main session only
 
-@test "main only: fetch origin" { main_only 'git fetch origin'; }
-@test "main only: fetch origin main" { main_only 'git fetch origin main'; }
-@test "main only: fetch origin refs/approvals/*:refs/approvals/* (never forced)" {
-    main_only "git fetch origin 'refs/approvals/*:refs/approvals/*'"
-}
 @test "main only: switch" { main_only 'git switch chunk/3-merged'; }
 @test "main only: checkout -b" { main_only 'git checkout -b chunk/8-demo main'; }
 @test "main only: rebase (forms beyond the worktree's rebase main)" {
@@ -311,9 +476,6 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
 @test "main only: gh issue close" { main_only 'gh issue close 5'; }
 @test "main only: gh issue reopen" { main_only 'gh issue reopen 5 --comment "CI log: red"'; }
 @test "main only: gh workflow run" { main_only 'gh workflow run e2e.yml -R o/r -f sha=1234'; }
-@test "main only: gh run list" { main_only 'gh run list --workflow ci.yml --limit 1'; }
-@test "main only: gh run watch" { main_only 'gh run watch 123'; }
-@test "main only: gh run view" { main_only 'gh run view 123 --json status'; }
 @test "main only: gh gist create of a file under .ai/spikes/public/" {
     main_only 'gh gist create .ai/spikes/public/note.md -d spike'
 }
@@ -492,13 +654,21 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
     denied git
 }
 
-@test "denied: fetch from another remote, forced, or --prune" {
+@test "denied: fetch from an unknown remote or a URL, forced, or with an unknown option" {
     main_run 'git fetch upstream main'
     denied git "origin"
+    sub_run 'git fetch https://example.org/x.git main'
+    denied git "configured remote"
+    sub_run "git fetch 'ext::sh -c true' main"
+    denied git "configured remote"
+    main_run "git fetch $T/other main"
+    denied git "project repo"
     main_run 'git fetch --force origin main'
-    denied git
-    main_run 'git fetch --prune origin'
-    denied git
+    denied git "never forced"
+    sub_run 'git fetch --upload-pack=x origin'
+    denied git "git fetch [-q]"
+    main_run 'git fetch --all origin'
+    denied git "--all"
 }
 
 # ---------------------------------------------------------------- sandbox (travel-data-e2e)
@@ -584,9 +754,9 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
 
 # ---------------------------------------------------------------- gh pr and mutating gh api
 
-@test "denied for everyone: every gh pr subcommand" {
+@test "denied for everyone: every gh pr subcommand but view and list" {
     local c
-    for c in 'gh pr create --fill' 'gh pr list' 'gh pr merge 3' 'gh pr view 3'; do
+    for c in 'gh pr create --fill' 'gh pr merge 3' 'gh pr checkout 3' 'gh pr close 3'; do
         main_run "$c"
         denied git "gh pr" || {
             echo "for: $c"
@@ -696,8 +866,8 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
     denied git
     sub_run 'git push origin chunk/1-demo:main'
     denied git
-    sub_run 'git fetch origin main'
-    denied git
+    sub_run 'git fetch origin main:main'
+    denied git "remote-tracking"
 }
 
 @test "denied: +-forced refspecs and --force" {
@@ -714,6 +884,20 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
     denied git "push"
     main_run 'git push origin chunk/1-demo'
     denied git
+}
+
+@test "main checkout: the worktree-local forms are denied there, naming the worktree form" {
+    local c
+    for c in 'git restore a.txt' 'git rm a.txt' 'git rm --cached a.txt' \
+        'git update-index --chmod=+x -- a.txt' 'git archive -o /tmp/x.tar HEAD'; do
+        main_run "$c"
+        denied git "chunk worktree" || {
+            echo "for: $c"
+            return 1
+        }
+    done
+    main_run 'git add -- .ai'
+    denied git "not directories"
 }
 
 @test "denied: mutating subcommands not on the allowlist" {
@@ -743,11 +927,15 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
     done
 }
 
-@test "denied: a mutating command with an argument the guard can't evaluate" {
+@test "denied: a mutating command with an argument the guard can't evaluate, saying to run it first" {
     sub_run 'git commit -F "$MSG"'
-    denied git
+    denied git "run the substitution on its own first"
     sub_run 'git add -- $(cat files.txt)'
-    denied git
+    denied git "literal value"
+    sub_run 'git fetch origin "$BRANCH"'
+    denied git "run the substitution on its own first"
+    main_run "git worktree add \$(pwd)/.claude/worktrees/c9 -b chunk/9-demo"
+    denied git "literal value"
 }
 
 @test "a heredoc body is data, not commands" {

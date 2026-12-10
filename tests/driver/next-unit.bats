@@ -71,7 +71,7 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     echo "$output"
     [ "$status" -eq 0 ]
     [ "$(claude_runs)" -eq 1 ]
-    diff <(printf '%s\n' -p /next-unit --permission-mode acceptEdits --permission-prompts none \
+    diff <(printf '%s\n' -p /next-unit --permission-mode bypassPermissions \
         --max-turns 300 --output-format stream-json --verbose) "$STUB_DIR/claude.argv.1"
     [ "$(cat "$STUB_DIR/claude.env.1")" = "TRIP_DRIVER=1 CEILING=0 API_KEY=unset cwd=$REPO" ]
     # Both lastPushed shas were waited for, with wait-ci's push form.
@@ -124,7 +124,7 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     wait_for 10 driver_done
     wait "$DRIVER"
     grep -q "approval record matches travel-app chunk/9-rules" "$BATS_TEST_TMPDIR/driver.out"
-    grep -q "dry run: would start an L0 (TRIP_DRIVER=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0, no ANTHROPIC_API_KEY): claude -p /next-unit --permission-mode acceptEdits --permission-prompts none --max-turns 300 --output-format stream-json --verbose" "$BATS_TEST_TMPDIR/driver.out"
+    grep -q "dry run: would start an L0 (TRIP_DRIVER=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0, no ANTHROPIC_API_KEY): claude -p /next-unit --permission-mode bypassPermissions --max-turns 300 --output-format stream-json --verbose" "$BATS_TEST_TMPDIR/driver.out"
     [ "$(claude_runs)" -eq 0 ]
     [ "$(push_count)" -eq 0 ]
 }
@@ -513,18 +513,18 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [[ $output != *"Its plain refusals are in"* ]]
 }
 
-@test "denials: the same guard denial twice in a row stops; ordinary guard denials don't" {
+@test "denials: the same guard denial twice in a row stops a run with no progress; ordinary guard denials don't" {
     state
     # Run 1: two different guard denials (the agent retried in an allowed form): no stop.
     scenario 1 'init; canary
         deny t2 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"
         deny t3 Bash "{\"command\":\"git push origin HEAD\"}" "[guard:git] main-session only"
         progress; result "r1"'
-    # Run 2: the same denial twice in a row: stop.
+    # Run 2: the same denial twice in a row, and no progress: stop.
     scenario 2 'init; canary
         deny t4 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"
         deny t5 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"
-        progress; result "r2"'
+        result "r2"'
     run "$ROOT/scripts/next-unit"
     echo "$output"
     [ "$status" -eq 1 ]
@@ -533,19 +533,20 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     [ "$(push_count)" -eq 1 ]
 }
 
-@test "denials: the same guard denial twice in a row stops even in a run with progress and a plain refusal" {
+@test "denials: the same guard denial twice in a row doesn't stop a run that made progress (build:D21)" {
     state
-    scenario 'init; canary
+    # Run 10's case: a worker retried a denied write, fixed it, and the chunk merged green.
+    scenario 1 'init; canary
         deny t2 Bash "{\"command\":\"ls /etc\"}" "Permission to use Bash has been denied."
         deny t3 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"
         deny t4 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"
         progress; result "r"'
+    scenario 2 "$ends_interactive"
     run "$ROOT/scripts/next-unit"
     echo "$output"
-    [ "$status" -eq 1 ]
-    [ "$(claude_runs)" -eq 1 ]
-    [[ $(pushes) == "L0 run: the same guard denial twice in a row: [guard:git]"* ]]
-    [ "$(push_count)" -eq 1 ]
+    [ "$status" -eq 0 ]
+    [ "$(claude_runs)" -eq 2 ]
+    [[ $output == *"L0 run 1: the same guard denial twice in a row: [guard:git]"*"the run made progress, so the loop goes on"* ]]
 }
 
 @test "denials: the canary is excluded from the repeated-denial stop" {
@@ -606,7 +607,7 @@ ends_interactive='init; canary; progress; set_field next "interactive phone-chec
     scenario 'init; canary
         deny t2 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"; result "waiting"
         init; deny t3 Bash "{\"command\":\"git push origin main\"}" "[guard:git] main-session only"
-        progress; result "done"'
+        result "done"'
     run "$ROOT/scripts/next-unit"
     [ "$status" -eq 1 ]
     [[ $(pushes) == "L0 run: the same guard denial twice in a row: [guard:git]"* ]]
@@ -644,7 +645,7 @@ push_main='{"command":"git push origin main"}'
     scenario 'init; canary
         deny_unseen t3 Bash '"'$push_main'"'; deny_unseen t4 Bash '"'$push_main'"'
         transcript t3 "[guard:git] main-session only"; transcript t4 "[guard:git] main-session only" sub:y
-        progress; result "r"'
+        result "r"'
     run "$ROOT/scripts/next-unit"
     echo "$output"
     [ "$status" -eq 1 ]
@@ -660,7 +661,7 @@ push_main='{"command":"git push origin main"}'
     scenario 'init; canary
         deny_unseen t3 Bash '"'$push_main'"'; deny_unseen t4 Bash '"'$push_main'"'
         transcript t3 "[guard:git] main-session only" main; transcript t4 "[guard:git] main-session only" main
-        progress; result "r"'
+        result "r"'
     run "$ROOT/scripts/next-unit"
     echo "$output"
     [ "$status" -eq 1 ]
@@ -699,7 +700,7 @@ push_main='{"command":"git push origin main"}'
         deny_unseen t3 Bash '"'$push_main'"'; deny_unseen t4 Bash '"'$push_main'"'
         transcript_raw "{not json at all"
         transcript t3 "[guard:git] main-session only"; transcript t4 "[guard:git] main-session only"
-        progress; result "r"'
+        result "r"'
     run "$ROOT/scripts/next-unit"
     echo "$output"
     [ "$status" -eq 1 ]

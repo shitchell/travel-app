@@ -402,13 +402,18 @@ export function innerScript(words) {
  * `nested`), tracking `cd` so each command knows the directory it runs in (null when unknown).
  * @param {string} src
  * @param {string} cwd
- * @returns {{commands: {words: Word[], assigns: Word[], redirects: Redirect[], cwd: string | null, nested: boolean}[], opaque: string[], texts: string[]}}
+ * @returns {{commands: {words: Word[], assigns: Word[], redirects: Redirect[], cwd: string | null, nested: boolean}[], opaque: string[], texts: string[], envChange: boolean, envNames: string[], envUnknown: boolean}}
  */
 export function walk(src, cwd) {
   const out = [];
   const opaque = [];
   const texts = [src];
   let envChange = false;
+  // The names an assignment or export on the line sets (envNames), or envUnknown when the guard
+  // can't tell which (source, set -a, a computed name).
+  const envNames = [];
+  let envUnknown = false;
+  const nameOf = (w) => (w.dynamic ? null : w.text.replace(/=.*/s, ''));
   const visit = (text, dir, nested, depth) => {
     const p = parse(text);
     opaque.push(...p.opaque);
@@ -430,14 +435,33 @@ export function walk(src, cwd) {
         else here = resolvePath(here, arg.text);
         continue;
       }
-      if (!words.length && all.length) envChange = true;
-      if (['export', 'declare', 'typeset', 'local', 'source', '.'].includes(program))
+      if (!words.length && all.length) {
         envChange = true;
+        for (const w of all) {
+          const n = nameOf(w);
+          if (n === null) envUnknown = true;
+          else envNames.push(n);
+        }
+      }
+      if (['export', 'declare', 'typeset', 'local'].includes(program)) {
+        envChange = true;
+        for (const w of words.slice(1)) {
+          if (w.text.startsWith('-')) continue;
+          const n = nameOf(w);
+          if (n === null) envUnknown = true;
+          else envNames.push(n);
+        }
+      }
+      if (['source', '.'].includes(program)) {
+        envChange = true;
+        envUnknown = true;
+      }
       if (
         program === 'set' &&
         words.some((w) => /^-[A-Za-z]*a/.test(w.text) || w.text === 'allexport')
       ) {
         envChange = true;
+        envUnknown = true;
       }
       out.push({ words, assigns: all, redirects: c.redirects, cwd: here, nested, viaXargs });
       if (script !== undefined) {
@@ -478,7 +502,7 @@ export function walk(src, cwd) {
     }
   };
   visit(src, cwd, false, 0);
-  return { commands: out, opaque, texts, envChange };
+  return { commands: out, opaque, texts, envChange, envNames, envUnknown };
 }
 
 // Commands whose operands are files they write (or delete, move, or change the mode of).

@@ -1,0 +1,12 @@
+# SHA-256 of each owner-specific word (lowercase), from the private lists in travel-data
+# (export-docs.owners, export-docs.scrub). Generated: scripts/gates/genericness --sync-deny.
+# Hashes, so CI can check them without this public repo spelling the words out (build:D20).
+03fc59780c4a84060562b9af13edb15fe750badf689a49b50595424ea2542033
+061947c1bbc99f317830c5cc14a78a883e0bee51195922e0417a3b62ff6c36e1
+25288beddaf147590dd27d3f5c784f26dd2dcf53192daa176275d44a84155a6f
+511fb7194184ace98810ef903c1145052a38c7e672adf5d3bac90077cfd3f7c5
+74662ce89f6cc5b444bcace3e42fd7848c472d52927e1b560caaa76b08cbc80f
+831230595e4255e4ba9b74fc969251c8cb3c423f07d4fa38d5d8695370ec2c25
+8529ab6899015263573df683e57a9de269d60d38f9a5493152e1f53e8c5c2730
+91184a0dd41538c632dabb7326beb5f4e1cf5d35664a8651bcb8935f2876426d
+c89b6c3d164a650911703c604c2add0e1d8c0d9ffa448bafbce4bc6fff75903f
