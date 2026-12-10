@@ -5,6 +5,8 @@
  */
 export default {
   extends: ['stylelint-config-standard'],
+  // Build output is minified and gitignored; lint the source CSS only (as eslint.config.js does).
+  ignoreFiles: ['**/dist/**', '**/dist-test/**', '.claude/worktrees/**'],
   plugins: ['stylelint-declaration-strict-value'],
   rules: {
     'scale-unlimited/declaration-strict-value': [
