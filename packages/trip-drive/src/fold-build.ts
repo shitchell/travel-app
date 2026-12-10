@@ -5,7 +5,8 @@
  *
  * 1. Every named file on the mock's `main` is copied into a scratch data dir.
  * 2. Face A runs in-process: `trip apply-ops --json --write` folds the op files, then
- *    `trip build --json --out <scratch>/bundle.json` assembles the bundle.
+ *    `trip build --json --out <scratch>/bundle.json --apply-ops <its output>` assembles the bundle,
+ *    carrying the fold's skipped machine-op count (C15).
  * 3. The files the fold changed are seeded back on `main`, and `bundle.json` on `bundle`
  *    (DESIGN §11.4), so the app's next start reads the new bundle.
  *
@@ -128,6 +129,8 @@ export async function foldAndBuild(opts: FoldBuildOptions): Promise<FoldBuildRes
       await opts.mock.seed(branch, path, readFileSync(join(data, ...path.split('/')), 'utf8'));
     }
 
+    const applyOpsFile = join(scratch, 'apply-ops.json');
+    writeFileSync(applyOpsFile, JSON.stringify(applyOps));
     const out = join(scratch, BUNDLE_PATH);
     const build = (await trip([
       'build',
@@ -136,6 +139,8 @@ export async function foldAndBuild(opts: FoldBuildOptions): Promise<FoldBuildRes
       out,
       '--at',
       at,
+      '--apply-ops',
+      applyOpsFile,
       data,
     ])) as FoldBuildResult['build'];
     const bundleText = readFileSync(out, 'utf8');

@@ -30,6 +30,7 @@ function hooks(): AppHooks {
       ready: () => Promise.resolve(),
       device: () => Promise.resolve(null),
       outbox: () => Promise.resolve([]),
+      diagnostics: () => Promise.resolve(null),
       resolvedTrip: () => Promise.resolve(null),
       settings: { resolve },
     },

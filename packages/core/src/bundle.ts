@@ -7,7 +7,9 @@
  * - `files`: every `*.json` file that is `travel.json`, under `catalog/` or under a top-level
  *   `~<name>/`, parsed, keyed by its data-dir path (op logs are `.jsonl`, so left out);
  * - `overlays["~name"]`: `foldedThrough`, `quarantine` (`state/quarantine.json`'s `{ops, lines}`)
- *   and `tail` (per op file, the `\n`-terminated lines past the watermark);
+ *   `tail` (per op file, the `\n`-terminated lines past the watermark) and `skippedMachineOps`
+ *   (the fold this bundle follows: its count of machine-made ops skipped on set fields, DESIGN
+ *   §13.3; 0 when the build is handed none);
  * - `version`: `sha256-<hex>` of the canonical JSON of `{format, schema, files, overlays}`, so the
  *   same data gives the same version whatever `built` is.
  */
@@ -45,6 +47,11 @@ export interface BundleOverlay {
   quarantine: Omit<QuarantineFile, '$schema'>;
   /** Keyed by data-dir path (`~name/ops/<device>/<file>.jsonl`). */
   tail: Record<string, BundleTail>;
+  /**
+   * The count of machine-made ops on set fields the fold this bundle follows skipped (DESIGN
+   * §13.3; design:D128): per fold, not cumulative. Absent in a bundle built before C15 (read as 0).
+   */
+  skippedMachineOps: number;
 }
 
 export interface Bundle {
@@ -63,6 +70,8 @@ export interface AssembleBundleInput {
   schema: number;
   /** Stamped as `built`. */
   builtMs: number;
+  /** Per overlay (`~name`), the fold's skipped machine-op count; absent ones are 0. */
+  skippedMachineOps?: Record<string, number>;
 }
 
 export interface AssembledBundle {
@@ -123,7 +132,11 @@ function quarantineOf(text: string | undefined): Omit<QuarantineFile, '$schema'>
   return { ops: ops as QuarantineFile['ops'], lines: lines as QuarantineFile['lines'] };
 }
 
-function overlayEntry(name: string, files: Record<string, string>): BundleOverlay {
+function overlayEntry(
+  name: string,
+  files: Record<string, string>,
+  skippedMachineOps: number,
+): BundleOverlay {
   const watermark = watermarkOf(files[WATERMARK_FILE]);
   const tail: Record<string, BundleTail> = {};
   for (const path of Object.keys(files).sort(byString)) {
@@ -138,6 +151,7 @@ function overlayEntry(name: string, files: Record<string, string>): BundleOverla
     foldedThrough: foldedThrough(files, watermark),
     quarantine: quarantineOf(files[QUARANTINE_FILE]),
     tail,
+    skippedMachineOps,
   };
 }
 
@@ -188,7 +202,11 @@ export function assembleBundle(input: AssembleBundleInput): AssembledBundle {
   }
   const overlays: Record<string, BundleOverlay> = {};
   for (const name of [...byOverlay.keys()].sort(byString)) {
-    overlays[name] = overlayEntry(name, byOverlay.get(name) ?? {});
+    overlays[name] = overlayEntry(
+      name,
+      byOverlay.get(name) ?? {},
+      input.skippedMachineOps?.[name] ?? 0,
+    );
   }
   const format = 1 as const;
   const version = bundleVersion({ format, schema: input.schema, files, overlays });

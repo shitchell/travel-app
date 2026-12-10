@@ -1,0 +1,161 @@
+/**
+ * The diagnostics page's pure rules (plan v0.1 C15 acceptance; DESIGN §21 phase 1, §10 "Outbox
+ * durability", §11.4, §13.1, §13.3; design:D86, design:D109; residue R4-12). `diagnosticsOf`
+ * builds what face B `state.diagnostics()` returns and the page shows; `expiryWarning` is the
+ * 14-day rule. The journey `tests/e2e/journeys/diagnostics.yaml` checks the same through the app.
+ *
+ * The rule's day: `expires` is a date (`YYYY-MM-DD`, DESIGN §11.4); the warning shows from 00:00
+ * UTC 14 days before it, and stays once the date has passed.
+ */
+import { describe, expect, it } from 'vitest';
+import { EXPIRY_WARNING_DAYS, diagnosticsOf, expiryWarning } from './diagnostics.js';
+
+const at = (iso: string): number => Date.parse(iso);
+
+/** An outbox record as `state.outbox()` lists it. */
+const rec = (id: string, delivered: boolean): { op: { id: string }; delivered: boolean } => ({
+  op: { id },
+  delivered,
+});
+
+const BASE = {
+  persisted: true,
+  outbox: [],
+  quarantine: [],
+  skippedMachineOps: 0,
+  lastSync: null,
+  tokenExpires: null,
+  authFailed: false,
+  nowMs: at('2026-06-01T09:00:00.000Z'),
+};
+
+describe('expiryWarning: the token expiry warning from 14 days before (DESIGN §11.4; design:D109)', () => {
+  it('the window is 14 days', () => {
+    expect(EXPIRY_WARNING_DAYS).toBe(14);
+  });
+
+  it('no warning one millisecond before the 14-day edge', () => {
+    expect(expiryWarning('2026-06-30', at('2026-06-15T23:59:59.999Z'))).toBe(false);
+  });
+
+  it('a warning exactly 14 days before the expiry date', () => {
+    expect(expiryWarning('2026-06-30', at('2026-06-16T00:00:00.000Z'))).toBe(true);
+  });
+
+  it('a warning on the expiry date itself', () => {
+    expect(expiryWarning('2026-06-30', at('2026-06-30T12:00:00.000Z'))).toBe(true);
+  });
+
+  it('a warning once the token has expired', () => {
+    expect(expiryWarning('2026-06-30', at('2026-08-01T00:00:00.000Z'))).toBe(true);
+  });
+
+  it('no warning when the payload has no expiry (expires: null)', () => {
+    expect(expiryWarning(null, at('2026-06-16T00:00:00.000Z'))).toBe(false);
+  });
+
+  it('no warning far from the expiry', () => {
+    expect(expiryWarning('2027-01-31', at('2026-06-16T00:00:00.000Z'))).toBe(false);
+  });
+});
+
+describe('diagnosticsOf: the seven fields', () => {
+  it('persist state: whether storage is persisted, as stored (DESIGN §10 "Outbox durability")', () => {
+    expect(diagnosticsOf({ ...BASE, persisted: true }).persisted).toBe(true);
+    expect(diagnosticsOf({ ...BASE, persisted: false }).persisted).toBe(false);
+    expect(diagnosticsOf({ ...BASE, persisted: null }).persisted).toBeNull();
+  });
+
+  it('unsynced ops: an empty outbox has none', () => {
+    expect(diagnosticsOf(BASE).unsynced).toBe(0);
+  });
+
+  it('unsynced ops: one per undelivered op, so each offline edit adds one', () => {
+    expect(diagnosticsOf({ ...BASE, outbox: [rec('a', false)] }).unsynced).toBe(1);
+    expect(diagnosticsOf({ ...BASE, outbox: [rec('a', false), rec('b', false)] }).unsynced).toBe(2);
+  });
+
+  it('unsynced ops: back to zero once the flush has delivered them (delivered, not yet retired)', () => {
+    const d = diagnosticsOf({ ...BASE, outbox: [rec('a', true), rec('b', true)] });
+    expect(d.unsynced).toBe(0);
+    expect(d.quarantined).toBe(0);
+  });
+
+  it('a delivered op CI quarantined counts as quarantined, not unsynced (DESIGN §13.1)', () => {
+    const d = diagnosticsOf({
+      ...BASE,
+      outbox: [rec('a', true), rec('q', true), rec('b', false)],
+      quarantine: ['q'],
+    });
+    expect(d.quarantined).toBe(1);
+    expect(d.unsynced).toBe(1);
+  });
+
+  it("quarantined ops: ids in the bundle's quarantine list that are not this outbox's are not counted", () => {
+    const d = diagnosticsOf({ ...BASE, outbox: [rec('a', true)], quarantine: ['other-device-op'] });
+    expect(d.quarantined).toBe(0);
+  });
+
+  it('last sync: the last successful flush, or null before any', () => {
+    expect(diagnosticsOf(BASE).lastSync).toBeNull();
+    expect(diagnosticsOf({ ...BASE, lastSync: '2026-06-16T00:00:00.000Z' }).lastSync).toBe(
+      '2026-06-16T00:00:00.000Z',
+    );
+  });
+
+  it("token expiry: the paired payload's expires, with the 14-day warning on the given clock", () => {
+    const near = diagnosticsOf({
+      ...BASE,
+      tokenExpires: '2026-06-30',
+      nowMs: at('2026-06-16T00:00:00.000Z'),
+    });
+    expect([near.tokenExpires, near.tokenExpiryWarning]).toEqual(['2026-06-30', true]);
+    const far = diagnosticsOf({
+      ...BASE,
+      tokenExpires: '2026-06-30',
+      nowMs: at('2026-06-15T23:59:59.999Z'),
+    });
+    expect([far.tokenExpires, far.tokenExpiryWarning]).toEqual(['2026-06-30', false]);
+  });
+
+  it('token expiry: expires null shows no expiry and no warning', () => {
+    const d = diagnosticsOf({ ...BASE, tokenExpires: null });
+    expect([d.tokenExpires, d.tokenExpiryWarning]).toEqual([null, false]);
+  });
+
+  it('dropped messages: 0, with no live transport configured in v0.1 (residue R4-12)', () => {
+    const d = diagnosticsOf(BASE);
+    expect([d.droppedMessages, d.transport]).toEqual([0, null]);
+  });
+
+  it("skipped machine ops: the bundle's count of machine-made ops skipped on set fields (DESIGN §13.3)", () => {
+    expect(diagnosticsOf({ ...BASE, skippedMachineOps: 3 }).skippedMachineOps).toBe(3);
+  });
+
+  it('the whole shape face B returns, and nothing else', () => {
+    expect(
+      diagnosticsOf({
+        ...BASE,
+        persisted: false,
+        outbox: [rec('a', false), rec('q', true)],
+        quarantine: ['q'],
+        skippedMachineOps: 1,
+        lastSync: '2026-06-16T00:00:00.000Z',
+        tokenExpires: '2026-06-30',
+        authFailed: true,
+        nowMs: at('2026-06-16T00:00:00.000Z'),
+      }),
+    ).toEqual({
+      persisted: false,
+      unsynced: 1,
+      quarantined: 1,
+      lastSync: '2026-06-16T00:00:00.000Z',
+      tokenExpires: '2026-06-30',
+      tokenExpiryWarning: true,
+      droppedMessages: 0,
+      transport: null,
+      skippedMachineOps: 1,
+      authFailed: true,
+    });
+  });
+});

@@ -1,0 +1,95 @@
+/**
+ * The diagnostics page's pure rules (plan v0.1 C15; DESIGN §21 phase 1, §10 "Outbox durability",
+ * §11.4, §13.1, §13.3; design:D86, design:D109; residue R4-12): what face B
+ * `state.diagnostics()` returns and the page `#/p/diagnostics` shows.
+ */
+
+/** The token expiry warning shows from this many days before the expiry date (DESIGN §11.4). */
+export const EXPIRY_WARNING_DAYS = 14;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Whether the token's expiry is near: from 00:00 UTC `EXPIRY_WARNING_DAYS` days before the
+ * `expires` date (`YYYY-MM-DD`), and on once it has passed. No warning with no expiry (`null`) or
+ * a date that doesn't parse.
+ */
+export function expiryWarning(expires: string | null, nowMs: number): boolean {
+  if (expires === null) return false;
+  const at = Date.parse(`${expires}T00:00:00.000Z`);
+  if (Number.isNaN(at)) return false;
+  return nowMs >= at - EXPIRY_WARNING_DAYS * DAY_MS;
+}
+
+export interface DiagnosticsInput {
+  /** Whether storage is persisted, as the last `persist()` answered; null before any answer. */
+  persisted: boolean | null;
+  /** The outbox's records not yet retired. */
+  outbox: readonly { op: { id: string }; delivered: boolean }[];
+  /** The op ids the current bundle's overlay lists as quarantined. */
+  quarantine: readonly string[];
+  /** The current bundle's skipped machine-op count (per fold, DESIGN §13.3). */
+  skippedMachineOps: number;
+  /** The ISO instant of the last successful flush, or null before any. */
+  lastSync: string | null;
+  /** The paired payload's `expires`. */
+  tokenExpires: string | null;
+  /** Whether GitHub refused the token (401) since the last pairing. */
+  authFailed: boolean;
+  nowMs: number;
+}
+
+export interface Diagnostics {
+  persisted: boolean | null;
+  unsynced: number;
+  quarantined: number;
+  lastSync: string | null;
+  tokenExpires: string | null;
+  tokenExpiryWarning: boolean;
+  droppedMessages: number;
+  /** The live transport; none in v0.1 (residue R4-12). */
+  transport: null;
+  skippedMachineOps: number;
+  authFailed: boolean;
+}
+
+/**
+ * The fields: unsynced counts undelivered ops; quarantined counts this outbox's delivered ops the
+ * bundle lists as quarantined (DESIGN §13.1); dropped messages are 0 with no transport (R4-12).
+ */
+export function diagnosticsOf(input: DiagnosticsInput): Diagnostics {
+  const quarantine = new Set(input.quarantine);
+  return {
+    persisted: input.persisted,
+    unsynced: input.outbox.filter((r) => !r.delivered).length,
+    quarantined: input.outbox.filter((r) => r.delivered && quarantine.has(r.op.id)).length,
+    lastSync: input.lastSync,
+    tokenExpires: input.tokenExpires,
+    tokenExpiryWarning: expiryWarning(input.tokenExpires, input.nowMs),
+    droppedMessages: 0,
+    transport: null,
+    skippedMachineOps: input.skippedMachineOps,
+    authFailed: input.authFailed,
+  };
+}
+
+/** The page's rows, `[label, value]`, in order; each row's accessible name is `label value`. */
+export function diagnosticsRows(d: Diagnostics): [string, string][] {
+  const persisted = d.persisted === null ? 'Unknown' : d.persisted ? 'Yes' : 'No';
+  const expires =
+    d.tokenExpires === null
+      ? 'No expiry'
+      : d.tokenExpiryWarning
+        ? `${d.tokenExpires} (expires soon)`
+        : d.tokenExpires;
+  return [
+    ['Persistent storage', persisted],
+    ['Unsynced ops', String(d.unsynced)],
+    ['Quarantined ops', String(d.quarantined)],
+    ['Last sync', d.lastSync ?? 'Never'],
+    ['Token expires', expires],
+    // No live transport in v0.1 (residue R4-12), so the count always says so.
+    ['Dropped messages', `${String(d.droppedMessages)} (no live transport is configured)`],
+    ['Skipped machine ops', String(d.skippedMachineOps)],
+  ];
+}

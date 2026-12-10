@@ -87,3 +87,31 @@ steps:
   - open: '#/t/2026-12-kit-check'
   - expect:
       screen: 4/5
+  # SQ6-08 (plan v0.1 C15): a tick made in airplane mode is queued, undelivered and counted as
+  # unsynced; back online it is flushed (delivered, nothing unsynced).
+  - offline
+  - tap: { role: checkbox, name: Pack the bag }
+  - expect:
+      bridge: state.outbox
+      match:
+        - op:
+            target:
+              collection: state/ticks
+              key: { trip: 2026-12-kit-check, item: { type: task, id: task-bag } }
+            field: done
+            op: set
+            value: true
+          delivered: false
+      within: 5000
+  - expect:
+      bridge: state.diagnostics
+      match: { unsynced: 1 }
+  - online
+  - fire-sync: outbox
+  - expect:
+      bridge: state.outbox
+      match: [{ delivered: true }]
+      within: 30000
+  - expect:
+      bridge: state.diagnostics
+      match: { unsynced: 0 }

@@ -1,7 +1,11 @@
 /**
  * `trip build` (plan v0.1 C10; residue C10-01, C10-03, C10-04; DESIGN §10 "Bundle", §11.4).
  *
- *   trip build [--json] [--out <file>] [--at <iso>] <data dir>
+ *   trip build [--json] [--out <file>] [--at <iso>] [--apply-ops <file>] <data dir>
+ *
+ * `--apply-ops` names the `trip apply-ops --json` output of the fold this bundle follows: each
+ * overlay's `skippedMachineOps` is that run's `diagnostics.skipped.count` for its user (DESIGN
+ * §13.3, §21 phase 1 diagnostics; plan v0.1 C15); without it every overlay carries 0.
  *
  * Loads every overlay as `trip validate`'s load step does (load findings only: no schema, refs,
  * CEL or resolver checks) and refuses on any; then assembles the bundle with core's
@@ -9,7 +13,7 @@
  * directory). Nothing is written on a refusal, and an existing `--out` is left as it was: the
  * bundle goes to a sibling temp file renamed over it. It never folds and never runs git.
  */
-import { renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import { assembleBundle, bundleBudget, newerSchemaRefusal } from '@trip/core';
 import type { Finding, Refusal } from '@trip/core';
@@ -23,6 +27,8 @@ export interface BuildOptions {
   /** Absolute. */
   out: string;
   atMs: number;
+  /** Absolute: the `trip apply-ops --json` output whose skipped counts the bundle carries. */
+  applyOps?: string;
 }
 
 export interface BuildError {
@@ -48,11 +54,52 @@ export type BuildOutput =
   | { ok: false; errors: BuildError[] };
 
 export function parseBuildOptions(args: readonly string[]): BuildOptions {
-  const parsed = parseFlags(args, { '--out': 'value', '--at': 'value' });
+  const parsed = parseFlags(args, { '--out': 'value', '--at': 'value', '--apply-ops': 'value' });
   const at = parsed.values.get('--at');
   const atMs = at === undefined ? Date.now() : parseAt(at);
   const target = dataDirTarget(parsed, 'build');
-  return { target, out: resolvePath(parsed.values.get('--out') ?? 'bundle.json'), atMs };
+  const applyOps = parsed.values.get('--apply-ops');
+  return {
+    target,
+    out: resolvePath(parsed.values.get('--out') ?? 'bundle.json'),
+    atMs,
+    ...(applyOps === undefined ? {} : { applyOps: resolvePath(applyOps) }),
+  };
+}
+
+/**
+ * Each user's skipped machine-op count from a `trip apply-ops --json` output, or a build error
+ * when the file can't be read as one.
+ */
+function skippedCounts(
+  file: string,
+): { ok: true; counts: Record<string, number> } | { ok: false; error: BuildError } {
+  const bad = (why: string): { ok: false; error: BuildError } => ({
+    ok: false,
+    error: {
+      code: 'apply-ops-unreadable',
+      file,
+      message: `${file} is not a trip apply-ops --json output: ${why}`,
+    },
+  });
+  let doc: unknown;
+  try {
+    doc = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+  } catch (err) {
+    return bad(err instanceof Error ? err.message : String(err));
+  }
+  const users = (doc as { users?: unknown } | null)?.users;
+  if (typeof users !== 'object' || users === null || Array.isArray(users)) return bad('no users');
+  const out: Record<string, number> = {};
+  for (const [user, fold] of Object.entries(users as Record<string, unknown>)) {
+    const count = (fold as { diagnostics?: { skipped?: { count?: unknown } } } | null)?.diagnostics
+      ?.skipped?.count;
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) {
+      return bad(`${user} has no diagnostics.skipped.count`);
+    }
+    out[user] = count;
+  }
+  return { ok: true, counts: out };
 }
 
 const asError = (f: Finding): BuildError => ({
@@ -101,7 +148,18 @@ export async function build(opts: BuildOptions): Promise<BuildOutput> {
 
   const files: Record<string, string> = {};
   for (const [path, bytes] of Object.entries(tree.files)) files[path] = textOf(bytes);
-  const built = assembleBundle({ files, schema, builtMs: opts.atMs });
+  let skippedMachineOps: Record<string, number> | undefined;
+  if (opts.applyOps !== undefined) {
+    const counts = skippedCounts(opts.applyOps);
+    if (!counts.ok) return { ok: false, errors: [counts.error] };
+    skippedMachineOps = counts.counts;
+  }
+  const built = assembleBundle({
+    files,
+    schema,
+    builtMs: opts.atMs,
+    ...(skippedMachineOps === undefined ? {} : { skippedMachineOps }),
+  });
   const budget = bundleBudget(built.bytes);
   if (budget.status === 'fail') {
     const limit = budget.limit ?? 0;

@@ -3,7 +3,8 @@
  * page and the service worker.
  *
  * - `kv` (out-of-line keys): `device`, `lastUlid`, `lastHlc`, `source`, `token`, `persisted`,
- *   `authFailed`;
+ *   `authFailed`, `tokenExpires` (the paired payload's `expires`), `lastSync` (the last flush that
+ *   delivered ops, C15);
  * - `bundle` (key `current`): `{bundle, etag, version, fetchedAt}`, the last good bundle;
  * - `outbox` (key path `op.id`): `{op, delivered, deliveredAt?}`;
  * - `files` (key path `path`): `{path, content, sha}`, this device's op files as the last PUT

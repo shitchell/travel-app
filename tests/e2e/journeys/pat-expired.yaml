@@ -1,0 +1,41 @@
+# C15's 401 path (plan v0.1 C15 acceptance, "Added at stage 6's second pre-flight"; SC6-10;
+# design:D109; DESIGN §11.4), replayed by `trip-drive journey` from tests/e2e/diagnostics.spec.ts.
+# With an op queued, `world.expirePat` makes the data repo answer 401 to this device's token; the
+# next flush is refused, so the app shows the re-pair banner (a link "Pair again" to `#/pair`) and
+# keeps the outbox: the same op, still undelivered, the unsynced count unchanged.
+# The step forms are listed in tests/e2e/journeys.spec.ts.
+journey: pat expired
+app: demo
+steps:
+  - pair
+  - offline
+  - call: outbox.enqueue
+    args:
+      - target:
+          collection: state/ticks
+          key: { trip: 2026-11-harbor-visit, item: { type: task, id: task-e1 } }
+        field: done
+        op: set
+        value: true
+    save: op
+  - expect:
+      bridge: state.outbox
+      equals: [{ op: $op, delivered: false }]
+  - expect:
+      bridge: state.diagnostics
+      match: { unsynced: 1, authFailed: false }
+  - call: world.expirePat
+  - online
+  - fire-sync: outbox
+  - expect:
+      visible: { role: link, name: Pair again }
+      within: 30000
+  - expect:
+      bridge: state.diagnostics
+      match: { unsynced: 1, authFailed: true }
+  - expect:
+      bridge: state.outbox
+      equals: [{ op: $op, delivered: false }]
+  - tap: { role: link, name: Pair again }
+  - expect:
+      visible: { role: heading, name: Pair this device }

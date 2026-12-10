@@ -38,6 +38,7 @@ const SHIPPED = [
   'source.get',
   'source.set',
   'state.device',
+  'state.diagnostics', // C15
   'state.outbox',
   'state.ready',
   'state.resolvedTrip',
@@ -49,6 +50,7 @@ const SHIPPED = [
   'version',
   'widgets.list', // C13 (GAP-W1)
   'world.advance',
+  'world.expirePat', // C15 (design:D109)
   'world.setClock',
 ];
 
@@ -120,7 +122,7 @@ async function openPaired(
 }
 
 test.describe('the completed bridge', () => {
-  test('__trip exposes exactly the shipped calls: C11’s plus world.setClock, world.advance and sync.flush; no dropRelay, expirePat or sw.firePush', async ({
+  test('__trip exposes exactly the shipped calls: C11’s plus world.setClock, world.advance, sync.flush, world.expirePat and state.diagnostics; no dropRelay or sw.firePush', async ({
     browser,
   }) => {
     const s = await openPaired(browser, started());
@@ -141,7 +143,6 @@ test.describe('the completed bridge', () => {
       });
       expect(paths).toEqual(SHIPPED);
       expect(paths).not.toContain('world.dropRelay');
-      expect(paths).not.toContain('world.expirePat');
       expect(paths).not.toContain('sw.firePush');
       expect(paths).not.toContain('sw.firePeriodicSync');
     } finally {

@@ -231,7 +231,10 @@ while :; do
 
     # 6. The bundle.
     make_view "$scratch/view" || { record; finish failed "could not build the data view" 1; }
-    build_out=$(trip build --json --out "$scratch/bundle.json" "$scratch/view")
+    # The fold's output goes with it, so the bundle carries its skipped machine-op count (C15).
+    printf '%s\n' "$fold_out" >"$scratch/apply-ops.json"
+    build_out=$(trip build --json --out "$scratch/bundle.json" --apply-ops "$scratch/apply-ops.json" \
+        "$scratch/view")
     build_status=$?
     if ((build_status != 0)) || [[ $(jq -r '.ok' <<<"$build_out" 2>/dev/null) != true ]]; then
         record

@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { AxeBuilder } from '@axe-core/playwright';
 import { chromium, devices, type Browser, type Page } from '@playwright/test';
 import { parse } from 'yaml';
+import { EXPIRE_PAT_BINDING } from '@trip/test-bridge';
 import { appReady, pairApp, startDemoApp, type DemoApp } from './demo-app.js';
 import { BROWSER_ENV, attachSession, openSession, type Direction, type Session } from './index.js';
 import { serveDir, type BlankServer } from './serve.js';
@@ -690,6 +691,13 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
         });
         for (const p of context.pages()) await p.close();
         await context.grantPermissions(['background-sync']);
+        // Face B `world.expirePat` (design:D109; plan v0.1 C15): a binding, not a request, so it
+        // works offline too; the mock answers 401 to the token from then on.
+        const mock = demo.mock;
+        await context.exposeFunction(EXPIRE_PAT_BINDING, (token: unknown) => {
+          if (typeof token !== 'string' || token === '') throw new Error('expirePat: no token');
+          mock.expireToken(token);
+        });
         session = await attachSession(context, demo.url);
         await appReady(session.page);
       } else {

@@ -1,0 +1,177 @@
+# C15's diagnostics page (plan v0.1 C15 acceptance; DESIGN §21 phase 1, §10 "Outbox durability",
+# §11.4, §13.1, §13.3; design:D86, design:D109; residue R4-12, R6-03), replayed by
+# `trip-drive journey` from tests/e2e/diagnostics.spec.ts.
+#
+# The page is `#/p/diagnostics`: a heading "Diagnostics" and a table named "Diagnostics" with one
+# row per field, named "<label> <value>" (a row header and a cell), so `screen` reads each one:
+#   Persistent storage   Yes | No | Unknown
+#   Unsynced ops         <n>        (undelivered outbox ops)
+#   Quarantined ops      <n>        (delivered ops the bundle lists as quarantined)
+#   Last sync            <ISO instant of the last successful flush> | Never
+#   Token expires        <YYYY-MM-DD> | No expiry; "<date> (expires soon)" from 14 days before
+#   Dropped messages     0 (no live transport is configured)              (residue R4-12)
+#   Skipped machine ops  <n>        (the bundle's count of skipped machine-made ops, §13.3)
+# Face B `state.diagnostics()` returns the same fields: {persisted, unsynced, quarantined,
+# lastSync, tokenExpires, tokenExpiryWarning, droppedMessages, transport, skippedMachineOps,
+# authFailed}.
+#
+# The data overlay adds one op file with a person's tick and a later machine-made (seeded_from)
+# tick on the same field, which the first fold skips: the skipped count is 1.
+# The clock is frozen in 2026-06 (in the past, so CI's fold accepts the ops; the skew bound is one
+# day ahead) and the payload's expiry is 2026-06-30, so the warning starts at 2026-06-16T00:00Z.
+# The step forms are listed in tests/e2e/journeys.spec.ts.
+journey: diagnostics
+app: demo
+data: ../fixtures/data-overlays/diagnostics
+steps:
+  # Pair on screen with a pasted payload that carries an expiry (DESIGN §11.4).
+  - call: world.setClock
+    args: ['2026-06-15T23:59:59.000Z']
+  - open: '#/pair'
+  - fill:
+      {
+        role: textbox,
+        name: Token payload,
+        value: 'trippat1:{"v":1,"token":"not-a-real-token-c15-diag","expires":"2026-06-30"}',
+      }
+  - tap: { role: button, name: Use pasted token }
+  - fill: { role: textbox, name: Data repo, value: demo-owner/demo-data }
+  - fill: { role: textbox, name: Bundle branch, value: bundle }
+  - tap: { role: button, name: Connect }
+  - expect:
+      visible: { role: button, name: Demo }
+      within: 15000
+  - tap: { role: button, name: Demo }
+  - expect:
+      visible: { role: list, name: Trips }
+      within: 15000
+  # The seven fields, fresh after pairing: nothing sent yet, 15 days before the expiry (no warning).
+  - open: '#/p/diagnostics'
+  - expect:
+      visible: { role: heading, name: Diagnostics }
+  - expect:
+      visible: { role: table, name: Diagnostics }
+  - expect:
+      bridge: state.diagnostics
+      equals:
+        persisted: false
+        unsynced: 0
+        quarantined: 0
+        lastSync: null
+        tokenExpires: '2026-06-30'
+        tokenExpiryWarning: false
+        droppedMessages: 0
+        transport: null
+        skippedMachineOps: 1
+        authFailed: false
+      within: 10000
+  - expect:
+      screen: 'row "Persistent storage No"'
+  - expect:
+      screen: 'row "Unsynced ops 0"'
+  - expect:
+      screen: 'row "Quarantined ops 0"'
+  - expect:
+      screen: 'row "Last sync Never"'
+  - expect:
+      screen: 'row "Token expires 2026-06-30"'
+  - expect:
+      screen: 'row "Dropped messages 0 (no live transport is configured)"'
+  - expect:
+      screen: 'row "Skipped machine ops 1"'
+  # The 14-day edge, on the bridge's clock: exactly 14 days before, the warning shows.
+  - call: world.setClock
+    args: ['2026-06-16T00:00:00.000Z']
+  - open: '#/'
+  - open: '#/p/diagnostics'
+  - expect:
+      bridge: state.diagnostics
+      match: { tokenExpires: '2026-06-30', tokenExpiryWarning: true }
+  - expect:
+      screen: 'row "Token expires 2026-06-30 (expires soon)"'
+      within: 5000
+  # Unsynced ops: up by one per offline edit.
+  - offline
+  - call: outbox.enqueue
+    args:
+      - target:
+          collection: state/ticks
+          key: { trip: 2026-11-harbor-visit, item: { type: task, id: task-d1 } }
+        field: done
+        op: set
+        value: true
+  - open: '#/'
+  - open: '#/p/diagnostics'
+  - expect:
+      bridge: state.diagnostics
+      match: { unsynced: 1, lastSync: null }
+  - expect:
+      screen: 'row "Unsynced ops 1"'
+      within: 5000
+  - call: outbox.enqueue
+    args:
+      - target:
+          collection: state/ticks
+          key: { trip: 2026-11-harbor-visit, item: { type: task, id: task-d2 } }
+        field: done
+        op: set
+        value: true
+  - open: '#/'
+  - open: '#/p/diagnostics'
+  - expect:
+      bridge: state.diagnostics
+      match: { unsynced: 2 }
+  - expect:
+      screen: 'row "Unsynced ops 2"'
+      within: 5000
+  # Back online the flush delivers both: unsynced back to 0, last sync set to the frozen clock.
+  - online
+  - expect:
+      bridge: state.diagnostics
+      match: { unsynced: 0, quarantined: 0, lastSync: '2026-06-16T00:00:00.000Z' }
+      within: 30000
+  - open: '#/'
+  - open: '#/p/diagnostics'
+  - expect:
+      screen: 'row "Unsynced ops 0"'
+      within: 5000
+  - expect:
+      screen: 'row "Last sync 2026-06-16T00:00:00.000Z"'
+  # R6-03: the clock is frozen right before the checkpoint, so last sync and the expiry warning
+  # render fixed values under the 0-pixel visual gate.
+  - call: world.setClock
+    args: ['2026-06-16T00:00:00.000Z']
+  - checkpoint: diagnostics
+  # A delivered op CI quarantined (stamped past the clock-skew bound) shows as quarantined, not
+  # unsynced, and stays in the outbox.
+  - call: world.setClock
+    args: ['2099-01-01T00:00:00.000Z']
+  - call: outbox.enqueue
+    args:
+      - target:
+          collection: state/ticks
+          key: { trip: 2026-11-harbor-visit, item: { type: task, id: task-d3 } }
+        field: done
+        op: set
+        value: true
+    save: late
+  # d1 and d2 stay delivered until a fold covers them (DESIGN §10 outbox retirement).
+  - expect:
+      bridge: state.outbox
+      match: [{ delivered: true }, { delivered: true }, { op: $late, delivered: true }]
+      within: 30000
+  - fold
+  - reload
+  - expect:
+      bridge: state.outbox
+      equals: [{ op: $late, delivered: true }]
+      within: 10000
+  - open: '#/p/diagnostics'
+  - expect:
+      bridge: state.diagnostics
+      match: { unsynced: 0, quarantined: 1 }
+  - expect:
+      screen: 'row "Quarantined ops 1"'
+      within: 5000
+  - expect:
+      screen: 'row "Unsynced ops 0"'

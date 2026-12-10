@@ -8,7 +8,7 @@
  */
 import { CLOCK_MESSAGE, START_INFO_MESSAGE, freezeClock } from '@trip/test-bridge';
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
-import { SYNC_TAG, flush } from './outbox.js';
+import { FLUSHED_MESSAGE, SYNC_TAG, flush } from './outbox.js';
 
 /** The worker-scope events this file handles (the program's lib is DOM, not WebWorker). */
 interface ExtendableEvent extends Event {
@@ -18,6 +18,12 @@ interface SyncEvent extends ExtendableEvent {
   readonly tag: string;
 }
 interface WorkerScope {
+  clients: {
+    matchAll(opts: {
+      type: 'window';
+      includeUncontrolled: boolean;
+    }): Promise<{ postMessage(message: unknown): void }[]>;
+  };
   __WB_MANIFEST: Parameters<typeof precacheAndRoute>[0];
   addEventListener(type: 'sync', listener: (event: SyncEvent) => void): void;
   addEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
@@ -31,7 +37,26 @@ cleanupOutdatedCaches();
 
 scope.addEventListener('sync', (event) => {
   if (event.tag !== SYNC_TAG) return;
-  event.waitUntil(flush());
+  // The pages read again what the flush changed (delivered ops, a refused token, last sync).
+  const tell = (): Promise<void> =>
+    scope.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((pages) => {
+        for (const page of pages) page.postMessage({ type: FLUSHED_MESSAGE });
+      })
+      .catch(() => undefined);
+  event.waitUntil(
+    flush().then(
+      async (res) => {
+        await tell();
+        return res;
+      },
+      async (err: unknown) => {
+        await tell();
+        throw err;
+      },
+    ),
+  );
 });
 
 if (__TRIP_TEST__) {
