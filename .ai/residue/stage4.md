@@ -441,6 +441,11 @@ screen` reads a blank page"). R4-01 covers only what each world verb shows.
   (BUILD §8 Stage 6 step 1).
 - **How it is detected**: the pre-tag emulator suite.
 - **Therefore**: C12 takes the guess and records it. Blocks nothing before the tag.
+- **Moved to v0.2** (stage 6's second pre-flight: PR6-02, SC6-03, SQ6-07; BUILD-v52 §5.4, §8 C12,
+  stage 6 step 1.2): v0.1's pre-tag emulator suite is `pnpm test:device` as it stands (C11's items).
+  Each of C12's native-layer adapters (Doze stepping, notification parsing, the permission dialog,
+  the install prompt, `typeText`) first runs on a device in the v0.2 chunk that first uses it, as
+  that chunk's device part, which is now this entry's detection. No v0.1 product path uses them.
 
 ### R4-28 · A raw-JSON settings edit: an op through the outbox, or a direct file edit — medium · hand-off run 2, Q28
 

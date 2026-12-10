@@ -43,12 +43,22 @@ BUILD §2 row 4); the bootstrap lens review is `.ai/prepare/s4-lens-review.md`. 
 named is assigned in "Deviations from BUILD §8" below (D-01 …), and what the sources are silent on
 is residue in `.ai/residue/stage4.md` (R4-01 …).
 
+**Amended at stage 6's second pre-flight** (BUILD-v52 §62, DESIGN-v24 "v24 changes"; travel-data
+`docs/preflight/s6-r1/`): the two-repo merge rule, the End condition, the ordering note, C15, C16
+and D-22, each marked (v52). What those amendments leave to the implementer is
+`.ai/residue/stage6-preflight.md` (R6-01 …).
+
 ### Ordering rule
 
 "Ordered by what can be watched working; **the seam comes first**" (BUILD §8, draft v0.1 plan;
 ai-infra `R11`). Items appear below in BUILD's order, unchanged; nothing is reordered. Work no
 BUILD §8 row named, L0's two tier changes (C9, C15) and M1's running first and alone (D-20) are
 listed in "Deviations from BUILD §8" and noted on each item.
+
+**One deviation before C15** (v52; L0's decision on SQ6-09): the firePush flake fix
+(`sw-events.spec.ts:114` and `:130`, which flaked together on `main`'s CI and reddened it) runs as a
+small driver chunk before C15, since a flaky red on C15's or C16's pre-merge run or push would cost
+retries or an ad hoc reorder. The other queued small chunks keep "any order".
 
 ### Every item's gates
 
@@ -99,6 +109,15 @@ risk: the deployed app and the data CI fold differently while the pin lags, dete
 release e2e run and the pre-tag phone run, stage 6). R-08's own "Therefore" (treat such a chunk as
 two-repo) is not followed.
 
+**The pin also moves at release** (v52; BUILD-v52 §8 "Two repos", stage 6 step 1.1; PR6-01, SC6-02,
+SQ6-01): before every tag, the pre-tag driver unit's first step has L0 bump travel-data's
+`trip-app.sha` to the release candidate (travel-app `main`'s head after the last v0.1 chunk) through
+merge step 7's travel-data form (one commit on a travel-data branch, its `ci-checks` green under the
+new pin, merged and pushed, CI green), so the tagged app and its data CI fold the same way. R-08's
+detection line is corrected: the release e2e run builds its own CLI and can't see a lagging pin; the
+release-time bump closes it at every tag. If chunk work moves `main` before the tag, the bump is
+redone on the new head (R6-05).
+
 ### Chunk issues (Q44; deviations D-19, D-20)
 
 L0 creates each chunk's GitHub issue, with BUILD §4.1's labels (`tier:N`, `milestone:v0.1`,
@@ -135,8 +154,11 @@ tests), not the gate. Flag names beyond `trip-validate`: residue R4-15.
 
 ### End condition (stage-6 exit)
 
-BUILD §8 Stage 6: "M1, C0 to C16. The second pre-flight runs after C11 + C12 + C14. Exit: DESIGN §21
-phase-1 'Done when' shown through the seam." DESIGN §21 phase 1 "Done when":
+BUILD §8 Stage 6: "M1, C0 to C16. The second pre-flight runs after C11 + C12 + C14." **The exit**
+(v52; BUILD-v52 §8 Stage 6; SC6-08, SQ6-08): C11's and C14's mock journeys, plus C15's, green on
+`main` after C16 merges, which shows DESIGN §21 phase-1 "Done when" through the seam; the
+real-GitHub bullets are confirmed by the release e2e run and E7 before the tag. DESIGN §21 phase 1
+"Done when":
 
 - in airplane mode, the trips render, and ticks and ratings can be changed;
 - back online, the ops reach `travel-data`;
@@ -149,20 +171,38 @@ the real data repo, and none is added; the existing routes cover the three bulle
 
 - "the ops reach `travel-data`" and "a reinstalled device shows the same state", by the real app on
   the real data repo: v0.1's pre-tag phone run, E7 ("the deployed app installed from its `https://`
-  origin …, paired by scanning the real PAT QR (C15), an edit made offline that reaches `travel-data`
+  origin, paired by scanning the real PAT QR (C15), an edit made offline that reaches `travel-data`
   once back online, and a reinstall that shows the same state", BUILD §5.4 "The pre-tag device run";
-  §8 Stage 6 step 2.3);
+  §8 Stage 6 step 2.4), on real kits and models (the real import runs first, step 2.2, v52);
 - "CI folds them, and the bundle updates", by real GitHub Actions: C10's race test on the sandbox
   branch (fold-ran asserted, BUILD §4.5), then the data CI's committing job on travel-data's `main`
   from C10's push on, since that job is C10's (BUILD §4.5, §8 C10 row; stage3 R-06: first run there, red is the declared stop), and the
-  release e2e dispatch on the release sha (BUILD §4.5 "Release"; §8 Stage 6 step 2.2);
-- through the seam, against the C2 mock: C11's and C14's journeys (R4-08, R4-09).
+  release e2e dispatch on the release sha (BUILD §4.5 "Release"; §8 Stage 6 step 2.3), with
+  travel-data's pin at the release sha (step 1.1, v52);
+- through the seam, against the C2 mock: C11's, C14's and C15's journeys (R4-08, R4-09). "Ticks can
+  be changed in airplane mode" is shown by the offline UI tick step C15 adds to C14's journey file
+  (v52; SQ6-08): a tick made in airplane mode, then flushed.
 
-Then (BUILD §8 Stage 6, not plan items): the pre-tag driver unit (the emulator device suite and the
-mutation run on `core`, §5.6; residue R-05 on the first mutation floor), and the interactive
-pre-tag unit (the owner enables Pages and sets the repository variables; the deployed `version.json`
-check; the `travel-data-e2e` `main` push and the release e2e dispatch, waited with `scripts/wait-ci
---dispatch`; the phone run, E7 only; tag `v0.1.0` once e2e is green).
+Then (BUILD §8 Stage 6, not plan items):
+
+1. **the pre-tag driver unit**, in order: (1) L0 bumps travel-data's `trip-app.sha` to the release
+   candidate through merge step 7's travel-data form ("Merge rule" above; v52); (2) the emulator
+   device suite, which for v0.1 is `pnpm test:device` as it stands, C11's items (v52; C12's
+   native-layer adapters first run in the v0.2 chunk that first uses them, R4-27); any red result is
+   fixed as chunk work before the tag; (3) the mutation run on `core`, **record-only** at v0.1 (v52;
+   BUILD-v52 §5.6): the unit picks and installs the tool (Stryker unless it finds a reason not to),
+   runs it within a wall-clock budget it states in its report (over budget: the partial score and
+   what was covered), writes the score as the floor, and treats "no floor yet" as exit 0, not red
+   (residue R-05, R6-02);
+2. **the interactive pre-tag unit**, in order: (1) the owner enables Pages and sets the repository
+   variables, then the deployed `version.json` check; (2) the deployment's real import (v52; DEPLOY
+   "Data import"; `.ai/reports/11-import-pin.json`), run with the owner present since it reads his
+   source notes, its `trip validate` and the fold on travel-data `main` green before E7 starts; (3)
+   the `travel-data-e2e` `main` push with `e2e.yml` calling `bash scripts/e2e/run` (v52), and the
+   release e2e dispatch, waited with `scripts/wait-ci --dispatch`; (4) meanwhile the phone run, E7
+   only (its persisted-storage leg is an observation, read from the installed WebAPK; `false` goes
+   in the release notes and doesn't block the tag; v52); (5) tag `v0.1.0` once e2e is green; (6)
+   re-run `pages.yml` on `main` so the deployed `version.json` names `v0.1.0` (v52).
 
 ---
 
@@ -786,7 +826,17 @@ expires}`, `expires` the token's expiry date (`YYYY-MM-DD`) or `null`; byte mode
   command reads the PAT and what its `--json` carries: residue R4-29 (run 2, Q29). **Also C15's**
   (L0's decision on lens finding SEQ-06; deviation D-24): the paste fallback after jsQR ("`BarcodeDetector`
   where present, the jsQR fallback otherwise …, then paste", DESIGN §11.4). DESIGN §21 phase 1
-  diagnostics page: persist state, unsynced ops, last sync, token expiry, dropped messages.
+  diagnostics page: persist state, unsynced ops, last sync, token expiry, dropped messages, plus
+  (v52; DESIGN-v24 §21; SC6-10) the quarantined-op count and the skipped machine-op count (DESIGN
+  §13.3's count). **The pairing screen sets the source and the user** (v52; DESIGN-v24 §10.1, §11.4;
+  SC6-01, SQ6-04): it takes the data repo (`owner/repo`) and the bundle branch, prefilled from
+  `config.json`'s `source` once C16 lands and empty before; after the first fetch it offers
+  `travel.json`'s `users` to pick the current user. The PAT QR payload stays `{v, token, expires}`.
+  Ops go to the repo's default branch, never the bundle branch; how the app learns that branch is
+  the implementer's choice, recorded (R6-01). **The in-page QR decoder is C15's** (v52; D-22
+  amended; SC6-04): C15 reuses C12's `.y4m` _generator_; the fake camera makes the page's jsQR
+  fallback run (headless Chromium has no `BarcodeDetector`). The native `BarcodeDetector` path isn't
+  run on the emulator in v0.1; E7's real scan on the real phone covers it.
 - **Acceptance:** "journey: pair via the fake camera" (BUILD §8 table). **Diagnostics** (Q39;
   deviation D-17): the diagnostics page shows each of its five fields, read through `screen` and
   face B `state.diagnostics()` (BUILD-v2 §5.2): persist state (whether storage is persisted, DESIGN
@@ -799,6 +849,19 @@ expires}`, `expires` the token's expiry date (`YYYY-MM-DD`) or `null`; byte mode
   when framed (`top !== self`)". A stated behaviour, so it gets its test (BUILD §4.2 test-first; as
   C4's operators, Q15 of run 1): each screen loaded inside a frame on a fixture page renders nothing
   of its own, read through `screen`. **Paste**: a pasted payload pairs as a scanned one does.
+  **Added at stage 6's second pre-flight** (v52):
+  - **pairing with no bridge-set source** (SC6-01, SQ6-04): a journey pairs with the token through
+    the fake camera and the repo, bundle branch and user entered on screen (no `__trip.source.set`),
+    and then renders the trip list;
+  - **the two extra diagnostics fields** (SC6-10): the quarantined-op count and the skipped
+    machine-op count, read like the five above;
+  - **the 401 path** (SC6-10; `design:D109`): a journey calls `world.expirePat`, then the re-pair
+    banner shows and the outbox is kept;
+  - **a frozen clock at the diagnostics checkpoint** (PR6-06): the diagnostics journey calls
+    `world.setClock` before its checkpoint, so last sync and the expiry warning render fixed values
+    under the 0-pixel visual gate; masking the two time fields is the implementer's fallback (R6-03);
+  - **an offline UI tick** (SQ6-08): one step added to C14's journey file, a tick made in airplane
+    mode and then flushed (the stage-6 exit's "ticks can be changed" bullet, "End condition").
 - **Command:** `pnpm test:e2e` (Chrome's fake camera, BUILD §5.3); `pnpm test:cli` for `trip pair
 --github`'s payload (the GitHub call stubbed).
 - **Tier:** **2** (deviation D-21, L0's decision on lens finding P2). BUILD §8's table says 1; by the
@@ -809,7 +872,8 @@ expires}`, `expires` the token's expiry date (`YYYY-MM-DD`) or `null`; byte mode
 - **Decisions:** `design:D86` (diagnostics: persisted, unsynced count), `design:D88` (pairing and
   PAT screens refuse framing), `design:D102` (fine-grained PAT on the device), `design:D109` (PAT
   by QR; 401 path; expiry warning).
-- **Residue:** R4-07 (pairing writes the source the shell reads), R4-11, R4-12, R4-29.
+- **Residue:** R4-07 (pairing writes the source the shell reads), R4-11, R4-12, R4-29; R6-01 (the
+  ops branch lookup), R6-03 (frozen clock or masking).
 
 ### C16 · Pages deploy and the outside-sends list check [design:D87, design:D89, design:D90, design:D91, design:D93, design:D94, design:D187, design:D213]
 
@@ -827,7 +891,13 @@ branch: "bundle"}`; `APP_NAME` / `APP_SHORT_NAME` → `app.name` / `app.shortNam
   `push.vapidPublicKey`; `TRAVEL_APP_CONFIG` overrides them all. Phase 1's are `SOURCE_REPO`,
   `APP_NAME`, `APP_SHORT_NAME`, `APP_THEME_COLOR` (DEPLOY "Who sets them, and when"); the pre-tag
   unit prints the `gh` commands that set them. Only the names are generic; the values stay in
-  DEPLOY. The per-config build command's interface: residue R4-13.
+  DEPLOY. The per-config build command's interface: residue R4-13. **`source.branch` is the bundle
+  branch** (v52; DESIGN-v24 §10.1; SQ6-03): config `source` `{repo, branch}` fills the pairing
+  form's repo and bundle branch; ops go to the repo's default branch (R6-01). **Plugin hosts are in
+  the CSP** (v52; DESIGN-v24 §10, §10.1; SC6-05): `meta.hosts` and `config.plugins[].hosts` join the
+  allowlist `connect-src` is built from, so R-04's plugin-host bite case bites. **`version.json`
+  before the first tag** (v52; DESIGN-v24 §10; SC6-06): `version` is `null` and `describe` comes
+  from `git describe --tags --always`.
 - **Acceptance:** "`dist/version.json` holds `{version, describe, sha, builtAt}` for the built
   commit; the scan passes; a CSP host the list doesn't name fails the build. (The **deployed**
   `version.json` is checked in the pre-tag interactive unit, right after the owner enables Pages and
@@ -844,6 +914,17 @@ branch: "bundle"}`; `APP_NAME` / `APP_SHORT_NAME` → `app.name` / `app.shortNam
   worktree; its first real run on GitHub is in
   the interactive pre-tag unit, where Claude re-runs `pages.yml` on `main` after the owner enables
   Pages and checks the deployed `version.json` names `main`'s sha (BUILD §8 Stage 6 step 2.1).
+  **Added at stage 6's second pre-flight** (v52):
+  - **the configured source** (SQ6-03): a test builds with DEPLOY's example-values config and checks
+    the pairing form is prefilled with that repo and bundle branch, and that the stored source's
+    ops branch isn't `bundle`;
+  - **the empty-config boot test's build** (SC6-09, SQ6-05): it runs on a **test** build made with
+    an empty `config.json` through the same per-config build path (R4-13), pairs through the UI (as
+    C15's journey does), renders, edits offline and flushes. The empty-config scan stays on the
+    production dist. The chunk records that the two builds differ only by the bridge (R6-04);
+  - **the CSP golden normalises the boot-script hash** (PR6-05; `.ai/gates.md` golden row, beside
+    R4-30): the golden writes a placeholder for the `sha256-…` value, and a separate assertion
+    computes sha256 over the emitted inline boot script and checks the CSP names exactly that hash.
 - **Command:** the per-config build (R4-13), then read `dist/version.json`; `pnpm test:golden`
   (BUILD §5.6: CSP and manifest goldens); `pnpm test:e2e` (the empty-config boot test);
   `scripts/gates/ci-checks` with C16's gates flipped on.
@@ -856,7 +937,8 @@ branch: "bundle"}`; `APP_NAME` / `APP_SHORT_NAME` → `app.name` / `app.shortNam
   file; the CSP checked against it).
 - **Residue:** R-04 (hosts no list key names; its four bite cases are in the acceptance above),
   R-12, R4-07 (`config.json`'s `source` fills the default offered at pairing), R4-13, R4-30 (which
-  config the CSP and manifest goldens use; run 2 Q31).
+  config the CSP and manifest goldens use; run 2 Q31); R6-01 (the ops branch lookup), R6-04 (the
+  empty-config test build).
 
 ---
 
@@ -940,7 +1022,7 @@ one: C11's world verbs are C0's on Playwright, and their emulator half is C11's 
 | C13      | `tap` to browse a collection                                                                | C12 (edge C12→C13, D-03)                                                                                                     | pass                                       |
 | C14      | Views over CEL; resolver's Loadout                                                          | C5, C6                                                                                                                       | pass                                       |
 | C14      | `tap` for "rate 4/5"; journey suite                                                         | C12 (edge C12→C14, D-03)                                                                                                     | pass (was F-08)                            |
-| C15      | fake camera; the `.y4m` QR fixture generator and decoder                                    | C12 (edge C12→C15, D-03; generator and decoder D-22)                                                                         | pass (was F-08; lens finding SEQ-04)       |
+| C15      | fake camera; the `.y4m` QR fixture generator (in-page decoder: C15, v52)                    | C12 (edge C12→C15, D-03; generator and decoder D-22)                                                                         | pass (was F-08; lens finding SEQ-04)       |
 | C15      | outbox count, persist state for diagnostics                                                 | C11 (transitive via C13)                                                                                                     | pass                                       |
 | C15      | the CLI side of PAT QR (`trip pair --github`, `design:D109`)                                | C15 (D-17)                                                                                                                   | pass (was F-04)                            |
 | C16      | CSP-strict test to re-point                                                                 | C1                                                                                                                           | pass                                       |
@@ -994,7 +1076,7 @@ run-2 questions: `.ai/prepare/s4-handoff-r2.md`; lens findings: `.ai/prepare/s4-
 | D-19 | every chunk                 | L0 creates each chunk issue with BUILD §4.1's labels; `<n>` is the issue number; `<chunk>` in paths is `<n>-<slug>`                                                                                                                                                                                                                  | Q44: BUILD §4.1 uses one `<n>` in the branch, the `Chunk:` trailer and `Closes #<n>`. Run 2 (Q2): `.claude/agents/chunk-supervisor.md`'s paths                                                                                           |
 | D-20 | M1; C0 and every other item | M1 adds a main-session `gh label create` form limited to BUILD §4.1's label set, with bite cases; M1 runs first and alone, its issue created with no label; after its merge and push L0 creates the labels and labels M1's issue `repo:travel-app`, then dispatches C0 and the rest (BUILD §8 stage 5 lets C0 and M1 start together) | L0's (Claude's) reasoning on SEQ-01: no label exists on GitHub and `guard-git` denies `gh label create`; agents get no new external authority outside a tested guard form (BUILD v43), and the owner isn't asked for machinery           |
 | D-21 | C15                         | tier 2, not BUILD §8's 1                                                                                                                                                                                                                                                                                                             | L0's (Claude's) reasoning on P2: the rule of D-01 (BUILD §4.2 "the CLI … tier 2 at minimum"); C15 adds `trip pair --github` (D-17)                                                                                                       |
-| D-22 | C12; C15                    | C12 owns the `.y4m` QR fixture generator and the decoder; C15 reuses them                                                                                                                                                                                                                                                            | L0's (Claude's) reasoning on SEQ-04: C12's fake-camera check is their first use                                                                                                                                                          |
+| D-22 | C12; C15                    | C12 owns the `.y4m` QR fixture generator and its Node-side decoder; C15 reuses the generator; the in-page decoder (jsQR fallback) is C15's (v52, SC6-04)                                                                                                                                                                             | L0's (Claude's) reasoning on SEQ-04: C12's fake-camera check is their first use                                                                                                                                                          |
 | D-23 | C11; C14                    | C11 builds the harness that folds the mock's op file with `core`, runs `trip build` and serves the new bundle (R4-09); C14 reuses it                                                                                                                                                                                                 | L0's (Claude's) reasoning on SEQ-05: C11's reinstall journey is its first use (run 2, Q24)                                                                                                                                               |
 | D-24 | C11; C15                    | the outbox's export is C11's; the PAT paste fallback is C15's                                                                                                                                                                                                                                                                        | L0's (Claude's) reasoning on SEQ-06: DESIGN §21 phase 1 lists both and no BUILD §8 row names them                                                                                                                                        |
 | D-25 | C2; C11                     | C2 writes the 409/422 retry function (DESIGN §11.4, `design:D103`) its "keys on status" contract case drives; C11's `github` source calls it                                                                                                                                                                                         | Run 2 (Q15): C2's acceptance is the first to need a client that keys on status                                                                                                                                                           |

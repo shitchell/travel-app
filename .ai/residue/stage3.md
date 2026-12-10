@@ -132,6 +132,12 @@ are cited from DESIGN and BUILD.
 - **How it is detected**: late. The release e2e run on the pre-tag sha (stage 6), and the pre-tag
   phone run. Nothing earlier unless a chunk adds a check that the pinned sha's fold sources match
   `main`'s.
+  **Corrected at stage 6's second pre-flight** (PR6-01, SC6-02, SQ6-01; BUILD-v52 §8 "Two repos",
+  stage 6 step 1.1): the release e2e run builds its own CLI from the release sha and can't see a
+  lagging pin; only the phone run could, and only by chance. What closes it instead: the pin also
+  moves to the release sha before every tag (the pre-tag driver unit's first step, through merge
+  step 7's travel-data form), so the tagged app and its data CI fold the same way at every tag.
+  Between tags the lag stays possible, and harmless until a tag.
 - **Therefore**: chunk L1s touching the fold, the constant or the bundle schema treat it as two-repo
   (the label move). Blocks nothing now.
 
