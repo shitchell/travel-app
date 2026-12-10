@@ -175,6 +175,11 @@ test.describe('the runner: open and data (C13 additions)', () => {
  * its fold wrote, e.g. `state/clock.json`), copied out and resolved → every collection's record ids.
  */
 async function resolvedCollections(app: AppServer): Promise<Record<string, string[]>> {
+  return withMainCopy(app, resolveDir);
+}
+
+/** Runs `fn` over a temporary copy of every file on `main` (fixture, PUTs, fold output). */
+async function withMainCopy<T>(app: AppServer, fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'c13-folded-'));
   try {
     for (const path of app.mainPaths) {
@@ -183,10 +188,27 @@ async function resolvedCollections(app: AppServer): Promise<Record<string, strin
       mkdirSync(dirname(join(dir, path)), { recursive: true });
       writeFileSync(join(dir, path), file?.text ?? '');
     }
-    return await resolveDir(dir);
+    return await fn(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** Face A: `trip settings get <key> --json` over `dir` as the demo user. */
+async function settingsGet(dir: string, key: string): Promise<unknown> {
+  const res = await spawnRoot('pnpm', [
+    'exec',
+    'trip',
+    'settings',
+    'get',
+    '--json',
+    '--user',
+    USER,
+    key,
+    dir,
+  ]);
+  expect(res.code, res.stdout + res.stderr).toBe(0);
+  return JSON.parse(res.stdout) as unknown;
 }
 
 async function resolveDir(dir: string): Promise<Record<string, string[]>> {
@@ -365,5 +387,24 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
     await go(`#/c/users/${encodeURIComponent('~demo')}`);
     await expect(page.getByRole('heading', { name: '~demo', exact: true })).toBeVisible();
     await expect(page.getByText('Demo', { exact: true }).first()).toBeVisible();
+  });
+
+  // Runs last in this serial block: it changes the user level the tests above read.
+  test('a raw-JSON user-level change, flushed and folded, is what trip settings get --json reports, layer "user" (C13 acceptance; S4)', async () => {
+    const page = session().page;
+    const key = 'ui.tab_cap';
+    expect(await call('state.settings.resolve', key)).toEqual({ key, value: 4, layer: 'built-in' });
+    await go('#/p/settings');
+    await page.getByRole('textbox', { name: 'Settings JSON' }).fill(`{"${key}": 2}`);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect
+      .poll(() => call('state.settings.resolve', key), { timeout: 5_000 })
+      .toEqual({ key, value: 2, layer: 'user' });
+    await expect
+      .poll(() => call('state.outbox'), { timeout: 30_000 })
+      .toMatchObject([{ op: { field: key, op: 'set', value: 2 }, delivered: true }]);
+    await server().fold();
+    const got = await withMainCopy(server(), (dir) => settingsGet(dir, key));
+    expect(got).toMatchObject({ key, value: 2, layer: 'user' });
   });
 });
