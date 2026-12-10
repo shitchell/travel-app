@@ -90,6 +90,22 @@ context() { jq -r .hookSpecificOutput.additionalContext <<<"$output"; }
     [[ "$(context)" == *"trip: validate --file $REPO/trip.json"* ]]
 }
 
+@test "journey files (tests/e2e/journeys/, tests/e2e/fixtures/journeys/) are not trip-validated" {
+    printf '#!/usr/bin/env bash\necho "trip: $1 $2 $3"\nexit 1\n' >node_modules/.bin/trip
+    chmod +x node_modules/.bin/trip
+    mkdir -p tests/e2e/journeys tests/e2e/fixtures/journeys tests/e2e/other
+    for f in tests/e2e/journeys/j.yaml tests/e2e/fixtures/journeys/j.yaml; do
+        printf 'journey: j\nsteps: []\n' >"$f"
+        hook "$REPO/$f"
+        [ "$status" -eq 0 ]
+        [ -z "$output" ]
+    done
+    # Another YAML file in tests/e2e/ is still validated.
+    printf 'a: 1\n' >tests/e2e/other/j.yaml
+    hook "$REPO/tests/e2e/other/j.yaml"
+    [[ "$(context)" == *"trip: validate --file $REPO/tests/e2e/other/j.yaml"* ]]
+}
+
 @test "a file outside a repo with this tooling is left alone" {
     mkdir -p "$BATS_TEST_TMPDIR/plain"
     printf 'const unused = 1;\n' >"$BATS_TEST_TMPDIR/plain/a.js"

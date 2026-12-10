@@ -5,7 +5,8 @@
 # It acts only on a file inside a git repo with this repo's tooling at its toplevel (a
 # package.json and node_modules/.bin/prettier); anything else is left alone. There it runs
 # prettier --write, then eslint (ts, tsx, js, mjs, cjs) or stylelint (css), and
-# `trip validate --file` on data files (json, yaml) once node_modules/.bin/trip exists.
+# `trip validate --file` on data files (json, yaml) once node_modules/.bin/trip exists, except
+# trip-drive journey files (tests/e2e/journeys/, tests/e2e/fixtures/journeys/).
 # Diagnostics go to Claude through additionalContext; a clean run prints nothing.
 #
 # Content that lints clean is recorded in the lint-clean cache (scripts/gates/lint-cache.sh),
@@ -67,6 +68,8 @@ case $path_in_repo in
 esac
 
 case $path_in_repo in
+    # trip-drive journey files are YAML but not trip data (C12): not validated.
+    tests/e2e/journeys/* | tests/e2e/fixtures/journeys/*) ;;
     *.json | *.yaml | *.yml)
         if [[ -x $bin/trip ]]; then
             out=$("$bin/trip" validate --file "$file" 2>&1) || note 'trip validate' "$out"
