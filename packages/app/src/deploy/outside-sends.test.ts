@@ -29,6 +29,9 @@ const EXAMPLE = readJson('tests/fixtures/deploy/example-config.json');
 const without = (key: string): OutsideSendsEntry[] =>
   LIST.map((entry) => ({ ...entry, hosts: entry.hosts.filter((h) => h !== key) }));
 
+/** The built-in package the example config's plugins entry names, hostless (C16 review SF3). */
+const BUILTIN: PluginDescriptor[] = [{ package: '@trip/core-plugins', meta: {} }];
+
 const PLUGIN: PluginDescriptor = {
   package: '@example/seeder',
   meta: { hosts: ['seed.example.net'] },
@@ -97,7 +100,7 @@ describe('checkOutsideSends', () => {
   });
 
   it('passes the real list for the example-values config', () => {
-    const allowlist = buildAllowlist(parseDeployConfig(EXAMPLE), []);
+    const allowlist = buildAllowlist(parseDeployConfig(EXAMPLE), BUILTIN);
     expect(checkOutsideSends(allowlist, LIST)).toEqual([]);
   });
 
@@ -110,7 +113,7 @@ describe('checkOutsideSends', () => {
   });
 
   it('bite (a config key): fails naming the relay host when no entry names relay.url', () => {
-    const allowlist = buildAllowlist(parseDeployConfig(EXAMPLE), []);
+    const allowlist = buildAllowlist(parseDeployConfig(EXAMPLE), BUILTIN);
     const problems = checkOutsideSends(allowlist, without('relay.url'));
     expect(problems.map((p) => p.origin)).toEqual(['wss://relay.example.org']);
     expect(problems[0]?.key).toBe('relay.url');
@@ -179,13 +182,16 @@ describe('checkOutsideSends', () => {
 describe('assertOutsideSends', () => {
   it('returns quietly when every host is covered', () => {
     expect(() => {
-      assertOutsideSends(buildAllowlist(parseDeployConfig(EXAMPLE), []), LIST);
+      assertOutsideSends(buildAllowlist(parseDeployConfig(EXAMPLE), BUILTIN), LIST);
     }).not.toThrow();
   });
 
   it('throws, naming the host, when one is not covered (what fails the build)', () => {
     expect(() => {
-      assertOutsideSends(buildAllowlist(parseDeployConfig(EXAMPLE), []), without('push.senderUrl'));
+      assertOutsideSends(
+        buildAllowlist(parseDeployConfig(EXAMPLE), BUILTIN),
+        without('push.senderUrl'),
+      );
     }).toThrow(/push\.example\.org/);
   });
 });

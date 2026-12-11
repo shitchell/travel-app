@@ -287,7 +287,9 @@ test.describe('the per-config build (TRIP_CONFIG)', () => {
     });
   }
 
-  test('the production builds carry no bridge marker; the test build does (the two differ by the bridge)', () => {
+  // The test build's other __TRIP_TEST__ branches (face B's sw messages, the /gh source mock) are
+  // listed in packages/app/vite.config.ts (R6-04); this checks the bridge, the one with a marker.
+  test('the production builds carry no bridge marker; the test build does', () => {
     const marker = bridgeMarker();
     const grep = (dir: string): string[] => {
       const found: string[] = [];

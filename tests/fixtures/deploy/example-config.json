@@ -9,7 +9,7 @@
     "openMeteo": "https://climate-api.open-meteo.com"
   },
   "tiles": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-  "extraHosts": [],
-  "plugins": [],
+  "extraHosts": ["maps.example.org"],
+  "plugins": [{ "package": "@trip/core-plugins", "hosts": ["seed.example.org"] }],
   "app": { "name": "Trip", "shortName": "Trip", "themeColor": "#0aa5b8", "icons": "default", "baseUrl": "./" }
 }

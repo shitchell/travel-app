@@ -69,13 +69,15 @@ describe('buildAllowlist', () => {
     expect(byOrigin(list)).toEqual(byOrigin(EMPTY_ALLOWLIST));
   });
 
-  it('adds the relay and push sender origins for the example-values config', () => {
+  it('adds the relay, push sender, extraHosts and plugin origins for the example-values config', () => {
     const list = buildAllowlist(parseDeployConfig(EXAMPLE), BUILTINS);
     expect(byOrigin(list)).toEqual(
       byOrigin([
         ...EMPTY_ALLOWLIST,
         { origin: 'wss://relay.example.org', key: 'relay.url' },
         { origin: 'https://push.example.org', key: 'push.senderUrl' },
+        { origin: 'https://maps.example.org', key: 'extraHosts' },
+        { origin: 'https://seed.example.org', key: 'plugins' },
       ]),
     );
   });
@@ -221,8 +223,8 @@ describe('buildCsp', () => {
     expect(directives(csp)).toEqual([
       ...FIXED_HEAD,
       "connect-src 'self' https://api.github.com https://climate-api.open-meteo.com " +
-        'https://nominatim.openstreetmap.org https://photon.komoot.io https://push.example.org ' +
-        `${TILES} wss://relay.example.org`,
+        'https://maps.example.org https://nominatim.openstreetmap.org https://photon.komoot.io ' +
+        `https://push.example.org https://seed.example.org ${TILES} wss://relay.example.org`,
     ]);
   });
 

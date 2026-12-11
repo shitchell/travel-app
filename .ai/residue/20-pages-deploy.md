@@ -80,3 +80,27 @@ one wrong says so in its result rather than silently diverging.
 ## Residue and decision candidates found during the chunk
 
 (Appended by L0 from workers' results.)
+
+- **R6-04 record · what the test build differs by.** The test build (`--mode test`, `dist-test/`)
+  and production share the per-config build path; they differ only in the `__TRIP_TEST__`
+  branches: `src/main.ts` installs the page's test bridge (face B); `src/sw.ts` answers face B's
+  service-worker messages (start info, world clock); `src/pairing.ts` sets the GitHub source's
+  `apiBase` to the same-origin `/gh` mock, and `src/source-github.ts` honours `apiBase` only in the
+  test build. The comments in `vite.config.ts`, `deploy-runtime.spec.ts` and the
+  `deploy-build.spec.ts` bridge test (renamed) now say so (C16 review SF1).
+- **C16-R7 fixture extends DESIGN §10.1's example.** `tests/fixtures/deploy/example-config.json`
+  adds one `extraHosts` entry (`maps.example.org`) and one `plugins` entry (the built-in
+  `@trip/core-plugins` with `hosts: ["seed.example.org"]`) to §10.1's example, so the example
+  golden has every host source present (R4-30; C16 review SF2). The example CSP golden gained
+  both origins; the manifest golden is unchanged.
+- **Out of scope · loading external plugin packages' meta.** v0.1 builds in only its own plugins:
+  the build fails when `config.plugins[].package` names a package that isn't a built-in
+  descriptor, rather than accepting it and never reading its `meta.hosts` (C16 review SF3).
+  Reading an external package's descriptor at build time waits for the first external plugin.
+- **Host restriction in both layers (C16 review SEC-1).** Every URL-valued config key's host is
+  `[A-Za-z0-9.-]` with an optional port in the schema, and `toOrigin` refuses any other host or
+  scheme (http(s)/ws(s) only) from every source, plugin `meta.hosts` included, so a value that
+  bypasses the schema still can't put a wildcard or a CSP metacharacter in the policy.
+- **Genericness exact-URL entries (C16 review SEC-2).** An `identifiers.txt` entry holding `://`
+  allows that exact URL only; the scan's seven non-network URLs are listed that way, and the
+  whole-host entries for them are gone.

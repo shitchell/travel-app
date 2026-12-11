@@ -82,8 +82,12 @@ function icons(): Plugin {
 }
 
 /**
- * `--mode test` is the test build (BUILD-v2 5.2): `__TRIP_TEST__` turns the test bridge on, and the
- * output goes to `dist-test/`. Every other mode defines it false, so production drops the bridge.
+ * `--mode test` is the test build (BUILD-v2 5.2); its output goes to `dist-test/`. Every other mode
+ * defines `__TRIP_TEST__` false. The test build differs from production in exactly these
+ * `__TRIP_TEST__` branches (residue R6-04 record): the page's test bridge (`main.ts`), face B's
+ * service-worker messages, start info and world clock (`sw.ts`), and the GitHub source pointed at
+ * the same-origin `/gh` mock (`pairing.ts` sets `apiBase`; `source-github.ts` honours it only
+ * here).
  *
  * The service worker is the app's own `src/sw.ts`, built by vite-plugin-pwa's `injectManifest`
  * (residue C11-04) with the same `define`, and registered by the generated `registerSW.js` (a

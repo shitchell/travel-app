@@ -18,7 +18,9 @@
  * The empty-config boot test runs on the shared `dist-test/`, which the web server's
  * `build:test` makes with `TRIP_CONFIG` unset: the empty config, through the same per-config
  * build path as production (C16-R1; deploy-build.spec.ts shows its `config.json` and CSP are the
- * empty config's, and that it differs from the production build only by the bridge, R6-04).
+ * empty config's). It differs from the production build only in its `__TRIP_TEST__` branches
+ * (R6-04): the page bridge, face B's service-worker messages, and the GitHub source pointed at the
+ * same-origin `/gh` mock (listed in packages/app/vite.config.ts).
  *
  * No test here calls `__trip.source.set` or `injectToken`: the pairing screen does the pairing.
  * Time: one extra build (the example config, `build:test` of the app only), two served apps.
