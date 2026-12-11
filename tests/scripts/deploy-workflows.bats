@@ -42,9 +42,12 @@ steps() {
 }
 
 # step_index <file> <ERE>: the 0-based index of the first step matching <ERE>, or -1.
+# Regexes reach awk through ENVIRON, never -v: gawk (CI's awk) processes escape sequences in -v
+# values, turning `\^` into an anchor, while mawk (a local awk) keeps them, so -v made these
+# tests pass locally and fail on CI (C16's red main).
 step_index() {
-    steps "$1" | awk -v re="$2" '
-        BEGIN { n = 0 }
+    steps "$1" | RE="$2" awk '
+        BEGIN { n = 0; re = ENVIRON["RE"] }
         /^---STEP---$/ { if (hit) { print n; found = 1; exit } n++; next }
         $0 ~ re { hit = 1 }
         END { if (!found) print -1 }
@@ -108,7 +111,8 @@ check_deps_first() {
     if [ "$deps" -lt "$app" ]; then return 0; fi
     # Same step: the deps build must come first in its text.
     [ "$deps" -eq "$app" ]
-    step_text "$f" "$app" | awk -v d="$DEPS_BUILD_RE" -v a="$APP_BUILD_RE" '
+    step_text "$f" "$app" | D="$DEPS_BUILD_RE" A="$APP_BUILD_RE" awk '
+        BEGIN { d = ENVIRON["D"]; a = ENVIRON["A"] }
         $0 ~ d && !seen_d { seen_d = NR } $0 ~ a && !seen_a { seen_a = NR }
         END { exit !(seen_d && seen_a && seen_d < seen_a) }'
 }
