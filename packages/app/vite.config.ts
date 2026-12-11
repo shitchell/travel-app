@@ -2,9 +2,9 @@ import { deflateSync } from 'node:zlib';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { deployPlugin, envPath, prepareDeployBuild } from './src/deploy/build.js';
+import { ICON_SIZES } from './src/deploy/manifest.js';
 
-/** The generic icon sizes the manifest names (residue C11-12). */
-const ICON_SIZES = [192, 512] as const;
 const BACKGROUND: readonly [number, number, number] = [31, 78, 121];
 const FOREGROUND: readonly [number, number, number] = [245, 247, 250];
 const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -87,11 +87,22 @@ function icons(): Plugin {
  *
  * The service worker is the app's own `src/sw.ts`, built by vite-plugin-pwa's `injectManifest`
  * (residue C11-04) with the same `define`, and registered by the generated `registerSW.js` (a
- * script with a `src`, never an inline one, so the strict CSP holds). The manifest is the generic
- * one of residue C11-12; C16 replaces it with the config-generated one.
+ * script with a `src`, never an inline one, so the strict CSP holds).
+ *
+ * Both modes are the per-config build (C16-R1, residue R6-04): `TRIP_CONFIG` is the path of the
+ * assembled `config.json` (unset or empty: the empty config), `TRIP_OUTSIDE_SENDS` another
+ * outside-sends list (a test seam). Relative paths resolve against the directory pnpm was run
+ * from. The config is validated, and the list checked against its allowlist, here, before vite
+ * bundles anything; `deployPlugin` writes the CSP, the boot script, the manifest (from the config,
+ * so vite-plugin-pwa's own is off), `config.json` and `version.json`.
  */
 export default defineConfig(({ mode }) => {
   const test = mode === 'test';
+  const base = process.env['INIT_CWD'] ?? process.cwd();
+  const deploy = prepareDeployBuild({
+    configFile: envPath(process.env['TRIP_CONFIG'], base),
+    listFile: envPath(process.env['TRIP_OUTSIDE_SENDS'], base),
+  });
   return {
     base: './',
     define: { __TRIP_TEST__: JSON.stringify(test) },
@@ -101,6 +112,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       icons(),
+      deployPlugin(deploy, process.cwd()),
       VitePWA({
         strategies: 'injectManifest',
         srcDir: 'src',
@@ -108,23 +120,11 @@ export default defineConfig(({ mode }) => {
         injectRegister: 'script',
         injectManifest: {
           rollupFormat: 'iife',
-          globPatterns: ['**/*.{js,css,html}'],
+          // The manifest (vite-plugin-pwa's own, now off, added it itself) and the deployment's
+          // config.json are precached with the shell, so an offline start reads them too.
+          globPatterns: ['**/*.{js,css,html,webmanifest}', 'config.json'],
         },
-        manifest: {
-          name: 'Trip',
-          short_name: 'Trip',
-          start_url: './',
-          scope: './',
-          display: 'standalone',
-          background_color: '#1f4e79',
-          theme_color: '#1f4e79',
-          icons: ICON_SIZES.map((size) => ({
-            src: iconPath(size),
-            sizes: `${String(size)}x${String(size)}`,
-            type: 'image/png',
-            purpose: 'any',
-          })),
-        },
+        manifest: false,
       }),
     ],
   };

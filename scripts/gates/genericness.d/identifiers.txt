@@ -46,3 +46,9 @@ fcm.googleapis.com
 
 # Google Calendar on the web, where the owner subscribes to a feed by URL (stage 2 phone check)
 calendar.google.com
+
+# Non-network URLs the empty-config scan excepts, by exact URL (scripts/gates/csp-goldens.mjs, C16):
+# XML namespace URIs, Ajv's $data meta-schema id, Workbox's console-warning link
+www.w3.org
+raw.githubusercontent.com
+bit.ly

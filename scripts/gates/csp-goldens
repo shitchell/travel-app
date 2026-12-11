@@ -8,12 +8,24 @@
 # Cap: blocks on any finding.
 # Threshold: zero findings (no numeric threshold).
 #
-# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
-# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
-# flipped on early turns ci-checks red instead of passing.
+# ci-checks runs this only while its flag in .ai/gates-active.json is on (C16 flipped it on).
+#
+# Usage:
+#   csp-goldens                          builds the empty and the example config (production, into
+#                                        a scratch directory), runs --check on each, then --scan
+#                                        on the empty build
+#   csp-goldens --check <empty|example> <dist>
+#                                        <dist>/index.html's one CSP <meta>, its sha256 source
+#                                        written as 'sha256-<boot-script>' and split at "; ", equals
+#                                        packages/app/goldens/deploy/<name>.csp.txt;
+#                                        <dist>/manifest.webmanifest equals <name>.manifest.json (as
+#                                        JSON); and index.html has exactly one inline script whose
+#                                        sha256 is the one hash the CSP names
+#   csp-goldens --scan <dist>            every http(s)/ws(s) URL host in any file under <dist> is a
+#                                        host of the empty config's allowlist, else a finding naming
+#                                        the file (relative to <dist>) and the host; the known
+#                                        non-network URLs are listed in csp-goldens.mjs
+# Exit: 0 clean; 1 a finding, a build error or a missing file; 2 bad usage.
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
-
-echo "csp-goldens: not built yet: C16 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
-exit 1
+exec node "$(dirname "${BASH_SOURCE[0]}")/csp-goldens.mjs" "$@"

@@ -3,7 +3,8 @@
 # flag in .ai/gates-active.json is on. Each must fail closed, naming its trigger chunk, when its
 # subject doesn't exist yet, so a flag flipped on early turns ci-checks red instead of passing.
 # ajv-build is real now (C1): tests/scripts/ajv-build.bats; a11y too (C12): tests/scripts/a11y-gate.bats;
-# visual too (C13): tests/scripts/visual-gate.bats.
+# visual too (C13): tests/scripts/visual-gate.bats; csp-goldens and outside-sends too (C16):
+# tests/scripts/csp-goldens.bats, tests/scripts/outside-sends.bats.
 
 bats_require_minimum_version 1.5.0
 
@@ -26,25 +27,6 @@ install_gate() {
     [ -f "$ROOT/scripts/gates/$1" ]
     [ -x "$ROOT/scripts/gates/$1" ]
     cp "$ROOT/scripts/gates/$1" scripts/gates/
-}
-
-# placeholder_fails_closed <name> <trigger>: exit 1, the stderr message names the trigger.
-placeholder_fails_closed() {
-    install_gate "$1"
-    grep -qF 'ci-checks runs this only while its flag in .ai/gates-active.json is on' "scripts/gates/$1"
-    run --separate-stderr "scripts/gates/$1"
-    echo "stdout: $output"
-    echo "stderr: $stderr"
-    [ "$status" -eq 1 ]
-    [[ $stderr == *"$1: not built yet: "*"$2"*" builds its subject and fills in this script (BUILD §6 deferred table)"* ]]
-}
-
-@test "csp-goldens: exists, is executable, fails closed naming C16" {
-    placeholder_fails_closed csp-goldens C16
-}
-
-@test "outside-sends: exists, is executable, fails closed naming C16" {
-    placeholder_fails_closed outside-sends C16
 }
 
 @test "a11y and visual define their thresholds as readonly variables" {
