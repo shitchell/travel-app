@@ -148,7 +148,9 @@ describe('checkOutsideSends', () => {
     const config = parseDeployConfig({
       plugins: [{ package: '@example/seeder', hosts: ['extra.example.net'] }],
     });
-    const problems = checkOutsideSends(buildAllowlist(config, []), without('plugins'));
+    // The package must be a known descriptor (C16 review SF3); this one declares no hosts.
+    const plugins = [{ package: '@example/seeder', meta: {} }];
+    const problems = checkOutsideSends(buildAllowlist(config, plugins), without('plugins'));
     expect(problems.map((p) => p.origin)).toEqual(['https://extra.example.net']);
   });
 

@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { DeployConfig } from './config.js';
+import { DeployConfigError } from './config.js';
 
 /** A plugin package's static descriptor, as the build reads it (DESIGN §10.1). */
 export interface PluginDescriptor {
@@ -21,23 +22,63 @@ export interface AllowlistEntry {
 /** The `github` source adapter's host, allowed under any config (C16-R3). */
 export const GITHUB_API_ORIGIN = 'https://api.github.com';
 
-/** A host or URL's origin: a given scheme and port are kept, a path dropped, bare hosts https. */
-export function toOrigin(hostOrUrl: string): string {
-  const url = new URL(hostOrUrl.includes('://') ? hostOrUrl : 'https://' + hostOrUrl);
-  return `${url.protocol}//${url.host}`;
+/**
+ * A host or URL the allowlist takes: an optional http(s)/ws(s) scheme, a host of
+ * `[A-Za-z0-9.-]` only, an optional port, an optional path. So no wildcard and no CSP
+ * metacharacter (`;`, `,`, a quote, a space) reaches the policy (C16 review SEC-1).
+ */
+const HOST_OR_URL = /^(?:(?:https?|wss?):\/\/)?[A-Za-z0-9.-]*[A-Za-z0-9](?::\d+)?(?:\/\S*)?$/;
+/** An origin as the CSP writes it. */
+const ORIGIN = /^(?:https?|wss?):\/\/[a-z0-9.-]+(?::\d+)?$/;
+
+/**
+ * A host or URL's origin: a given scheme and port are kept, a path dropped, bare hosts https.
+ * Throws a `DeployConfigError` naming the value (and `key`, where given) when the host isn't
+ * `[A-Za-z0-9.-]` plus an optional port, so a wildcard or a CSP metacharacter fails the build.
+ */
+export function toOrigin(hostOrUrl: string, key?: string): string {
+  const refuse = (): never => {
+    throw new DeployConfigError(
+      `${key ?? 'allowlist'}: ${JSON.stringify(hostOrUrl)} is not a host or http(s)/ws(s) URL ` +
+        'whose host is [A-Za-z0-9.-] (with an optional :port)',
+    );
+  };
+  if (!HOST_OR_URL.test(hostOrUrl)) return refuse();
+  let url: URL;
+  try {
+    url = new URL(hostOrUrl.includes('://') ? hostOrUrl : 'https://' + hostOrUrl);
+  } catch {
+    return refuse();
+  }
+  const origin = `${url.protocol}//${url.host}`;
+  return ORIGIN.test(origin) ? origin : refuse();
 }
 
-/** The allowlist for a config and the plugins built in, sorted and de-duplicated. */
+/**
+ * The allowlist for a config and the plugins built in, sorted and de-duplicated. Throws a
+ * `DeployConfigError` for a host `toOrigin` refuses, from any source, and for a
+ * `config.plugins[].package` that isn't one of `plugins` (v0.1 builds in only its own plugins and
+ * doesn't load an external package's `meta`; C16 review SF3).
+ */
 export function buildAllowlist(
   config: DeployConfig,
   plugins: readonly PluginDescriptor[],
 ): AllowlistEntry[] {
+  const known = new Set(plugins.map((p) => p.package));
+  for (const plugin of config.plugins ?? []) {
+    if (!known.has(plugin.package)) {
+      throw new DeployConfigError(
+        `plugins: ${JSON.stringify(plugin.package)} is not a built-in plugin package ` +
+          `(known: ${[...known].join(', ') || 'none'}); loading an external package is out of scope`,
+      );
+    }
+  }
   const raw: AllowlistEntry[] = [
     { origin: "'self'", key: 'self' },
     { origin: GITHUB_API_ORIGIN, key: 'source' },
   ];
   const add = (value: string | undefined, key: string): void => {
-    if (value !== undefined) raw.push({ origin: toOrigin(value), key });
+    if (value !== undefined) raw.push({ origin: toOrigin(value, key), key });
   };
   add(config.seeders.photon, 'seeders.photon');
   add(config.seeders.nominatim, 'seeders.nominatim');

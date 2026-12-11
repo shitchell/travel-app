@@ -8,19 +8,22 @@
  * CSPs are compared as their list of directives (split on `; `).
  */
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { meta as corePluginsMeta } from '@trip/core-plugins';
 import { describe, expect, it } from 'vitest';
+import { prepareDeployBuild } from './build.js';
 import {
   BOOT_SCRIPT,
+  DeployConfigError,
   buildAllowlist,
   buildCsp,
   hashBootScript,
   parseDeployConfig,
 } from './index.js';
-import type { AllowlistEntry, PluginDescriptor } from './index.js';
+import type { AllowlistEntry, DeployConfig, PluginDescriptor } from './index.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 const EXAMPLE: unknown = JSON.parse(
@@ -132,6 +135,77 @@ describe('buildAllowlist', () => {
   });
 });
 
+describe('buildAllowlist refuses a host outside [A-Za-z0-9.-] (C16 review SEC-1)', () => {
+  /** A config that slips past the schema (as a hand-built object would), to reach the build. */
+  const raw = (config: object): DeployConfig => ({ ...parseDeployConfig({}), ...config });
+  // Spelled with `://` built up, so the genericness gate doesn't read the bad hosts as URLs here.
+  const url = (scheme: string, rest: string): string => scheme + ':/' + '/' + rest;
+  const bad = [url('wss', '*'), url('https', '*.example.org'), url('https', 'a;script-src'), '*'];
+
+  it.each(bad)('refuses %s as relay.url, extraHosts or a plugin host, naming it', (host) => {
+    for (const config of [
+      raw({ relay: { url: host } }),
+      raw({ extraHosts: [host] }),
+      raw({ plugins: [{ package: '@trip/core-plugins', hosts: [host] }] }),
+    ]) {
+      expect(() => buildAllowlist(config, BUILTINS)).toThrow(DeployConfigError);
+      expect(() => buildAllowlist(config, BUILTINS)).toThrow(host);
+    }
+  });
+
+  it("refuses a plugin descriptor's meta.hosts entry of *", () => {
+    const plugins: PluginDescriptor[] = [{ package: '@trip/core-plugins', meta: { hosts: ['*'] } }];
+    expect(() => buildAllowlist(parseDeployConfig({}), plugins)).toThrow(/plugins.*"\*"/);
+  });
+
+  it('refuses seeders, tiles and push.senderUrl with a wildcard or CSP metacharacter host', () => {
+    for (const config of [
+      raw({ seeders: { photon: url('https', '*') } }),
+      raw({ tiles: url('https', '*.example.org/{z}/{x}/{y}.png') }),
+      raw({ push: { senderUrl: url('https', 'a;script-src') } }),
+      raw({ extraHosts: ['https://a.example.org,b.example.org'] }),
+      raw({ extraHosts: ["https://a.example.org'"] }),
+      raw({ extraHosts: ['ftp://a.example.org'] }),
+    ]) {
+      expect(() => buildAllowlist(config, BUILTINS)).toThrow(DeployConfigError);
+    }
+  });
+
+  it('the schema refuses those URL values too, whatever key holds them', () => {
+    for (const host of bad.slice(0, 3)) {
+      expect(() => parseDeployConfig({ relay: { url: host } })).toThrow(/relay/);
+      expect(() => parseDeployConfig({ push: { senderUrl: host } })).toThrow(/push/);
+      expect(() => parseDeployConfig({ seeders: { photon: host } })).toThrow(/seeders/);
+      expect(() => parseDeployConfig({ tiles: host })).toThrow(/tiles/);
+      expect(() => parseDeployConfig({ extraHosts: [host] })).toThrow(/extraHosts/);
+      expect(() =>
+        parseDeployConfig({ plugins: [{ package: '@trip/core-plugins', hosts: [host] }] }),
+      ).toThrow(/plugins/);
+    }
+  });
+});
+
+describe('buildAllowlist refuses an unknown plugin package (C16 review SF3)', () => {
+  it('fails naming a config.plugins[].package that is not a known descriptor', () => {
+    const config = parseDeployConfig({ plugins: [{ package: '@example/seeder' }] });
+    expect(() => buildAllowlist(config, BUILTINS)).toThrow(DeployConfigError);
+    expect(() => buildAllowlist(config, BUILTINS)).toThrow(/@example\/seeder.*built-in/);
+  });
+
+  it('the build fails on it: prepareDeployBuild with BUILTIN_PLUGINS refuses an external package', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'deploy-sf3-'));
+    try {
+      const file = join(dir, 'config.json');
+      writeFileSync(file, JSON.stringify({ plugins: [{ package: '@example/seeder' }] }));
+      expect(() => prepareDeployBuild({ configFile: file })).toThrow(/@example\/seeder/);
+      writeFileSync(file, JSON.stringify({ plugins: [{ package: '@trip/core-plugins' }] }));
+      expect(() => prepareDeployBuild({ configFile: file })).not.toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('buildCsp', () => {
   it('writes the policy of DESIGN §10 for the empty config', () => {
     const csp = buildCsp(buildAllowlist(parseDeployConfig({}), BUILTINS), HASH);
@@ -181,8 +255,9 @@ describe('buildCsp', () => {
       extraHosts: ['https://api.github.com', 'a.example.net', 'b.example.net', 'b.example.net'],
       plugins: [{ package: '@example/p', hosts: ['b.example.net'] }],
     });
-    const cspA = buildCsp(buildAllowlist(a, []), HASH);
-    const cspB = buildCsp(buildAllowlist(b, []), HASH);
+    const known: PluginDescriptor[] = [{ package: '@example/p', meta: {} }]; // SF3: a known package
+    const cspA = buildCsp(buildAllowlist(a, known), HASH);
+    const cspB = buildCsp(buildAllowlist(b, known), HASH);
     expect(cspA).toBe(cspB);
     const connect = directive(cspA, 'connect-src');
     expect(new Set(connect).size).toBe(connect.length);

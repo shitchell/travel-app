@@ -10,7 +10,10 @@
       "description": "The operator's MQTT relay (DESIGN §12.1).",
       "type": "object",
       "properties": {
-        "url": { "type": "string", "pattern": "^(wss?|https?)://[^\\s/]+(/\\S*)?$" },
+        "url": {
+          "type": "string",
+          "pattern": "^(wss?|https?)://[A-Za-z0-9.-]+(:[0-9]+)?(/\\S*)?$"
+        },
         "topicRoot": { "type": "string", "minLength": 1 }
       },
       "required": ["url"],
@@ -20,7 +23,7 @@
       "description": "The operator's push sender (DESIGN §14.1).",
       "type": "object",
       "properties": {
-        "senderUrl": { "type": "string", "pattern": "^https?://[^\\s/]+(/\\S*)?$" },
+        "senderUrl": { "type": "string", "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/\\S*)?$" },
         "vapidPublicKey": { "type": "string", "pattern": "^[A-Za-z0-9_=-]+$" }
       },
       "additionalProperties": false
@@ -90,7 +93,7 @@
   },
   "additionalProperties": false,
   "$defs": {
-    "httpUrl": { "type": "string", "pattern": "^https?://[^\\s/]+(/\\S*)?$" },
+    "httpUrl": { "type": "string", "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/\\S*)?$" },
     "host": {
       "description": "A bare host (an https origin) or a URL whose origin is taken.",
       "type": "string",
