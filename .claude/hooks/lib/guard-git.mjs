@@ -37,6 +37,21 @@ const REPO_LABELS = new Set(['repo:travel-app', 'repo:travel-data', 'repo:both']
 const LABEL_SET =
   /^(tier:[0-3]|milestone:v0\.(0|[1-9][0-9]*)|stage:[0-9]|repo:(travel-app|travel-data|both))$/;
 const SPIKE = /^spike\/\d+-[a-z0-9][a-z0-9-]*$/;
+// The deployment's repository variables an interactive main session may set (DEPLOY "Who sets
+// them"; #22): the phase-1 config names. Names that reach the CSP (RELAY_URL, EXTRA_HOSTS,
+// PUSH_SENDER_URL, ...) and the whole-config TRAVEL_APP_CONFIG stay the owner's.
+const DEPLOY_VARIABLES = new Set(['SOURCE_REPO', 'APP_NAME', 'APP_SHORT_NAME', 'APP_THEME_COLOR']);
+// The one repo those variables and the Pages switch belong to (its deploy reads them).
+const DEPLOY_REPO = /^[A-Za-z0-9-]+\/travel-app$/;
+// The one mutating gh api form allowed (interactive main session only): turning on Pages with
+// GitHub Actions as its source.
+const isPagesEnable = (t) =>
+  t.length === 6 &&
+  t[1] === '-X' &&
+  t[2] === 'POST' &&
+  /^repos\/[A-Za-z0-9-]+\/travel-app\/pages$/.test(t[3]) &&
+  t[4] === '-f' &&
+  t[5] === 'build_type=workflow';
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'source', '.']);
 // Env vars that change which repo, config, identity or hooks git uses, or make it run another
 // program; any other assignment may sit beside a git fetch (GIT_TERMINAL_PROMPT=0 git fetch …).
@@ -735,12 +750,14 @@ function checkGh(cmd, who) {
       'gh pr (beyond gh pr view / gh pr list) is denied for everyone: there are no PRs (BUILD 4.1), and a PR could change main server-side, skipping the protected-range check',
     );
   }
-  if (group === 'api') {
+  // No global flag before `api` (ghArgs drops -R/--hostname, which would retarget the POST; #22 S2).
+  const pagesEnable = group === 'api' && cmd.words.length - 1 === t.length && isPagesEnable(t);
+  if (group === 'api' && !pagesEnable) {
     throw new Deny(
-      'a mutating gh api call (-X other than GET, -f/-F/--field/--raw-field, or --input) is denied for everyone: it could change main server-side; only a GET gh api <endpoint> (query parameters in the endpoint) is allowed',
+      'a mutating gh api call (-X other than GET, -f/-F/--field/--raw-field, or --input) is denied for everyone: it could change main server-side; only a GET gh api <endpoint> (query parameters in the endpoint) is allowed, and, in an interactive main session, gh api -X POST repos/<owner>/travel-app/pages -f build_type=workflow',
     );
   }
-  const what = `gh ${group} ${action ?? ''}`.trim();
+  const what = pagesEnable ? 'gh api (Pages enable)' : `gh ${group} ${action ?? ''}`.trim();
   if (cmd.nested)
     throw new Deny(
       `unparseable shape: a mutating ${what} inside sh -c, eval or a command substitution; run it as a plain command`,
@@ -767,8 +784,56 @@ function checkGh(cmd, who) {
         `${what} is main session only (the hook input has an agent_id, so this is a subagent); leave it to the main session and say so in your report`,
       );
   };
+  const interactiveOnly = () => {
+    mainOnly();
+    if (process.env.TRIP_DRIVER)
+      throw new Deny(
+        `${what} is interactive only (TRIP_DRIVER is set): the deployment's settings change only with the owner present`,
+      );
+  };
   const rest = t.slice(2);
-  switch (`${group} ${action}`) {
+  switch (pagesEnable ? 'api pages' : `${group} ${action}`) {
+    case 'api pages':
+      interactiveOnly();
+      return;
+    case 'variable set': {
+      interactiveOnly();
+      const o = options(rest, { valued: ['-b', '--body', '-R', '--repo'] });
+      // -R may also come before the subcommand (gh -R o/r variable set …), where ghArgs drops it.
+      const all = cmd.words.slice(1).map((w) => w.text);
+      const lead = options(all.slice(0, all.length - t.length), {
+        valued: ['-R', '--repo', '--hostname'],
+      });
+      if (lead.has('--hostname') || lead.bad.length) {
+        throw new Deny(
+          'gh variable set: no --hostname or other global flags; name only -R <owner>/travel-app',
+        );
+      }
+      const repos = [
+        ...(lead.opts['-R'] ?? []),
+        ...(lead.opts['--repo'] ?? []),
+        ...(o.opts['-R'] ?? []),
+        ...(o.opts['--repo'] ?? []),
+      ];
+      const bodies = [...(o.opts['-b'] ?? []), ...(o.opts['--body'] ?? [])];
+      const form = `gh variable set <${[...DEPLOY_VARIABLES].join('|')}> -b <value> -R <owner>/travel-app`;
+      if (o.bad.length || o.operands.length !== 1 || bodies.length !== 1) {
+        throw new Deny(
+          `gh variable set is allowed only as ${form} (no stdin, file, org, env or visibility forms)`,
+        );
+      }
+      if (!DEPLOY_VARIABLES.has(o.operands[0])) {
+        throw new Deny(
+          `gh variable set may set only the deployment's phase-1 config names (${[...DEPLOY_VARIABLES].join(', ')}); ${o.operands[0]} stays the owner's`,
+        );
+      }
+      if (repos.length !== 1 || !DEPLOY_REPO.test(repos[0])) {
+        throw new Deny(
+          `gh variable set must name the app repo with -R <owner>/travel-app; ${form}`,
+        );
+      }
+      return;
+    }
     case 'issue create':
     case 'issue comment':
       return;
@@ -835,7 +900,7 @@ function checkGh(cmd, who) {
       return checkGist(action, rest, cmd.cwd);
     default:
       throw new Deny(
-        `${what} isn't on the allowlist of mutating gh subcommands (gh issue create/comment for anyone; gh issue edit/close/reopen, label create, workflow run, run rerun <id> --failed, gist create/edit for the main session)`,
+        `${what} isn't on the allowlist of mutating gh subcommands (gh issue create/comment for anyone; gh issue edit/close/reopen, label create, workflow run, run rerun <id> --failed, gist create/edit for the main session; gh variable set of a deploy variable and the Pages enable for an interactive main session)`,
       );
   }
 }

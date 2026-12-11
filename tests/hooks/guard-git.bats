@@ -1050,3 +1050,100 @@ END"; do
     sub_run 'git -c color.ui=never log -1'
     allowed
 }
+
+# ---------------------------------------------------------------- the deployment's settings (#22)
+
+@test "read-only for anyone: gh variable list and get" {
+    main_run 'gh variable list -R o/travel-app'
+    allowed
+    sub_run 'gh variable get APP_NAME -R o/travel-app'
+    allowed
+}
+
+@test "interactive main only: gh variable set of each phase-1 deploy variable" {
+    local n
+    for n in SOURCE_REPO APP_NAME APP_SHORT_NAME APP_THEME_COLOR; do
+        main_run "gh variable set $n -R o/travel-app -b value"
+        allowed || { echo "for $n"; return 1; }
+    done
+    main_run "gh variable set APP_THEME_COLOR --body '#0aa5b8' --repo o/travel-app"
+    allowed
+    main_run 'gh -R o/travel-app variable set APP_NAME -b Trip'
+    allowed
+    sub_run 'gh variable set APP_NAME -R o/travel-app -b Trip'
+    denied git "main session only"
+    export TRIP_DRIVER=1
+    main_run 'gh variable set APP_NAME -R o/travel-app -b Trip'
+    denied git "TRIP_DRIVER"
+}
+
+@test "deploy variables: other names, shapes and repos are denied" {
+    local c
+    for c in 'gh variable set RELAY_URL -R o/travel-app -b wss://relay.example.com' \
+        'gh variable set EXTRA_HOSTS -R o/travel-app -b h.example' \
+        'gh variable set TRAVEL_APP_CONFIG -R o/travel-app -b {}' \
+        'gh variable set PUSH_SENDER_URL -R o/travel-app -b https://push.example.com' \
+        'gh variable set VAPID_PUBLIC_KEY -R o/travel-app -b k' \
+        'gh variable set RELAY_TOPIC_ROOT -R o/travel-app -b t'; do
+        main_run "$c"
+        denied git "phase-1" || { echo "for: $c"; return 1; }
+    done
+    for c in 'gh variable set APP_NAME -R o/travel-app' \
+        'gh variable set APP_NAME -R o/travel-app -f vars.env' \
+        'gh variable set APP_NAME -R o/travel-app --env-file vars.env' \
+        'gh variable set APP_NAME -b x --org o' \
+        'gh variable set APP_NAME -R o/travel-app -b x --env prod' \
+        'gh variable set APP_NAME -R o/travel-app -b x -b y' \
+        'gh variable set APP_NAME SOURCE_REPO -R o/travel-app -b x' \
+        'gh variable set APP_NAME -R o/travel-app -b x --visibility all' \
+        'gh --hostname h.example variable set APP_NAME -b x -R o/travel-app' \
+        'gh variable set APP_NAME -b=x -R o/travel-app' \
+        'gh variable set APP_NAME -bx -R o/travel-app' \
+        'gh variable set APP_NAME -b x -Ro/travel-app'; do
+        main_run "$c"
+        denied git "gh variable set" || { echo "for: $c"; return 1; }
+    done
+    for c in 'gh variable set APP_NAME -b x' 'gh variable set APP_NAME -R o/travel-data -b x' \
+        'gh -R o/travel-data variable set APP_NAME -R o/travel-app -b x'; do
+        main_run "$c"
+        denied git "travel-app" || { echo "for: $c"; return 1; }
+    done
+    main_run 'gh variable delete APP_NAME -R o/travel-app'
+    denied git "allowlist"
+}
+
+@test "interactive main only: gh api -X POST repos/<owner>/travel-app/pages -f build_type=workflow" {
+    main_run 'gh api -X POST repos/o/travel-app/pages -f build_type=workflow'
+    allowed
+    sub_run 'gh api -X POST repos/o/travel-app/pages -f build_type=workflow'
+    denied git "main session only"
+    export TRIP_DRIVER=1
+    main_run 'gh api -X POST repos/o/travel-app/pages -f build_type=workflow'
+    denied git "TRIP_DRIVER"
+}
+
+@test "Pages enable: any other mutating gh api form stays denied" {
+    local c
+    for c in 'gh api -X POST repos/o/travel-data/pages -f build_type=workflow' \
+        'gh api -X PUT repos/o/travel-app/pages -f build_type=workflow' \
+        'gh api -X DELETE repos/o/travel-app/pages' \
+        'gh api -X POST repos/o/travel-app/pages -f build_type=legacy' \
+        'gh api -X POST repos/o/travel-app/pages -f build_type=workflow -f source=x' \
+        'gh api -X POST repos/o/travel-app/pages/builds' \
+        'gh api --method POST repos/o/travel-app/pages -f build_type=workflow' \
+        'gh --hostname h.example api -X POST repos/o/travel-app/pages -f build_type=workflow' \
+        'gh -R o/travel-data api -X POST repos/o/travel-app/pages -f build_type=workflow'; do
+        main_run "$c"
+        denied git "gh api" || { echo "for: $c"; return 1; }
+    done
+}
+
+@test "text scan: a mutating command in \$(...) after a read-only prefix is denied" {
+    local c
+    for c in "echo 'gh issue list \$(git push origin HEAD:main)' | sh" \
+        "echo 'gh variable get X \$(gh variable set RELAY_URL -b x -R o/travel-app)' | sh" \
+        "echo 'git log \$(git push origin HEAD:main)' | sh"; do
+        sub_run "$c"
+        denied git || { echo "for: $c"; return 1; }
+    done
+}
