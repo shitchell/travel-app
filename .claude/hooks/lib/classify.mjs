@@ -89,6 +89,7 @@ const GH_RO = {
   pr: ['list', 'view'],
   gist: ['list', 'view'],
   cache: ['list'],
+  variable: ['list', 'get'],
   search: '*',
 };
 
@@ -147,7 +148,9 @@ const stripQuotes = (t) => t.replace(/^['"]|['"]$/g, '');
 
 /** Finds a mutating git/gh command in text the parser couldn't follow; returns it, or null. */
 export function scanMutating(text) {
-  const re = /(?:^|[\s;&|(`'"$])(?:[^\s;&|(`'"$]*\/)?(git|gh)[ \t]+([^\n;&|`)]*)/g;
+  // The capture stops at `(` too, so a `$(…)` after a read-only prefix is scanned on its own
+  // (#22 S1: `gh issue list $(git push …)` hid the push inside the read-only match).
+  const re = /(?:^|[\s;&|(`'"$])(?:[^\s;&|(`'"$]*\/)?(git|gh)[ \t]+([^\n;&|`()]*)/g;
   for (const m of text.matchAll(re)) {
     const tokens = m[2].trim().split(/\s+/).map(stripQuotes).filter(Boolean);
     if (m[1] === 'gh') {
