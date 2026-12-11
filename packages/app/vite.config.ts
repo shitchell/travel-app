@@ -91,8 +91,8 @@ function icons(): Plugin {
  *
  * Both modes are the per-config build (C16-R1, residue R6-04): `TRIP_CONFIG` is the path of the
  * assembled `config.json` (unset or empty: the empty config), `TRIP_OUTSIDE_SENDS` another
- * outside-sends list (a test seam). Relative paths resolve against the directory pnpm was run
- * from. The config is validated, and the list checked against its allowlist, here, before vite
+ * outside-sends list (a test seam), `TRIP_OUT_DIR` the output directory (unset or empty:
+ * `dist/` or `dist-test/`). Relative paths resolve against the directory pnpm was run from. The config is validated, and the list checked against its allowlist, here, before vite
  * bundles anything; `deployPlugin` writes the CSP, the boot script, the manifest (from the config,
  * so vite-plugin-pwa's own is off), `config.json` and `version.json`.
  */
@@ -107,7 +107,7 @@ export default defineConfig(({ mode }) => {
     base: './',
     define: { __TRIP_TEST__: JSON.stringify(test) },
     build: {
-      outDir: test ? 'dist-test' : 'dist',
+      outDir: envPath(process.env['TRIP_OUT_DIR'], base) ?? (test ? 'dist-test' : 'dist'),
       emptyOutDir: true,
     },
     plugins: [

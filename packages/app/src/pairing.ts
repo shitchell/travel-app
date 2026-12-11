@@ -3,7 +3,7 @@
  * pairing"; §10 "Meta-CSP limits"; §11.4 "PAT handoff"; design:D88, design:D102, design:D109;
  * residue R4-07, R6-01). The token comes by scan (`BarcodeDetector` where present, the in-page
  * jsQR fallback otherwise) or by paste, as core's `trippat1:` payload; the data repo and bundle
- * branch are entered (empty until C16's `config.json` can prefill them); Connect makes the first
+ * branch are entered (prefilled from `config.json`'s `source`, C16-R10); Connect makes the first
  * fetch and offers the manifest's `users`; picking one stores the source the shell reads. Framed
  * (`top !== self`), the screen renders nothing at all.
  */
@@ -229,6 +229,18 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
   const [found, setFound] = useState<{ src: GithubSource; users: PairUser[] } | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stopScan = useRef<(() => void) | null>(null);
+  /** Whether the user has typed in a field: a late prefill then leaves it alone. */
+  const typed = useRef({ repo: false, bundleBranch: false });
+
+  // The config can arrive after the screen is up (C16-R10): fill what the user hasn't typed in.
+  const prefillRepo = hooks.prefill?.repo;
+  const prefillBranch = hooks.prefill?.bundleBranch;
+  useEffect(() => {
+    if (prefillRepo !== undefined && !typed.current.repo) setRepo(prefillRepo);
+    if (prefillBranch !== undefined && !typed.current.bundleBranch) {
+      setBundleBranch(prefillBranch);
+    }
+  }, [prefillRepo, prefillBranch]);
 
   /** A scanned or pasted payload: accepted, or refused with core's reason (never the token). */
   const take = (text: string): void => {
@@ -365,8 +377,20 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
       ),
     ),
     h('h3', null, 'Data'),
-    field('pair-repo', 'Data repo', repo, setRepo, { placeholder: 'owner/repo' }),
-    field('pair-bundle-branch', 'Bundle branch', bundleBranch, setBundleBranch),
+    field(
+      'pair-repo',
+      'Data repo',
+      repo,
+      (v) => {
+        typed.current.repo = true;
+        setRepo(v);
+      },
+      { placeholder: 'owner/repo' },
+    ),
+    field('pair-bundle-branch', 'Bundle branch', bundleBranch, (v) => {
+      typed.current.bundleBranch = true;
+      setBundleBranch(v);
+    }),
     h(
       'p',
       null,

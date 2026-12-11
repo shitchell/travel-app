@@ -1,13 +1,16 @@
 /**
  * The CSP-strict page test (BUILD 6 deferred table, Ajv row; DESIGN 9, 10; residue R3-13;
- * design:D74, design:D87). A fixed page carrying DESIGN 10's policy with no hosts, as a `<meta>`
- * only, imports the real built `packages/core/dist/validators.js`, calls every compiled validator
+ * design:D74, design:D87). A fixed page carrying the CSP the build generates for the empty config
+ * (C16 re-pointed it: the policy is read from the shared test build's `dist-test/index.html`
+ * `<meta>`, which `build:test` makes with `TRIP_CONFIG` unset, boot-script hash included), as a
+ * `<meta>` only, imports the real built `packages/core/dist/validators.js`, calls every compiled validator
  * once, then runs spike 3's `new Ajv2020().compile()` control, which the CSP must block.
  *
  * Serving (this spec owns it): on the config's baseURL origin, every request the page makes is
  * fulfilled by `page.route` from a file (the web server behind that origin is never reached), with
  * no CSP response header, so the `<meta>` is what is tested:
- *   /, /index.html     tests/e2e/fixtures/csp-strict/index.html      (committed)
+ *   /, /index.html     tests/e2e/fixtures/csp-strict/index.html      (committed; its CSP `<meta>`
+ *                      content replaced, as served, by the generated policy)
  *   /csp-strict.js     tests/e2e/fixtures/csp-strict/csp-strict.js   (committed; the page's script)
  *   /validators.js     packages/core/dist/validators.js              (@trip/core's build)
  *   /control.js        tests/e2e/fixtures/csp-strict/dist/control.js (esbuild bundle of the control)
@@ -21,8 +24,8 @@ import { expect, type Page, test } from '@playwright/test';
 import { requireBaseURL } from './support/blank.js';
 import { ROOT } from './support/spawn.js';
 
-const POLICY =
-  "default-src 'self'; script-src 'self'; style-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob:; connect-src 'self'";
+/** The shared empty-config test build (`pnpm run build:test`, run by the e2e web server). */
+const BUILT_INDEX = join(ROOT, 'packages', 'app', 'dist-test', 'index.html');
 /** The bundle's path on the page's origin (passed into page.evaluate, which can't close over it). */
 const VALIDATORS_URL = '/validators.js';
 const FIXTURE = join(ROOT, 'tests', 'e2e', 'fixtures', 'csp-strict');
@@ -64,6 +67,33 @@ interface CspResult {
 
 type CspWindow = Window & { __csp?: CspResult };
 
+const CSP_META = /<meta\b[^>]*http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>/i;
+
+/** The policy the build generates for the empty config: the built page's one CSP `<meta>`. */
+function generatedPolicy(): string {
+  const html = readFileSync(BUILT_INDEX, 'utf8');
+  const metas = html.match(new RegExp(CSP_META.source, 'gi')) ?? [];
+  if (metas.length !== 1) throw new Error(`${BUILT_INDEX}: ${String(metas.length)} CSP metas`);
+  const content = /\bcontent\s*=\s*"([^"]*)"/i.exec(metas[0])?.[1];
+  if (content === undefined) throw new Error(`${BUILT_INDEX}: the CSP meta has no content`);
+  return content
+    .replace(/&#39;|&#x27;|&apos;/gi, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+/** The fixture page with its CSP `<meta>` carrying `policy` instead of its committed one. */
+function withPolicy(html: Buffer, policy: string): Buffer {
+  const text = html.toString('utf8');
+  const meta = CSP_META.exec(text);
+  if (meta === null) throw new Error('the fixture page has no CSP meta');
+  const attr = policy.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  const next = meta[0].replace(/\bcontent\s*=\s*"[^"]*"/i, `content="${attr}"`);
+  return Buffer.from(text.replace(meta[0], next), 'utf8');
+}
+
 /** Every `schema/*.json` `$id`, read from disk. */
 function schemaIds(): string[] {
   const dir = join(ROOT, 'schema');
@@ -88,6 +118,9 @@ async function serve(page: Page, origin: string): Promise<string[]> {
       body = entry === undefined ? undefined : readFileSync(entry.file);
     } catch {
       body = undefined;
+    }
+    if (body !== undefined && entry?.type.startsWith('text/html') === true) {
+      body = withPolicy(body, generatedPolicy());
     }
     if (entry === undefined || body === undefined) {
       if (!path.endsWith('.ico')) missing.push(path);
@@ -124,7 +157,7 @@ async function load(
 }
 
 test.describe('CSP-strict page', () => {
-  test('the fixed page: exactly DESIGN 10 policy with no hosts as its one CSP meta, no inline script, one same-origin module script', async ({
+  test("the fixed page: exactly the build's generated empty-config policy as its one CSP meta, no inline script, one same-origin module script", async ({
     page,
     baseURL,
   }) => {
@@ -142,7 +175,11 @@ test.describe('CSP-strict page', () => {
         resolved: s.src,
       })),
     }));
-    expect(dom.metas).toEqual([{ inHead: true, content: POLICY }]);
+    const policy = generatedPolicy();
+    // The generated policy names the boot script's hash and allows no eval.
+    expect(policy).toMatch(/script-src 'self' 'sha256-[A-Za-z0-9+/]+=*'(;|$)/);
+    expect(policy).not.toContain('unsafe-eval');
+    expect(dom.metas).toEqual([{ inHead: true, content: policy }]);
     expect(dom.scripts).toHaveLength(1);
     expect(dom.scripts[0]?.type).toBe('module');
     expect(dom.scripts[0]?.text).toBe('');

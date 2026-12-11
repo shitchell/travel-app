@@ -2,7 +2,8 @@
 <!--
   C1's fixed CSP-strict test page (BUILD 6 deferred table, Ajv row; residue R3-13; design:D87):
   DESIGN 10's policy with no hosts, delivered as a <meta> only (the test serves no CSP header).
-  C16 re-points the test at the generated CSP; until then this policy is fixed.
+  C16 re-pointed the test at the generated CSP: as served, this meta's content is replaced by the
+  policy the build generates for the empty config (read from packages/app/dist-test/index.html).
 -->
 <html lang="en">
   <head>
