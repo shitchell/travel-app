@@ -14,3 +14,6 @@ playwright-report/
 # scripts/avd-run's runtime files: holder, release, activity stamp, logs (BUILD 5.4.1).
 .ai/.avd.*
 .ai/reports/
+# Stryker output (stryker.config.mjs): the mutation report and its sandbox.
+reports/
+.stryker-tmp/

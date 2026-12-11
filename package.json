@@ -27,6 +27,8 @@
     "@commitlint/config-conventional": "21.2.4",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@trip/cli": "workspace:*",
     "@trip/trip-drive": "workspace:*",
     "@types/node": "22.20.7",
