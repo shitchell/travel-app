@@ -32,8 +32,10 @@ const NON_NETWORK_URLS = new Set([
   'https://bit.ly/wb-precache',
 ]);
 
-// A URL: scheme, host (with a port), then the rest up to a delimiter.
-const URL_RE = /\b(https?|wss?):\/\/([A-Za-z0-9.-]*(?::\d+)?)([^\s"'`<>)\\;,]*)/g;
+// A URL: scheme (any case), host (with a port), then the rest up to a delimiter; or a
+// protocol-relative `//host` in a string or attribute context (right after a quote, a backtick,
+// `(` or `=`) whose host has a dot, so a `// comment` or an escaped regex source isn't one.
+const URL_RE = /(?:\b(https?|wss?):|(?<=["'`(=]))\/\/([A-Za-z0-9.-]*(?::\d+)?)([^\s"'`<>)\\;,]*)/gi;
 
 function usage(message) {
   console.error(`csp-goldens: ${message}`);
@@ -145,7 +147,9 @@ async function scan(dist) {
     const seen = new Set();
     for (const m of text.matchAll(URL_RE)) {
       const host = m[2].toLowerCase();
-      const url = `${m[1]}://${m[2]}${m[3]}`.replace(/#$/, '');
+      if (m[1] === undefined && !/^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/.test(host)) continue;
+      const scheme = m[1] === undefined ? '' : `${m[1].toLowerCase()}:`;
+      const url = `${scheme}//${m[2]}${m[3]}`.replace(/#$/, '');
       if (host === '' || hosts.has(host) || NON_NETWORK_URLS.has(url) || seen.has(host)) continue;
       seen.add(host);
       findings.push(`${relative(dist, file)}: names ${host} (${url}), not an empty-config host`);

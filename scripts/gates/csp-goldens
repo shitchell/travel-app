@@ -21,8 +21,9 @@
 #                                        <dist>/manifest.webmanifest equals <name>.manifest.json (as
 #                                        JSON); and index.html has exactly one inline script whose
 #                                        sha256 is the one hash the CSP names
-#   csp-goldens --scan <dist>            every http(s)/ws(s) URL host in any file under <dist> is a
-#                                        host of the empty config's allowlist, else a finding naming
+#   csp-goldens --scan <dist>            every http(s)/ws(s) URL host (any case; also a quoted or
+#                                        attribute protocol-relative //host) in any file under
+#                                        <dist> is a host of the empty config's allowlist, else a finding naming
 #                                        the file (relative to <dist>) and the host; the known
 #                                        non-network URLs are listed in csp-goldens.mjs
 # Exit: 0 clean; 1 a finding, a build error or a missing file; 2 bad usage.

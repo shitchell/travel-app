@@ -215,6 +215,34 @@ EOF
     [[ $stderr == *"api.github.com.example.net"* ]]
 }
 
+@test "--scan bite: an upper-case scheme is caught as well (C16 SEC-3)" {
+    make_dist empty
+    printf 'fetch("HTTPS://Upper.Example.net/api");\n' >"$DIST/assets/upper.js"
+    gate --scan "$DIST"
+    [ "$status" -eq 1 ]
+    [[ $stderr == *"assets/upper.js"* ]]
+    [[ $stderr == *"upper.example.net"* ]]
+}
+
+@test "--scan bite: a protocol-relative URL in a string is caught (C16 SEC-3)" {
+    make_dist empty
+    printf 'fetch("//norel.example.net/api");img.src=`//tick.example.net/x`;\n' >"$DIST/assets/rel.js"
+    printf '<img src=//bare.example.net/p.png>\n' >>"$DIST/index.html"
+    gate --scan "$DIST"
+    [ "$status" -eq 1 ]
+    [[ $stderr == *"assets/rel.js"* ]]
+    [[ $stderr == *"norel.example.net"* ]]
+    [[ $stderr == *"tick.example.net"* ]]
+    [[ $stderr == *"bare.example.net"* ]]
+}
+
+@test "--scan: a // comment or an escaped regex source isn't read as a protocol-relative URL" {
+    make_dist empty
+    printf 'a=1;// see notes.txt for why\nvar r=/^\\/\\/x.y/;\n//# sourceMappingURL=index.js.map\n' >"$DIST/assets/comments.js"
+    gate --scan "$DIST"
+    [ "$status" -eq 0 ]
+}
+
 @test "--scan: every finding is reported, not just the first" {
     make_dist empty
     printf 'a="https://one.example.net";\n' >"$DIST/assets/one.js"
