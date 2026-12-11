@@ -129,6 +129,29 @@ RUN   test:e2e: pnpm run -s test:e2e'
     [[ $output == *"only tightens"* ]]
 }
 
+@test "ci-checks: an exact revert of a gate-activating merge may turn the gate off again" {
+    git switch -q -c turn-on
+    jq '.gates["cairn-coverage"].active = true' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    git commit -q -am "on" --no-verify
+    git switch -q -
+    git merge -q --no-ff --no-verify -m "merge turn-on" turn-on
+    run scripts/gates/ci-checks --list
+    [ "$status" -eq 0 ]
+    git -c core.hooksPath=/dev/null revert --no-edit -m 1 HEAD >/dev/null
+    run scripts/gates/ci-checks --list
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [[ $output == *"restores the tree before"*"(a revert)"* ]]
+    # Anything short of the exact revert still only tightens.
+    git reset -q --hard HEAD^
+    jq '.gates["cairn-coverage"].active = false' .ai/gates-active.json >g && mv g .ai/gates-active.json
+    echo x >>README.md 2>/dev/null || echo x >extra.txt
+    git add -A && git commit -q -m "off and more" --no-verify
+    run scripts/gates/ci-checks --list
+    [ "$status" -eq 2 ]
+    [[ $output == *"only tightens"* ]]
+}
+
 @test "ci-checks: an inactive gate with no 'until' is an error" {
     jq '.gates["trip-validate"] = {"active": false}' .ai/gates-active.json >g && mv g .ai/gates-active.json
     run scripts/gates/ci-checks --list

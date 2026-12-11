@@ -107,6 +107,17 @@ tightening_base() {
     git rev-parse --verify --quiet HEAD^1 || true
 }
 base=$(tightening_base)
+# One exception: when the base is a merge, a commit whose tree is exactly the tree before it (its
+# first parent's) is a revert of that merge, which is how BUILD's red-main recovery undoes a bad merge.
+# Undoing a merge that turned a gate on must turn it off again, so the rule can't apply there
+# (2026-12-10: C16's red main, revert 2a73459 refused). Anything short of the exact revert still
+# only tightens.
+if [[ -n $base ]] && git rev-parse --verify --quiet "$base^2" >/dev/null &&
+    before=$(git rev-parse --verify --quiet "$base^1^{tree}") &&
+    [[ $(git rev-parse HEAD^{tree}) == "$before" && $(git rev-parse "$base^{tree}") != "$before" ]]; then
+    echo "ci-checks: HEAD restores the tree before ${base:0:12} exactly (a revert): the tightening check doesn't apply" >&2
+    base=''
+fi
 if [[ -n $base ]] && base_json=$(git show "$base:$gates_file" 2>/dev/null); then
     while read -r name; do
         jq -e --arg n "$name" '.gates[$n].active == true' "$gates_file" >/dev/null ||

@@ -23,6 +23,25 @@
 
 bats_require_minimum_version 1.5.0
 
+# The --scan path loads the app's deploy code through vite, which resolves @trip/core and its
+# siblings through their package exports, i.e. their dist. On a clean checkout (CI runs test:bats
+# before build) there is none, so build the app's workspace dependencies once, here, when any is
+# missing. Before this, local runs passed only on dist left over from earlier builds (C16's red
+# main, CI run 48689809882).
+setup_file() {
+    local root missing=false d
+    root=$(cd "$BATS_TEST_DIRNAME/../.." && pwd)
+    for d in "$root"/packages/*/; do
+        [[ -f $d/package.json && -n $(jq -r '.scripts.build // empty' "$d/package.json") ]] || continue
+        [[ $(basename "$d") == app ]] && continue
+        [[ -d $d/dist ]] || missing=true
+    done
+    if $missing; then
+        (cd "$root" && pnpm --filter '@trip/app^...' run build) >&3 2>&1 ||
+            { echo "csp-goldens.bats: building the app's dependencies failed" >&3; return 1; }
+    fi
+}
+
 setup() {
     ROOT=$(cd "$BATS_TEST_DIRNAME/../.." && pwd)
     GATE="$ROOT/scripts/gates/csp-goldens"
