@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:outside-sends",
+  "title": "Outside-sends list",
+  "description": "defaults/outside-sends.json: every place data leaves the device or the private store, and what an outside party can read there (DESIGN §10.2; design:D213). hosts names config keys or schema defaults, never a deployment's hosts; every host in the build's CSP allowlist must trace to one of them (DESIGN §10; C16-R6).",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+      "party": { "type": "string", "minLength": 1 },
+      "hosts": {
+        "description": "The config keys or schema defaults whose host the party is reached at; [] for a party the app never contacts itself.",
+        "type": "array",
+        "items": {
+          "enum": [
+            "self",
+            "source",
+            "relay.url",
+            "push.senderUrl",
+            "seeders.photon",
+            "seeders.nominatim",
+            "seeders.openMeteo",
+            "tiles",
+            "extraHosts",
+            "plugins"
+          ]
+        },
+        "uniqueItems": true
+      },
+      "when": { "type": "string", "minLength": 1 },
+      "reads": { "type": "string", "minLength": 1 },
+      "status": { "enum": ["named-limit", "opt-in", "browser"] }
+    },
+    "required": ["id", "party", "hosts", "when", "reads", "status"],
+    "additionalProperties": false
+  }
+}

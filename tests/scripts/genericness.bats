@@ -199,3 +199,22 @@ d20_words() {
     echo "$output" | tail -20
     [ "$status" -eq 0 ]
 }
+
+@test "an exact-URL entry in identifiers.txt allows that URL only, never its host (C16 SEC-2)" {
+    # The URLs are spelled with the scheme apart, so this file itself names none of them.
+    ids="$ROOT/scripts/gates/genericness.d/identifiers.txt"
+    grep -qx "https:$(printf '//%s' bit.ly/wb-precache)" "$ids"
+    ! grep -qx 'bit[.]ly' "$ids"
+    printf 'const w = "%s//bit.ly/wb-precache";\n' https: >"$BATS_TEST_TMPDIR/listed.js"
+    run "$GATE" --no-exempt "$BATS_TEST_TMPDIR/listed.js"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    printf 'const w = "%s//bit.ly/another-link";\n' https: >"$BATS_TEST_TMPDIR/other.js"
+    run "$GATE" --no-exempt "$BATS_TEST_TMPDIR/other.js"
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $output == *'host not in identifiers.txt: "bit.ly"'* ]]
+    printf 'const w = "%s//bit.ly/wb-precache/more";\n' https: >"$BATS_TEST_TMPDIR/longer.js"
+    run "$GATE" --no-exempt "$BATS_TEST_TMPDIR/longer.js"
+    [ "$status" -eq 1 ]
+}

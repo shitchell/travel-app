@@ -61,21 +61,32 @@ export interface AppServer extends ServedApp {
   fold(): Promise<FoldBuildResult>;
 }
 
-/** Starts the server and seeds the fixture; with `bundle` (the default) also a first bundle. */
+/**
+ * Starts the server and seeds the fixture; with `bundle` (the default) also a first bundle. `dir`
+ * serves another test build than the shared `dist-test/` (C16: a per-config build), and `owner` /
+ * `repo` name the mock's repo (default the demo's).
+ */
 export async function startApp(
-  opts: { bundle?: boolean; defaultBranch?: string } = {},
+  opts: {
+    bundle?: boolean;
+    defaultBranch?: string;
+    dir?: string;
+    owner?: string;
+    repo?: string;
+  } = {},
 ): Promise<AppServer> {
-  if (!existsSync(join(TEST_BUILD, 'index.html'))) {
-    throw new Error(`the test build is missing: ${TEST_BUILD}/index.html (pnpm run build:test)`);
+  const dir = opts.dir ?? TEST_BUILD;
+  if (!existsSync(join(dir, 'index.html'))) {
+    throw new Error(`the test build is missing: ${dir}/index.html (pnpm run build:test)`);
   }
   const serveApp = (drive as unknown as { serveApp?: ServeApp }).serveApp;
   if (typeof serveApp !== 'function') {
     throw new Error('@trip/trip-drive does not export serveApp yet');
   }
   const served = await serveApp({
-    dir: TEST_BUILD,
-    owner: OWNER,
-    repo: REPO,
+    dir,
+    owner: opts.owner ?? OWNER,
+    repo: opts.repo ?? REPO,
     ...(opts.defaultBranch === undefined ? {} : { defaultBranch: opts.defaultBranch }),
   });
   const mainPaths = new Set(await seedFiles(served.mock, 'main', readDataDir()));

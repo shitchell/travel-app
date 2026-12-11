@@ -25,12 +25,12 @@
       "until": "after C7: the pre-tag unit sets the floor (residue R-05); v0.1 records it without blocking"
     },
     "csp-goldens": {
-      "active": false,
-      "until": "C16 flips it: CSP and manifest goldens + the empty-config scan"
+      "active": true,
+      "until": "C16 flipped it: CSP and manifest goldens + the empty-config scan (scripts/gates/csp-goldens builds the empty and example configs)"
     },
     "outside-sends": {
-      "active": false,
-      "until": "C16 flips it: the outside-sends list vs the CSP allowlist (DESIGN §10.2)"
+      "active": true,
+      "until": "C16 flipped it: the outside-sends list vs the CSP allowlist (DESIGN §10.2); the per-config build runs the same check"
     },
     "cairn-coverage": {
       "active": true,

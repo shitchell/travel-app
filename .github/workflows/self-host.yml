@@ -29,16 +29,37 @@ jobs:
           [ -n "$SSH_KEY" ] || { echo "secret SELF_HOST_SSH_KEY is not set"; exit 1; }
           [ -n "$KNOWN_HOSTS" ] || { echo "variable SELF_HOST_KNOWN_HOSTS is not set"; exit 1; }
       - uses: actions/checkout@v7
+        with:
+          # The tags, so version.json's `version` and `describe` see them (C16-R8).
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The deployment's config.json from the repository variables (DESIGN 10.1; C16-R1):
+      # TRAVEL_APP_CONFIG overrides the rest; none set is the empty config.
+      - name: Assemble this deployment's config
+        env:
+          TRAVEL_APP_CONFIG: ${{ vars.TRAVEL_APP_CONFIG }}
+          SOURCE_REPO: ${{ vars.SOURCE_REPO }}
+          APP_NAME: ${{ vars.APP_NAME }}
+          APP_SHORT_NAME: ${{ vars.APP_SHORT_NAME }}
+          APP_THEME_COLOR: ${{ vars.APP_THEME_COLOR }}
+          EXTRA_HOSTS: ${{ vars.EXTRA_HOSTS }}
+          RELAY_URL: ${{ vars.RELAY_URL }}
+          RELAY_TOPIC_ROOT: ${{ vars.RELAY_TOPIC_ROOT }}
+          PUSH_SENDER_URL: ${{ vars.PUSH_SENDER_URL }}
+          VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+        run: scripts/deploy/assemble-config "$RUNNER_TEMP/trip-config.json"
+      # The workspace packages the app imports first (their dist/ isn't in git), then the app.
       - name: Build for this deployment's config
         env:
-          TRIP_DEPLOY_CONFIG: ${{ vars.TRIP_DEPLOY_CONFIG }}
-        run: pnpm --filter @trip/app run build
+          TRIP_CONFIG: ${{ runner.temp }}/trip-config.json
+        run: |
+          pnpm --filter "@trip/app^..." run build
+          pnpm --filter @trip/app run build
       - name: Rsync to the target
         env:
           SSH_KEY: ${{ secrets.SELF_HOST_SSH_KEY }}

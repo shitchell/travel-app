@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:deploy-config",
+  "title": "Deployment config",
+  "description": "config.json: a deployment's build-time infra defaults, served next to the app (DESIGN §10.1; design:D90). Every block is optional: {} is the empty config. Only public values (URLs, the VAPID public key), never a secret. seeders and tiles carry the schema's public defaults (C16-R3); the build applies them, nothing else is defaulted.",
+  "type": "object",
+  "properties": {
+    "v": { "description": "The config format version.", "const": 1, "default": 1 },
+    "relay": {
+      "description": "The operator's MQTT relay (DESIGN §12.1).",
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^(wss?|https?)://[A-Za-z0-9.-]+(:[0-9]+)?(/\\S*)?$"
+        },
+        "topicRoot": { "type": "string", "minLength": 1 }
+      },
+      "required": ["url"],
+      "additionalProperties": false
+    },
+    "push": {
+      "description": "The operator's push sender (DESIGN §14.1).",
+      "type": "object",
+      "properties": {
+        "senderUrl": { "type": "string", "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/\\S*)?$" },
+        "vapidPublicKey": { "type": "string", "pattern": "^[A-Za-z0-9_=-]+$" }
+      },
+      "additionalProperties": false
+    },
+    "source": {
+      "description": "The data repo offered at pairing; branch is the bundle branch (ops go to the repo's default branch).",
+      "type": "object",
+      "properties": {
+        "kind": { "enum": ["github"] },
+        "repo": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" },
+        "branch": { "type": "string", "minLength": 1 }
+      },
+      "required": ["kind", "repo", "branch"],
+      "additionalProperties": false
+    },
+    "seeders": {
+      "description": "The public lookup services; each stays off until the user enables it (DESIGN §10.2).",
+      "type": "object",
+      "properties": {
+        "photon": { "$ref": "#/$defs/httpUrl", "default": "https://photon.komoot.io" },
+        "nominatim": {
+          "$ref": "#/$defs/httpUrl",
+          "default": "https://nominatim.openstreetmap.org"
+        },
+        "openMeteo": {
+          "$ref": "#/$defs/httpUrl",
+          "default": "https://climate-api.open-meteo.com"
+        }
+      },
+      "additionalProperties": false
+    },
+    "tiles": {
+      "description": "The map tile URL template.",
+      "$ref": "#/$defs/httpUrl",
+      "default": "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    },
+    "extraHosts": {
+      "description": "Further hosts the app may reach, for users who bring their own infra: bare hosts (https) or origins.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/host" }
+    },
+    "plugins": {
+      "description": "Build-time plugin packages; hosts add to the package's own meta.hosts.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "package": { "type": "string", "minLength": 1 },
+          "hosts": { "type": "array", "items": { "$ref": "#/$defs/host" } }
+        },
+        "required": ["package"],
+        "additionalProperties": false
+      }
+    },
+    "app": {
+      "description": "Branding: the web manifest is built from it (design:D94).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "shortName": { "type": "string", "minLength": 1 },
+        "themeColor": { "type": "string", "pattern": "^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$" },
+        "icons": { "enum": ["default"] },
+        "baseUrl": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "httpUrl": { "type": "string", "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/\\S*)?$" },
+    "host": {
+      "description": "A bare host (an https origin) or a URL whose origin is taken.",
+      "type": "string",
+      "pattern": "^((https?|wss?)://)?[A-Za-z0-9.-]+(:[0-9]+)?(/\\S*)?$"
+    }
+  }
+}

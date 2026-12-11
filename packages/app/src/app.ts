@@ -30,6 +30,7 @@ import { PAIR_HASH, isFramed, pairingVNode } from './pairing.js';
 import type { PairingHooks } from './pairing.js';
 import { FLUSHED_MESSAGE, SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
 import { background, storage } from './platform.js';
+import { loadRuntimeConfig, prefillOf } from './runtime-config.js';
 import { planRawEdit } from './settings-raw.js';
 import { fetchBundle, toSource } from './source-github.js';
 import { ratingFiles, tripPage } from './trip-data.js';
@@ -253,6 +254,8 @@ export function startShell(root: HTMLElement): Shell {
   let data: Data | undefined;
   let diagnostics: Diagnostics | undefined;
   let mounted = false;
+  /** The pairing form's prefill from `config.json` (C16-R10), once it has arrived. */
+  let prefill: PairingHooks['prefill'];
   /** Draws the cached data on the current route, synchronously (a hash change only redraws). */
   const draw = (): void => {
     if (data === undefined) return;
@@ -270,7 +273,10 @@ export function startShell(root: HTMLElement): Shell {
     }
     // The pairing screen stands alone: no menu, no layout (and nothing at all when framed).
     if (location.hash === PAIR_HASH) {
-      render(pairingVNode(pairingHooks), root);
+      render(
+        pairingVNode(prefill === undefined ? pairingHooks : { ...pairingHooks, prefill }),
+        root,
+      );
       return;
     }
     render(
@@ -398,6 +404,13 @@ export function startShell(root: HTMLElement): Shell {
       void flushPending().catch(() => undefined);
     },
   };
+
+  // The deployment's config.json (C16-R10), fetched by the page at start and never awaited by
+  // the render path (DESIGN §10): only the pairing form uses it, and redraws when it arrives.
+  void loadRuntimeConfig().then((config) => {
+    prefill = prefillOf(config);
+    if (prefill !== undefined && location.hash === PAIR_HASH) draw();
+  });
 
   const started = (async () => {
     const device = await ensureDevice();

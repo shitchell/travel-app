@@ -8,12 +8,18 @@
 # Cap: fails the build on any unlisted host.
 # Threshold: zero unlisted hosts (no numeric threshold).
 #
-# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
-# the subject and flips the flag. Until then this placeholder fails closed (exit 1), so a flag
-# flipped on early turns ci-checks red instead of passing.
+# ci-checks runs this only while its flag in .ai/gates-active.json is on (C16 flipped it on). The
+# per-config build runs the same check before it bundles (packages/app/src/deploy/build.ts).
+#
+# Usage:
+#   outside-sends [--list <list.json>] [<config.json>...]
+#       Validates the list against schema/outside-sends.json, then, for each config (validated by
+#       schema/deploy-config.json, defaults applied), builds its allowlist with the built-in
+#       plugins and checks every host traces to a key some list entry's `hosts` names. With no
+#       config arguments: the empty config {} and tests/fixtures/deploy/example-config.json.
+#       --list defaults to defaults/outside-sends.json.
+# Exit: 0 every host covered; 1 an uncovered host (stderr names the host and its key), an invalid
+#   or missing list or config (stderr names the file); 2 bad usage.
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)"
-
-echo "outside-sends: not built yet: C16 builds its subject and fills in this script (BUILD §6 deferred table)" >&2
-exit 1
+exec node "$(dirname "${BASH_SOURCE[0]}")/outside-sends.mjs" "$@"

@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+// assemble-config <out>: builds a deployment's config.json from the repository variables
+// (DESIGN §10.1 "Built from pipeline variables"; design:D91; C16-R1).
+//
+// TRAVEL_APP_CONFIG (one JSON object) overrides all; else the per-block variables map onto their
+// keys: SOURCE_REPO -> source {kind: github, repo, branch: bundle}; APP_NAME, APP_SHORT_NAME,
+// APP_THEME_COLOR -> app.name, app.shortName, app.themeColor; EXTRA_HOSTS (comma or whitespace
+// separated) -> extraHosts; RELAY_URL, RELAY_TOPIC_ROOT -> relay.url, relay.topicRoot;
+// PUSH_SENDER_URL, VAPID_PUBLIC_KEY -> push.senderUrl, push.vapidPublicKey. An unset or empty
+// variable (an unset `vars.X` arrives empty in a workflow) leaves its key out, so no variables
+// gives {}. The result is validated against schema/deploy-config.json; defaults are not applied
+// here (the build applies them).
+//
+// Exit: 0 written; 1 invalid config (nothing written); 2 usage.
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import Ajv2020 from 'ajv/dist/2020.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+const out = process.argv[2];
+if (process.argv.length !== 3 || !out) {
+  console.error('usage: assemble-config <out>');
+  process.exit(2);
+}
+
+const fail = (message) => {
+  console.error(`assemble-config: ${message}`);
+  process.exit(1);
+};
+
+/** The variable's value, or undefined when unset or empty. */
+const env = (name) => {
+  const value = process.env[name];
+  return value === undefined || value === '' ? undefined : value;
+};
+
+/** `block` with only its defined keys, or undefined when none is. */
+const compact = (block) => {
+  const kept = Object.entries(block).filter(([, v]) => v !== undefined);
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
+};
+
+function fromVariables() {
+  const repo = env('SOURCE_REPO');
+  const extra = env('EXTRA_HOSTS')
+    ?.split(/[\s,]+/)
+    .filter((h) => h !== '');
+  return (
+    compact({
+      source: repo === undefined ? undefined : { kind: 'github', repo, branch: 'bundle' },
+      app: compact({
+        name: env('APP_NAME'),
+        shortName: env('APP_SHORT_NAME'),
+        themeColor: env('APP_THEME_COLOR'),
+      }),
+      extraHosts: extra?.length ? extra : undefined,
+      relay: compact({ url: env('RELAY_URL'), topicRoot: env('RELAY_TOPIC_ROOT') }),
+      push: compact({ senderUrl: env('PUSH_SENDER_URL'), vapidPublicKey: env('VAPID_PUBLIC_KEY') }),
+    }) ?? {}
+  );
+}
+
+let config;
+const whole = env('TRAVEL_APP_CONFIG');
+if (whole !== undefined) {
+  try {
+    config = JSON.parse(whole);
+  } catch (error) {
+    fail(`TRAVEL_APP_CONFIG is not JSON: ${error.message}`);
+  }
+} else {
+  config = fromVariables();
+}
+
+const schema = JSON.parse(readFileSync(join(ROOT, 'schema', 'deploy-config.json'), 'utf8'));
+const validate = new Ajv2020({ strict: true, allErrors: true }).compile(schema);
+if (!validate(config)) {
+  const problems = validate.errors.map((e) => {
+    const extra = e.params.additionalProperty;
+    return `${e.instancePath}${typeof extra === 'string' ? `/${extra}` : ''}: ${e.message}`;
+  });
+  fail(`the config is invalid: ${problems.join('; ')}`);
+}
+
+const tmp = `${out}.tmp-${String(process.pid)}`;
+writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`);
+renameSync(tmp, out);

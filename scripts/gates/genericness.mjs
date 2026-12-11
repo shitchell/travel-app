@@ -3,7 +3,8 @@
 // It prevents accidents; it isn't a cage. Two rules (build:D20 has the measurements and the why):
 //   - identifiers stay a total allowlist: hosts (in URLs, or bare names under a common TLD), IPv4
 //     addresses, emails and `~name` forms must be listed in identifiers.txt (`*.domain` and
-//     `*@domain` entries match a whole domain); absolute home paths (anything under /home, /Users
+//     `*@domain` entries match a whole domain; an entry holding `://` is an exact URL and allows
+//     that one URL, never its host); absolute home paths (anything under /home, /Users
 //     or C:\Users) are never allowed. These are the channels a deployment's details leak through.
 //   - words are a denylist of the owner's own terms. A word (a letter run, whole or split at
 //     camelCase, also after dropping a common suffix: s, es, ed, d, ing, er, ly) fails only when
@@ -174,6 +175,7 @@ function checkLine(text, { wordsToo }) {
   };
   take(HOME_PATH, (m) => ({ kind: 'absolute home path', token: m }));
   take(URL, (m) => {
+    if (identifiers.has(m.toLowerCase())) return null; // an exact-URL entry: this URL only
     let host;
     try {
       host = new globalThis.URL(m).hostname;
