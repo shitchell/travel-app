@@ -1,32 +1,89 @@
 #!/usr/bin/env bash
-# Gate: mutation-floor, the mutation score of `core` against a recorded floor (BUILD 5.6; BUILD 6
-# deferred table). Also `pnpm test:mutate`.
-# Trigger: after C7: the first pre-tag unit measures the `core` baseline and sets the floor
-#   (residue R-05).
+# Gate: mutation-floor, the mutation score of `core` against a recorded floor (BUILD-v52 5.6
+# "mutation" row; BUILD 6 deferred table). Also `pnpm test:mutate`.
+# Trigger: the pre-tag driver unit (BUILD-v52 8 stage 6 step 1.3): v0.1 runs it record-only and
+#   writes the score as the floor (residue R-05, R6-02).
 # Defends against: tests that assert nothing, or too little to notice a changed line.
-# Met when: the `core` mutation score is at or above the floor.
+# Met when: the `core` mutation score is at or above the floor, or no floor is set yet.
 # Out of scope: packages other than `core`.
-# Cap: blocks the tag (BUILD 5.6); v0.1 records the floor without blocking (residue R-05).
+# Cap: blocks the tag once "blocking" is true (v0.2 onward, BUILD 5.6); v0.1 is record-only
+#   (residue R-05): a null floor, or a score under a non-blocking floor, exits 0.
 # Threshold: the "floor" key of .ai/mutation-floor.json (null until set; "blocking" says whether a
 #   score under it blocks).
 #
-# ci-checks runs this only while its flag in .ai/gates-active.json is on; the trigger chunk builds
-# the subject and flips the flag. Until then this fails closed (exit 1): with no floor file, with a
-# null floor, or with no mutation run built, so a flag flipped on early turns ci-checks red.
+# Runs Stryker (stryker.config.mjs) over packages/core/src and reads Stryker's mutationScore from
+# its JSON report, computed with jq: (Killed + Timeout) / (Killed + Timeout + Survived +
+# NoCoverage) * 100, i.e. over covered and uncovered valid mutants, rounded to 2 decimals.
+# Prints, on stdout, exactly one line `mutation-floor: score <s> floor <f|none>` in every non-error
+# case. Exit 1 on a setup error (missing floor file, a failed run) or a blocking score under the floor.
+# Seams: TRIP_MUTATION_SCORE=<number> skips the run and uses that score; TRIP_MUTATION_FLOOR_FILE
+#   reads that floor file instead of .ai/mutation-floor.json.
+#
+# ci-checks runs this only while its flag in .ai/gates-active.json is on; it stays off (a full run
+# is too slow for every merge; the pre-tag unit runs it).
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 
-floor_file=.ai/mutation-floor.json
+floor_file=${TRIP_MUTATION_FLOOR_FILE:-.ai/mutation-floor.json}
 if [[ ! -f $floor_file ]]; then
-    echo "mutation-floor: $floor_file is missing; the first pre-tag unit after C7 sets the floor (residue R-05)" >&2
+    echo "mutation-floor: $floor_file is missing (residue R-05)" >&2
     exit 1
 fi
-floor=$(jq -r '.floor // "null"' "$floor_file")
-if [[ $floor == null ]]; then
-    echo "mutation-floor: no floor set yet (residue R-05)" >&2
+# The floor must be null or a number and "blocking" a boolean; anything else is a setup error
+# (fail closed: a malformed floor must not let a blocking gate pass).
+if ! jq -e '(.floor | type) as $f | (.blocking | type) as $b
+            | ($f == "null" or $f == "number") and $b == "boolean"' "$floor_file" >/dev/null; then
+    echo "mutation-floor: $floor_file needs \"floor\": null|number and \"blocking\": true|false" >&2
+    exit 1
+fi
+floor=$(jq -r '.floor' "$floor_file")
+blocking=$(jq -r '.blocking' "$floor_file")
+
+report=reports/mutation/mutation.json
+if [[ -n ${TRIP_MUTATION_SCORE:-} ]]; then
+    score=$TRIP_MUTATION_SCORE
+else
+    # A stale report from an earlier run must never stand in for this one.
+    rm -f "$report"
+    pnpm exec stryker run stryker.config.mjs
+    if [[ ! -f $report ]]; then
+        echo "mutation-floor: Stryker wrote no report at $report" >&2
+        exit 1
+    fi
+    score=$(jq -r '
+        [.files[].mutants[].status] as $s
+        | ($s | map(select(. == "Killed" or . == "Timeout")) | length) as $detected
+        | ($s | map(select(. == "Survived" or . == "NoCoverage")) | length) as $undetected
+        | if $detected + $undetected == 0 then "none"
+          else ($detected * 10000 / ($detected + $undetected) | round) / 100 end
+    ' "$report")
+    if [[ $score == none ]]; then
+        echo "mutation-floor: $report has no valid mutants; no score" >&2
+        exit 1
+    fi
+fi
+
+# A finite decimal only (no Infinity, NaN, exponent or empty value).
+if [[ ! $score =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "mutation-floor: score '$score' is not a finite number" >&2
     exit 1
 fi
 
-echo "mutation-floor: not built yet: the first pre-tag unit after C7 builds its subject and fills in this script (BUILD §6 deferred table; floor $floor)" >&2
-exit 1
+if [[ $floor == null ]]; then
+    echo "mutation-floor: score $score floor none"
+    echo "mutation-floor: no floor yet; record $score as the floor (residue R-05)" >&2
+    exit 0
+fi
+
+# Outside any `if`, so a jq error fails the gate (set -e) instead of reading as "not below".
+below=$(jq -n --argjson s "$score" --argjson f "$floor" '$s < $f')
+echo "mutation-floor: score $score floor $floor"
+if [[ $below == true ]]; then
+    if [[ $blocking == true ]]; then
+        echo "mutation-floor: score $score is below the floor $floor (blocking)" >&2
+        exit 1
+    fi
+    echo "mutation-floor: score $score is below the floor $floor (not blocking)" >&2
+fi
+exit 0

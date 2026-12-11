@@ -4,7 +4,8 @@
 # subject doesn't exist yet, so a flag flipped on early turns ci-checks red instead of passing.
 # ajv-build is real now (C1): tests/scripts/ajv-build.bats; a11y too (C12): tests/scripts/a11y-gate.bats;
 # visual too (C13): tests/scripts/visual-gate.bats; csp-goldens and outside-sends too (C16):
-# tests/scripts/csp-goldens.bats, tests/scripts/outside-sends.bats.
+# tests/scripts/csp-goldens.bats, tests/scripts/outside-sends.bats; mutation-floor is record-only at
+# v0.1 (BUILD v52; chunk 21): tests/scripts/mutation-floor.bats.
 
 bats_require_minimum_version 1.5.0
 
@@ -36,19 +37,15 @@ install_gate() {
     grep -qE '^readonly VISUAL_MAX_DIFF_PIXELS=0\b' scripts/gates/visual
 }
 
-@test "mutation-floor: .ai/mutation-floor.json starts with no floor, non-blocking, set by residue R-05" {
-    [ "$(jq -c '{floor, blocking}' "$ROOT/.ai/mutation-floor.json")" = '{"floor":null,"blocking":false}' ]
+@test "mutation-floor: .ai/mutation-floor.json holds a recorded floor, non-blocking at v0.1, set by residue R-05" {
+    [ "$(jq -r '.floor | type' "$ROOT/.ai/mutation-floor.json")" = number ]
+    [ "$(jq -c .blocking "$ROOT/.ai/mutation-floor.json")" = false ]
     [[ $(jq -r .setBy "$ROOT/.ai/mutation-floor.json") == *"R-05"* ]]
 }
 
-@test "mutation-floor: exists, is executable, fails closed while the floor is null" {
+@test "mutation-floor: exists and is executable (its behavior: tests/scripts/mutation-floor.bats)" {
     install_gate mutation-floor
-    grep -qF 'ci-checks runs this only while its flag in .ai/gates-active.json is on' scripts/gates/mutation-floor
-    cp "$ROOT/.ai/mutation-floor.json" .ai/
-    run mutation_floor_run
-    echo "$output"
-    [ "$status" -eq 1 ]
-    [[ $output == *"mutation-floor: no floor set yet (residue R-05)"* ]]
+    [ -x scripts/gates/mutation-floor ]
 }
 
 mutation_floor_run() { scripts/gates/mutation-floor 2>&1; }

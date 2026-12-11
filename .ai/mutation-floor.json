@@ -1,5 +1,5 @@
 {
-  "floor": null,
+  "floor": 73.78,
   "blocking": false,
-  "setBy": "the first pre-tag unit after C7 (residue R-05)"
+  "setBy": "the v0.1 pre-tag driver unit, 2026-12-11 (residue R-05, R6-02): Stryker 10.1.1 over packages/core/src with ignoreStatic (601 static mutants ignored), 8447 mutants, 6191 killed, 41 timed out, 1741 survived, 474 no coverage, 37 min wall at concurrency 8 against a 90 min budget; blocking from v0.2"
 }
