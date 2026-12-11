@@ -102,5 +102,25 @@ one wrong says so in its result rather than silently diverging.
   scheme (http(s)/ws(s) only) from every source, plugin `meta.hosts` included, so a value that
   bypasses the schema still can't put a wildcard or a CSP metacharacter in the policy.
 - **Genericness exact-URL entries (C16 review SEC-2).** An `identifiers.txt` entry holding `://`
-  allows that exact URL only; the scan's seven non-network URLs are listed that way, and the
-  whole-host entries for them are gone.
+  allows that exact URL only. Five of the scan's seven non-network URLs are listed that way, and
+  the three whole-host entries added for them are gone; the two JSON Schema ids still pass through
+  the older whole-host entry for that site, which predates C16 (round-2 nit C16R2-SF-1, deferred).
+- **Deferred · scan gaps (round-2 nit C16R2-SEC-1).** The empty-config scan's URL pattern stops
+  the host at `@`, so a userinfo URL whose decoy is an allowed host passes, and it needs literal
+  `//`, so a JSON-escaped `:\/\/` URL passes. Both predate the fix round; the CSP still blocks such
+  a request at run time.
+- **Deferred · SF4, the boot script's behaviour.** No test shows that `BOOT_SCRIPT` swaps `#app`
+  for a `#/safe` pointer on a failed module load, or that it doesn't race a normal boot. The repo
+  has no DOM test environment (no happy-dom/jsdom), and the e2e budget is nearly spent.
+- **Genericness gate · URL pattern.** The genericness gate's URL pattern takes a trailing `;` or
+  `,` as part of the host, which is why the CSP golden puts one directive per line.
+- **e2e budget.** `test:e2e` took 315 s of 333 s at C16's ci-checks (302 s before C16). Still
+  under budget; the next chunk adding journeys should re-measure (1.25x a full-suite run, in
+  `.ai/gates.md`'s `test:e2e` row and `scripts/test-tier`) or add parallelism.
+- **Workers' hypotheses (C16).** The precache now includes `manifest.webmanifest` and
+  `config.json`; relative `TRIP_CONFIG`/`TRIP_OUTSIDE_SENDS`/`TRIP_OUT_DIR` resolve against
+  `INIT_CWD`; the gates load the TS deploy code via vite's `runnerImport`; `csp-goldens` with no
+  args builds into a scratch dir; `version` keeps its `v`, semver-ordered, pre-releases ignored;
+  the manifest's `background_color` follows `themeColor` (default `#1f4e79`); an unknown top-level
+  config key is refused; the tiles origin is in `connect-src` as well as `img-src`; every
+  `config.plugins[].hosts` joins; empty-string variables count as unset.
