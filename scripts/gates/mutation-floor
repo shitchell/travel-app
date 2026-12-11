@@ -30,13 +30,21 @@ if [[ ! -f $floor_file ]]; then
     echo "mutation-floor: $floor_file is missing (residue R-05)" >&2
     exit 1
 fi
-floor=$(jq -r '.floor // "null"' "$floor_file")
-blocking=$(jq -r '.blocking // false' "$floor_file")
+# The floor must be null or a number and "blocking" a boolean; anything else is a setup error
+# (fail closed: a malformed floor must not let a blocking gate pass).
+if ! jq -e '(.floor | type) as $f | (.blocking | type) as $b
+            | ($f == "null" or $f == "number") and $b == "boolean"' "$floor_file" >/dev/null; then
+    echo "mutation-floor: $floor_file needs \"floor\": null|number and \"blocking\": true|false" >&2
+    exit 1
+fi
+floor=$(jq -r '.floor' "$floor_file")
+blocking=$(jq -r '.blocking' "$floor_file")
 
 report=reports/mutation/mutation.json
 if [[ -n ${TRIP_MUTATION_SCORE:-} ]]; then
     score=$TRIP_MUTATION_SCORE
 else
+    # A stale report from an earlier run must never stand in for this one.
     rm -f "$report"
     pnpm exec stryker run stryker.config.mjs
     if [[ ! -f $report ]]; then
@@ -47,13 +55,18 @@ else
         [.files[].mutants[].status] as $s
         | ($s | map(select(. == "Killed" or . == "Timeout")) | length) as $detected
         | ($s | map(select(. == "Survived" or . == "NoCoverage")) | length) as $undetected
-        | if $detected + $undetected == 0 then "NaN"
+        | if $detected + $undetected == 0 then "none"
           else ($detected * 10000 / ($detected + $undetected) | round) / 100 end
     ' "$report")
+    if [[ $score == none ]]; then
+        echo "mutation-floor: $report has no valid mutants; no score" >&2
+        exit 1
+    fi
 fi
 
-if ! jq -en --arg s "$score" '$s | tonumber | isnan | not' >/dev/null 2>&1; then
-    echo "mutation-floor: score '$score' is not a number" >&2
+# A finite decimal only (no Infinity, NaN, exponent or empty value).
+if [[ ! $score =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "mutation-floor: score '$score' is not a finite number" >&2
     exit 1
 fi
 
@@ -63,8 +76,10 @@ if [[ $floor == null ]]; then
     exit 0
 fi
 
+# Outside any `if`, so a jq error fails the gate (set -e) instead of reading as "not below".
+below=$(jq -n --argjson s "$score" --argjson f "$floor" '$s < $f')
 echo "mutation-floor: score $score floor $floor"
-if jq -en --argjson s "$score" --argjson f "$floor" '$s < $f' >/dev/null; then
+if [[ $below == true ]]; then
     if [[ $blocking == true ]]; then
         echo "mutation-floor: score $score is below the floor $floor (blocking)" >&2
         exit 1

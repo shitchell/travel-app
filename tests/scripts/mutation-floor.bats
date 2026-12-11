@@ -186,3 +186,130 @@ assert_score_line() {
     [ "$status" -eq 0 ]
     assert_score_line "mutation-floor: score 60.5 floor 60.25"
 }
+
+# --- malformed floor file or score: fail closed -----------------------------------------------
+
+@test "a string floor (\"x\") is a setup error even with blocking: exit 1, no score line" {
+    run --separate-stderr gate 10 '"x"' true
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 1 ]
+    [[ $output != *"mutation-floor: score "* ]]
+}
+
+@test "a false floor is not read as null: exit 1, no score line" {
+    run --separate-stderr gate 10 false false
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 1 ]
+    [[ $output != *"mutation-floor: score "* ]]
+}
+
+@test "a non-boolean blocking (\"yes\") is a setup error: exit 1, no score line" {
+    run --separate-stderr gate 80 60 '"yes"'
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 1 ]
+    [[ $output != *"mutation-floor: score "* ]]
+}
+
+@test "a score of Infinity is not a finite number: exit 1, no score line" {
+    run --separate-stderr gate Infinity 60 true
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 1 ]
+    [[ $output != *"mutation-floor: score "* ]]
+}
+
+@test "a score of abc is not a number: exit 1, no score line" {
+    run --separate-stderr gate abc null false
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 1 ]
+    [[ $output != *"mutation-floor: score "* ]]
+}
+
+# --- the real run path (no score seam): a pnpm stub stands in for Stryker ---------------------
+
+REPORT=reports/mutation/mutation.json
+
+# stub_pnpm <mode>: pnpm records its call, then per mode writes $FIX/report.json as the report
+# ("report"), writes nothing and exits 0 ("noreport"), or exits 3 ("fail").
+stub_pnpm() {
+    cat >"$STUBS/pnpm" <<STUB
+#!/usr/bin/env bash
+echo "pnpm \$*" >>"\$STUB_RUNS"
+case $1 in
+report) mkdir -p reports/mutation && cp "$FIX/report.json" $REPORT ;;
+noreport) ;;
+fail) exit 3 ;;
+esac
+STUB
+    chmod +x "$STUBS/pnpm"
+}
+
+# report_with <status>...: a Stryker JSON report with one mutant per status, split over two files.
+report_with() {
+    printf '%s\n' "$@" | jq -R . | jq -s '{
+        schemaVersion: "2", thresholds: {high: 80, low: 60},
+        files: {
+          "packages/core/src/a.ts": {language: "typescript", source: "",
+            mutants: [.[:2][] | {id: "a", mutatorName: "M", status: .}]},
+          "packages/core/src/b.ts": {language: "typescript", source: "",
+            mutants: [.[2:][] | {id: "b", mutatorName: "M", status: .}]}
+        }}' >"$FIX/report.json"
+}
+
+# run_gate [floor-json blocking-json]: the gate with no score seam.
+run_gate() {
+    floor_file "$FIX/floor.json" "${1:-null}" "${2:-false}"
+    TRIP_MUTATION_FLOOR_FILE="$FIX/floor.json" scripts/gates/mutation-floor
+}
+
+@test "run: computes Stryker's mutationScore over valid mutants from the report" {
+    # detected 4 (3 Killed, 1 Timeout) of valid 6 (+ Survived, NoCoverage); RuntimeError,
+    # CompileError and Ignored are left out: 4/6 = 66.67.
+    report_with Killed Survived Killed Timeout NoCoverage RuntimeError CompileError Ignored Killed
+    stub_pnpm report
+    run --separate-stderr run_gate 70 false
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+    grep -qxF "pnpm exec stryker run stryker.config.mjs" "$STUB_RUNS"
+    assert_score_line "mutation-floor: score 66.67 floor 70"
+    [[ "$output$stderr" == *"below the floor"* ]]
+}
+
+@test "run: a computed score under a blocking floor exits 1" {
+    report_with Killed Survived Killed Timeout NoCoverage RuntimeError CompileError Ignored Killed
+    stub_pnpm report
+    run --separate-stderr run_gate 70 true
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 1 ]
+    assert_score_line "mutation-floor: score 66.67 floor 70"
+}
+
+@test "run: a run that exits 0 with no report fails, and a stale report is removed first" {
+    mkdir -p reports/mutation
+    report_with Killed Killed
+    cp "$FIX/report.json" "$REPORT"
+    stub_pnpm noreport
+    run --separate-stderr run_gate
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 1 ]
+    [ -s "$STUB_RUNS" ]
+    [ ! -e "$REPORT" ]
+    [[ $output != *"mutation-floor: score "* ]]
+}
+
+@test "run: a failed Stryker run fails the gate with no score line" {
+    report_with Killed Killed
+    stub_pnpm fail
+    run --separate-stderr run_gate
+    echo "$output"; echo "$stderr"
+    [ "$status" -ne 0 ]
+    [[ $output != *"mutation-floor: score "* ]]
+}
+
+@test "run: a report with no valid mutants has no score: exit 1, never a NaN pass" {
+    report_with RuntimeError CompileError Ignored
+    stub_pnpm report
+    run --separate-stderr run_gate
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 1 ]
+    [[ $output != *"mutation-floor: score "* ]]
+}

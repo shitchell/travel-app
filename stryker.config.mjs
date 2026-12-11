@@ -24,8 +24,12 @@ export default {
   coverageAnalysis: 'perTest',
   reporters: ['clear-text', 'progress', 'json'],
   jsonReporter: { fileName: 'reports/mutation/mutation.json' },
-  // Leave CPUs for the rest of the machine (an emulator may be running).
-  concurrency: 4,
+  // Leave CPUs for the rest of the machine (12 here; an emulator may be running).
+  concurrency: 8,
+  // Time budget: the first full run found 9048 mutants, 2086 of them static (23%) taking 86% of
+  // the run time (each static mutant reruns every test). Static mutants are reported as Ignored and
+  // left out of the score (scripts/gates/mutation-floor counts only Killed/Timeout/Survived/NoCoverage).
+  ignoreStatic: true,
   // The gate decides pass/fail against .ai/mutation-floor.json, not Stryker.
   thresholds: { high: 80, low: 60, break: null },
   tempDirName: '.stryker-tmp',
