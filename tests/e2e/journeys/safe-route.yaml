@@ -5,7 +5,8 @@
 # layout.instances() is the default's instances, layout.source() "safe", and
 # state.settings.resolve('ui.tab_cap') names the built-in layer; a status says "Safe mode:
 # defaults only" with a link "Leave safe mode", which restores the stored values (nothing was
-# deleted) and leaves the outbox untouched.
+# deleted) and leaves the outbox untouched. Home's "All data" link (chunk 26 A4) reaches the
+# collection index in safe mode too.
 # The step forms are listed in tests/e2e/journeys.spec.ts (`data:` and `open:` added by C13).
 journey: safe route
 app: demo
@@ -19,10 +20,12 @@ steps:
       bridge: layout.instances
       equals:
         - { page: home, id: trips-on-home, w: TripList, props: {} }
+        - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
         - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
-        - { page: trip, id: loadout, w: QueryList, props: { view: loadout } }
-        - { page: trip, id: tasks, w: TaskList, props: {} }
+        - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
+        - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }
+        - { page: trip, id: ratings, w: TripRatings, props: { title: Ratings } }
   - expect:
       bridge: state.settings.resolve
       args: [ui.tab_cap]
@@ -39,19 +42,24 @@ steps:
   - expect:
       bridge: layout.instances
       equals:
-        - { page: home, id: trips, w: TripList, props: {} }
-        - { page: home, id: collections, w: CollectionIndex, props: {} }
+        - { page: home, id: trips, w: TripList, props: { title: Trips } }
+        - { page: home, id: all-data, w: PageLink, props: { page: data, label: All data } }
+        - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
         - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
-        - { page: trip, id: loadout, w: QueryList, props: { view: loadout } }
-        - { page: trip, id: tasks, w: TaskList, props: {} }
+        - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
+        - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }
+        - { page: trip, id: ratings, w: TripRatings, props: { title: Ratings } }
   - expect:
       bridge: state.settings.resolve
       args: [ui.tab_cap]
       equals: { key: ui.tab_cap, value: 4, layer: built-in }
   - expect:
-      visible: { role: list, name: Collections }
+      visible: { role: link, name: All data }
   - checkpoint: safe-mode
+  - tap: { role: link, name: All data }
+  - expect:
+      visible: { role: list, name: Collections }
   - expect:
       bridge: state.outbox
       equals: []
@@ -68,10 +76,12 @@ steps:
       bridge: layout.instances
       equals:
         - { page: home, id: trips-on-home, w: TripList, props: {} }
+        - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
         - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
-        - { page: trip, id: loadout, w: QueryList, props: { view: loadout } }
-        - { page: trip, id: tasks, w: TaskList, props: {} }
+        - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
+        - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }
+        - { page: trip, id: ratings, w: TripRatings, props: { title: Ratings } }
   - expect:
       bridge: state.outbox
       equals: []

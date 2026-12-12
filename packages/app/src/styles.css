@@ -1,11 +1,302 @@
+/*
+ * The base stylesheet (chunk 26, spec Part D2; DESIGN §15.8; design:D165, design:D166): every
+ * value is a registered token (`defaults/settings/theme-tokens.json`, generated into tokens.css),
+ * light and dark alike. Mobile first: one column, a bar header and a wrapping menu bar.
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
-  padding: var(--space-page);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height);
+}
+
+/* Native controls and scrollbars follow the mode too (chunk 26 UX-4). */
+:root {
+  color-scheme: light dark;
+}
+
+a {
+  color: var(--color-accent);
+}
+
+/* The app bar: the h1 and the menu under it, on the raised surface. */
+h1 {
+  margin: 0;
+  padding: var(--space-2) var(--space-page);
+  background-color: var(--color-surface-raised);
+  font-size: var(--font-size-h1);
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height);
+}
+
+/* The not-paired shell has no menu: the h1 closes the bar itself. */
+h1:has(+ main) {
+  border-bottom: var(--size-border) solid var(--color-border);
+}
+
+nav {
+  background-color: var(--color-surface-raised);
+  border-bottom: var(--size-border) solid var(--color-border);
+}
+
+nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  margin: 0;
+  padding: 0 var(--space-1);
+  list-style: none;
+}
+
+nav a {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-hit-target);
+  padding: 0 var(--space-1);
+  border-bottom: var(--size-focus) solid transparent;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--color-accent);
+}
+
+/* The current page: bold, accent and underlined by a bar, not by colour alone. */
+nav a[aria-current] {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-strong);
+}
+
+main {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-page) var(--space-3);
+}
+
+/* A link on its own in a list row or a paragraph is a tap target (chunk 26 UX-2). */
+main li > a:any-link,
+main p > a:only-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-hit-target);
+}
+
+h2,
+h3,
+h4 {
+  font-weight: var(--font-weight-strong);
+  line-height: var(--line-height);
+}
+
+h2 {
+  margin: var(--space-2) 0;
+  font-size: var(--font-size-h2);
+}
+
+h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--font-size-h3);
+}
+
+h4 {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--font-size-body);
+}
+
+p {
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.muted,
+.host-empty,
+.host-unknown {
+  color: var(--color-muted);
+}
+
+/* Lists: rows without bullets, spaced by quiet rules; numbered steps keep their numbers. */
+main ol {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-3);
+}
+
+main ol > li {
+  margin-bottom: var(--space-1);
+}
+
+main ul {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+main ul > li {
+  padding: var(--space-1) 0;
+}
+
+main ul > li + li {
+  border-top: var(--size-border) solid var(--color-border);
+}
+
+/* A task row: the checkbox as tall as its label's line, beside it. */
+.task-list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.task-list input[type='checkbox'] {
+  width: var(--space-3);
+  height: var(--space-3);
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+/* Controls. */
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: var(--line-height);
+}
+
+button {
+  min-height: var(--size-hit-target);
+  padding: var(--space-1) var(--space-2);
+  border: var(--size-border) solid var(--color-accent);
+  border-radius: var(--radius);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
+  cursor: pointer;
+}
+
+/* A secondary action: outlined on the surface, so the primary one stands out (chunk 26 UX-1). */
+button.secondary {
+  background-color: var(--color-surface);
+  color: var(--color-accent);
+}
+
+form > button {
+  margin-top: var(--space-2);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+input:not([type='checkbox']),
+textarea,
+select {
+  width: 100%;
+  min-height: var(--size-hit-target);
+  padding: var(--space-1);
+  border: var(--size-border) solid var(--color-muted);
+  border-radius: var(--radius);
   background-color: var(--color-surface);
   color: var(--color-text);
 }
 
-a {
+/* A field's label sits above its control. */
+label {
+  display: block;
+  margin-bottom: var(--space-1);
+}
+
+.task-list label {
+  display: inline;
+  margin: 0;
+}
+
+:focus-visible {
+  outline: var(--size-focus) solid var(--color-focus);
+  outline-offset: var(--size-focus);
+}
+
+summary {
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+
+.pair-help {
+  margin-top: 0;
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Tables: row headers left-aligned, cells padded, rows ruled. */
+table {
+  width: 100%;
+  margin: 0 0 var(--space-2);
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: var(--size-border) solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  font-weight: var(--font-weight-strong);
+}
+
+td {
+  overflow-wrap: anywhere;
+}
+
+/* A definition list: stacked on a phone, two columns from a wider screen. */
+dl {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+dt {
+  font-weight: var(--font-weight-strong);
+}
+
+dd {
+  margin: 0 0 var(--space-1);
+}
+
+@media (width >= 30em) {
+  dl {
+    grid-template-columns: max-content 1fr;
+  }
+}
+
+/* Banners: an alert in the alert colours, a status on the raised surface. */
+[role='alert'],
+[role='status'] {
+  max-width: var(--content-max);
+  margin: var(--space-2) auto;
+  padding: var(--space-1) var(--space-2);
+  border-left: var(--size-focus) solid currentcolor;
+  border-radius: var(--radius);
+}
+
+[role='alert'] {
+  background-color: var(--color-alert-bg);
+  color: var(--color-alert-text);
+}
+
+[role='status'] {
+  background-color: var(--color-surface-raised);
   color: var(--color-text);
 }
 

@@ -7,8 +7,23 @@
         {
           "id": "trips",
           "w": "TripList",
-          "props": {}
+          "props": {
+            "title": "Trips"
+          }
         },
+        {
+          "id": "all-data",
+          "w": "PageLink",
+          "props": {
+            "page": "data",
+            "label": "All data"
+          }
+        }
+      ]
+    },
+    "data": {
+      "title": "All data",
+      "widgets": [
         {
           "id": "collections",
           "w": "CollectionIndex",
@@ -43,17 +58,27 @@
           "id": "loadout",
           "w": "QueryList",
           "props": {
-            "view": "loadout"
+            "view": "loadout",
+            "title": "Packing list"
           }
         },
         {
           "id": "tasks",
           "w": "TaskList",
-          "props": {}
+          "props": {
+            "title": "To-dos"
+          }
+        },
+        {
+          "id": "ratings",
+          "w": "TripRatings",
+          "props": {
+            "title": "Ratings"
+          }
         }
       ]
     }
   },
   "tabs": ["home", "trips"],
-  "menu": ["home", "trips", "settings", "trip"]
+  "menu": ["home", "trips", "settings"]
 }

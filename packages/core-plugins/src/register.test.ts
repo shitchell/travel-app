@@ -158,9 +158,13 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     'RecordDetail',
     'SettingsRaw',
     'TripList',
+    // Chunk 26 A4: Home's "All data" link.
+    'PageLink',
     // C14's trip page (`.ai/c14-spec.md` GAP-B3, GAP-B4).
     'QueryList',
     'TaskList',
+    // Chunk 26 C3: the trip page's ratings.
+    'TripRatings',
   ];
 
   it('is a layouts document the schema accepts', () => {
@@ -182,25 +186,38 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     expect(r.instances).toEqual(layoutInstances(layout()));
   });
 
-  it('the menu lists every page; every tab is a page', () => {
+  it('the menu is home, trips, settings (chunk 26 A1: no trip, no data); every tab is a page', () => {
     const pages = Object.keys(layout()['pages'] as Obj);
-    expect([...(layout()['menu'] as string[])].sort()).toEqual([...pages].sort());
+    expect(layout()['menu']).toEqual(['home', 'trips', 'settings']);
     for (const tab of layout()['tabs'] as string[]) expect(pages).toContain(tab);
   });
 
-  it('has a home page that jumps to any collection, and a Trips page', () => {
+  it('has an "All data" page that jumps to any collection, and a Trips page (chunk 26 A4)', () => {
     const inst = layoutInstances(layout());
-    expect(inst).toContainEqual(expect.objectContaining({ page: 'home', w: 'CollectionIndex' }));
+    expect(inst).toContainEqual(expect.objectContaining({ page: 'data', w: 'CollectionIndex' }));
     const pages = layout()['pages'] as Record<string, Obj>;
     expect(pages['trips']?.['title']).toBe('Trips');
     expect(inst).toContainEqual(expect.objectContaining({ page: 'trips', w: 'TripList' }));
   });
 
-  it('the start page (home, the first page; `#/`) holds the trip list then the CollectionIndex (L0 ruling (a): C11/C12 journeys still see list "Trips" at `#/`)', () => {
+  it('the start page (home, the first page; `#/`) holds the trip list ("Trips") then the "All data" link (chunk 26 A4)', () => {
     expect(Object.keys(layout()['pages'] as Obj)[0]).toBe('home');
     expect(layoutInstances(layout()).filter((i) => i.page === 'home')).toEqual([
-      { page: 'home', id: 'trips', w: 'TripList', props: {} },
-      { page: 'home', id: 'collections', w: 'CollectionIndex', props: {} },
+      { page: 'home', id: 'trips', w: 'TripList', props: { title: 'Trips' } },
+      { page: 'home', id: 'all-data', w: 'PageLink', props: { page: 'data', label: 'All data' } },
+    ]);
+  });
+
+  it('the trip page holds "Packing list", then "To-dos", then "Ratings" (chunk 26 C2, C3)', () => {
+    expect(layoutInstances(layout()).filter((i) => i.page === 'trip')).toEqual([
+      {
+        page: 'trip',
+        id: 'loadout',
+        w: 'QueryList',
+        props: { view: 'loadout', title: 'Packing list' },
+      },
+      { page: 'trip', id: 'tasks', w: 'TaskList', props: { title: 'To-dos' } },
+      { page: 'trip', id: 'ratings', w: 'TripRatings', props: { title: 'Ratings' } },
     ]);
   });
 

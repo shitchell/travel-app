@@ -166,37 +166,14 @@ test.describe("C11's journeys, replayed from journey files", () => {
   });
 });
 
-test.describe('known failures, replayed so they keep failing until fixed', () => {
-  // tests/e2e/journeys/known-fail/first-run.yaml: the first run with no teleport (chunk 24). Since
-  // chunk 25 (#25) the not-paired guide leads to pairing by taps and one paste; the menu has no
-  // Diagnostics entry (#26).
-  const FIRST_RUN = join(JOURNEYS, 'known-fail', 'first-run.yaml');
-  let firstRun: Promise<{ code: number; report: JourneyReport }> | undefined;
-  const firstRunOnce = (): Promise<{ code: number; report: JourneyReport }> =>
-    (firstRun ??= replay(FIRST_RUN));
+test.describe('the first run, by taps from the not-paired guide', () => {
+  // tests/e2e/journeys/first-run.yaml (chunk 24; #25 pairing by taps and one paste; #26 the menu
+  // with Diagnostics): one open at the start, then taps and typing only.
+  const FIRST_RUN = join(JOURNEYS, 'first-run.yaml');
 
-  test.fail(
-    'journey known-fail/first-run.yaml passes every step (known failure: #26 no Diagnostics in the menu)',
-    async () => {
-      const { code, report } = await firstRunOnce();
-      expectPassed(code, report, FIRST_RUN);
-    },
-  );
-
-  test('first-run.yaml fails where #26 says, at the first tap to Diagnostics (step 12), not before', async () => {
-    const { code, report } = await firstRunOnce();
-    expect(code).toBe(1);
-    // Every step before it (open, the pairing path by taps and one paste, the trip) passed.
-    expect(report.steps.slice(0, 11).map((s) => s.ok)).toEqual(Array<boolean>(11).fill(true));
-    expect(report.failed?.index).toBe(12);
-    expect(report.failed?.step).toContain('Diagnostics');
-    // Step 12 is the file's first step naming Diagnostics.
-    const steps = readFileSync(FIRST_RUN, 'utf8')
-      .split('\nsteps:\n')[1]
-      ?.split('\n')
-      .filter((l) => l.startsWith('  - '));
-    expect(steps?.findIndex((l) => l.includes('Diagnostics'))).toBe(11);
-    // One open, at the start; every later step reaches the page by taps.
+  test('journey first-run.yaml passes every step, with one open at the start', async () => {
+    const { code, report } = await replay(FIRST_RUN);
+    expectPassed(code, report, FIRST_RUN);
     const text = readFileSync(FIRST_RUN, 'utf8');
     expect([...text.matchAll(/^ {2}- open: /gm)]).toHaveLength(1);
     expect(text).toMatch(/^steps:\n {2}- open: '#\/'\n/m);

@@ -4,15 +4,17 @@
  * design:D145; spec-gate digest `.ai/c13-spec.md` W1, GAP-W1, GAP-L2). Preact through `h()`.
  *
  * GAP-W1: `Stack`, `Columns`, `Banner`, `CollectionIndex` (Home), `CollectionList`, `RecordDetail`,
- * `SettingsRaw`, `TripList`. C14 (`.ai/c14-spec.md` GAP-B3-GAP-B7; design:D125, design:D146,
+ * `SettingsRaw`, `TripList`; chunk 26 A4: `PageLink` (Home's "All data"). C14 (`.ai/c14-spec.md` GAP-B3-GAP-B7; design:D125, design:D146,
  * design:D163): `QueryList` (a View's sections, with the rating steppers behind
- * `ui.rating_steppers`) and `TaskList` (the trip's Tasks as ticks), both on the trip page.
+ * `ui.rating_steppers`) and `TaskList` (the trip's Tasks as ticks), both on the trip page; chunk 26
+ * C3: `TripRatings` (the items the trip has ratings for).
  */
 import type { PluginApi, WidgetSpec } from '@trip/core';
 import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { routeHref } from '../host/route.js';
+import { KEY_FIELDS, collectionLabel, displayName } from '../names.js';
 import type { InstanceRef, WidgetProps } from '../host/types.js';
 import type { Stepper, TripPage } from '../trip-data.js';
 
@@ -30,6 +32,7 @@ const ITEMS = {
   },
 };
 const NONE = { type: 'object', additionalProperties: false };
+const TITLED = { ...NONE, properties: { title: { type: 'string' } } };
 
 function container(kind: 'stack' | 'columns') {
   return ({ page, props, ctx }: WidgetProps): ComponentChildren =>
@@ -40,19 +43,30 @@ function Banner({ props }: WidgetProps): ComponentChildren {
   return h('p', { role: props['tone'] === 'alert' ? 'alert' : 'status' }, str(props['text']));
 }
 
-function TripList({ ctx }: WidgetProps): ComponentChildren {
-  if (ctx.trips.length === 0) return ctx.empty();
-  return h(
+/** The trips, by name and dates; with `props.title`, under a visible heading (chunk 26 A4). */
+function TripList({ id, props, ctx }: WidgetProps): ComponentChildren {
+  const title = str(props['title']);
+  const heading = title === '' ? null : h('h3', { id: `${id}-heading` }, title);
+  if (ctx.trips.length === 0) return heading === null ? ctx.empty() : [heading, ctx.empty()];
+  const list = h(
     'ul',
     { 'aria-label': 'Trips' },
     ctx.trips.map((t) =>
       h('li', { key: t.id, 'data-trip': t.id }, [
         h('a', { href: routeHref({ kind: 'trip', safe: ctx.route.safe, trip: t.id }) }, t.name),
         ' ',
-        h('span', null, `${t.start} – ${t.end}`),
+        // Muted, as on the trip page (chunk 26 UX-9).
+        h('span', { class: 'muted' }, `${t.start} – ${t.end}`),
       ]),
     ),
   );
+  return heading === null ? list : [heading, list];
+}
+
+/** One link to a layout page (`#/p/<page>`), e.g. Home's "All data" (chunk 26 A4). */
+function PageLink({ props, ctx }: WidgetProps): ComponentChildren {
+  const href = routeHref({ kind: 'page', safe: ctx.route.safe, page: str(props['page']) });
+  return h('p', null, h('a', { href }, str(props['label'])));
 }
 
 function CollectionIndex({ ctx }: WidgetProps): ComponentChildren {
@@ -64,19 +78,18 @@ function CollectionIndex({ ctx }: WidgetProps): ComponentChildren {
       h(
         'li',
         { key: c },
-        h('a', { href: routeHref({ kind: 'collection', safe: ctx.route.safe, collection: c }) }, c),
+        h(
+          'a',
+          { href: routeHref({ kind: 'collection', safe: ctx.route.safe, collection: c }) },
+          // Label, then record count (ruling R-B1): no link shares a name with a menu link.
+          `${collectionLabel(c)} (${String(Object.keys(ctx.records(c)).length)})`,
+        ),
       ),
     ),
   );
 }
 
-/** GAP-L2's terse label: the first of `name`, `title`, `label` that is a string. */
-function terse(record: unknown): string {
-  if (!isObj(record)) return '';
-  for (const k of ['name', 'title', 'label']) if (typeof record[k] === 'string') return record[k];
-  return '';
-}
-
+/** A collection's records, each linked by its name (its id when it has none; chunk 26 B3). */
 function CollectionList({ props, ctx }: WidgetProps): ComponentChildren {
   const collection = str(props['collection']);
   const records = ctx.records(collection);
@@ -84,42 +97,120 @@ function CollectionList({ props, ctx }: WidgetProps): ComponentChildren {
   if (ids.length === 0) return ctx.empty();
   return h(
     'ul',
-    { 'aria-label': collection },
+    { 'aria-label': collectionLabel(collection) },
     ids.map((id) => {
-      const label = terse(records[id]);
       const href = routeHref({ kind: 'record', safe: ctx.route.safe, collection, id });
-      return h('li', { key: id }, [h('a', { href }, id), label === '' ? null : ` ${label}`]);
+      return h(
+        'li',
+        { key: id },
+        h('a', { href }, ctx.names.record(collection, id) ?? displayName(records[id]) ?? id),
+      );
     }),
   );
 }
 
-/** GAP-L2's detail: every top-level field rendered by type. */
-function fieldText(v: unknown): string {
-  if (typeof v === 'string') return v;
-  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-  return JSON.stringify(v, null, 2);
+const NONE_TEXT = 'None';
+
+const isBlank = (v: unknown): boolean =>
+  v === null ||
+  v === undefined ||
+  v === '' ||
+  (Array.isArray(v) && v.length === 0) ||
+  (isObj(v) && Object.keys(v).length === 0);
+
+/** An id shown by its record's name, linked to that record; anything else as written. */
+function idNode(id: string, field: string | undefined, ctx: WidgetProps['ctx']): ComponentChildren {
+  const t = ctx.names.target(id, field);
+  if (t === undefined) return id;
+  const href = routeHref({
+    kind: 'record',
+    safe: ctx.route.safe,
+    collection: t.collection,
+    id: t.id,
+  });
+  return h('a', { href }, t.name);
 }
 
+/**
+ * A value, nested (chunk 26 B4, B5): a named id as its linked name, an object as a `dl` (keys that
+ * are named ids shown by name), an array as a list, nothing as "None". `keyFields` says what each
+ * level of keys below is (`KEY_FIELDS`); `field` is the field the value sits in.
+ */
+function valueNode(
+  v: unknown,
+  field: string | undefined,
+  keyFields: readonly string[],
+  ctx: WidgetProps['ctx'],
+): ComponentChildren {
+  if (isBlank(v)) return NONE_TEXT;
+  if (typeof v === 'string') return idNode(v, field, ctx);
+  const leaf = storedLeaf(v);
+  if (leaf !== undefined) return valueNode(leaf.v, field, [], ctx);
+  if (Array.isArray(v)) {
+    return h(
+      'ul',
+      null,
+      v.map((item, i) => h('li', { key: String(i) }, valueNode(item, field, keyFields, ctx))),
+    );
+  }
+  if (isObj(v)) return fieldList(v, keyFields, ctx);
+  return String(v);
+}
+
+/**
+ * A stored value with no instance (`{_: {v: x}}`, a rating's cell): the `_` and `v` are storage
+ * keys, not fields, so the value shows alone (chunk 26 UX-5).
+ */
+function storedLeaf(v: unknown): { v: unknown } | undefined {
+  if (!isObj(v)) return undefined;
+  const keys = Object.keys(v);
+  if (keys.length !== 1 || keys[0] !== '_') return undefined;
+  const inner = v['_'];
+  if (!isObj(inner)) return undefined;
+  const innerKeys = Object.keys(inner);
+  return innerKeys.length === 1 && innerKeys[0] === 'v' ? { v: inner['v'] } : undefined;
+}
+
+/** An object's fields as a `dl`: each key (its record's name when it is a named id), its value. */
+function fieldList(
+  record: Obj,
+  keyFields: readonly string[],
+  ctx: WidgetProps['ctx'],
+): ComponentChildren {
+  const [keyField, ...below] = keyFields;
+  return h(
+    'dl',
+    null,
+    Object.entries(record).flatMap(([k, v]) => [
+      h('dt', { key: `k:${k}` }, idNode(k, keyField, ctx)),
+      h('dd', { key: `v:${k}` }, valueNode(v, k, below, ctx)),
+    ]),
+  );
+}
+
+/** A record's detail, headed by its name, every field rendered nested (chunk 26 B4, B5). */
 function RecordDetail({ props, ctx }: WidgetProps): ComponentChildren {
   const id = str(props['id']);
-  const record = ctx.records(str(props['collection']))[id];
-  const fields = isObj(record) ? Object.entries(record) : [];
-  return h('article', { 'aria-label': id }, [
-    h('h2', null, id),
+  const collection = str(props['collection']);
+  const record = ctx.records(collection)[id];
+  const title = ctx.names.record(collection, id) ?? displayName(record) ?? id;
+  const keyFields = KEY_FIELDS[collection] ?? [];
+  const body =
     record === undefined
       ? ctx.empty()
-      : h(
-          'dl',
-          null,
-          fields.flatMap(([k, v]) => [
-            h('dt', { key: `k:${k}` }, k),
-            h(
-              'dd',
-              { key: `v:${k}` },
-              isObj(v) || Array.isArray(v) ? h('pre', null, fieldText(v)) : fieldText(v),
-            ),
-          ]),
-        ),
+      : isBlank(record)
+        ? h('p', null, 'No fields')
+        : isObj(record)
+          ? fieldList(record, keyFields, ctx)
+          : valueNode(record, undefined, keyFields, ctx);
+  const label = collectionLabel(collection);
+  const all = routeHref({ kind: 'collection', safe: ctx.route.safe, collection });
+  return h('article', { 'aria-label': title }, [
+    h('h2', null, title),
+    body,
+    // The way to the record's collection (not named as the collection alone: the menu may be;
+    // ruling R-B2).
+    h('p', null, h('a', { href: all }, `Back to ${label}`)),
   ]);
 }
 
@@ -171,6 +262,20 @@ function SettingsRaw({ id, ctx }: WidgetProps): ComponentChildren {
 function routeTrip(ctx: WidgetProps['ctx']): TripPage | undefined {
   return ctx.route.kind === 'trip' ? ctx.trip(ctx.route.trip) : undefined;
 }
+
+/** A trip widget's visible heading from `props.title`, or null with none (chunk 26 C2). */
+function titleNode(id: string, props: Obj): ComponentChildren {
+  const title = str(props['title']);
+  return title === '' ? null : h('h3', { id: `${id}-heading` }, title);
+}
+
+/** The trip widgets' own empty texts: what is missing and what to do (chunk 26 C4). */
+const EMPTY_TEXT = {
+  // Short (under walk's 80-char content line): a trip with nothing stays an empty-main finding.
+  loadout: 'No packing list yet. Add a kit to this trip in your data to get one.',
+  tasks: 'No to-dos for this trip.',
+  ratings: 'No ratings for this trip yet.',
+};
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -236,18 +341,23 @@ function stepperNode(s: Stepper, roleName: string, ctx: WidgetProps['ctx']): Com
 function QueryList({ id, props, ctx }: WidgetProps): ComponentChildren {
   const trip = routeTrip(ctx);
   if (trip === undefined) return ctx.empty();
+  const heading = titleNode(id, props);
   const result = trip.view(str(props['view']));
-  if (!result.ok) return h('p', { role: 'alert' }, result.error.message);
-  if (result.sections.every((sec) => sec.items.length === 0)) return ctx.empty();
+  if (!result.ok) return [heading, h('p', { role: 'alert' }, result.error.message)];
+  if (result.sections.every((sec) => sec.items.length === 0)) {
+    return [heading, h('p', null, EMPTY_TEXT.loadout)];
+  }
   const steppers = ctx.setting('ui.rating_steppers') === true;
-  return h(
+  // Under a widget heading the kit headings drop one level.
+  const sectionTag = heading === null ? 'h3' : 'h4';
+  const body = h(
     'div',
     { class: 'query-list' },
     result.sections.map((sec, i) => {
       const name = typeof sec.section === 'string' ? trip.label('kits', sec.section) : 'Other';
       const head = `${id}-s${String(i)}`;
       return h('section', { key: head, class: 'query-section' }, [
-        h('h3', { id: head }, name),
+        h(sectionTag, { id: head }, name),
         h(
           'ul',
           { 'aria-labelledby': head },
@@ -269,13 +379,16 @@ function QueryList({ id, props, ctx }: WidgetProps): ComponentChildren {
       ]);
     }),
   );
+  return heading === null ? body : [heading, body];
 }
 
 /** The trip's Tasks as ticks (GAP-B5, GAP-B7; design:D125: a tick targets the Task's id). */
-function TaskList({ id, ctx }: WidgetProps): ComponentChildren {
+function TaskList({ id, props, ctx }: WidgetProps): ComponentChildren {
   const trip = routeTrip(ctx);
-  if (trip === undefined || trip.tasks.length === 0) return ctx.empty();
-  return h(
+  if (trip === undefined) return ctx.empty();
+  const heading = titleNode(id, props);
+  if (trip.tasks.length === 0) return [heading, h('p', null, EMPTY_TEXT.tasks)];
+  const list = h(
     'ul',
     { 'aria-label': 'Tasks', class: 'task-list' },
     trip.tasks.map((t) => {
@@ -302,6 +415,40 @@ function TaskList({ id, ctx }: WidgetProps): ComponentChildren {
       ]);
     }),
   );
+  return heading === null ? list : [heading, list];
+}
+
+/**
+ * Every item the trip has ratings for (chunk 26 C3; face B's `resolvedTrip(id).ratings`): one row
+ * per item, by its role's name and its model's name, with each dimension's label and value. A past
+ * trip tied to its items only by ratings lists them here.
+ */
+function TripRatings({ id, props, ctx }: WidgetProps): ComponentChildren {
+  const trip = routeTrip(ctx);
+  if (trip === undefined) return ctx.empty();
+  const heading = titleNode(id, props);
+  if (trip.ratings.length === 0) return [heading, h('p', null, EMPTY_TEXT.ratings)];
+  const list = h(
+    'ul',
+    { 'aria-label': 'Ratings', class: 'rating-list' },
+    trip.ratings.map((item) => {
+      const model = item.model === undefined ? null : trip.label('models', item.model);
+      const values = item.ratings
+        .map(
+          (r) => `${r.label} ${String(r.value)}${r.max === undefined ? '' : `/${String(r.max)}`}`,
+        )
+        .join(', ');
+      return h('li', { key: `${item.role}:${item.model ?? '_'}:${item.instance}` }, [
+        h('span', null, trip.label('roles', item.role)),
+        // A separator in the text, not only the muted colour (chunk 26 UX-3).
+        model === null ? null : [' · ', h('span', { class: 'muted' }, model)],
+        item.instance === '_' ? null : [' · ', h('span', { class: 'muted' }, item.instance)],
+        ': ',
+        h('span', null, values),
+      ]);
+    }),
+  );
+  return heading === null ? list : [heading, list];
 }
 
 const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
@@ -367,7 +514,28 @@ const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
     RecordDetail,
   ],
   [{ name: 'SettingsRaw', version: 1, consumes: [], propsSchema: NONE }, SettingsRaw],
-  [{ name: 'TripList', version: 1, consumes: ['trips'], propsSchema: NONE }, TripList],
+  [
+    {
+      name: 'TripList',
+      version: 1,
+      consumes: ['trips'],
+      propsSchema: { ...NONE, properties: { title: { type: 'string' } } },
+    },
+    TripList,
+  ],
+  [
+    {
+      name: 'PageLink',
+      version: 1,
+      consumes: ['route'],
+      propsSchema: {
+        ...NONE,
+        required: ['page', 'label'],
+        properties: { page: { type: 'string' }, label: { type: 'string' } },
+      },
+    },
+    PageLink,
+  ],
   [
     {
       name: 'QueryList',
@@ -380,12 +548,14 @@ const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
           view: { type: 'string' },
           template: { type: 'string' },
           show_all: { type: 'boolean' },
+          title: { type: 'string' },
         },
       },
     },
     QueryList,
   ],
-  [{ name: 'TaskList', version: 1, consumes: ['route'], propsSchema: NONE }, TaskList],
+  [{ name: 'TaskList', version: 1, consumes: ['route'], propsSchema: TITLED }, TaskList],
+  [{ name: 'TripRatings', version: 1, consumes: ['route'], propsSchema: TITLED }, TripRatings],
 ];
 
 /** Registers every built-in widget, through `registerWidget` only. */

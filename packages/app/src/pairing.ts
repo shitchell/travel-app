@@ -80,6 +80,15 @@ export function autoConnect(input: {
   return !(input.viaLink && input.paired);
 }
 
+/**
+ * What Connect does (review UX-1): connect with the token held; else take the text pasted in the
+ * token field, as "Use token" would; else ask for a token.
+ */
+export function connectStep(holdsToken: boolean, pasted: string): 'connect' | 'take' | 'ask' {
+  if (holdsToken) return 'connect';
+  return pasted.trim() === '' ? 'ask' : 'take';
+}
+
 /** The user picked for them when the data has exactly one; null otherwise. */
 export function soleUser(users: PairUser[]): PairUser | null {
   return users.length === 1 ? (users[0] ?? null) : null;
@@ -472,12 +481,20 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     };
   }, []);
 
+  /** "Use token": the field's text taken, or asked for when it is empty. */
+  const usePasted = (): void => {
+    const text = pasted;
+    setPasted('');
+    if (text.trim() === '') setAlert(TEXT.pasteFirst);
+    else take(text, isLink(text));
+  };
+
   const onConnect = (): void => {
-    if (pat === null) {
-      setAlert('Paste or scan a token first.');
-      return;
-    }
-    void connectWith(pat, repo, bundleBranch);
+    const step = connectStep(pat !== null, pasted);
+    if (step === 'connect' && pat !== null) void connectWith(pat, repo, bundleBranch);
+    // Review UX-1: text pasted but not taken yet goes through the same intake as "Use token".
+    else if (step === 'take') usePasted();
+    else setAlert('Paste or scan a token first.');
   };
 
   const onPick = async (user: string): Promise<void> => {
@@ -525,12 +542,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
               'button',
               {
                 type: 'button',
-                onClick: () => {
-                  const text = pasted;
-                  setPasted('');
-                  if (text.trim() === '') setAlert(TEXT.pasteFirst);
-                  else take(text, isLink(text));
-                },
+                onClick: usePasted,
               },
               'Use token',
             ),
@@ -542,6 +554,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
               'button',
               {
                 type: 'button',
+                class: 'secondary',
                 disabled: scanning,
                 onClick: () => {
                   setAlert(null);
@@ -576,7 +589,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
             null,
             h(
               'button',
-              { type: 'button', disabled: busy, onClick: reset },
+              { type: 'button', class: 'secondary', disabled: busy, onClick: reset },
               'Use a different token',
             ),
           ),

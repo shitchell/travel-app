@@ -78,7 +78,7 @@ test.describe('app shell', () => {
     }
   });
 
-  test('no data yet: a source with no bundle on the bundle branch shows "No data yet" and the export button', async ({
+  test('no data yet: a source with no bundle on the bundle branch shows "No data yet"; the export button is on the diagnostics page (chunk 26 A3)', async ({
     browser,
   }) => {
     const empty = await startApp({ bundle: false });
@@ -87,8 +87,13 @@ test.describe('app shell', () => {
       await pair(s, empty);
       await expect(s.page.getByText('No data yet')).toBeVisible();
       await expect(s.page.getByRole('list', { name: 'Trips' })).toHaveCount(0);
+      const button = s.page.getByRole('button', { name: 'Export outbox', exact: true });
+      await expect(button).toHaveCount(0);
+      await s.page.evaluate(() => {
+        location.hash = '#/p/diagnostics';
+      });
       await expect(
-        s.page.getByRole('button', { name: 'Export outbox', exact: true }),
+        s.page.getByRole('main').getByRole('button', { name: 'Export outbox', exact: true }),
       ).toBeVisible();
     } finally {
       await s.close();
@@ -108,9 +113,10 @@ test.describe('app shell', () => {
       await expect(items).toHaveCount(1);
       await expect(items.first()).toContainText(TRIP_NAME);
       await expect(items.first()).toContainText(TRIP_DATES);
-      await expect(
-        s.page.getByRole('button', { name: 'Export outbox', exact: true }),
-      ).toBeVisible();
+      // Chunk 26 A3: the export button is on the diagnostics page, not the home page.
+      await expect(s.page.getByRole('button', { name: 'Export outbox', exact: true })).toHaveCount(
+        0,
+      );
 
       await s.kill();
       await ready(s.page);
@@ -292,7 +298,7 @@ test.describe('app shell', () => {
     });
   });
 
-  test('export: a click on "Export outbox" saves every unsynced op, read back as JSON', async ({
+  test('export: a click on "Export outbox" on the diagnostics page saves every unsynced op, read back as JSON', async ({
     browser,
   }) => {
     const a = started();
@@ -305,8 +311,15 @@ test.describe('app shell', () => {
       const second = await enqueue(s.page, tickIntent('task-c', false));
       const self = await device(s.page);
 
+      // Chunk 26 A3: the button lives on the diagnostics page.
+      await s.page.evaluate(() => {
+        location.hash = '#/p/diagnostics';
+      });
       const download = s.page.waitForEvent('download');
-      await s.page.getByRole('button', { name: 'Export outbox', exact: true }).click();
+      await s.page
+        .getByRole('main')
+        .getByRole('button', { name: 'Export outbox', exact: true })
+        .click({ timeout: 5_000 });
       const file = await download;
       expect(file.suggestedFilename()).toMatch(new RegExp(`^trip-outbox-${self}-\\d+\\.json$`));
       const path = await file.path();

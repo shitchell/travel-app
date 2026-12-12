@@ -142,7 +142,7 @@ test.describe('the trip page (DESIGN §21 phase 1; GAP-B1, GAP-B5)', () => {
     await expect(page.getByRole('heading', { name: 'Kit check', exact: true })).toBeVisible();
   });
 
-  test('the layout holds a QueryList instance over the loadout View on page trip', async () => {
+  test('the layout holds a QueryList instance over the loadout View on page trip, titled "Packing list" (chunk 26 C2)', async () => {
     const instances = await bridge<Obj[]>(pg(), 'layout.instances');
     expect(instances).toEqual(
       expect.arrayContaining([
@@ -150,7 +150,7 @@ test.describe('the trip page (DESIGN §21 phase 1; GAP-B1, GAP-B5)', () => {
           page: 'trip',
           id: 'loadout',
           w: 'QueryList',
-          props: { view: 'loadout' },
+          props: { view: 'loadout', title: 'Packing list' },
         }),
       ]),
     );

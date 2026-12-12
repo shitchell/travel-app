@@ -1,8 +1,9 @@
 # C13's "any collection is browsable" journey (plan v0.1 C13; DESIGN §15.2, §15.3; design:D143;
-# spec-gate digest L1-L3, W5, GAP-L1, GAP-L2, GAP-W2). Home (`#/`) lists every collection as a
-# link named by the collection; a collection's list page (`#/c/<collection>`) is a list named by
-# the collection with one link per record, named by its id, its terse label beside it; a record's
-# detail page (`#/c/<collection>/<id>`) has the id as its heading and shows its fields. The
+# spec-gate digest L1-L3, W5, GAP-L1, GAP-L2, GAP-W2). "All data" (`#/p/data`, reached from Home's
+# link of that name; chunk 26 A4) lists every collection as a link named by its label (chunk 26
+# B2: "Field notes"), then its record count (ruling R-B1: "Field notes (1)"); a collection's list page (`#/c/<collection>`) is a list named by the label
+# with one link per record, named by its name (its id when it has none; B3); a record's detail page
+# (`#/c/<collection>/<id>`) has the record's name as its heading and shows its fields (B4). The
 # fixture's `field-notes` collection is declared in its travel.json only (L2: no code). An empty
 # collection shows the host's empty-state text. Every collection's list and detail is walked in
 # tests/e2e/widget-host.spec.ts; the checkpoints here are the a11y (and, from part 4, visual)
@@ -16,34 +17,35 @@ steps:
   - expect:
       bridge: layout.source
       equals: default
+  - tap: { role: link, name: All data }
   - expect:
       visible: { role: list, name: Collections }
   - expect:
-      visible: { role: link, name: field-notes }
+      visible: { role: link, name: Field notes (1) }
   - checkpoint: collections
-  - tap: { role: link, name: field-notes }
+  - tap: { role: link, name: Field notes (1) }
   - expect:
-      visible: { role: list, name: field-notes }
+      visible: { role: list, name: Field notes }
   - expect:
-      visible: { role: link, name: note.harbor-fog }
+      visible: { role: link, name: Morning fog }
   - expect:
       screen: Morning fog
   - checkpoint: collection-list
-  - tap: { role: link, name: note.harbor-fog }
+  - tap: { role: link, name: Morning fog }
   - expect:
-      visible: { role: heading, name: note.harbor-fog }
+      visible: { role: heading, name: Morning fog }
   - expect:
       screen: The harbor was hidden until ten.
   - checkpoint: record-detail
   - back
   - expect:
-      visible: { role: list, name: field-notes }
+      visible: { role: list, name: Field notes }
   - open: '#/c/trips'
   - expect:
-      visible: { role: list, name: trips }
-  - tap: { role: link, name: 2026-11-harbor-visit }
+      visible: { role: list, name: Trips }
+  - tap: { role: link, name: Harbor visit }
   - expect:
-      visible: { role: heading, name: 2026-11-harbor-visit }
+      visible: { role: heading, name: Harbor visit }
   - expect:
       screen: Harbor visit
   - open: '#/c/kits'

@@ -31,6 +31,7 @@ test.describe.configure({ timeout: 120_000 });
 
 /** Every call `window.__trip` ships (C12's merge plus C13's additions), as dotted paths (functions and values). */
 const SHIPPED = [
+  'layout.builtinPages', // chunk 26 A6 (lens F4 from #24)
   'layout.instances', // C13 (GAP-L3)
   'layout.source', // C13 (GAP-L3)
   'marker',

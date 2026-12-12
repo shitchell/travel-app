@@ -90,6 +90,8 @@ export interface AppHooks {
   layout: {
     instances: () => Promise<unknown[]>;
     source: () => Promise<'default' | 'stored' | 'safe' | 'fallback'>;
+    /** The page ids the app draws outside the layout, e.g. `['diagnostics']` (chunk 26 A6). */
+    builtinPages: () => Promise<string[]>;
   };
   /** The registered widgets, `[{name, version}]` (W1). */
   widgets: { list: () => Promise<unknown[]> };

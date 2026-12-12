@@ -44,11 +44,10 @@ import { appReady, pairApp, startDataApp } from './demo-app.js';
 import { readDataDir } from './fold-build.js';
 import { BROWSER_ENV, frameTree, openSession, type Session } from './index.js';
 
-/** Built-in pages the app draws outside the layout (`DIAGNOSTICS_PAGE` in the app's host view). */
-export const BUILTIN_PAGES: readonly string[] = ['diagnostics'];
 /**
- * The layout page `#/t/<trip>` draws for a trip (the app's route.ts): reached from the menu as
- * `#/p/trip` it has no trip to show, so walk reports it as `context-less-page`.
+ * The layout page `#/t/<trip>` draws for a trip (the app's route.ts). No tap reaches `#/p/trip`
+ * (chunk 26 A1: it left the menu), so walk opens it by its URL (teleported) and doesn't count it
+ * unreachable; drawn with no trip and nothing else, walk reports it as `context-less-page`.
  */
 export const CONTEXT_PAGES: readonly string[] = ['trip'];
 /** How many taps from home walk follows (before pairing and after). */
@@ -67,7 +66,7 @@ export interface WalkReport {
   user: string;
   /** The not-paired shell: its screen, the routes its taps reached, and each one's findings. */
   unpaired: { screen: string; reached: string[]; routes: WalkRoute[] };
-  /** Screens opened by URL to check them whatever the taps reach (the pairing screen). */
+  /** Screens opened by URL to check them whatever the taps reach (pairing, context pages). */
   teleported: WalkRoute[];
   routes: WalkRoute[];
   /** Pages the app registers (layout pages and built-ins), as hashes. */
@@ -443,7 +442,13 @@ export async function runWalk(opts: WalkOptions): Promise<WalkReport> {
         window as unknown as { __trip: { layout: { instances(): Promise<unknown[]> } } }
       ).__trip.layout.instances(),
     )) as { page?: unknown }[];
-    const pages = new Set<string>(BUILTIN_PAGES);
+    // The pages the app draws outside the layout, from the app itself (chunk 26 A6).
+    const builtin = await page.evaluate<unknown[]>(() =>
+      (
+        window as unknown as { __trip: { layout: { builtinPages(): Promise<unknown[]> } } }
+      ).__trip.layout.builtinPages(),
+    );
+    const pages = new Set<string>(builtin.filter((p): p is string => typeof p === 'string'));
     for (const inst of instances) if (typeof inst.page === 'string') pages.add(inst.page);
     const registered = [...pages].map((p) => `#/p/${encodeURIComponent(p)}`);
 
@@ -482,6 +487,21 @@ export async function runWalk(opts: WalkOptions): Promise<WalkReport> {
       }
     }
 
+    // Context pages no tap reached: opened by URL and checked, never counted unreachable.
+    const isContext = (hash: string): boolean =>
+      CONTEXT_PAGES.some((p) => hash === `#/p/${encodeURIComponent(p)}`);
+    for (const hash of registered.filter(isContext)) {
+      if (queued.has(hash)) continue;
+      await go(page, hash);
+      const screen = await frameTree(page.mainFrame());
+      teleported.push({
+        hash,
+        path: [],
+        screen,
+        findings: await screenFindings(hash, screen, ctx, 'teleported'),
+      });
+    }
+
     const findings = [
       ...detectUnreachablePairing(unpaired.reached),
       ...unpairedWalk.findings,
@@ -489,7 +509,7 @@ export async function runWalk(opts: WalkOptions): Promise<WalkReport> {
       ...routes.flatMap((r) => r.findings),
       ...untappable,
       ...detectUnreachablePages(
-        registered,
+        registered.filter((h) => !isContext(h)),
         routes.map((r) => r.hash),
       ),
     ];

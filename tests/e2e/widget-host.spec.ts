@@ -174,7 +174,9 @@ test.describe('the runner: open and data (C13 additions)', () => {
  * Face A's view of the data the app loads: `main` as `startApp()` left it (the fixture plus what
  * its fold wrote, e.g. `state/clock.json`), copied out and resolved → every collection's record ids.
  */
-async function resolvedCollections(app: AppServer): Promise<Record<string, string[]>> {
+async function resolvedCollections(
+  app: AppServer,
+): Promise<Record<string, Record<string, unknown>>> {
   return withMainCopy(app, resolveDir);
 }
 
@@ -211,7 +213,7 @@ async function settingsGet(dir: string, key: string): Promise<unknown> {
   return JSON.parse(res.stdout) as unknown;
 }
 
-async function resolveDir(dir: string): Promise<Record<string, string[]>> {
+async function resolveDir(dir: string): Promise<Record<string, Record<string, unknown>>> {
   const res = await spawnRoot('pnpm', ['exec', 'trip', 'resolve', '--json', '--user', USER, dir]);
   expect(res.code, res.stderr).toBe(0);
   const out = JSON.parse(res.stdout) as {
@@ -219,16 +221,40 @@ async function resolveDir(dir: string): Promise<Record<string, string[]>> {
     collections: Record<string, Record<string, unknown>>;
   };
   expect(out.ok).toBe(true);
-  return Object.fromEntries(Object.entries(out.collections).map(([c, r]) => [c, Object.keys(r)]));
+  return out.collections;
 }
 
-/** What each collection's list shows: the data's records plus the built-in level's (S2, L1). */
-async function expectedRecords(app: AppServer): Promise<Record<string, string[]>> {
+/** A record's shown name (chunk 26 B1, B3): a non-empty `name`, else `title`, else its id. */
+function shownName(id: string, record: unknown): string {
+  if (typeof record === 'object' && record !== null) {
+    const r = record as Record<string, unknown>;
+    for (const k of ['name', 'title']) {
+      const v = r[k];
+      if (typeof v === 'string' && v !== '') return v;
+    }
+  }
+  return id;
+}
+
+/** A collection's label with none registered (chunk 26 B2): `-`/`.`/`_` as spaces, capitalised. */
+function labelOf(collection: string): string {
+  const words = collection.replace(/[-._]/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * What each collection's list shows: the data's records plus the built-in level's (S2, L1), as
+ * `[id, shown name]` sorted by id.
+ */
+async function expectedRecords(app: AppServer): Promise<Record<string, [string, string][]>> {
   const data = await resolvedCollections(app);
   const host = loadPlugins([{ name: 'core-plugins', register: corePlugins }]);
-  const out: Record<string, string[]> = {};
-  for (const [c, ids] of Object.entries(data)) {
-    out[c] = [...new Set([...ids, ...Object.keys(host.defaults(c))])].sort();
+  const out: Record<string, [string, string][]> = {};
+  for (const [c, records] of Object.entries(data)) {
+    const merged: Record<string, unknown> = { ...host.defaults(c), ...records };
+    out[c] = Object.keys(merged)
+      .sort()
+      .map((id) => [id, shownName(id, merged[id])]);
   }
   return out;
 }
@@ -311,60 +337,89 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
     }
   });
 
-  test('#/ is the start page: it holds both the trip list ("Trips") and the CollectionIndex (L0 ruling (a))', async () => {
+  test('#/ is the start page: the trip list ("Trips") first under a visible heading "Trips", then the link "All data"; no CollectionIndex (chunk 26 A4)', async () => {
     await go('#/');
-    const page = session().page;
-    await expect(page.getByRole('list', { name: 'Trips', exact: true })).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Collections', exact: true })).toBeVisible();
-    const home = ((await call('layout.instances')) as { page: string; w: string }[])
-      .filter((i) => i.page === 'home')
-      .map((i) => i.w);
-    expect(home).toEqual(['TripList', 'CollectionIndex']);
+    const main = session().page.getByRole('main');
+    const heading = main.getByRole('heading', { name: 'Trips', exact: true });
+    const list = main.getByRole('list', { name: 'Trips', exact: true });
+    const allData = main.getByRole('link', { name: 'All data', exact: true });
+    await expect(heading).toBeVisible();
+    await expect(list).toBeVisible();
+    await expect(allData).toBeVisible();
+    await expect(allData).toHaveAttribute('href', '#/p/data');
+    await expect(main.getByRole('list', { name: 'Collections', exact: true })).toHaveCount(0);
+    // Document order: heading, then the list, then "All data".
+    const follows = async (
+      a: ReturnType<typeof main.getByRole>,
+      b: ReturnType<typeof main.getByRole>,
+    ): Promise<boolean> => {
+      const other = await b.elementHandle();
+      return a.evaluate(
+        (x, y) => (x.compareDocumentPosition(y as Node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        other,
+      );
+    };
+    expect(await follows(heading, list)).toBe(true);
+    expect(await follows(list, allData)).toBe(true);
+    const instances = (await call('layout.instances')) as { page: string; w: string }[];
+    const home = instances.filter((i) => i.page === 'home').map((i) => i.w);
+    expect(home[0]).toBe('TripList');
+    expect(home).not.toContain('CollectionIndex');
+    expect(instances.filter((i) => i.page === 'data').map((i) => i.w)).toContain('CollectionIndex');
   });
 
-  test('Home lists every collection in the effective manifest (built-in ∪ travel.json) as a link (L3)', async () => {
-    const expected = Object.keys(await expectedRecords(server())).sort();
-    expect(expected).toEqual(expect.arrayContaining(['field-notes', 'layouts', 'trips', 'users']));
-    await go('#/');
+  test('"All data" (#/p/data) lists every collection in the effective manifest (built-in ∪ travel.json) as a link (L3; chunk 26 A4)', async () => {
+    const expected = await expectedRecords(server());
+    const collections = Object.keys(expected);
+    expect(collections).toEqual(
+      expect.arrayContaining(['field-notes', 'layouts', 'trips', 'users']),
+    );
+    await go('#/p/data');
     const index = session().page.getByRole('list', { name: 'Collections', exact: true });
     await expect(index).toBeVisible();
     const names = await index.getByRole('link').allInnerTexts();
-    expect(names.map((n) => n.trim()).sort()).toEqual(expected);
+    // Each by its label (chunk 26 B2), "Field notes" for `field-notes`, then its record count
+    // (ruling R-B1: "Trips (3)", so no collection link shares a name with a menu link).
+    expect(names.map((n) => n.trim()).sort()).toEqual(
+      collections.map((c) => `${labelOf(c)} (${String(expected[c]?.length ?? 0)})`).sort(),
+    );
   });
 
   test('every collection is browsable: its list shows exactly its records, and a record opens its detail page (L1, L2, W5)', async () => {
     const page = session().page;
     const expected = await expectedRecords(server());
     const browsed: string[] = [];
-    for (const [collection, ids] of Object.entries(expected)) {
-      await go('#/');
+    for (const [collection, rows] of Object.entries(expected)) {
+      const label = labelOf(collection);
+      await go('#/p/data');
       await page
         .getByRole('list', { name: 'Collections', exact: true })
-        .getByRole('link', { name: collection, exact: true })
+        .getByRole('link', { name: `${label} (${String(rows.length)})`, exact: true })
         .click();
       await expect(page).toHaveURL(new RegExp(`#/c/${collection}$`));
-      if (ids.length === 0) {
+      if (rows.length === 0) {
         await expect(page.getByText('Nothing here yet', { exact: true }), collection).toBeVisible();
         continue;
       }
-      const list = page.getByRole('list', { name: collection, exact: true });
+      // The list is named by the label, each record linked by its name (chunk 26 B2, B3).
+      const list = page.getByRole('list', { name: label, exact: true });
       await expect(list, collection).toBeVisible();
-      await expect(list.getByRole('listitem'), collection).toHaveCount(ids.length);
-      for (const id of ids) {
+      await expect(list.getByRole('listitem'), collection).toHaveCount(rows.length);
+      for (const [id, name] of rows) {
         await expect(
-          list.getByRole('link', { name: id, exact: true }),
+          list.getByRole('link', { name, exact: true }).first(),
           `${collection}/${id}`,
         ).toBeVisible();
       }
-      const first = ids[0] ?? '';
-      await list.getByRole('link', { name: first, exact: true }).click();
+      const [first, firstName] = rows[0] ?? ['', ''];
+      await list.getByRole('link', { name: firstName, exact: true }).first().click();
       await expect(page).toHaveURL(
         new RegExp(
           `#/c/${collection}/${encodeURIComponent(first).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
         ),
       );
       await expect(
-        page.getByRole('heading', { name: first, exact: true }),
+        page.getByRole('heading', { name: firstName, exact: true }),
         `${collection}/${first}`,
       ).toBeVisible();
       browsed.push(collection);
@@ -376,7 +431,8 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
   test("a record's detail page shows its top-level fields when no template exists (GAP-L2)", async () => {
     const page = session().page;
     await go('#/c/field-notes/note.harbor-fog');
-    await expect(page.getByRole('heading', { name: 'note.harbor-fog', exact: true })).toBeVisible();
+    // Headed by its title (chunk 26 B4).
+    await expect(page.getByRole('heading', { name: 'Morning fog', exact: true })).toBeVisible();
     for (const text of ['title', 'Morning fog', 'body', 'The harbor was hidden until ten.']) {
       await expect(page.getByText(text, { exact: true }).first(), text).toBeVisible();
     }
@@ -385,8 +441,89 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
   test('a record id that needs URI-encoding round-trips through its detail route (GAP-L1)', async () => {
     const page = session().page;
     await go(`#/c/users/${encodeURIComponent('~demo')}`);
-    await expect(page.getByRole('heading', { name: '~demo', exact: true })).toBeVisible();
+    // Headed by its name (chunk 26 B4).
+    await expect(page.getByRole('heading', { name: 'Demo', exact: true })).toBeVisible();
     await expect(page.getByText('Demo', { exact: true }).first()).toBeVisible();
+  });
+
+  // Chunk 26 (R2-3) Part A (spec `.ai/reports/26-look-layout-spec.md` A1-A6); unit-level shapes
+  // in packages/app/src/host/view.test.ts.
+  const menuNav = () => session().page.getByRole('navigation', { name: 'Menu' });
+
+  test('A1: the menu reads Home, Trips, Settings, Diagnostics (no Trip, no All data)', async () => {
+    await go('#/');
+    await expect(menuNav()).toBeVisible();
+    const names = (await menuNav().getByRole('link').allInnerTexts()).map((n) => n.trim());
+    expect(names).toEqual(['Home', 'Trips', 'Settings', 'Diagnostics']);
+  });
+
+  test('A1: tapping Diagnostics in the menu opens #/p/diagnostics with its heading', async () => {
+    const page = session().page;
+    await go('#/');
+    await menuNav()
+      .getByRole('link', { name: 'Diagnostics', exact: true })
+      .click({ timeout: 5_000 });
+    await expect(page).toHaveURL(/#\/p\/diagnostics$/);
+    await expect(page.getByRole('heading', { name: 'Diagnostics', exact: true })).toBeVisible();
+  });
+
+  test('A2: the current page\'s menu link, and only it, is aria-current="page"', async () => {
+    for (const [hash, name] of [
+      ['#/p/trips', 'Trips'],
+      ['#/p/settings', 'Settings'],
+      ['#/p/diagnostics', 'Diagnostics'],
+    ] as const) {
+      await go(hash);
+      const link = menuNav().getByRole('link', { name, exact: true });
+      await expect(link, hash).toHaveAttribute('aria-current', 'page');
+      await expect(menuNav().locator('a[aria-current]'), hash).toHaveCount(1);
+    }
+  });
+
+  test('A3: "Export outbox" is not on the home page; it is on the diagnostics page, below the table, with a sentence saying what it is for', async () => {
+    const page = session().page;
+    const button = page.getByRole('button', { name: 'Export outbox', exact: true });
+    await go('#/');
+    await expect(page.getByRole('list', { name: 'Trips', exact: true })).toBeVisible();
+    await expect(button).toHaveCount(0);
+    await go('#/p/diagnostics');
+    const main = page.getByRole('main');
+    await expect(main.getByRole('button', { name: 'Export outbox', exact: true })).toBeVisible();
+    const table = main.getByRole('table', { name: 'Diagnostics' });
+    const tableBox = await table.boundingBox();
+    const buttonBox = await button.boundingBox();
+    expect(tableBox).not.toBeNull();
+    expect(buttonBox).not.toBeNull();
+    expect((buttonBox?.y ?? 0) >= (tableBox?.y ?? 0) + (tableBox?.height ?? 0)).toBe(true);
+    await expect(main.getByText(/\bfile\b/i)).toBeVisible();
+  });
+
+  test('A4: tapping "All data" on home opens #/p/data, titled "All data", holding the collection index', async () => {
+    const page = session().page;
+    await go('#/');
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: 'All data', exact: true })
+      .click({ timeout: 5_000 });
+    await expect(page).toHaveURL(/#\/p\/data$/);
+    await expect(page.getByRole('heading', { name: 'All data', exact: true })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Collections', exact: true })).toBeVisible();
+  });
+
+  test('A5: #/p/trip with no trip shows one line and a Trips link to #/p/trips, no empty states', async () => {
+    const page = session().page;
+    await go('#/p/trip');
+    const main = page.getByRole('main');
+    await expect(
+      main.getByText('Pick a trip to see its packing list and to-dos.', { exact: true }),
+    ).toBeVisible();
+    await expect(main.getByText('Nothing here yet')).toHaveCount(0);
+    await main.getByRole('link', { name: 'Trips', exact: true }).click({ timeout: 5_000 });
+    await expect(page).toHaveURL(/#\/p\/trips$/);
+  });
+
+  test("A6: layout.builtinPages() answers the app's built-in page ids: ['diagnostics']", async () => {
+    expect(await call('layout.builtinPages')).toEqual(['diagnostics']);
   });
 
   // Runs last in this serial block: it changes the user level the tests above read.

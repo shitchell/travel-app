@@ -145,12 +145,16 @@ describe('the built-in layout has one trip page (DESIGN §21 phase 1; GAP-B4)', 
     expect(Object.keys(pages())).toContain('trip');
   });
 
-  it("the trip page holds a QueryList instance 'loadout' over the loadout View", () => {
+  it('the trip page holds a QueryList instance \'loadout\' over the loadout View, titled "Packing list" (chunk 26 C2)', () => {
     const trip = pages()['trip'] as Obj | undefined;
     const widgets = (trip?.['widgets'] ?? []) as Obj[];
     expect(widgets).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: 'loadout', w: 'QueryList', props: { view: 'loadout' } }),
+        expect.objectContaining({
+          id: 'loadout',
+          w: 'QueryList',
+          props: { view: 'loadout', title: 'Packing list' },
+        }),
       ]),
     );
   });
