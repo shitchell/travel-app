@@ -19,6 +19,7 @@ const resolve = (key: string) => Promise.resolve({ key, value: 4, layer: 'built-
 const instances = () =>
   Promise.resolve([{ page: 'home', id: 'collections', w: 'CollectionIndex', props: {} }]);
 const source = () => Promise.resolve('default' as const);
+const builtinPages = () => Promise.resolve(['diagnostics']);
 const list = () => Promise.resolve([{ name: 'Stack', version: 1 }]);
 
 function hooks(): AppHooks {
@@ -35,7 +36,7 @@ function hooks(): AppHooks {
       settings: { resolve },
     },
     sync: { flush: () => Promise.resolve(null) },
-    layout: { instances, source },
+    layout: { instances, source, builtinPages },
     widgets: { list },
   };
 }

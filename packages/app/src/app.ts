@@ -25,7 +25,7 @@ import { resolveFor } from './host/model.js';
 import type { Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
 import type { TripRow } from './host/types.js';
-import { DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
+import { BUILTIN_PAGES, DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
 import { PAIR_HASH, isFramed, pairingVNode, parseRepo, splitPairLink } from './pairing.js';
 import type { PairingHooks } from './pairing.js';
 import { FLUSHED_MESSAGE, SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
@@ -73,6 +73,8 @@ export interface Shell {
   layout: {
     instances(): Promise<LayoutInstance[]>;
     source(): Promise<ResolvedLayout['source']>;
+    /** The pages the host draws outside the layout (chunk 26 A6). */
+    builtinPages(): Promise<string[]>;
   };
   widgets: { list(): Promise<{ name: string; version: number | string }[]> };
 }
@@ -577,6 +579,7 @@ export function startShell(root: HTMLElement): Shell {
     layout: {
       instances: async () => resolvedNow(await settled()).layout.instances,
       source: async () => resolvedNow(await settled()).layout.source,
+      builtinPages: () => Promise.resolve([...BUILTIN_PAGES]),
     },
     widgets: {
       list: () =>

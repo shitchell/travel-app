@@ -4,7 +4,7 @@
  * design:D145; spec-gate digest `.ai/c13-spec.md` W1, GAP-W1, GAP-L2). Preact through `h()`.
  *
  * GAP-W1: `Stack`, `Columns`, `Banner`, `CollectionIndex` (Home), `CollectionList`, `RecordDetail`,
- * `SettingsRaw`, `TripList`. C14 (`.ai/c14-spec.md` GAP-B3-GAP-B7; design:D125, design:D146,
+ * `SettingsRaw`, `TripList`; chunk 26 A4: `PageLink` (Home's "All data"). C14 (`.ai/c14-spec.md` GAP-B3-GAP-B7; design:D125, design:D146,
  * design:D163): `QueryList` (a View's sections, with the rating steppers behind
  * `ui.rating_steppers`) and `TaskList` (the trip's Tasks as ticks), both on the trip page.
  */
@@ -40,9 +40,12 @@ function Banner({ props }: WidgetProps): ComponentChildren {
   return h('p', { role: props['tone'] === 'alert' ? 'alert' : 'status' }, str(props['text']));
 }
 
-function TripList({ ctx }: WidgetProps): ComponentChildren {
-  if (ctx.trips.length === 0) return ctx.empty();
-  return h(
+/** The trips, by name and dates; with `props.title`, under a visible heading (chunk 26 A4). */
+function TripList({ id, props, ctx }: WidgetProps): ComponentChildren {
+  const title = str(props['title']);
+  const heading = title === '' ? null : h('h3', { id: `${id}-heading` }, title);
+  if (ctx.trips.length === 0) return heading === null ? ctx.empty() : [heading, ctx.empty()];
+  const list = h(
     'ul',
     { 'aria-label': 'Trips' },
     ctx.trips.map((t) =>
@@ -53,6 +56,13 @@ function TripList({ ctx }: WidgetProps): ComponentChildren {
       ]),
     ),
   );
+  return heading === null ? list : [heading, list];
+}
+
+/** One link to a layout page (`#/p/<page>`), e.g. Home's "All data" (chunk 26 A4). */
+function PageLink({ props, ctx }: WidgetProps): ComponentChildren {
+  const href = routeHref({ kind: 'page', safe: ctx.route.safe, page: str(props['page']) });
+  return h('p', null, h('a', { href }, str(props['label'])));
 }
 
 function CollectionIndex({ ctx }: WidgetProps): ComponentChildren {
@@ -367,7 +377,28 @@ const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
     RecordDetail,
   ],
   [{ name: 'SettingsRaw', version: 1, consumes: [], propsSchema: NONE }, SettingsRaw],
-  [{ name: 'TripList', version: 1, consumes: ['trips'], propsSchema: NONE }, TripList],
+  [
+    {
+      name: 'TripList',
+      version: 1,
+      consumes: ['trips'],
+      propsSchema: { ...NONE, properties: { title: { type: 'string' } } },
+    },
+    TripList,
+  ],
+  [
+    {
+      name: 'PageLink',
+      version: 1,
+      consumes: ['route'],
+      propsSchema: {
+        ...NONE,
+        required: ['page', 'label'],
+        properties: { page: { type: 'string' }, label: { type: 'string' } },
+      },
+    },
+    PageLink,
+  ],
   [
     {
       name: 'QueryList',

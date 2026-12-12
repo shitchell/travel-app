@@ -17,8 +17,9 @@ steps:
   - expect:
       bridge: layout.instances
       equals:
-        - { page: home, id: trips, w: TripList, props: {} }
-        - { page: home, id: collections, w: CollectionIndex, props: {} }
+        - { page: home, id: trips, w: TripList, props: { title: Trips } }
+        - { page: home, id: all-data, w: PageLink, props: { page: data, label: All data } }
+        - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
         - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
         - { page: trip, id: loadout, w: QueryList, props: { view: loadout } }
@@ -28,8 +29,11 @@ steps:
   - expect:
       screen: The stored layout is invalid
   - expect:
-      visible: { role: list, name: Collections }
+      visible: { role: link, name: All data }
   - checkpoint: layout-fallback
+  - tap: { role: link, name: All data }
+  - expect:
+      visible: { role: list, name: Collections }
   - open: '#/p/trips'
   - expect:
       visible: { role: list, name: Trips }

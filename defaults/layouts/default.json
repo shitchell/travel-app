@@ -7,8 +7,23 @@
         {
           "id": "trips",
           "w": "TripList",
-          "props": {}
+          "props": {
+            "title": "Trips"
+          }
         },
+        {
+          "id": "all-data",
+          "w": "PageLink",
+          "props": {
+            "page": "data",
+            "label": "All data"
+          }
+        }
+      ]
+    },
+    "data": {
+      "title": "All data",
+      "widgets": [
         {
           "id": "collections",
           "w": "CollectionIndex",
@@ -55,5 +70,5 @@
     }
   },
   "tabs": ["home", "trips"],
-  "menu": ["home", "trips", "settings", "trip"]
+  "menu": ["home", "trips", "settings"]
 }

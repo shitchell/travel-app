@@ -203,7 +203,7 @@ screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file
 | `trips`            | `tests/e2e/journeys/offline-render.yaml`     | the paired shell's trip list ("Trips")                          |
 | `layout-fallback`  | `tests/e2e/journeys/bad-layout.yaml`         | the default layout's start page under the invalid-layout banner |
 | `safe-mode`        | `tests/e2e/journeys/safe-route.yaml`         | the `#/safe` start page with "Safe mode: defaults only"         |
-| `collections`      | `tests/e2e/journeys/browse-collections.yaml` | Home's list of every collection ("Collections")                 |
+| `collections`      | `tests/e2e/journeys/browse-collections.yaml` | the "All data" page's list of every collection ("Collections")  |
 | `collection-list`  | `tests/e2e/journeys/browse-collections.yaml` | a collection's list page (`field-notes`)                        |
 | `record-detail`    | `tests/e2e/journeys/browse-collections.yaml` | a record's detail page (`note.harbor-fog`)                      |
 | `collection-empty` | `tests/e2e/journeys/browse-collections.yaml` | an empty collection ("Nothing here yet")                        |

@@ -15,8 +15,23 @@ export const defaultFiles = JSON.parse(`[
             {
               "id": "trips",
               "w": "TripList",
-              "props": {}
+              "props": {
+                "title": "Trips"
+              }
             },
+            {
+              "id": "all-data",
+              "w": "PageLink",
+              "props": {
+                "page": "data",
+                "label": "All data"
+              }
+            }
+          ]
+        },
+        "data": {
+          "title": "All data",
+          "widgets": [
             {
               "id": "collections",
               "w": "CollectionIndex",
@@ -69,8 +84,7 @@ export const defaultFiles = JSON.parse(`[
       "menu": [
         "home",
         "trips",
-        "settings",
-        "trip"
+        "settings"
       ]
     }
   },

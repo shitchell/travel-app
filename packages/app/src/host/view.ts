@@ -1,10 +1,11 @@
 /**
  * The widget host's view in Preact (DESIGN §15.2, §15.3; design:D141-D145; spec-gate digest
  * `.ai/c13-spec.md` W2-W6, L1-L3, §5, GAP-W2, GAP-L1, GAP-SF1). The shell keeps C11's text: a
- * heading "Trip"; with no source, the first-run guide (chunk 25: "Not paired yet" and the steps); "No data yet" with a source and no bundle; and, once
- * a source exists, the "Export outbox" button. Between them: the menu (every page), the host's
- * banners (an invalid stored layout, safe mode) and the current route's page, each widget
- * instance planned by `planInstance` and drawn inside an error boundary.
+ * heading "Trip"; with no source, the first-run guide (chunk 25: "Not paired yet" and the steps); "No data yet" with a source and no bundle. Between them: the menu (the
+ * layout's entries, then the built-in Diagnostics, the current page marked; chunk 26 A1, A2), the
+ * host's banners (an invalid stored layout, safe mode) and the current route's page, each widget
+ * instance planned by `planInstance` and drawn inside an error boundary. Once a source exists the
+ * diagnostics page carries the "Export outbox" button (chunk 26 A3).
  */
 import type { ResolvedLayout, WidgetEntry } from '@trip/core';
 import { Component, h } from 'preact';
@@ -37,8 +38,20 @@ export interface ShellModel {
 /** The built-in diagnostics page's id: `#/p/diagnostics` (DESIGN §21 phase 1). */
 export const DIAGNOSTICS_PAGE = 'diagnostics';
 
-/** The diagnostics page: a heading and a table, one row (row header, cell) per field. */
-function diagnosticsPage(rows: readonly (readonly [string, string])[]): ComponentChildren {
+/** The pages the host draws itself, outside the layout (the bridge's `layout.builtinPages()`). */
+export const BUILTIN_PAGES: readonly string[] = [DIAGNOSTICS_PAGE];
+
+/** The layout page `#/t/<trip>` draws; opened as `#/p/trip` it has no trip (chunk 26 A5). */
+const TRIP_PAGE = 'trip';
+
+/**
+ * The diagnostics page: a heading and a table, one row (row header, cell) per field; then the
+ * "Export outbox" button and what it is for (chunk 26 A3).
+ */
+function diagnosticsPage(
+  rows: readonly (readonly [string, string])[],
+  onExport: () => void,
+): ComponentChildren {
   return h('section', { 'aria-label': 'Diagnostics' }, [
     h('h2', { id: 'diagnostics-heading' }, 'Diagnostics'),
     h('table', { 'aria-labelledby': 'diagnostics-heading' }, [
@@ -50,6 +63,8 @@ function diagnosticsPage(rows: readonly (readonly [string, string])[]): Componen
         ),
       ),
     ]),
+    h('p', null, "Saves changes not yet sent to GitHub to a file, in case they can't be sent."),
+    h('button', { type: 'button', onClick: onExport }, 'Export outbox'),
   ]);
 }
 
@@ -118,28 +133,57 @@ function pageOf(layout: Obj, id: string): { title: string; widgets: InstanceRef[
   };
 }
 
-function menu(layout: Obj, safe: boolean): ComponentChildren {
+/** The page `route` shows, when it shows a page (`#/` shows the start page). */
+function currentPage(layout: Obj, route: Route): string | undefined {
+  if (route.kind === 'page') return route.page;
+  if (route.kind === 'start') return startPage(layout);
+  return undefined;
+}
+
+function menu(layout: Obj, route: Route): ComponentChildren {
   const pages = isObj(layout['pages']) ? layout['pages'] : {};
+  // The layout's menu entries only, then the built-in Diagnostics (chunk 26 A1): owner plan R2-3;
+  // DESIGN §15.3 amendment pending (it says the menu lists every page).
   const listed = Array.isArray(layout['menu'])
-    ? layout['menu'].filter((p): p is string => typeof p === 'string' && p in pages)
+    ? layout['menu'].filter(
+        (p): p is string => typeof p === 'string' && p in pages && p !== DIAGNOSTICS_PAGE,
+      )
     : [];
-  // The menu always lists every page (DESIGN §15.3): the listed ones first, then the rest.
-  const ids = [...listed, ...Object.keys(pages).filter((p) => !listed.includes(p))];
+  const entries: [string, string][] = [
+    ...listed.map((id): [string, string] => [id, pageOf(layout, id)?.title ?? id]),
+    [DIAGNOSTICS_PAGE, 'Diagnostics'],
+  ];
+  const current = currentPage(layout, route);
   return h(
     'nav',
     { 'aria-label': 'Menu' },
     h(
       'ul',
       null,
-      ids.map((id) =>
+      entries.map(([id, title]) =>
         h(
           'li',
           { key: id },
-          h('a', { href: routeHref({ kind: 'page', safe, page: id }) }, pageOf(layout, id)?.title),
+          h(
+            'a',
+            {
+              href: routeHref({ kind: 'page', safe: route.safe, page: id }),
+              ...(id === current ? { 'aria-current': 'page' } : {}),
+            },
+            title,
+          ),
         ),
       ),
     ),
   );
+}
+
+/** `#/p/trip` opened with no trip: one line and the way to the trips (chunk 26 A5). */
+function noTrip(safe: boolean): ComponentChildren {
+  return h('section', { 'aria-label': 'Trip' }, [
+    h('p', null, 'Pick a trip to see its packing list and to-dos.'),
+    h('p', null, h('a', { href: routeHref({ kind: 'page', safe, page: 'trips' }) }, 'Trips')),
+  ]);
 }
 
 /** The route's page: its title and its instances. */
@@ -157,6 +201,7 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
       const id = route.kind === 'page' ? route.page : startPage(layout.layout);
       const page = id === undefined ? undefined : pageOf(layout.layout, id);
       if (id === undefined || page === undefined) return missing();
+      if (route.kind === 'page' && id === TRIP_PAGE) return noTrip(route.safe);
       return draw(id, page.title, page.widgets);
     }
     case 'collection':
@@ -173,7 +218,7 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
       ]);
     case 'trip': {
       // The layout's `trip` page, titled by the trip's name (`.ai/c14-spec.md` GAP-B1, GAP-B5).
-      const page = pageOf(layout.layout, 'trip');
+      const page = pageOf(layout.layout, TRIP_PAGE);
       const trip = ctx.trips.find((t) => t.id === route.trip);
       if (page === undefined || trip === undefined) return missing();
       return draw('trip', trip.name, page.widgets);
@@ -231,7 +276,7 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
     renderInstances: (page, items) => instances(page, items, widgets, ctx),
     empty: emptyState,
   };
-  nodes.push(menu(layout.layout, route.safe));
+  nodes.push(menu(layout.layout, route));
   if (model.authFailed === true) {
     nodes.push(
       h('p', { role: 'alert' }, [
@@ -255,13 +300,12 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
       'main',
       null,
       route.kind === 'page' && route.page === DIAGNOSTICS_PAGE && model.diagnostics !== undefined
-        ? diagnosticsPage(model.diagnostics)
+        ? diagnosticsPage(model.diagnostics, model.onExport)
         : model.status === 'no-data'
           ? h('p', null, 'No data yet')
           : routePage(model, ctx),
     ),
   );
-  nodes.push(h('button', { type: 'button', onClick: model.onExport }, 'Export outbox'));
   return h('div', null, nodes);
 }
 

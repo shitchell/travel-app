@@ -110,10 +110,7 @@ test.describe('the walk ratchet on the realistic fixture', () => {
     expect(new Set(known.map(key)).size).toBe(known.length);
     for (const k of known) expect([26], key(k)).toContain(k.issue);
     // Today's truth holds at least what the owner saw.
-    for (const must of [
-      'empty-main #/t/2026-10-hill-weekend',
-      'unreachable-page #/p/diagnostics',
-    ]) {
+    for (const must of ['empty-main #/t/2026-10-hill-weekend']) {
       expect(known.map(key)).toContain(must);
     }
     // #25 fixed these (chunk 25): a tap reaches pairing, the token field is described, and the
@@ -122,6 +119,15 @@ test.describe('the walk ratchet on the realistic fixture', () => {
       'unreachable-pairing #/',
       'unlabeled-input #/pair (teleported)',
       'empty-main #/ (not-paired)',
+    ]) {
+      expect(known.map(key)).not.toContain(gone);
+    }
+    // #26 Part A clears these: Diagnostics is in the menu (A1), and the menu no longer reaches
+    // #/p/trip, which shows one line and a Trips link instead of the widgets' empty states (A5).
+    for (const gone of [
+      'unreachable-page #/p/diagnostics',
+      'context-less-page #/p/trip',
+      'repeated-text #/p/trip',
     ]) {
       expect(known.map(key)).not.toContain(gone);
     }

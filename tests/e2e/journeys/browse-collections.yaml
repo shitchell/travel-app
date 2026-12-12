@@ -1,6 +1,6 @@
 # C13's "any collection is browsable" journey (plan v0.1 C13; DESIGN §15.2, §15.3; design:D143;
-# spec-gate digest L1-L3, W5, GAP-L1, GAP-L2, GAP-W2). Home (`#/`) lists every collection as a
-# link named by the collection; a collection's list page (`#/c/<collection>`) is a list named by
+# spec-gate digest L1-L3, W5, GAP-L1, GAP-L2, GAP-W2). "All data" (`#/p/data`, reached from Home's
+# link of that name; chunk 26 A4) lists every collection as a link named by the collection; a collection's list page (`#/c/<collection>`) is a list named by
 # the collection with one link per record, named by its id, its terse label beside it; a record's
 # detail page (`#/c/<collection>/<id>`) has the id as its heading and shows its fields. The
 # fixture's `field-notes` collection is declared in its travel.json only (L2: no code). An empty
@@ -16,6 +16,7 @@ steps:
   - expect:
       bridge: layout.source
       equals: default
+  - tap: { role: link, name: All data }
   - expect:
       visible: { role: list, name: Collections }
   - expect:
