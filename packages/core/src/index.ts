@@ -146,6 +146,14 @@ export {
   isPatToken,
 } from './pat-payload.js';
 export type { PatPayload, PatPayloadDecoded } from './pat-payload.js';
+export {
+  PAIR_LINK_APP_RULE,
+  PAIR_LINK_FRAGMENT,
+  decodePairingText,
+  isPairLinkAppUrl,
+  pairLink,
+  pairTextFromLink,
+} from './pair-link.js';
 export { checkTokenUse, generateTokensCss, tokenDeclarations } from './tokens.js';
 export type { TokenDeclaration, TokenProblem } from './tokens.js';
 export { isUlid, nextUlid, ulidTime } from './ulid.js';
