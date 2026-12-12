@@ -64,7 +64,6 @@ const TASK_ID = 'task-bag';
 /** Synthetic tokens: no real token's prefix or shape (residue R4-11). */
 const BOOT_TOKEN = 'not-a-real-token-c16-boot';
 const EXAMPLE_TOKEN = 'not-a-real-token-c16-example';
-const DEMO_NAME = 'Demo';
 /** The example config's `source` (tests/fixtures/deploy/example-config.json). */
 const EX_OWNER = 'someone';
 const EX_REPO = 'travel-data';
@@ -141,17 +140,16 @@ async function openPair(page: Page): Promise<void> {
   await expect(page.getByRole('heading', HEADING)).toBeVisible();
 }
 
-/** The token by paste, as core's `trippat1:` payload. */
-async function pasteToken(page: Page, token: string): Promise<void> {
+/**
+ * The token by paste, as core's `trippat1:` payload. `waitReady` false: on a prefilled form the
+ * token connects at once, so its "Token ready" status may already be gone.
+ */
+async function pasteToken(page: Page, token: string, waitReady = true): Promise<void> {
   await page
-    .getByRole('textbox', { name: 'Token payload' })
+    .getByRole('textbox', { name: 'GitHub token' })
     .fill(encodePatPayload({ token, expires: null }));
-  await page.getByRole('button', { name: 'Use pasted token' }).click();
-  await expect(page.getByText('Token ready')).toBeVisible();
-}
-
-async function pickDemoUser(page: Page): Promise<void> {
-  await page.getByRole('button', { name: DEMO_NAME }).click({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Use token' }).click();
+  if (waitReady) await expect(page.getByText('Token ready')).toBeVisible();
 }
 
 function tripList(page: Page) {
@@ -205,7 +203,7 @@ test.describe('the empty-config boot test (DESIGN §10.1 "Enforced"; SC6-09, SQ6
       await page.getByRole('textbox', { name: 'Data repo' }).fill('demo-owner/demo-data');
       await page.getByRole('textbox', { name: 'Bundle branch' }).fill('bundle');
       await page.getByRole('button', { name: 'Connect' }).click();
-      await pickDemoUser(page);
+      // The demo data has one user: Connect finishes with them, no pick (chunk 25, Part B).
 
       // Renders: the trip list, then the trip.
       await expect(tripList(page).filter({ hasText: KIT_NAME })).toHaveCount(1, {
@@ -366,10 +364,9 @@ test.describe(
       try {
         await ready(s.page);
         await openPair(s.page);
-        await expect(s.page.getByRole('textbox', { name: 'Data repo' })).toHaveValue(
-          `${EX_OWNER}/${EX_REPO}`,
-        );
-        await expect(s.page.getByRole('textbox', { name: 'Bundle branch' })).toHaveValue(EX_BUNDLE);
+        // Prefilled, the fields sit in the closed Advanced section: id locators reach them.
+        await expect(s.page.locator('#pair-repo')).toHaveValue(`${EX_OWNER}/${EX_REPO}`);
+        await expect(s.page.locator('#pair-bundle-branch')).toHaveValue(EX_BUNDLE);
       } finally {
         await s.close();
       }
@@ -384,10 +381,9 @@ test.describe(
         const page = s.page;
         await ready(page);
         await openPair(page);
-        await pasteToken(page, EXAMPLE_TOKEN);
-        // Nothing typed: the prefill is what is submitted.
-        await page.getByRole('button', { name: 'Connect' }).click();
-        await pickDemoUser(page);
+        await pasteToken(page, EXAMPLE_TOKEN, false);
+        // Nothing typed and no tap: with both fields prefilled, taking the token connects at once,
+        // and the demo data's one user is picked for them (chunk 25, Part B).
         await expect(tripList(page).first()).toContainText(TRIP_NAME, { timeout: 15_000 });
         const src = await storedSource(page);
         expect(src).toMatchObject({

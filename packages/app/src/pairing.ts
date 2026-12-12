@@ -2,12 +2,14 @@
  * The pairing screen, `#/pair` (plan v0.1 C15; DESIGN §10.1 "Entered at pairing", "Chosen at
  * pairing"; §10 "Meta-CSP limits"; §11.4 "PAT handoff"; design:D88, design:D102, design:D109;
  * residue R4-07, R6-01). The token comes by scan (`BarcodeDetector` where present, the in-page
- * jsQR fallback otherwise) or by paste, as core's `trippat1:` payload; the data repo and bundle
- * branch are entered (prefilled from `config.json`'s `source`, C16-R10); Connect makes the first
- * fetch and offers the manifest's `users`; picking one stores the source the shell reads. Framed
- * (`top !== self`), the screen renders nothing at all.
+ * jsQR fallback otherwise), by paste or by a pairing link (`#/pair/<text>`, chunk 25), as core's
+ * `trippat1:` code or a raw GitHub token; the data repo and bundle branch sit under "Advanced"
+ * (prefilled from `config.json`'s `source`, C16-R10); a token with both filled connects at once
+ * (except a link on a paired device, R4); the first fetch's sole user is picked, two or more are
+ * asked; that stores the source the shell reads. Framed (`top !== self`), the screen renders
+ * nothing at all.
  */
-import { decodePatPayload } from '@trip/core';
+import { decodePairingText, pairTextFromLink } from '@trip/core';
 import type { PatPayload } from '@trip/core';
 import jsQR from 'jsqr';
 import { h } from 'preact';
@@ -29,6 +31,58 @@ export interface PairingHooks {
   finish(input: { src: GithubSource; token: string; expires: string | null }): Promise<void>;
   /** The data repo and bundle branch to prefill (C16's `config.json` `source`), if any. */
   prefill?: { repo: string; bundleBranch: string };
+  /** Whether this device is paired already (R4: a link then never connects on its own). */
+  paired?: boolean;
+  /**
+   * A pairing link's text, held in memory by the shell (spec Part B.1): `seq` changes with each
+   * link taken, and `take` hands the text over once (null after), so only the screen holds it.
+   */
+  link?: { seq: number; take(): string | null };
+}
+
+/** The link fragment's prefix (R1): `#/pair/<encodeURIComponent(pairing text)>`. */
+const PAIR_LINK_HASH = `${PAIR_HASH}/`;
+
+/**
+ * A pairing link's split (spec Part B.1): its percent-decoded text (null when empty or badly
+ * encoded) and the URL to replace it with, the same path and search with `#/pair`; null when
+ * `href` is not a pairing link.
+ */
+export function splitPairLink(href: string): { text: string | null; cleanUrl: string } | null {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  if (!url.hash.startsWith(PAIR_LINK_HASH)) return null;
+  return { text: pairTextFromLink(url.href), cleanUrl: `${url.pathname}${url.search}${PAIR_HASH}` };
+}
+
+/** The status line once a token is taken (R3: a raw token's expiry is unknown). */
+export function tokenStatus(expires: string | null): string {
+  return expires === null ? 'Token ready (expiry unknown)' : `Token ready (expires ${expires})`;
+}
+
+/** Whether "Advanced: data repo and branch" starts open: unless both are prefilled. */
+export function advancedOpen(prefill?: { repo: string; bundleBranch: string }): boolean {
+  return prefill === undefined || prefill.repo.trim() === '' || prefill.bundleBranch.trim() === '';
+}
+
+/** Whether taking a token starts Connect at once: both fields filled, and not R4. */
+export function autoConnect(input: {
+  repo: string;
+  bundleBranch: string;
+  viaLink: boolean;
+  paired: boolean;
+}): boolean {
+  if (input.repo.trim() === '' || input.bundleBranch.trim() === '') return false;
+  return !(input.viaLink && input.paired);
+}
+
+/** The user picked for them when the data has exactly one; null otherwise. */
+export function soleUser(users: PairUser[]): PairUser | null {
+  return users.length === 1 ? (users[0] ?? null) : null;
 }
 
 export interface PairUser {
@@ -99,7 +153,10 @@ export async function connect(input: {
   };
   const res = await fetchBundle(draft, input.token, null);
   if (res.kind === 'unauthorized') {
-    return { ok: false, message: 'GitHub refused the token (401). Check the token and repo.' };
+    return {
+      ok: false,
+      message: `GitHub refused the token (401). Check that it can read and write ${parsed.owner}/${parsed.repo}.`,
+    };
   }
   if (res.kind === 'missing') {
     return { ok: false, message: `No bundle found on branch ${bundleBranch} of ${input.repo}.` };
@@ -194,28 +251,65 @@ async function startScan(
   return stop;
 }
 
+/** A labelled text input, with its description paragraph (`aria-describedby`) when given. */
 function field(
   id: string,
   label: string,
   value: string,
   onInput: (v: string) => void,
   extra: Obj = {},
+  help?: string,
 ): ComponentChildren {
-  return h('p', null, [
-    h('label', { for: id }, label),
-    ' ',
-    h('input', {
-      id,
-      type: 'text',
-      value,
-      autocomplete: 'off',
-      spellcheck: false,
-      onInput: (e: Event) => {
-        onInput((e.currentTarget as HTMLInputElement).value);
-      },
-      ...extra,
-    }),
-  ]);
+  const helpId = `${id}-help`;
+  return [
+    h('p', null, [
+      h('label', { for: id }, label),
+      ' ',
+      h('input', {
+        id,
+        type: 'text',
+        value,
+        autocomplete: 'off',
+        spellcheck: false,
+        onInput: (e: Event) => {
+          onInput((e.currentTarget as HTMLInputElement).value);
+        },
+        ...(help === undefined ? {} : { 'aria-describedby': helpId }),
+        ...extra,
+      }),
+    ]),
+    help === undefined ? null : h('p', { id: helpId, class: 'pair-help' }, help),
+  ];
+}
+
+const TEXT = {
+  intro: 'Connect this device to your trip data on GitHub.',
+  tokenHelp:
+    'Paste the token you created on GitHub (it starts with github_pat_), or a pairing code from trip pair.',
+  advanced: 'Advanced: data repo and branch',
+  repoHelp: 'The GitHub repository that holds your trip data, as owner/repo.',
+  branchHelp: 'The branch the app reads its data bundle from.',
+  replace: "This link will replace this device's current pairing.",
+  // Review UX1: refusals in the user's words, never core's reason, and distinct from GitHub's 401.
+  damagedLink: 'That pairing link is incomplete or damaged. Paste the token instead.',
+  notAToken:
+    "That doesn't look like a GitHub token. Copy it from GitHub again (it starts with github_pat_).",
+  pasteFirst: 'Paste a token first.',
+} as const;
+
+/** Whether pasted or scanned `text` is a pairing link, readable or not (`http(s)` with `#/pair/`). */
+function looksLikeLink(text: string): boolean {
+  try {
+    const url = new URL(text.trim());
+    return /^https?:$/.test(url.protocol) && url.hash.startsWith(PAIR_LINK_HASH);
+  } catch {
+    return false;
+  }
+}
+
+/** A pasted or scanned text that holds a readable pairing link (review SEC-1: R4 applies to it). */
+function isLink(text: string): boolean {
+  return pairTextFromLink(text.trim()) !== null;
 }
 
 function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
@@ -223,43 +317,133 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
   const [bundleBranch, setBundleBranch] = useState(hooks.prefill?.bundleBranch ?? '');
   const [pasted, setPasted] = useState('');
   const [pat, setPat] = useState<PatPayload | null>(null);
+  /** Whether the token held came by a pairing link (R4). */
+  const [viaLink, setViaLink] = useState(false);
   const [alert, setAlert] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<{ src: GithubSource; users: PairUser[] } | null>(null);
+  const [connectingAs, setConnectingAs] = useState<string | null>(null);
+  const [advOpen, setAdvOpen] = useState(() => advancedOpen(hooks.prefill));
   const video = useRef<HTMLVideoElement>(null);
   const stopScan = useRef<(() => void) | null>(null);
   /** Whether the user has typed in a field: a late prefill then leaves it alone. */
   const typed = useRef({ repo: false, bundleBranch: false });
+  /** The fields and pairing as of this render, for callbacks that outlive it. */
+  const latest = useRef({ repo, bundleBranch, paired: hooks.paired === true });
+  latest.current = { repo, bundleBranch, paired: hooks.paired === true };
+  /** A token taken that did not connect at once: a late prefill may still start it. */
+  const awaiting = useRef<{ pat: PatPayload; viaLink: boolean } | null>(null);
+  /** Whether a connect is running: a take or connect meanwhile is ignored (review SEC-3). */
+  const connecting = useRef(false);
 
-  // The config can arrive after the screen is up (C16-R10): fill what the user hasn't typed in.
+  /** Stores the pairing with `src` (its user chosen); a failure is told without the token. */
+  const finishWith = async (p: PatPayload, src: GithubSource): Promise<void> => {
+    try {
+      await hooks.finish({ src, token: p.token, expires: p.expires });
+    } catch {
+      setConnectingAs(null);
+      setAlert('Pairing could not be saved. Try again.');
+    }
+  };
+
+  /** Connect: the first fetch; a sole user finishes at once, two or more are asked. */
+  const connectWith = async (p: PatPayload, r: string, b: string): Promise<void> => {
+    if (connecting.current) return;
+    connecting.current = true;
+    awaiting.current = null;
+    setBusy(true);
+    setAlert(null);
+    setFound(null);
+    try {
+      const res = await connectSafely({ repo: r, bundleBranch: b, token: p.token });
+      if (!res.ok) {
+        setAlert(res.message);
+        return;
+      }
+      const one = soleUser(res.users);
+      if (one === null) {
+        setFound({ src: res.src, users: res.users });
+        return;
+      }
+      setConnectingAs(one.name);
+      await finishWith(p, { ...res.src, user: one.id });
+    } finally {
+      connecting.current = false;
+      setBusy(false);
+    }
+  };
+
+  // The config can arrive after the screen is up (C16-R10): fill what the user hasn't typed in,
+  // close Advanced if they typed in neither field, and connect a token waiting for it.
   const prefillRepo = hooks.prefill?.repo;
   const prefillBranch = hooks.prefill?.bundleBranch;
   useEffect(() => {
-    if (prefillRepo !== undefined && !typed.current.repo) setRepo(prefillRepo);
-    if (prefillBranch !== undefined && !typed.current.bundleBranch) {
-      setBundleBranch(prefillBranch);
+    if (prefillRepo === undefined || prefillBranch === undefined) return;
+    const t = typed.current;
+    const r = t.repo ? latest.current.repo : prefillRepo;
+    const b = t.bundleBranch ? latest.current.bundleBranch : prefillBranch;
+    if (!t.repo) setRepo(prefillRepo);
+    if (!t.bundleBranch) setBundleBranch(prefillBranch);
+    if (!t.repo && !t.bundleBranch) {
+      setAdvOpen(advancedOpen({ repo: prefillRepo, bundleBranch: prefillBranch }));
+    }
+    const wait = awaiting.current;
+    if (
+      wait !== null &&
+      autoConnect({
+        repo: r,
+        bundleBranch: b,
+        viaLink: wait.viaLink,
+        paired: latest.current.paired,
+      })
+    ) {
+      void connectWith(wait.pat, r, b);
     }
   }, [prefillRepo, prefillBranch]);
 
-  /** A scanned or pasted payload: accepted, or refused with core's reason (never the token). */
-  const take = (text: string): void => {
-    const res = decodePatPayload(text.trim());
+  /**
+   * A pasted, scanned or linked text: taken (connecting at once when the fields allow it), or
+   * refused in the user's words (never core's reason, never the token). `link` is true for a
+   * pairing link, whether the shell took it from the URL or it was pasted or scanned (R4).
+   * Ignored while a connect is running (review SEC-3).
+   */
+  const take = (text: string, link: boolean): void => {
+    if (connecting.current) return;
+    const res = decodePairingText(text);
     if (!res.ok) {
+      awaiting.current = null;
       setPat(null);
-      setAlert(`That token payload was refused: ${res.reason}.`);
+      setViaLink(false);
+      setAlert(link || looksLikeLink(text) ? TEXT.damagedLink : TEXT.notAToken);
       return;
     }
     setAlert(null);
+    setFound(null);
     setPat(res.payload);
+    setViaLink(link);
+    const { repo: r, bundleBranch: b, paired } = latest.current;
+    if (autoConnect({ repo: r, bundleBranch: b, viaLink: link, paired })) {
+      void connectWith(res.payload, r, b);
+    } else {
+      awaiting.current = { pat: res.payload, viaLink: link };
+    }
   };
+
+  // A pairing link the shell took (spec Part B.1): handed over once, held only here.
+  const linkSeq = hooks.link?.seq;
+  useEffect(() => {
+    if (linkSeq === undefined) return;
+    const text = hooks.link?.take() ?? null;
+    if (text !== null) take(text, true);
+  }, [linkSeq]);
 
   useEffect(() => {
     if (!scanning || video.current === null) return undefined;
     let cancelled = false;
     startScan(video.current, (text) => {
       setScanning(false);
-      take(text);
+      take(text, isLink(text));
     }).then(
       (stop) => {
         if (cancelled) stop();
@@ -267,7 +451,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
       },
       () => {
         setScanning(false);
-        setAlert('The camera could not be opened. Paste the token payload instead.');
+        setAlert('The camera could not be opened. Paste the token instead.');
       },
     );
     return () => {
@@ -277,7 +461,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     };
   }, [scanning]);
 
-  // SEC-2: leaving the route clears a payload pasted but not used.
+  // SEC-2: leaving the route clears a value pasted but not used.
   useEffect(() => {
     const onHash = (): void => {
       if (location.hash !== PAIR_HASH) setPasted('');
@@ -288,115 +472,165 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     };
   }, []);
 
-  const onConnect = async (): Promise<void> => {
+  const onConnect = (): void => {
     if (pat === null) {
-      setAlert('Scan or paste a token first.');
+      setAlert('Paste or scan a token first.');
       return;
     }
-    setBusy(true);
-    setAlert(null);
-    try {
-      const res = await connectSafely({ repo, bundleBranch, token: pat.token });
-      if (!res.ok) {
-        setAlert(res.message);
-        return;
-      }
-      setFound({ src: res.src, users: res.users });
-    } finally {
-      setBusy(false);
-    }
+    void connectWith(pat, repo, bundleBranch);
   };
 
   const onPick = async (user: string): Promise<void> => {
     if (found === null || pat === null) return;
     setBusy(true);
     try {
-      await hooks.finish({
-        src: { ...found.src, user },
-        token: pat.token,
-        expires: pat.expires,
-      });
-    } catch {
-      setAlert('Pairing could not be saved. Try again.');
+      await finishWith(pat, { ...found.src, user });
     } finally {
       setBusy(false);
     }
   };
 
+  /** "Use a different token": drops the token held and shows the paste and scan again. */
+  const reset = (): void => {
+    awaiting.current = null;
+    setPat(null);
+    setViaLink(false);
+    setPasted('');
+    setFound(null);
+    setConnectingAs(null);
+    setAlert(null);
+  };
+
+  const replacing = pat !== null && viaLink && hooks.paired === true && found === null;
+
   return h('section', { 'aria-labelledby': 'pair-heading' }, [
     h('h2', { id: 'pair-heading' }, 'Pair this device'),
+    h('p', null, TEXT.intro),
     alert === null ? null : h('p', { role: 'alert' }, alert),
-    h('h3', null, 'Token'),
     pat === null
-      ? null
-      : h(
-          'p',
-          { role: 'status' },
-          pat.expires === null ? 'Token ready' : `Token ready (expires ${pat.expires})`,
-        ),
+      ? [
+          // SEC-2: masked, as it holds the token.
+          field(
+            'pair-token',
+            'GitHub token',
+            pasted,
+            setPasted,
+            { type: 'password' },
+            TEXT.tokenHelp,
+          ),
+          h(
+            'p',
+            null,
+            h(
+              'button',
+              {
+                type: 'button',
+                onClick: () => {
+                  const text = pasted;
+                  setPasted('');
+                  if (text.trim() === '') setAlert(TEXT.pasteFirst);
+                  else take(text, isLink(text));
+                },
+              },
+              'Use token',
+            ),
+          ),
+          h(
+            'p',
+            null,
+            h(
+              'button',
+              {
+                type: 'button',
+                disabled: scanning,
+                onClick: () => {
+                  setAlert(null);
+                  setScanning(true);
+                },
+              },
+              'Scan a QR code',
+            ),
+          ),
+          scanning
+            ? h('video', {
+                ref: video,
+                class: 'pair-camera',
+                'aria-label': 'Camera',
+                muted: true,
+                playsInline: true,
+              })
+            : null,
+        ]
+      : [
+          h(
+            'p',
+            { role: 'status' },
+            connectingAs !== null
+              ? `Connecting as ${connectingAs}…`
+              : busy
+                ? 'Connecting…'
+                : tokenStatus(pat.expires),
+          ),
+          h(
+            'p',
+            null,
+            h(
+              'button',
+              { type: 'button', disabled: busy, onClick: reset },
+              'Use a different token',
+            ),
+          ),
+        ],
     h(
-      'p',
-      null,
-      h(
-        'button',
-        {
-          type: 'button',
-          disabled: scanning,
-          onClick: () => {
-            setAlert(null);
-            setScanning(true);
-          },
+      'details',
+      {
+        open: advOpen,
+        onToggle: (e: Event) => {
+          setAdvOpen((e.currentTarget as HTMLDetailsElement).open);
         },
-        'Scan QR code',
-      ),
-    ),
-    scanning
-      ? h('video', {
-          ref: video,
-          class: 'pair-camera',
-          'aria-label': 'Camera',
-          muted: true,
-          playsInline: true,
-        })
-      : null,
-    // SEC-2: masked, as it holds the token.
-    field('pair-token', 'Token payload', pasted, setPasted, { type: 'password' }),
-    h(
-      'p',
-      null,
-      h(
-        'button',
-        {
-          type: 'button',
-          onClick: () => {
-            take(pasted);
-            setPasted('');
-          },
-        },
-        'Use pasted token',
-      ),
-    ),
-    h('h3', null, 'Data'),
-    field(
-      'pair-repo',
-      'Data repo',
-      repo,
-      (v) => {
-        typed.current.repo = true;
-        setRepo(v);
       },
-      { placeholder: 'owner/repo' },
+      [
+        h('summary', null, TEXT.advanced),
+        field(
+          'pair-repo',
+          'Data repo',
+          repo,
+          (v) => {
+            typed.current.repo = true;
+            setRepo(v);
+          },
+          { placeholder: 'owner/repo' },
+          TEXT.repoHelp,
+        ),
+        field(
+          'pair-bundle-branch',
+          'Bundle branch',
+          bundleBranch,
+          (v) => {
+            typed.current.bundleBranch = true;
+            setBundleBranch(v);
+          },
+          {},
+          TEXT.branchHelp,
+        ),
+      ],
     ),
-    field('pair-bundle-branch', 'Bundle branch', bundleBranch, (v) => {
-      typed.current.bundleBranch = true;
-      setBundleBranch(v);
-    }),
-    h(
-      'p',
-      null,
-      h('button', { type: 'button', disabled: busy, onClick: () => void onConnect() }, 'Connect'),
-    ),
-    found === null
+    replacing
+      ? [
+          h('p', null, TEXT.replace),
+          h(
+            'p',
+            null,
+            h('button', { type: 'button', disabled: busy, onClick: onConnect }, 'Replace pairing'),
+          ),
+        ]
+      : // Review UX4: hidden while the R4 prompt offers "Replace pairing" instead.
+        h(
+          'p',
+          null,
+          h('button', { type: 'button', disabled: busy, onClick: onConnect }, 'Connect'),
+        ),
+    found === null || found.users.length < 2
       ? null
       : h('section', { 'aria-labelledby': 'pair-users' }, [
           h('h3', { id: 'pair-users' }, 'Who are you?'),
@@ -422,5 +656,6 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
 /** The pairing screen's root, or null when framed (it renders nothing of its own then). */
 export function pairingVNode(hooks: PairingHooks): ComponentChildren {
   if (isFramed()) return null;
-  return h('div', null, [h('h1', null, 'Trip'), h(Pairing, { hooks })]);
+  // h1 then main, as the shell (the page root is a plain div since chunk 25).
+  return h('div', null, [h('h1', null, 'Trip'), h('main', null, h(Pairing, { hooks }))]);
 }

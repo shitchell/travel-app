@@ -58,7 +58,7 @@ const USAGE =
   '                         [--level user|catalog|trip|device] <key> <json value> <data dir>\n' +
   '       trip settings reset [--json] [--user ~name] [--at <iso date-time>] [--config-dir <dir>]\n' +
   '                           [--level user|catalog|trip|device] <key> <data dir>\n' +
-  '       trip pair --github [--json]        (reads the PAT from stdin)\n';
+  '       trip pair --github [--app <url>] [--json]   (reads the PAT from stdin)\n';
 
 interface DemoOptions {
   seed: number;
@@ -283,8 +283,7 @@ async function runCommand(
     case 'settings':
       return printed(json, settingsCommand(parseSettingsOptions(rest)), settingsText);
     case 'pair':
-      parsePairOptions(rest);
-      return pair(json, io);
+      return pair(json, io, parsePairOptions(rest));
   }
 }
 

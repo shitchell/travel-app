@@ -32,17 +32,14 @@ steps:
   - fill:
       {
         role: textbox,
-        name: Token payload,
+        name: GitHub token,
         value: 'trippat1:{"v":1,"token":"not-a-real-token-c15-diag","expires":"2026-06-30"}',
       }
-  - tap: { role: button, name: Use pasted token }
+  - tap: { role: button, name: Use token }
   - fill: { role: textbox, name: Data repo, value: demo-owner/demo-data }
   - fill: { role: textbox, name: Bundle branch, value: bundle }
+  # The data has one user: Connect finishes with them, no pick (chunk 25).
   - tap: { role: button, name: Connect }
-  - expect:
-      visible: { role: button, name: Demo }
-      within: 15000
-  - tap: { role: button, name: Demo }
   - expect:
       visible: { role: list, name: Trips }
       within: 15000

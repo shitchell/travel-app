@@ -25,6 +25,7 @@ interface Finding {
   detail: string;
 }
 interface WalkReport {
+  unpaired: { reached: string[] };
   routes: { hash: string; path: string[]; screen: string; findings: Finding[] }[];
   findings: Finding[];
   ok: boolean;
@@ -117,9 +118,10 @@ test.describe('trip-drive walk', () => {
     expect(trip?.findings.map((f) => f.rule)).toContain('empty-main');
   });
 
-  test('walk reports unreachable-pairing: no tap from the not-paired shell reaches pairing', async () => {
+  test('walk reaches pairing by a tap from the not-paired shell (chunk 25): no unreachable-pairing', async () => {
     const { report } = await walkOnce();
-    expect(report.findings.map((f) => f.rule)).toContain('unreachable-pairing');
+    expect(report.unpaired.reached).toContain('#/pair');
+    expect(report.findings.map((f) => f.rule)).not.toContain('unreachable-pairing');
   });
 
   test('walk with no data dir is a usage error: exit 2, usage on stderr', async () => {

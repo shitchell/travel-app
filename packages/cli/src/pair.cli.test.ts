@@ -24,6 +24,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import QRCode from 'qrcode';
+import * as core from '@trip/core';
 import * as cli from './index.js';
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -88,10 +90,10 @@ describe('trip pair --github: registration and usage', () => {
     expect(out.code).toBe(0);
   });
 
-  it('lists `trip pair --github [--json]` in the usage text, as the other commands are', async () => {
+  it('lists `trip pair --github [--app <url>] [--json]` in the usage text, as the other commands are', async () => {
     const out = await run(['no-such-command']);
     expect(out.code).toBe(2);
-    expect(out.stderr).toMatch(/trip pair --github \[--json\]/);
+    expect(out.stderr).toMatch(/trip pair --github \[--app <url>\] \[--json\]/);
   });
 
   it('`trip pair` without --github is a usage error (exit 2) and calls nothing', async () => {
@@ -322,6 +324,245 @@ describe('trip pair --github: GitHub refuses the token (401)', () => {
     expect(out.code).not.toBe(0);
     expect(gh.calls).toHaveLength(1);
     expect(JSON.parse(out.stdout)).not.toHaveProperty('expires');
+  });
+});
+
+// ---------- --app: a QR the phone's camera opens (issue #25, spec Part A item 2) ----------
+
+interface LinkApi {
+  encodePatPayload: (input: { token: string; expires: string | null }) => string;
+  pairLink: (appUrl: string, payload: string) => string;
+  pairTextFromLink: (text: string) => string | null;
+  decodePairingText: (
+    text: string,
+  ) =>
+    | { ok: true; payload: { v: 1; token: string; expires: string | null } }
+    | { ok: false; reason: string };
+}
+
+/** Core's pairing-link API; fails with a clear message until core exports it. */
+function linkApi(): LinkApi {
+  const c = core as unknown as Partial<LinkApi>;
+  if (
+    typeof c.encodePatPayload !== 'function' ||
+    typeof c.pairLink !== 'function' ||
+    typeof c.pairTextFromLink !== 'function' ||
+    typeof c.decodePairingText !== 'function'
+  ) {
+    throw new Error('@trip/core does not export pairLink, pairTextFromLink, decodePairingText yet');
+  }
+  return c as LinkApi;
+}
+
+const APP = 'https://example.org/trip/';
+
+/**
+ * The dark-module grid of a terminal QR (`█` both halves, `▀` top, `▄` bottom), quiet zone and
+ * all; the rows are character rows doubled into module rows.
+ */
+function terminalGrid(text: string): boolean[][] {
+  const lines = text.split('\n').filter((l) => /[█▀▄]/.test(l));
+  const rows: boolean[][] = [];
+  for (const line of lines) {
+    const cells = Array.from(line);
+    rows.push(cells.map((ch) => ch === '█' || ch === '▀'));
+    rows.push(cells.map((ch) => ch === '█' || ch === '▄'));
+  }
+  return rows;
+}
+
+/** The core module grid with its quiet zone dropped: rows/cols that hold a dark module. */
+function trimmed(grid: boolean[][]): string {
+  const rowIdx = grid.map((r, i) => (r.some(Boolean) ? i : -1)).filter((i) => i >= 0);
+  const width = Math.max(...grid.map((r) => r.length));
+  const colIdx = [...Array(width).keys()].filter((c) => grid.some((r) => r[c] === true));
+  const [r0, r1] = [Math.min(...rowIdx), Math.max(...rowIdx)];
+  const [c0, c1] = [Math.min(...colIdx), Math.max(...colIdx)];
+  return grid
+    .slice(r0, r1 + 1)
+    .map((r) => [...Array(c1 - c0 + 1).keys()].map((k) => (r[c0 + k] ? '1' : '0')).join(''))
+    .join('\n');
+}
+
+/** Which text (if any) of `candidates` the terminal QR encodes: byte mode at any ECC level. */
+function qrText(stdout: string, candidates: readonly string[]): string | null {
+  const got = trimmed(terminalGrid(stdout));
+  for (const text of candidates) {
+    for (const level of ['L', 'M', 'Q', 'H'] as const) {
+      const { modules } = QRCode.create([{ data: new TextEncoder().encode(text), mode: 'byte' }], {
+        errorCorrectionLevel: level,
+      });
+      const grid = [...Array(modules.size).keys()].map((r) =>
+        [...Array(modules.size).keys()].map((c) => modules.get(r, c) === 1),
+      );
+      if (trimmed(grid) === got) return text;
+    }
+  }
+  return null;
+}
+
+describe('trip pair --github --app <url>: a QR the phone camera opens', () => {
+  it('the QR encodes the pairing link whose payload decodes to the token and expiry', async () => {
+    const gh = github(200, { [HEADER]: '2027-03-01 00:00:00 UTC' });
+    const out = await run(['pair', '--github', '--app', APP], {
+      stdin: stdin(TOKEN),
+      fetch: gh.fetch,
+    });
+    expect(out.code, out.stderr).toBe(0);
+    const payload = linkApi().encodePatPayload({ token: TOKEN, expires: '2027-03-01' });
+    const link = linkApi().pairLink(APP, payload);
+    const got = qrText(out.stdout, [link, payload]);
+    expect(got, 'the QR is not the pairing link').toBe(link);
+    expect(linkApi().pairTextFromLink(got ?? '')).toBe(payload);
+    expect(linkApi().decodePairingText(got ?? '')).toEqual({
+      ok: true,
+      payload: { v: 1, token: TOKEN, expires: '2027-03-01' },
+    });
+  });
+
+  it('accepts an http app URL on localhost (tests)', async () => {
+    const gh = github(200);
+    const url = 'http://localhost:5173/';
+    const out = await run(['pair', '--github', '--app', url], {
+      stdin: stdin(TOKEN),
+      fetch: gh.fetch,
+    });
+    expect(out.code, out.stderr).toBe(0);
+    const payload = linkApi().encodePatPayload({ token: TOKEN, expires: null });
+    expect(qrText(out.stdout, [linkApi().pairLink(url, payload)])).not.toBeNull();
+  });
+
+  it("the closing line says to scan it with the phone's camera, with the expiry note", async () => {
+    const gh = github(200, { [HEADER]: '2027-03-01 00:00:00 UTC' });
+    const out = await run(['pair', '--github', '--app', APP], {
+      stdin: stdin(TOKEN),
+      fetch: gh.fetch,
+    });
+    expect(out.code).toBe(0);
+    const closing = out.stdout.split('\n').filter((l) => l.trim() !== '' && !/[█▀▄]/.test(l));
+    expect(closing.join(' ')).toMatch(/camera/i);
+    expect(closing.join(' ')).toMatch(/2027-03-01/);
+  });
+
+  it('the text output never prints the token or the link outside the QR', async () => {
+    const gh = github(200);
+    const out = await run(['pair', '--github', '--app', APP], {
+      stdin: stdin(TOKEN),
+      fetch: gh.fetch,
+    });
+    expect(out.code).toBe(0);
+    expect(`${out.stdout}${out.stderr}`).not.toContain(TOKEN);
+    expect(`${out.stdout}${out.stderr}`).not.toContain('#/pair/');
+  });
+
+  it('lists --app <url> on the pair line of the usage text', async () => {
+    const out = await run(['no-such-command']);
+    expect(out.stderr).toMatch(/trip pair --github[^\n]*--app <url>/);
+  });
+});
+
+describe('trip pair --github --app: a bad value is a usage error', () => {
+  it.each([
+    ['http off localhost', 'http://example.org/trip/'],
+    ['not a URL', 'not a url'],
+    ['ftp', 'ftp://example.org/trip/'],
+  ])('%s: exit 2, bad-option naming --app, no GitHub call', async (_n, url) => {
+    const gh = github(200);
+    const out = await run(['pair', '--github', '--app', url, '--json'], {
+      stdin: stdin(TOKEN),
+      fetch: gh.fetch,
+    });
+    expect(out.code).toBe(2);
+    const doc = JSON.parse(out.stdout) as { error?: { code?: string; message?: string } };
+    expect(doc.error?.code).toBe('bad-option');
+    expect(doc.error?.message).toMatch(/--app/);
+    expect(doc.error?.message).toMatch(/https/);
+    expect(gh.calls).toHaveLength(0);
+  });
+
+  it('--app with no value: exit 2, bad-option naming --app', async () => {
+    const gh = github(200);
+    const out = await run(['pair', '--github', '--json', '--app'], {
+      stdin: stdin(TOKEN),
+      fetch: gh.fetch,
+    });
+    expect(out.code).toBe(2);
+    const doc = JSON.parse(out.stdout) as { error?: { code?: string; message?: string } };
+    expect(doc.error?.code).toBe('bad-option');
+    expect(doc.error?.message).toMatch(/--app/);
+  });
+
+  it('text mode: a bad --app names --app on stderr and prints no QR', async () => {
+    const gh = github(200);
+    const out = await run(['pair', '--github', '--app', 'http://example.org/'], {
+      stdin: stdin(TOKEN),
+      fetch: gh.fetch,
+    });
+    expect(out.code).toBe(2);
+    expect(out.stderr).toMatch(/--app/);
+    expect(out.stdout).not.toMatch(/[█▀▄]/);
+  });
+
+  it('never echoes the other arguments (a PAT given as --app is not printed back)', async () => {
+    for (const argv of [
+      ['pair', '--github', '--app', TOKEN],
+      ['pair', '--github', '--json', '--app', TOKEN],
+      ['pair', '--github', '--app', 'github_pat_demo_test_1'],
+    ]) {
+      const gh = github(200);
+      const out = await run(argv, { stdin: stdin(''), fetch: gh.fetch });
+      expect(out.code).toBe(2);
+      expect(`${out.stdout}${out.stderr}`).toMatch(/--app/);
+      expect(`${out.stdout}${out.stderr}`).not.toContain(TOKEN);
+      expect(`${out.stdout}${out.stderr}`).not.toContain('github_pat_demo_test_1');
+      expect(gh.calls).toHaveLength(0);
+    }
+  });
+});
+
+describe('trip pair --github without --app', () => {
+  it("still prints today's trippat1: QR", async () => {
+    const gh = github(200, { [HEADER]: '2027-03-01 00:00:00 UTC' });
+    const out = await run(['pair', '--github'], { stdin: stdin(TOKEN), fetch: gh.fetch });
+    expect(out.code).toBe(0);
+    const { encodePatPayload } = core as unknown as Pick<LinkApi, 'encodePatPayload'>;
+    const payload = encodePatPayload({ token: TOKEN, expires: '2027-03-01' });
+    expect(qrText(out.stdout, [payload])).toBe(payload);
+  });
+
+  it("the closing line names --app as the way to a QR the phone's camera can open", async () => {
+    const gh = github(200);
+    const out = await run(['pair', '--github'], { stdin: stdin(TOKEN), fetch: gh.fetch });
+    expect(out.code).toBe(0);
+    const closing = out.stdout.split('\n').filter((l) => l.trim() !== '' && !/[█▀▄]/.test(l));
+    expect(closing.join(' ')).toMatch(/--app/);
+    expect(closing.join(' ')).toMatch(/camera/i);
+  });
+});
+
+describe('trip pair --github --app --json never carries the token or a link', () => {
+  it('prints {v: 1, expires} only', async () => {
+    const gh = github(200, { [HEADER]: '2027-03-01 00:00:00 UTC' });
+    const out = await run(['pair', '--github', '--app', APP, '--json'], {
+      stdin: stdin(TOKEN),
+      fetch: gh.fetch,
+    });
+    expect(out.code, out.stderr).toBe(0);
+    expect(JSON.parse(out.stdout)).toEqual({ v: 1, expires: '2027-03-01' });
+  });
+
+  it('neither the token, the payload nor a pairing link appears in stdout or stderr', async () => {
+    const gh = github(200);
+    const out = await run(['pair', '--github', '--json', '--app', APP], {
+      stdin: stdin(TOKEN),
+      fetch: gh.fetch,
+    });
+    expect(out.code, out.stderr).toBe(0);
+    const all = `${out.stdout}${out.stderr}`;
+    expect(all).not.toContain(TOKEN);
+    expect(all).not.toContain('trippat1');
+    expect(all).not.toContain('#/pair/');
+    expect(all).not.toContain(encodeURIComponent(TOKEN));
   });
 });
 

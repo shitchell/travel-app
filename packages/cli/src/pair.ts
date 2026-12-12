@@ -1,15 +1,24 @@
 /**
- * `trip pair --github [--json]`: the CLI end of PAT QR pairing (plan v0.1 C15, deviation D-17;
- * DESIGN §11.4 "PAT handoff"; design:D102, design:D109).
+ * `trip pair --github [--app <url>] [--json]`: the CLI end of PAT QR pairing (plan v0.1 C15,
+ * deviation D-17; DESIGN §11.4 "PAT handoff"; design:D102, design:D109).
  *
  * It reads the PAT from stdin only, never an argument or the environment, so it stays out of shell
  * history and process lists (residue R4-29). It calls GitHub once (`GET /user`) to read the
  * `github-authentication-token-expiration` header, which browsers can't read, and prints core's
- * `trippat1:` payload as a terminal QR (byte mode, ECC L). `--json` prints `{v, expires}` and
- * never the token. No message carries the token.
+ * `trippat1:` payload as a terminal QR (byte mode, ECC L); with `--app <url>` the QR is core's
+ * pairing link to that app instead, which the phone's camera opens (issue #25). `--json` prints
+ * `{v, expires}` and never the token or the link. No message carries the token.
  */
 import QRCode from 'qrcode';
-import { PAT_TOKEN_RULE, encodePatPayload, isPatExpiryDate, isPatToken } from '@trip/core';
+import {
+  PAIR_LINK_APP_RULE,
+  PAT_TOKEN_RULE,
+  encodePatPayload,
+  isPairLinkAppUrl,
+  isPatExpiryDate,
+  isPatToken,
+  pairLink,
+} from '@trip/core';
 import { UsageError } from './options.js';
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -41,13 +50,33 @@ export const noIo: PairIo = {
 const USER_URL = 'https://api.github.com/user';
 const EXPIRY_HEADER = 'github-authentication-token-expiration';
 
+export interface PairOptions {
+  /** The app URL the QR's pairing link opens; absent for the bare `trippat1:` QR. */
+  appUrl?: string;
+}
+
 /** Checks `trip pair`'s arguments; any argument that isn't a known flag could be the token. */
-export function parsePairOptions(args: readonly string[]): void {
+export function parsePairOptions(args: readonly string[]): PairOptions {
   let github = false;
-  for (const arg of args) {
+  const opts: PairOptions = {};
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
     if (arg === '--json') continue;
     if (arg === '--github') {
       github = true;
+      continue;
+    }
+    if (arg === '--app') {
+      // Never echo the value: a mistaken argument may be the PAT.
+      const value = args[i + 1];
+      if (value === undefined) {
+        throw new UsageError('bad-option', `--app needs a value: ${PAIR_LINK_APP_RULE}`);
+      }
+      if (!isPairLinkAppUrl(value)) {
+        throw new UsageError('bad-option', `--app is refused: ${PAIR_LINK_APP_RULE}`);
+      }
+      opts.appUrl = value;
+      i++;
       continue;
     }
     // Name an option that looks like one; never echo anything else, which may be the PAT.
@@ -58,6 +87,7 @@ export function parsePairOptions(args: readonly string[]): void {
     );
   }
   if (!github) throw new UsageError('bad-option', 'pair needs --github (the only pairing source)');
+  return opts;
 }
 
 interface PairFailure {
@@ -153,7 +183,7 @@ export interface PairResult {
 }
 
 /** Runs `trip pair --github` with `args` already checked by {@link parsePairOptions}. */
-export async function pair(json: boolean, io: PairIo): Promise<PairResult> {
+export async function pair(json: boolean, io: PairIo, opts: PairOptions = {}): Promise<PairResult> {
   const token = (await io.stdin()).trim();
   if (token === '') {
     throw new UsageError('bad-input', 'no PAT on stdin: pipe the token in (trip pair --github)');
@@ -174,9 +204,20 @@ export async function pair(json: boolean, io: PairIo): Promise<PairResult> {
   }
   const payload = encodePatPayload({ token: out.token, expires: out.expires });
   const note = out.expires === null ? 'no expiry' : `expires ${out.expires}`;
+  if (opts.appUrl !== undefined) {
+    return {
+      code: 0,
+      stdout:
+        `${terminalQr(pairLink(opts.appUrl, payload))}\n` +
+        `Scan this with the phone's camera: it opens the app with the token filled in (token ${note}).\n`,
+      stderr: '',
+    };
+  }
   return {
     code: 0,
-    stdout: `${terminalQr(payload)}\nScan this with the app's pairing screen (token ${note}).\n`,
+    stdout:
+      `${terminalQr(payload)}\nScan this with the app's pairing screen (token ${note}).\n` +
+      `Add --app <app url> for a QR the phone's camera can open.\n`,
     stderr: '',
   };
 }

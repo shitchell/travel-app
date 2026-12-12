@@ -50,6 +50,10 @@ test.use({ actionTimeout: 15_000 });
 const SCAN_TOKEN = 'not-a-real-token-c15-scan';
 const PASTE_TOKEN = 'not-a-real-token-c15-paste';
 const BAD_TOKEN = 'not-a-real-token-c15-refused';
+/** The refusals the screen words for the user (review UX1), distinct from GitHub's 401. */
+const NOT_A_TOKEN =
+  "That doesn't look like a GitHub token. Copy it from GitHub again (it starts with github_pat_).";
+const DAMAGED_LINK = 'That pairing link is incomplete or damaged. Paste the token instead.';
 const BUNDLE_BRANCH = 'bundle';
 /**
  * The repo's default branch on the mock, where ops go (R6-01): not `main`, so only a read of the
@@ -179,7 +183,7 @@ test.describe('pairing journey (fake camera, no bridge-set source)', () => {
 
       // Scan: headless Chromium has no BarcodeDetector, so this is the in-page jsQR fallback.
       expect(await page.evaluate(() => 'BarcodeDetector' in window)).toBe(false);
-      await page.getByRole('button', { name: 'Scan QR code' }).click();
+      await page.getByRole('button', { name: 'Scan a QR code' }).click();
       await expect(page.getByText('Token ready')).toBeVisible({ timeout: 30_000 });
 
       await enterRepoAndConnect(page);
@@ -242,13 +246,13 @@ test.describe('pairing screen (page level)', () => {
     }
   });
 
-  test('the token payload field is masked, and a payload pasted but not used is cleared when the route is left (SEC-2)', async ({
+  test('the GitHub token field is masked, and a token pasted but not used is cleared when the route is left (SEC-2)', async ({
     browser,
   }) => {
     const s = await openPairing(browser, started());
     try {
       const page = s.page;
-      const box = page.getByRole('textbox', { name: 'Token payload' });
+      const box = page.getByRole('textbox', { name: 'GitHub token' });
       await expect(box).toHaveAttribute('type', 'password');
       await box.fill(encodePatPayload({ token: PASTE_TOKEN, expires: null }));
       await page.evaluate(() => {
@@ -259,13 +263,13 @@ test.describe('pairing screen (page level)', () => {
         location.hash = '#/pair';
       });
       await expect(page.getByRole('heading', HEADING)).toBeVisible();
-      await expect(page.getByRole('textbox', { name: 'Token payload' })).toHaveValue('');
+      await expect(page.getByRole('textbox', { name: 'GitHub token' })).toHaveValue('');
     } finally {
       await s.close();
     }
   });
 
-  test('a pasted payload pairs as a scanned one does: token sent, source stored, trip list renders', async ({
+  test('a pasted pairing code pairs as a scanned one does: token sent, source stored, trip list renders', async ({
     browser,
   }) => {
     const a = started();
@@ -274,9 +278,9 @@ test.describe('pairing screen (page level)', () => {
     try {
       const page = s.page;
       await page
-        .getByRole('textbox', { name: 'Token payload' })
+        .getByRole('textbox', { name: 'GitHub token' })
         .fill(encodePatPayload({ token: PASTE_TOKEN, expires: null }));
-      await page.getByRole('button', { name: 'Use pasted token' }).click();
+      await page.getByRole('button', { name: 'Use token' }).click();
       await expect(page.getByText('Token ready')).toBeVisible();
       await enterRepoAndConnect(page);
       await page.getByRole('button', { name: DEMO_NAME }).click({ timeout: 15_000 });
@@ -304,18 +308,20 @@ test.describe('pairing screen (page level)', () => {
     ['no token', `trippat1:${JSON.stringify({ v: 1, expires: null })}`],
   ];
   for (const [what, text] of refused) {
-    test(`refusal: a pasted payload with ${what} shows an alert, is not accepted, and stores nothing`, async ({
+    test(`refusal: a pasted token with ${what} is told it does not look like a GitHub token, is not accepted, and stores nothing`, async ({
       browser,
     }) => {
       const s = await openPairing(browser, started());
       const auth = watchAuth(s.context);
       try {
         const page = s.page;
-        await page.getByRole('textbox', { name: 'Token payload' }).fill(text);
-        await page.getByRole('button', { name: 'Use pasted token' }).click();
+        await page.getByRole('textbox', { name: 'GitHub token' }).fill(text);
+        await page.getByRole('button', { name: 'Use token' }).click();
         const alert = page.getByRole('alert');
         await expect(alert).toBeVisible();
         expect((await alert.innerText()).trim().length).toBeGreaterThan(0);
+        // Review UX1: user-facing words, never core's internal reason.
+        await expect(alert).toHaveText(NOT_A_TOKEN);
         // The refusal never echoes the token.
         expect(await alert.innerText()).not.toContain(BAD_TOKEN);
         await expect(page.getByText('Token ready')).toHaveCount(0);
@@ -392,23 +398,614 @@ test.describe('pairing screen (page level)', () => {
       const tree = await framed.s.screen();
       // Not vacuous: the tree does reach into the frames (the control frame's text is there).
       expect(tree).toContain('Not paired');
-      for (const own of [
-        'Pair this device',
-        'Data repo',
-        'Bundle branch',
-        'Token payload',
-        'Scan QR code',
-        'Use pasted token',
-        'Connect',
-      ]) {
+      // "Pair this device" is not in the list: since chunk 25 the control frame's not-paired guide
+      // links to pairing by that name. The pairing frame has no such text (checked below).
+      // "GitHub token" neither: the guide says "create a GitHub token"; the pairing frame's
+      // textbox check below covers the field.
+      for (const own of ['Data repo', 'Bundle branch', 'Scan a QR code', 'Use token', 'Connect']) {
         expect(tree, own).not.toContain(own);
       }
       const pairing = framed.s.page.frameLocator('iframe[name="pairing"]');
       await expect(pairing.getByRole('heading', HEADING)).toHaveCount(0);
+      await expect(pairing.getByText('Pair this device')).toHaveCount(0);
       await expect(pairing.getByRole('textbox')).toHaveCount(0);
       await expect(pairing.getByRole('button')).toHaveCount(0);
     } finally {
       await framed.close();
+    }
+  });
+});
+
+/*
+ * Chunk 25 (issue #25, spec Part B; rulings R1-R4): the pairing link and the reworked screen.
+ *
+ * - The link is `<app url>#/pair/<encodeURIComponent(trippat1 payload)>` (core's `pairLink`). At
+ *   load (and on `hashchange`) the app takes the text and at once replaces the URL with the same
+ *   path and search + `#/pair`, before any render, fetch or IndexedDB access (R1).
+ * - Texts: field "GitHub token" + button "Use token", then "Scan a QR code"; once a token is taken
+ *   they are gone, status "Token ready (expires …)" / "Token ready (expiry unknown)", and "Use a
+ *   different token" brings them back; `<details>` "Advanced: data repo and branch", open with no
+ *   prefill, closed with both prefilled; a token with both fields filled connects at once, except
+ *   a link on a paired device (R4: "Replace pairing"); one user is picked for them.
+ * - The prefill is `config.json`'s `source`, served here by a context route before the first load
+ *   (the shared test build's own config.json is the empty config).
+ */
+
+interface PairLinkApi {
+  pairLink: (appUrl: string, payload: string) => string;
+}
+const { pairLink } = core as unknown as PairLinkApi;
+
+/** Synthetic tokens, shorter than real ones and unique per test, so each auth check is its own. */
+const RAW_TOKEN = 'github_pat_demo_test_2';
+const LINK_EXPIRES = '2027-01-31';
+const TEXT = {
+  intro: 'Connect this device to your trip data on GitHub.',
+  tokenHelp:
+    'Paste the token you created on GitHub (it starts with github_pat_), or a pairing code from trip pair.',
+  advanced: 'Advanced: data repo and branch',
+  replace: "This link will replace this device's current pairing.",
+  whoAreYou: 'Who are you?',
+} as const;
+
+/** The link `trip pair --github --app <url>` puts in its QR, for `token`. */
+function linkFor(a: AppServer, token: string, expires: string | null = LINK_EXPIRES): string {
+  return pairLink(a.url, encodePatPayload({ token, expires }));
+}
+
+/** The `config.json` that prefills both fields, as a deployment's build writes it. */
+const PREFILL_CONFIG = JSON.stringify({
+  v: 1,
+  source: { kind: 'github', repo: `${OWNER}/${REPO}`, branch: BUNDLE_BRANCH },
+});
+
+/**
+ * Records `location.href` at every `fetch` and `indexedDB.open` the page makes, from before its
+ * first script: the link's token must be gone from the URL by the first of them (R1).
+ */
+const PROBE = `(() => {
+  const seen = [];
+  Object.defineProperty(window, '__pairProbe', { value: seen });
+  const f = window.fetch;
+  window.fetch = function (...args) { seen.push(['fetch', location.href]); return f.apply(this, args); };
+  const open = indexedDB.open.bind(indexedDB);
+  indexedDB.open = (...args) => { seen.push(['idb', location.href]); return open(...args); };
+})();`;
+
+/**
+ * A fresh context (with the prefill route when asked, the probe, and the auth watch attached
+ * before the first load), its first page opened at `url`: a link is then a real load, not a hash
+ * change.
+ */
+async function openAt(
+  browser: Browser,
+  a: AppServer,
+  url: string,
+  opts: { prefill?: boolean } = {},
+): Promise<{ s: Session; auth: ReturnType<typeof watchAuth> }> {
+  const context = await browser.newContext();
+  if (opts.prefill === true) {
+    await context.route('**/config.json', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: PREFILL_CONFIG }),
+    );
+  }
+  await context.addInitScript(PROBE);
+  const auth = watchAuth(context);
+  const via = { newContext: () => Promise.resolve(context) } as unknown as Browser;
+  const s = await openSession({ browser: via, baseURL: a.url, path: url });
+  await ready(s.page);
+  return { s, auth };
+}
+
+function bearer(auth: ReturnType<typeof watchAuth>, token: string): number {
+  return auth.list().filter((h) => h === `Bearer ${token}`).length;
+}
+
+async function pasteRaw(page: Page, token: string): Promise<void> {
+  await page.getByRole('textbox', { name: 'GitHub token' }).fill(token);
+  await page.getByRole('button', { name: 'Use token' }).click();
+}
+
+async function expectLinkStripped(page: Page, token: string): Promise<void> {
+  const loc = await page.evaluate(() => ({ href: location.href, hash: location.hash }));
+  expect(loc.hash).toBe('#/pair');
+  expect(loc.href).not.toContain(token);
+  expect(loc.href).not.toContain('trippat1');
+}
+
+test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)', () => {
+  /** A second app whose data has one user (the demo's `~demo`), for the sole-user path. */
+  let one: AppServer | undefined;
+  const sole = (): AppServer => {
+    if (one === undefined) throw new Error('the one-user app server did not start');
+    return one;
+  };
+
+  test.beforeAll(async () => {
+    one = await startApp({ bundle: false, defaultBranch: OPS_BRANCH });
+    await one.mock.seed(
+      'main',
+      'catalog/users.json',
+      JSON.stringify({
+        $schema: 'urn:trip:schema:users',
+        [USER]: { name: DEMO_NAME, email: 'demo@example.org' },
+      }),
+    );
+    await one.fold();
+  });
+
+  test.afterAll(async () => {
+    await one?.close();
+  });
+
+  test('R1: right after a pairing link loads, the URL holds no token and the hash is #/pair, and no fetch or IndexedDB access saw the token in the URL', async ({
+    browser,
+  }) => {
+    const token = 'github_pat_demo_test_r1';
+    const { s, auth } = await openAt(browser, sole(), linkFor(sole(), token));
+    try {
+      await expectLinkStripped(s.page, token);
+      const seen: [string, string][] = await s.page.evaluate(
+        () => (window as unknown as { __pairProbe: [string, string][] }).__pairProbe,
+      );
+      // Not vacuous: the app did fetch (config.json) and open IndexedDB at start.
+      expect(seen.map(([what]) => what)).toEqual(expect.arrayContaining(['fetch', 'idb']));
+      for (const [what, href] of seen) expect(href, what).not.toContain(token);
+      // The token was taken: the screen holds it, ready.
+      await expect(s.page.getByRole('status')).toHaveText(`Token ready (expires ${LINK_EXPIRES})`);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('a link with config.json prefilling repo and branch pairs with no tap: the token reached the mock, the source is stored, the trip list renders', async ({
+    browser,
+  }) => {
+    const token = 'github_pat_demo_test_auto';
+    const { s, auth } = await openAt(browser, sole(), linkFor(sole(), token), { prefill: true });
+    try {
+      await expectTripList(s.page);
+      expect(await storedSource(s.page)).toMatchObject({
+        kind: 'github',
+        owner: OWNER,
+        repo: REPO,
+        bundleBranch: BUNDLE_BRANCH,
+        user: USER,
+        branch: OPS_BRANCH,
+      });
+      expect(bearer(auth, token)).toBeGreaterThan(0);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('a link with no prefill waits for one Connect tap after repo and branch are entered, then pairs', async ({
+    browser,
+  }) => {
+    const token = 'github_pat_demo_test_tap';
+    const { s, auth } = await openAt(browser, sole(), linkFor(sole(), token));
+    try {
+      const page = s.page;
+      await expect(page.getByRole('status')).toHaveText(`Token ready (expires ${LINK_EXPIRES})`);
+      await page.getByRole('textbox', { name: 'Data repo' }).fill(`${OWNER}/${REPO}`);
+      await page.getByRole('textbox', { name: 'Bundle branch' }).fill(BUNDLE_BRANCH);
+      // Nothing connected on its own before the tap.
+      expect(bearer(auth, token)).toBe(0);
+      expect(await storedSource(page)).toBeNull();
+      await page.getByRole('button', { name: 'Connect' }).click();
+      await expectTripList(page);
+      expect(await storedSource(page)).toMatchObject({ user: USER, repo: REPO });
+      expect(bearer(auth, token)).toBeGreaterThan(0);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('a link arriving by hashchange on an open page is stripped to #/pair and its token taken', async ({
+    browser,
+  }) => {
+    const token = 'github_pat_demo_test_hash';
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      const fragment = new URL(linkFor(a, token)).hash;
+      await page.evaluate((h) => {
+        location.hash = h;
+      }, fragment);
+      await expect(page.getByRole('status')).toHaveText(`Token ready (expires ${LINK_EXPIRES})`);
+      await expectLinkStripped(page, token);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('R3: a raw github_pat_ token pasted is taken with "expiry unknown" and pairs', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      await pasteRaw(page, RAW_TOKEN);
+      await expect(page.getByRole('status')).toHaveText('Token ready (expiry unknown)');
+      await enterRepoAndConnect(page);
+      await expectTripList(page);
+      expect(await storedSource(page)).toMatchObject({ user: USER, repo: REPO });
+      expect(bearer(auth, RAW_TOKEN)).toBeGreaterThan(0);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('R2: once a token is taken the token field, "Use token" and "Scan a QR code" are gone; "Use a different token" brings them back', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      await pasteRaw(page, 'github_pat_demo_test_swap');
+      await expect(page.getByRole('status')).toHaveText('Token ready (expiry unknown)');
+      await expect(page.getByRole('textbox', { name: 'GitHub token' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Use token' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Scan a QR code' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Use a different token' }).click();
+      await expect(page.getByRole('textbox', { name: 'GitHub token' })).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'GitHub token' })).toHaveValue('');
+      await expect(page.getByRole('button', { name: 'Use token' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Scan a QR code' })).toBeVisible();
+      await expect(page.getByText('Token ready')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Use a different token' })).toHaveCount(0);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('the screen says what it is for: h1 "Trip", the intro, the token field described as a GitHub token, the button order', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      await expect(page.getByRole('heading', { level: 1, name: 'Trip' })).toBeVisible();
+      await expect(page.getByRole('heading', HEADING)).toBeVisible();
+      await expect(page.getByText(TEXT.intro, { exact: true })).toBeVisible();
+      const box = page.getByRole('textbox', { name: 'GitHub token' });
+      await expect(box).toHaveAttribute('type', 'password');
+      await expect(box).toHaveAccessibleDescription(TEXT.tokenHelp);
+      // Paste leads, scan is the alternative (R2): "Use token" comes before "Scan a QR code".
+      const names = await page.getByRole('button').allInnerTexts();
+      const use = names.indexOf('Use token');
+      const scan = names.indexOf('Scan a QR code');
+      expect(use).toBeGreaterThanOrEqual(0);
+      expect(scan).toBeGreaterThan(use);
+      await expect(page.getByRole('textbox', { name: 'Data repo' })).toHaveAccessibleDescription(
+        'The GitHub repository that holds your trip data, as owner/repo.',
+      );
+      await expect(page.getByRole('textbox', { name: 'Data repo' })).toHaveAttribute(
+        'placeholder',
+        'owner/repo',
+      );
+      await expect(
+        page.getByRole('textbox', { name: 'Bundle branch' }),
+      ).toHaveAccessibleDescription('The branch the app reads its data bundle from.');
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('the Advanced section is open with no prefill', async ({ browser }) => {
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const details = s.page.locator('details', {
+        has: s.page.locator('summary', { hasText: TEXT.advanced }),
+      });
+      await expect(details).toHaveCount(1);
+      await expect(details).toHaveAttribute('open', '');
+      await expect(s.page.getByRole('textbox', { name: 'Data repo' })).toBeVisible();
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('the Advanced section is closed when config.json prefills both repo and branch', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href, {
+      prefill: true,
+    });
+    try {
+      const page = s.page;
+      // Id locators reach inside a closed <details>; role lookups do not (L0 ruling).
+      await expect(page.locator('#pair-repo')).toHaveValue(`${OWNER}/${REPO}`);
+      await expect(page.locator('#pair-bundle-branch')).toHaveValue(BUNDLE_BRANCH);
+      const details = page.locator('details', {
+        has: page.locator('summary', { hasText: TEXT.advanced }),
+      });
+      await expect(details).toHaveCount(1);
+      await expect(details).not.toHaveAttribute('open');
+      expect(await details.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(false);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('a sole user is picked for them: Connect finishes with that user, no "Who are you?" pick', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      await pasteRaw(page, 'github_pat_demo_test_sole');
+      await enterRepoAndConnect(page);
+      // No button is tapped after Connect.
+      await expectTripList(page);
+      await expect(page.getByRole('heading', { name: TEXT.whoAreYou })).toHaveCount(0);
+      expect(await storedSource(page)).toMatchObject({ user: USER });
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('two users are still asked "Who are you?", even when the link connects on its own; nothing is stored until the pick', async ({
+    browser,
+  }) => {
+    const a = started();
+    const token = 'github_pat_demo_test_two';
+    const { s, auth } = await openAt(browser, a, linkFor(a, token), { prefill: true });
+    try {
+      const page = s.page;
+      await expect(page.getByRole('heading', { name: TEXT.whoAreYou })).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(page.getByRole('button', { name: DEMO_NAME })).toBeVisible();
+      await expect(page.getByRole('button', { name: OTHER_NAME })).toBeVisible();
+      expect(await storedSource(page)).toBeNull();
+      // Demo is the user with trips, so the trip list proves the pick finished (L0 ruling).
+      await page.getByRole('button', { name: DEMO_NAME }).click();
+      await expectTripList(page);
+      expect(await storedSource(page)).toMatchObject({ user: USER });
+      expect(bearer(auth, token)).toBeGreaterThan(0);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('R4: on a paired device a link does not connect on its own; it says it will replace the pairing and "Replace pairing" connects', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const first = 'github_pat_demo_test_r4a';
+    const second = 'github_pat_demo_test_r4b';
+    const { s, auth } = await openAt(browser, a, linkFor(a, first), { prefill: true });
+    try {
+      const page = s.page;
+      // Paired by the first link (no tap).
+      await expectTripList(page);
+      const paired = await storedSource(page);
+      expect(paired).toMatchObject({ user: USER });
+
+      // A second link on the paired device (a hash change: same document).
+      await page.goto(linkFor(a, second));
+      await expectLinkStripped(page, second);
+      await expect(page.getByText(TEXT.replace, { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Replace pairing' })).toBeVisible();
+      // Review UX4: one way forward while the R4 notice is up.
+      await expect(page.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0);
+      // Give an auto-connect the time it would need: none comes.
+      await page.waitForTimeout(1_500);
+      expect(bearer(auth, second)).toBe(0);
+      expect(await storedSource(page)).toEqual(paired);
+
+      await page.getByRole('button', { name: 'Replace pairing' }).click();
+      await expectTripList(page);
+      await expect.poll(() => bearer(auth, second)).toBeGreaterThan(0);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('a framed #/pair/<payload> renders nothing of its own, its hash is stripped, and its token reaches nothing', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const token = 'github_pat_demo_test_framed';
+    const fixture = await serveDir(join(FIXTURES, 'framing'));
+    const context = await browser.newContext();
+    const auth = watchAuth(context);
+    try {
+      const page = await context.newPage();
+      await page.goto(fixture.url);
+      await page.evaluate(
+        (src) => {
+          const frame = document.createElement('iframe');
+          frame.name = 'link';
+          frame.title = 'link';
+          frame.src = src;
+          document.body.append(frame);
+        },
+        linkFor(a, token),
+      );
+      await expect.poll(() => page.frame({ name: 'link' })?.url() ?? '').toContain(a.url);
+      const frame = page.frame({ name: 'link' });
+      if (frame === null) throw new Error('no link frame');
+      await frame.waitForLoadState('load');
+      await frame.waitForFunction(
+        () => typeof (window as unknown as AppWindow).__trip?.state?.ready === 'function',
+        undefined,
+        { timeout: 10_000 },
+      );
+      await frame.evaluate(async () => {
+        await (
+          window as unknown as { __trip: { state: { ready(): Promise<void> } } }
+        ).__trip.state.ready();
+      });
+      const loc = await frame.evaluate(() => ({ href: location.href, hash: location.hash }));
+      expect(loc.hash).toBe('#/pair');
+      expect(loc.href).not.toContain(token);
+      const inFrame = page.frameLocator('iframe[name="link"]');
+      await expect(inFrame.getByRole('heading', HEADING)).toHaveCount(0);
+      await expect(inFrame.getByRole('textbox')).toHaveCount(0);
+      await expect(inFrame.getByRole('button')).toHaveCount(0);
+      await expect(inFrame.getByText('Token ready')).toHaveCount(0);
+      expect(bearer(auth, token)).toBe(0);
+    } finally {
+      auth.stop();
+      await context.close();
+      await fixture.close();
+    }
+  });
+
+  test('review SEC-1: on a paired device a pairing link pasted does not connect on its own; the R4 notice shows, Connect is hidden, and "Replace pairing" connects', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const first = 'github_pat_demo_test_sec1a';
+    const second = 'github_pat_demo_test_sec1b';
+    const { s, auth } = await openAt(browser, a, linkFor(a, first), { prefill: true });
+    try {
+      const page = s.page;
+      await expectTripList(page);
+      const paired = await storedSource(page);
+      await page.goto(new URL('#/pair', a.url).href);
+      await expect(page.getByRole('heading', HEADING)).toBeVisible();
+      await pasteRaw(page, linkFor(a, second));
+      await expect(page.getByText(TEXT.replace, { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0);
+      await page.waitForTimeout(1_500);
+      expect(bearer(auth, second)).toBe(0);
+      expect(await storedSource(page)).toEqual(paired);
+      await page.getByRole('button', { name: 'Replace pairing' }).click();
+      await expectTripList(page);
+      await expect.poll(() => bearer(auth, second)).toBeGreaterThan(0);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('review UX1: a damaged pairing link pasted is told as damaged, not as a refused token', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      for (const text of [`${a.url}#/pair/not-a-pairing-code`, `${a.url}#/pair/`]) {
+        await pasteRaw(page, text);
+        await expect(page.getByRole('alert')).toHaveText(DAMAGED_LINK);
+        await expect(page.getByText('Token ready')).toHaveCount(0);
+      }
+      expect(await storedSource(page)).toBeNull();
+    } finally {
+      await s.close();
+    }
+  });
+
+  test('review UX2: "Use token" with the field empty says to paste a token first', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      await page.getByRole('button', { name: 'Use token' }).click();
+      await expect(page.getByRole('alert')).toHaveText('Paste a token first.');
+    } finally {
+      await s.close();
+    }
+  });
+
+  for (const rest of ['', '%E0%A4%A']) {
+    test(`review UX3: a pairing link loaded with ${rest === '' ? 'nothing' : 'bad encoding'} after #/pair/ shows the damaged-link alert on the pairing screen`, async ({
+      browser,
+    }) => {
+      const a = sole();
+      const { s } = await openAt(browser, a, `${new URL(a.url).href}#/pair/${rest}`);
+      try {
+        const page = s.page;
+        expect(await page.evaluate(() => location.hash)).toBe('#/pair');
+        await expect(page.getByRole('heading', HEADING)).toBeVisible();
+        await expect(page.getByRole('alert')).toHaveText(DAMAGED_LINK);
+      } finally {
+        await s.close();
+      }
+    });
+  }
+
+  test('review UX5, SEC-3: while Connect fetches the status says "Connecting…", and a link arriving meanwhile starts no second connect', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const token = 'github_pat_demo_test_ux5';
+    const late = 'github_pat_demo_test_sec3';
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await s.context.route('**/gh/**', async (route) => {
+      await held;
+      await route.continue();
+    });
+    try {
+      const page = s.page;
+      await pasteRaw(page, token);
+      await enterRepoAndConnect(page);
+      await expect(page.getByText('Connecting…', { exact: true })).toBeVisible();
+      await expect(page.getByText('Token ready')).toHaveCount(0);
+      await page.goto(linkFor(a, late));
+      await expectLinkStripped(page, late);
+      await page.waitForTimeout(1_000);
+      release();
+      await expectTripList(page);
+      expect(bearer(auth, token)).toBeGreaterThan(0);
+      expect(bearer(auth, late)).toBe(0);
+    } finally {
+      release();
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('a token GitHub refuses (401) is told plainly, naming the repo, never quoting the token', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const token = 'github_pat_demo_test_401';
+    // The served mock is `@trip/mocks`' GitHubMock: it answers this token 401 from now on.
+    (a.mock as unknown as { expireToken(t: string): void }).expireToken(token);
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      await pasteRaw(page, token);
+      await enterRepoAndConnect(page);
+      const alert = page.getByRole('alert');
+      await expect(alert).toHaveText(
+        `GitHub refused the token (401). Check that it can read and write ${OWNER}/${REPO}.`,
+      );
+      expect(await alert.innerText()).not.toContain(token);
+      expect(await storedSource(page)).toBeNull();
+    } finally {
+      auth.stop();
+      await s.close();
     }
   });
 });
