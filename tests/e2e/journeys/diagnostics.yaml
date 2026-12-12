@@ -8,7 +8,7 @@
 #   Unsynced ops         <n>        (undelivered outbox ops)
 #   Quarantined ops      <n>        (delivered ops the bundle lists as quarantined)
 #   Last sync            <ISO instant of the last successful flush> | Never
-#   Token expires        <YYYY-MM-DD> | No expiry; "<date> (expires soon)" from 14 days before,
+#   Token expires        <YYYY-MM-DD> | Unknown; "<date> (expires soon)" from 14 days before,
 #                        "<date> (expired)" once the date has passed
 #   Dropped messages     0 (no live transport is configured)              (residue R4-12)
 #   Skipped machine ops  <n>        (the bundle's count of skipped machine-made ops, §13.3)
@@ -35,7 +35,6 @@ steps:
         name: GitHub token,
         value: 'trippat1:{"v":1,"token":"not-a-real-token-c15-diag","expires":"2026-06-30"}',
       }
-  - tap: { role: button, name: Use token }
   - fill: { role: textbox, name: Data repo, value: demo-owner/demo-data }
   - fill: { role: textbox, name: Bundle branch, value: bundle }
   # The data has one user: Connect finishes with them, no pick (chunk 25).

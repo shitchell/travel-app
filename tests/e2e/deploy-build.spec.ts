@@ -260,6 +260,23 @@ test.describe('the per-config build (TRIP_CONFIG)', () => {
       ).toBe(true);
     });
 
+    test(`${label}: index.html links the manifest's 192 px icon as rel="icon", by a relative path to a file the build has (chunk 30: no /favicon.ico 404)`, () => {
+      const manifest = readJson(join(out[c.name].dir, 'manifest.webmanifest')) as {
+        icons?: { src: string; sizes: string }[];
+      };
+      const icon = manifest.icons?.find((i) => i.sizes.split(/\s+/).includes('192x192'));
+      expect(icon).toBeDefined();
+      const html = readFileSync(join(out[c.name].dir, 'index.html'), 'utf8');
+      const links = [...html.matchAll(/<link\b[^>]*>/gi)].map((m) => attrs(m[0]));
+      const icons = links.filter((a) => (a.get('rel') ?? '').split(/\s+/).includes('icon'));
+      expect(icons).toHaveLength(1);
+      const href = icons[0]?.get('href') ?? '';
+      // Relative, like the manifest link: a deployment may sit under a sub-path (DEPLOY.md).
+      expect(href.startsWith('/')).toBe(false);
+      expect(href.replace(/^\.\//, '')).toBe(icon?.src);
+      expect(existsSync(join(out[c.name].dir, href))).toBe(true);
+    });
+
     test(`${label}: version.json is {version, describe, sha, builtAt} for HEAD`, async () => {
       const v = readJson(join(out[c.name].dir, 'version.json')) as Record<string, unknown>;
       expect(Object.keys(v).sort()).toEqual(['builtAt', 'describe', 'sha', 'version']);

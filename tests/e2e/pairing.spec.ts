@@ -280,9 +280,14 @@ test.describe('pairing screen (page level)', () => {
       await page
         .getByRole('textbox', { name: 'GitHub token' })
         .fill(encodePatPayload({ token: PASTE_TOKEN, expires: null }));
-      await page.getByRole('button', { name: 'Use token' }).click();
+      await page.getByRole('button', { name: 'Connect', exact: true }).click();
       await expect(page.getByText('Token ready')).toBeVisible();
+      // Review UX30-1: with the repo and branch empty, the screen says what is still needed.
+      await expect(page.getByRole('alert')).toHaveText(
+        'Fill in the data repo and branch under Advanced, then tap Connect.',
+      );
       await enterRepoAndConnect(page);
+      await expect(page.getByRole('alert')).toHaveCount(0);
       await page.getByRole('button', { name: DEMO_NAME }).click({ timeout: 15_000 });
       await expectTripList(page);
       expect(await storedSource(page)).toMatchObject({
@@ -316,7 +321,7 @@ test.describe('pairing screen (page level)', () => {
       try {
         const page = s.page;
         await page.getByRole('textbox', { name: 'GitHub token' }).fill(text);
-        await page.getByRole('button', { name: 'Use token' }).click();
+        await page.getByRole('button', { name: 'Connect', exact: true }).click();
         const alert = page.getByRole('alert');
         await expect(alert).toBeVisible();
         expect((await alert.innerText()).trim().length).toBeGreaterThan(0);
@@ -422,8 +427,9 @@ test.describe('pairing screen (page level)', () => {
  * - The link is `<app url>#/pair/<encodeURIComponent(trippat1 payload)>` (core's `pairLink`). At
  *   load (and on `hashchange`) the app takes the text and at once replaces the URL with the same
  *   path and search + `#/pair`, before any render, fetch or IndexedDB access (R1).
- * - Texts: field "GitHub token" + button "Use token", then "Scan a QR code"; once a token is taken
- *   they are gone, status "Token ready (expires …)" / "Token ready (expiry unknown)", and "Use a
+ * - Texts: field "GitHub token", then the one primary action "Connect" (chunk 30 UXP-1: no
+ *   separate "Use token"; Connect takes the pasted text, and connects once repo and branch are
+ *   filled), then "Scan a QR code"; once a token is taken the field and the scan are gone, status "Token ready (expires …)" / "Token ready (expiry unknown)", and "Use a
  *   different token" brings them back; `<details>` "Advanced: data repo and branch", open with no
  *   prefill, closed with both prefilled; a token with both fields filled connects at once, except
  *   a link on a paired device (R4: "Replace pairing"); one user is picked for them.
@@ -441,8 +447,9 @@ const RAW_TOKEN = 'github_pat_demo_test_2';
 const LINK_EXPIRES = '2027-01-31';
 const TEXT = {
   intro: 'Connect this device to your trip data on GitHub.',
+  // Chunk 30 UXP-2: no bare `trip pair`.
   tokenHelp:
-    'Paste the token you created on GitHub (it starts with github_pat_), or a pairing code from trip pair.',
+    'Paste the token you created on GitHub (it starts with github_pat_). If another device made you a pairing code, paste that instead.',
   advanced: 'Advanced: data repo and branch',
   replace: "This link will replace this device's current pairing.",
   whoAreYou: 'Who are you?',
@@ -503,7 +510,7 @@ function bearer(auth: ReturnType<typeof watchAuth>, token: string): number {
 
 async function pasteRaw(page: Page, token: string): Promise<void> {
   await page.getByRole('textbox', { name: 'GitHub token' }).fill(token);
-  await page.getByRole('button', { name: 'Use token' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
 }
 
 async function expectLinkStripped(page: Page, token: string): Promise<void> {
@@ -643,7 +650,7 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
     }
   });
 
-  test('R2: once a token is taken the token field, "Use token" and "Scan a QR code" are gone; "Use a different token" brings them back', async ({
+  test('R2: once a token is taken the token field and "Scan a QR code" are gone, Connect stays; "Use a different token" brings them back', async ({
     browser,
   }) => {
     const a = sole();
@@ -653,12 +660,12 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       await pasteRaw(page, 'github_pat_demo_test_swap');
       await expect(page.getByRole('status')).toHaveText('Token ready (expiry unknown)');
       await expect(page.getByRole('textbox', { name: 'GitHub token' })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Use token' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Scan a QR code' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(1);
       await page.getByRole('button', { name: 'Use a different token' }).click();
       await expect(page.getByRole('textbox', { name: 'GitHub token' })).toBeVisible();
       await expect(page.getByRole('textbox', { name: 'GitHub token' })).toHaveValue('');
-      await expect(page.getByRole('button', { name: 'Use token' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Scan a QR code' })).toBeVisible();
       await expect(page.getByText('Token ready')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Use a different token' })).toHaveCount(0);
@@ -681,9 +688,9 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       const box = page.getByRole('textbox', { name: 'GitHub token' });
       await expect(box).toHaveAttribute('type', 'password');
       await expect(box).toHaveAccessibleDescription(TEXT.tokenHelp);
-      // Paste leads, scan is the alternative (R2): "Use token" comes before "Scan a QR code".
+      // Paste leads, scan is the alternative (R2): "Connect" comes before "Scan a QR code".
       const names = await page.getByRole('button').allInnerTexts();
-      const use = names.indexOf('Use token');
+      const use = names.indexOf('Connect');
       const scan = names.indexOf('Scan a QR code');
       expect(use).toBeGreaterThanOrEqual(0);
       expect(scan).toBeGreaterThan(use);
@@ -697,6 +704,93 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       await expect(
         page.getByRole('textbox', { name: 'Bundle branch' }),
       ).toHaveAccessibleDescription('The branch the app reads its data bundle from.');
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('UXP-1: #/pair has one primary action, "Connect", and no "Use token" button', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      await expect(page.getByRole('heading', HEADING)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Use token' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(1);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('UXP-1: "Connect" is the first button after the token field, and Advanced comes after it', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      await expect(page.getByRole('heading', HEADING)).toBeVisible();
+      const order = await page.evaluate(() => {
+        const box = document.getElementById('pair-token');
+        const details = document.querySelector('details');
+        if (box === null || details === null) return null;
+        const after = [...document.querySelectorAll('button')].filter(
+          (b) => (box.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        );
+        const first = after[0] ?? null;
+        return {
+          first: first?.textContent.trim() ?? null,
+          detailsAfterConnect:
+            first !== null &&
+            (first.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+        };
+      });
+      expect(order).toEqual({ first: 'Connect', detailsAfterConnect: true });
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('UXP-1: with repo and branch filled, a token pasted and one tap on "Connect" pairs', async ({
+    browser,
+  }) => {
+    const token = 'github_pat_demo_test_one_tap';
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      await page.getByRole('textbox', { name: 'GitHub token' }).fill(token);
+      await page.getByRole('textbox', { name: 'Data repo' }).fill(`${OWNER}/${REPO}`);
+      await page.getByRole('textbox', { name: 'Bundle branch' }).fill(BUNDLE_BRANCH);
+      await page.getByRole('button', { name: 'Connect', exact: true }).click();
+      await expectTripList(page);
+      expect(await storedSource(page)).toMatchObject({ user: USER, repo: REPO });
+      expect(bearer(auth, token)).toBeGreaterThan(0);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('UXP-1: with the config prefilled, a token pasted and one tap on "Connect" pairs', async ({
+    browser,
+  }) => {
+    const token = 'github_pat_demo_test_one_tap_prefill';
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href, {
+      prefill: true,
+    });
+    try {
+      const page = s.page;
+      await page.getByRole('textbox', { name: 'GitHub token' }).fill(token);
+      await page.getByRole('button', { name: 'Connect', exact: true }).click();
+      await expectTripList(page);
+      expect(bearer(auth, token)).toBeGreaterThan(0);
     } finally {
       auth.stop();
       await s.close();
@@ -919,15 +1013,15 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
     }
   });
 
-  test('review UX2: "Use token" with the field empty says to paste a token first', async ({
+  test('review UX2: "Connect" with the token field empty says to paste or scan a token first', async ({
     browser,
   }) => {
     const a = sole();
     const { s } = await openAt(browser, a, new URL('#/pair', a.url).href);
     try {
       const page = s.page;
-      await page.getByRole('button', { name: 'Use token' }).click();
-      await expect(page.getByRole('alert')).toHaveText('Paste a token first.');
+      await page.getByRole('button', { name: 'Connect', exact: true }).click();
+      await expect(page.getByRole('alert')).toHaveText('Paste or scan a token first.');
     } finally {
       await s.close();
     }

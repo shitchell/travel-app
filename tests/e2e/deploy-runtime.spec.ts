@@ -148,7 +148,7 @@ async function pasteToken(page: Page, token: string, waitReady = true): Promise<
   await page
     .getByRole('textbox', { name: 'GitHub token' })
     .fill(encodePatPayload({ token, expires: null }));
-  await page.getByRole('button', { name: 'Use token' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   if (waitReady) await expect(page.getByText('Token ready')).toBeVisible();
 }
 

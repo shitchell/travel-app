@@ -273,7 +273,7 @@ function titleNode(id: string, props: Obj): ComponentChildren {
 const EMPTY_TEXT = {
   // Short (under walk's 80-char content line): a trip with nothing stays an empty-main finding.
   loadout: 'No packing list yet. Add a kit to this trip in your data to get one.',
-  tasks: 'No to-dos for this trip.',
+  tasks: 'No to-dos yet. Add a task or a trigger for this trip in your data.',
   ratings: 'No ratings for this trip yet.',
 };
 

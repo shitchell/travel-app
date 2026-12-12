@@ -172,8 +172,8 @@ describe('diagnosticsRows: the token expires row', () => {
     return rows.find(([label]) => label === 'Token expires')?.[1];
   };
 
-  it('no expiry: "No expiry"', () => {
-    expect(row(null, '2026-06-01T09:00:00.000Z')).toBe('No expiry');
+  it('E7-1: a null expiry (not known, e.g. a raw github_pat_ token) reads "Unknown", not "No expiry"', () => {
+    expect(row(null, '2026-06-01T09:00:00.000Z')).toBe('Unknown');
   });
 
   it('more than 14 days out: the date alone', () => {
