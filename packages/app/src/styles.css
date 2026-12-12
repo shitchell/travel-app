@@ -38,7 +38,7 @@ h1 {
 }
 
 /* The not-paired shell has no menu: the h1 closes the bar itself. */
-h1:has(+ main) {
+header:has(+ main) > h1 {
   border-bottom: var(--size-border) solid var(--color-border);
 }
 
