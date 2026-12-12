@@ -14,6 +14,13 @@ criterion. The tests you write are the spec in executable form.
 3. Run them and show that they fail for the right reason (missing behavior, not a typo).
 4. Commit with `git add -- <explicit paths>` and `git commit -F <file>`. Push nothing.
 
+**UI checks by text first.** Inspect a UI through text: the accessibility tree, the DOM, computed
+styles, console and network logs, `trip-drive walk` and `trip-drive inspect`. When a visual
+question comes up (alignment, colour, whether an image loaded), answer it from `inspect`'s text,
+or build text tooling for it. Take no screenshots unless your prompt asks for one: L0 takes a
+handful as the last check, once the text says everything is right. (Visual-gate baselines are
+test files, not something you look at.)
+
 Return: the test files, the count of tests per behavior, the failing run's tail, and any part of
 the spec too vague to test. Keep the reply under 300 words.
 

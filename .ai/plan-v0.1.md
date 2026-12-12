@@ -204,6 +204,18 @@ Then (BUILD §8 Stage 6, not plan items):
    in the release notes and doesn't block the tag; v52); (5) tag `v0.1.0` once e2e is green; (6)
    re-run `pages.yml` on `main` so the deployed `version.json` names `v0.1.0` (v52).
 
+**Before any owner sitting** (pre-tag round 2, R2-5; BUILD-v54 §5.4 "Before any owner sitting",
+§8 Stage 6 step 1.4), a driver unit runs the pre-sitting check, by text, after the deployed app
+names the release candidate: (1) `trip-drive walk` on a copy of the deployment's data view
+(`travel.json`, `catalog/`, `~<user>/` from the data repo's `main`; the copy stays outside
+travel-app), every finding fixed as chunk work or listed for the owner; (2) the E7 rehearsal
+against the deployed app with the real-GitHub test token (`~/.config/trip/test-pat`, never copied
+into a repo): fresh context → pairing reached by taps → paired → trip page → an edit made offline
+→ flushed → the op lands in the data repo → a fresh context shows the same state; (3) a
+`reviewer-lens` with the lens `ux` (`.ai/lenses/ux.md`) reads the walk output. The unit's report
+holds the walk output, the rehearsal's step log and the lens findings; the owner sees only what
+passed (a red leg is fixed first, or goes to the owner as a question).
+
 ---
 
 ## Items
