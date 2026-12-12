@@ -183,6 +183,8 @@ function menu(layout: Obj, route: Route): ComponentChildren {
 /** `#/p/trip` opened with no trip: one line and the way to the trips (chunk 26 A5). */
 function noTrip(safe: boolean): ComponentChildren {
   return h('section', { 'aria-label': 'Trip' }, [
+    // UXP-8: the region's heading.
+    h('h2', null, 'No trip open'),
     h('p', null, 'Pick a trip to see its packing list and to-dos.'),
     h('p', null, h('a', { href: routeHref({ kind: 'page', safe, page: 'trips' }) }, 'Trips')),
   ]);

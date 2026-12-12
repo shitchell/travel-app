@@ -355,16 +355,19 @@ test.describe('D2: the base stylesheet, light', () => {
     }
   });
 
-  test('UX-1: "Scan a QR code" is a secondary button, unlike the primary "Use token"', async ({
+  test('UX-1, UXP-1: the pairing screen has one primary button, "Connect"; "Scan a QR code" is secondary', async ({
     browser,
   }) => {
     const { buttons } = (await readLight(browser)).pair;
     const bg = (name: string): string | undefined =>
       buttons.find((b) => b.name === name)?.background;
-    expect(bg('Use token')).toBeDefined();
+    expect(buttons.map((b) => b.name)).not.toContain('Use token');
+    expect(bg('Connect')).toBeDefined();
     expect(bg('Scan a QR code')).toBeDefined();
-    expect(bg('Scan a QR code')).not.toBe(bg('Use token'));
-    expect(bg('Connect')).toBe(bg('Use token'));
+    expect(bg('Scan a QR code')).not.toBe(bg('Connect'));
+    expect(buttons.filter((b) => b.background === bg('Connect')).map((b) => b.name)).toEqual([
+      'Connect',
+    ]);
   });
 
   test('UX-4: the page declares color-scheme light dark (native controls follow the mode)', async ({

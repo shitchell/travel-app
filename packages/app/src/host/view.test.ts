@@ -276,6 +276,20 @@ describe('A5: #/p/trip with no trip shows one line and a link to Trips', () => {
     expect(link.props['href']).toBe('#/p/trips');
   });
 
+  it('UXP-8: the #/p/trip region has an h2, with text, ahead of the line', () => {
+    const { tree } = shell('#/p/trip');
+    const main = one(tree, (e) => e.tag === 'main', 'main');
+    const region = one([main], (e) => e.tag === 'section', 'the #/p/trip region');
+    const h2s = all([region], (e) => e.tag === 'h2');
+    expect(h2s).toHaveLength(1);
+    const h2 = h2s[0] as El;
+    expect(text(h2).trim().length).toBeGreaterThan(0);
+    const kids = region.children.filter((c): c is El => typeof c !== 'string');
+    const line = kids.findIndex((c) => text(c).includes(LINE));
+    expect(kids.indexOf(h2)).toBeGreaterThanOrEqual(0);
+    expect(kids.indexOf(h2)).toBeLessThan(line);
+  });
+
   it("#/p/trip draws none of the trip page's widgets (no empty states)", () => {
     const { tree } = shell('#/p/trip');
     const main = one(tree, (e) => e.tag === 'main', 'main');

@@ -352,10 +352,24 @@ describe('C4: one distinct, actionable empty text per widget, never the generic 
     expect(text).not.toContain(EMPTY);
   });
 
-  it('TaskList with no Tasks says "No to-dos for this trip."', async () => {
-    const text = textOf(await render('TaskList', BARE, {}));
-    expect(text).toContain('No to-dos for this trip.');
-    expect(text).not.toContain(EMPTY);
+  it('UXP-3: TaskList with no Tasks says what is missing, then what to add in the data (a task or a trigger)', async () => {
+    const out = await render('TaskList', BARE, {});
+    const p = els(out).filter((e) => e.tag === 'p');
+    expect(p).toHaveLength(1);
+    const line = textOf([p[0] as El]);
+    expect(line).toMatch(/^No to-dos/);
+    // The data model's own terms for where a trip's to-dos come from (Task templates, triggers).
+    expect(line).toMatch(/\btasks?\b/i);
+    expect(line).toMatch(/\btriggers?\b/i);
+    expect(line).toMatch(/\bdata\b/i);
+    expect(line).not.toBe('No to-dos for this trip.');
+    expect(line).not.toContain(EMPTY);
+  });
+
+  it("UXP-3: the to-dos empty text stays under walk's 80-character content line", async () => {
+    const out = await render('TaskList', BARE, {});
+    const p = els(out).filter((e) => e.tag === 'p');
+    expect(textOf([p[0] as El]).length).toBeLessThan(80);
   });
 
   it('TripRatings with no ratings says "No ratings for this trip yet."', async () => {

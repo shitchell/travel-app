@@ -81,8 +81,8 @@ export function autoConnect(input: {
 }
 
 /**
- * What Connect does (review UX-1): connect with the token held; else take the text pasted in the
- * token field, as "Use token" would; else ask for a token.
+ * What Connect does (review UX-1, chunk 30 UXP-1: the screen's one primary action): connect with
+ * the token held; else take the text pasted in the token field; else ask for a token.
  */
 export function connectStep(holdsToken: boolean, pasted: string): 'connect' | 'take' | 'ask' {
   if (holdsToken) return 'connect';
@@ -294,7 +294,7 @@ function field(
 const TEXT = {
   intro: 'Connect this device to your trip data on GitHub.',
   tokenHelp:
-    'Paste the token you created on GitHub (it starts with github_pat_), or a pairing code from trip pair.',
+    'Paste the token you created on GitHub (it starts with github_pat_). If another device made you a pairing code, paste that instead.',
   advanced: 'Advanced: data repo and branch',
   repoHelp: 'The GitHub repository that holds your trip data, as owner/repo.',
   branchHelp: 'The branch the app reads its data bundle from.',
@@ -303,7 +303,7 @@ const TEXT = {
   damagedLink: 'That pairing link is incomplete or damaged. Paste the token instead.',
   notAToken:
     "That doesn't look like a GitHub token. Copy it from GitHub again (it starts with github_pat_).",
-  pasteFirst: 'Paste a token first.',
+  pasteFirst: 'Paste or scan a token first.',
 } as const;
 
 /** Whether pasted or scanned `text` is a pairing link, readable or not (`http(s)` with `#/pair/`). */
@@ -481,20 +481,15 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     };
   }, []);
 
-  /** "Use token": the field's text taken, or asked for when it is empty. */
-  const usePasted = (): void => {
-    const text = pasted;
-    setPasted('');
-    if (text.trim() === '') setAlert(TEXT.pasteFirst);
-    else take(text, isLink(text));
-  };
-
   const onConnect = (): void => {
     const step = connectStep(pat !== null, pasted);
     if (step === 'connect' && pat !== null) void connectWith(pat, repo, bundleBranch);
-    // Review UX-1: text pasted but not taken yet goes through the same intake as "Use token".
-    else if (step === 'take') usePasted();
-    else setAlert('Paste or scan a token first.');
+    else if (step === 'take') {
+      // Review UX-1: text pasted but not taken yet goes through the token intake.
+      const text = pasted;
+      setPasted('');
+      take(text, isLink(text));
+    } else setAlert(TEXT.pasteFirst);
   };
 
   const onPick = async (user: string): Promise<void> => {
@@ -520,6 +515,18 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
 
   const replacing = pat !== null && viaLink && hooks.paired === true && found === null;
 
+  const action = replacing
+    ? [
+        h('p', null, TEXT.replace),
+        h(
+          'p',
+          null,
+          h('button', { type: 'button', disabled: busy, onClick: onConnect }, 'Replace pairing'),
+        ),
+      ]
+    : // Review UX4: hidden while the R4 prompt offers "Replace pairing" instead.
+      h('p', null, h('button', { type: 'button', disabled: busy, onClick: onConnect }, 'Connect'));
+
   return h('section', { 'aria-labelledby': 'pair-heading' }, [
     h('h2', { id: 'pair-heading' }, 'Pair this device'),
     h('p', null, TEXT.intro),
@@ -535,18 +542,8 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
             { type: 'password' },
             TEXT.tokenHelp,
           ),
-          h(
-            'p',
-            null,
-            h(
-              'button',
-              {
-                type: 'button',
-                onClick: usePasted,
-              },
-              'Use token',
-            ),
-          ),
+          // Chunk 30 UXP-1: the one primary action, right under the token field.
+          action,
           h(
             'p',
             null,
@@ -584,6 +581,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
                 ? 'Connecting…'
                 : tokenStatus(pat.expires),
           ),
+          action,
           h(
             'p',
             null,
@@ -628,21 +626,6 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
         ),
       ],
     ),
-    replacing
-      ? [
-          h('p', null, TEXT.replace),
-          h(
-            'p',
-            null,
-            h('button', { type: 'button', disabled: busy, onClick: onConnect }, 'Replace pairing'),
-          ),
-        ]
-      : // Review UX4: hidden while the R4 prompt offers "Replace pairing" instead.
-        h(
-          'p',
-          null,
-          h('button', { type: 'button', disabled: busy, onClick: onConnect }, 'Connect'),
-        ),
     found === null || found.users.length < 2
       ? null
       : h('section', { 'aria-labelledby': 'pair-users' }, [

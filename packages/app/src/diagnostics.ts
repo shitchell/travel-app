@@ -93,7 +93,7 @@ export function diagnosticsRows(d: Diagnostics, nowMs: number): [string, string]
   const persisted = d.persisted === null ? 'Unknown' : d.persisted ? 'Yes' : 'No';
   const expires =
     d.tokenExpires === null
-      ? 'No expiry'
+      ? 'Unknown'
       : tokenExpired(d.tokenExpires, nowMs)
         ? `${d.tokenExpires} (expired)`
         : d.tokenExpiryWarning

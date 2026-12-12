@@ -78,6 +78,48 @@ test.describe('app shell', () => {
     }
   });
 
+  test('favicon (chunk 30): the loaded page links an icon that is served as a PNG; a fresh load asks for no /favicon.ico and no request answers 404', async ({
+    browser,
+  }) => {
+    const a = started();
+    const s = await openApp(browser, a);
+    const asked: string[] = [];
+    const missing: string[] = [];
+    const onRequest = (r: { url(): string }): void => {
+      asked.push(r.url());
+    };
+    const onResponse = (r: { url(): string; status(): number }): void => {
+      if (r.status() === 404) missing.push(r.url());
+    };
+    s.context.on('request', onRequest);
+    s.context.on('response', onResponse);
+    try {
+      // A new tab's first load, watched from before it starts (openApp's own page loaded unwatched).
+      const page = await s.context.newPage();
+      await page.goto(a.url);
+      await ready(page);
+      await expect(page.getByRole('heading', { level: 1, name: 'Trip' })).toBeVisible();
+      // Headless Chromium may not ask for an icon at all, so the link itself is checked: with
+      // none, a headed browser falls back to /favicon.ico and logs the 404.
+      const href = await page.evaluate(
+        () => document.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.href ?? null,
+      );
+      expect(href).not.toBeNull();
+      const icon = await page.request.get(href ?? '');
+      expect(icon.status()).toBe(200);
+      expect(icon.headers()['content-type']).toContain('image/png');
+      // The browser asks for an icon after load, if it does: give it the time.
+      await page.waitForTimeout(1_500);
+      expect(asked.filter((u) => new URL(u).pathname.endsWith('/favicon.ico'))).toEqual([]);
+      expect(missing).toEqual([]);
+      await page.close();
+    } finally {
+      s.context.off('request', onRequest);
+      s.context.off('response', onResponse);
+      await s.close();
+    }
+  });
+
   test('no data yet: a source with no bundle on the bundle branch shows "No data yet"; the export button is on the diagnostics page (chunk 26 A3)', async ({
     browser,
   }) => {

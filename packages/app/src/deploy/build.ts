@@ -116,7 +116,7 @@ export function prepareDeployBuild(options: {
 /**
  * Writes a prepared build's outputs into vite's build: the CSP `<meta>` first in `<head>`, then
  * the boot script (ahead of every other script, so it sees a module script's load error), the
- * manifest link, and the three JSON files. Build only: the dev server runs without a CSP.
+ * manifest and icon links, and the three JSON files. Build only: the dev server runs without a CSP.
  */
 export function deployPlugin(build: DeployBuild, gitCwd: string): Plugin {
   const json = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
@@ -133,6 +133,16 @@ export function deployPlugin(build: DeployBuild, gitCwd: string): Plugin {
         },
         { tag: 'script', children: BOOT_SCRIPT, injectTo: 'head-prepend' },
         { tag: 'link', attrs: { rel: 'manifest', href: 'manifest.webmanifest' }, injectTo: 'head' },
+        // Chunk 30: the manifest's 192 px icon as the page icon, by the same relative path (a
+        // deployment may sit under a sub-path), so a browser asks for no `/favicon.ico`.
+        ...build.manifest.icons
+          .filter((i) => i.sizes.split(/\s+/).includes('192x192'))
+          .slice(0, 1)
+          .map((i) => ({
+            tag: 'link',
+            attrs: { rel: 'icon', type: i.type, sizes: i.sizes, href: i.src },
+            injectTo: 'head' as const,
+          })),
       ],
     },
     generateBundle() {
