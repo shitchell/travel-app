@@ -2,11 +2,11 @@
  * `trip-drive walk` and `trip-drive inspect` (chunk 24 part 1, issue #24; design:D196): the bins,
  * run as a user would, asserting on their `--json` output and exit codes, never on log text.
  *
- * `walk` runs on the e2e fixture data (`tests/e2e/fixtures/data`), which already holds the case
- * the owner saw: a past trip ("Harbor visit", 2026-11-06 to 2026-11-12) with nothing listed, whose
- * page shows only its heading and "Nothing here yet" twice. Walk must reach that page by taps from
- * home, report `empty-main` on it, and exit 1. The not-paired shell offers no way to the pairing
- * screen today, so `unreachable-pairing` is reported too.
+ * `walk` runs on a deliberately defective tiny data dir (`tests/e2e/fixtures/data-walk-defects`):
+ * one trip ("Empty trip") with nothing in it at all, so its page can show only its heading and
+ * an empty state whatever the app does. Walk must reach that page by taps from home, report
+ * `empty-main` on it, and exit 1. Tracking the app's own defects is the walk ratchet's job
+ * (`walk-ratchet.spec.ts`), not this spec's.
  *
  * `inspect '#/'` (no `--data`: the journeys' demo data, paired) dumps per-element styles with each
  * element's font size and WCAG contrast ratio, plus a summary.
@@ -16,8 +16,8 @@ import { spawnRoot, type Spawned } from './support/spawn.js';
 
 test.describe.configure({ timeout: 300_000 });
 
-const DATA = 'tests/e2e/fixtures/data';
-const PAST_TRIP = '#/t/2026-11-harbor-visit';
+const DATA = 'tests/e2e/fixtures/data-walk-defects';
+const EMPTY_TRIP = '#/t/2026-01-empty-trip';
 
 interface Finding {
   rule: string;
@@ -101,20 +101,19 @@ test.describe('trip-drive walk', () => {
     }
   });
 
-  test('walk discovers the past trip page by tapping its link from home, not by a fixed list', async () => {
+  test('walk discovers the trip page by tapping its link from home, not by a fixed list', async () => {
     const { report } = await walkOnce();
-    const trip = report.routes.find((r) => r.hash === PAST_TRIP);
-    expect(trip, `walk did not reach ${PAST_TRIP}`).toBeDefined();
-    expect(trip?.path.some((step) => step.includes('Harbor visit'))).toBe(true);
-    expect(trip?.screen).toContain('Nothing here yet');
+    const trip = report.routes.find((r) => r.hash === EMPTY_TRIP);
+    expect(trip, `walk did not reach ${EMPTY_TRIP}`).toBeDefined();
+    expect(trip?.path.some((step) => step.includes('Empty trip'))).toBe(true);
   });
 
-  test('walk reports empty-main on the past trip page, in its route and in the top-level list', async () => {
+  test('walk reports empty-main on the empty trip page, in its route and in the top-level list', async () => {
     const { report } = await walkOnce();
     expect(report.findings).toContainEqual(
-      expect.objectContaining({ rule: 'empty-main', route: PAST_TRIP }),
+      expect.objectContaining({ rule: 'empty-main', route: EMPTY_TRIP }),
     );
-    const trip = report.routes.find((r) => r.hash === PAST_TRIP);
+    const trip = report.routes.find((r) => r.hash === EMPTY_TRIP);
     expect(trip?.findings.map((f) => f.rule)).toContain('empty-main');
   });
 

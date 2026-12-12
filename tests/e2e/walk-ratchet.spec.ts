@@ -11,15 +11,21 @@
  * to it only by usage ratings: the shape whose page showed empty for the owner) and "Lake visit"
  * (upcoming, 2029-04, kits and three tasks from the templates).
  *
- * The list is today's truth, one entry per rule + route (walk may report one rule several times on
- * a route, e.g. one raw-id per record), each with the issue that will fix it: #25 (pairing) or #26
+ * The list is today's truth, one entry per rule + route + `where` (the not-paired shell or a
+ * screen opened by URL because no tap reaches it; walk may report one rule several times on a
+ * route, e.g. one raw-id per record), each with the issue that will fix it: #25 (pairing) or #26
  * (look and layout: Diagnostics in the menu, the raw collection index behind "All data", names in
  * place of ids). A finding not on the list fails; a listed one walk no longer reports fails too, so
  * the fix that clears it also removes it from the list.
+ *
+ * `empty-main` is structural, so rewording an empty state doesn't clear the past trip's entry;
+ * and each trip page must show its items as a list (a known failure until #26), so the only way
+ * to clear that entry is a real list of the trip's items.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { innermostMain, type SnapNode } from '../../packages/trip-drive/src/detect.js';
 import { ROOT, spawnRoot } from './support/spawn.js';
 
 test.describe.configure({ timeout: 300_000 });
@@ -31,19 +37,53 @@ interface Finding {
   rule: string;
   route: string;
   detail: string;
+  where?: string;
 }
 interface WalkReport {
-  routes: { hash: string; path: string[] }[];
+  routes: { hash: string; path: string[]; screen: string }[];
   findings: Finding[];
   ok: boolean;
 }
 interface Known {
   rule: string;
   route: string;
+  where?: string;
   issue: number;
 }
 
-const key = (f: { rule: string; route: string }): string => `${f.rule} ${f.route}`;
+const key = (f: { rule: string; route: string; where?: string | undefined }): string =>
+  `${f.rule} ${f.route}${f.where === undefined ? '' : ` (${f.where})`}`;
+
+const TRIPS = [
+  ['#/t/2026-09-coast-walk', 'Coast walk'],
+  ['#/t/2026-10-hill-weekend', 'Hill weekend'],
+  ['#/t/2029-04-lake-visit', 'Lake visit'],
+] as const;
+
+/** The fixture's item names: every model's and every role's `name`. */
+function itemNames(): Set<string> {
+  const names = new Set<string>();
+  for (const file of ['~demo/models.json', '~demo/roles.json', 'catalog/roles.json']) {
+    const doc = JSON.parse(readFileSync(join(ROOT, DATA, file), 'utf8')) as Record<string, unknown>;
+    for (const [id, rec] of Object.entries(doc)) {
+      if (id.startsWith('$') || typeof rec !== 'object' || rec === null) continue;
+      const name = (rec as { name?: unknown }).name;
+      if (typeof name === 'string' && name !== '') names.add(name);
+    }
+  }
+  return names;
+}
+
+/** The lists in a subtree, each with its items' text. */
+function lists(nodes: SnapNode[], out: string[][] = []): string[][] {
+  for (const n of nodes) {
+    if (n.role === 'list') {
+      out.push(n.children.filter((c) => c.role === 'listitem').map((c) => c.text));
+    }
+    lists(n.children, out);
+  }
+  return out;
+}
 const known = (JSON.parse(readFileSync(KNOWN_FILE, 'utf8')) as { findings: Known[] }).findings;
 
 let walkRun: Promise<{ code: number; report: WalkReport }> | undefined;
@@ -74,6 +114,7 @@ test.describe('the walk ratchet on the realistic fixture', () => {
       'empty-main #/t/2026-10-hill-weekend',
       'unreachable-page #/p/diagnostics',
       'unreachable-pairing #/',
+      'unlabeled-input #/pair (teleported)',
     ]) {
       expect(known.map(key)).toContain(must);
     }
@@ -83,14 +124,27 @@ test.describe('the walk ratchet on the realistic fixture', () => {
     const { code, report } = await walkOnce();
     expect(code).toBe(1);
     expect(report.ok).toBe(false);
-    for (const [hash, name] of [
-      ['#/t/2026-09-coast-walk', 'Coast walk'],
-      ['#/t/2026-10-hill-weekend', 'Hill weekend'],
-      ['#/t/2029-04-lake-visit', 'Lake visit'],
-    ] as const) {
+    for (const [hash, name] of TRIPS) {
       const route = report.routes.find((r) => r.hash === hash);
       expect(route, `walk did not reach ${hash}`).toBeDefined();
       expect(route?.path).toContain(name);
+    }
+  });
+
+  test('each trip page lists its items by name in its main (known failure: the past trip "Hill weekend" shows none, #26)', async () => {
+    // Known failure until #26: "Hill weekend" ties its items to it only by ratings, and its page
+    // shows none of them. Never skipped: when #26 lands this passes and test.fail must go.
+    test.fail(true, '#26: the past trip page lists none of its rated items');
+    const { report } = await walkOnce();
+    const names = itemNames();
+    for (const [hash] of TRIPS) {
+      const route = report.routes.find((r) => r.hash === hash);
+      expect(route, `walk did not reach ${hash}`).toBeDefined();
+      const main = innermostMain(route?.screen ?? '');
+      const named = lists(main?.children ?? []).filter((items) =>
+        items.some((text) => [...names].some((n) => text.includes(n))),
+      );
+      expect(named.length, `${hash}: a list of item names in the page's main`).toBeGreaterThan(0);
     }
   });
 
