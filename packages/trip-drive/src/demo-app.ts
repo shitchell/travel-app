@@ -31,17 +31,24 @@ export interface DemoApp extends ServedApp {
  * path for path, before the first bundle is built.
  */
 export async function startDemoApp(root: string, overlay?: string): Promise<DemoApp> {
+  return startDataApp(root, {
+    ...readDataDir(join(root, 'tests', 'e2e', 'fixtures', 'data')),
+    ...(overlay === undefined ? {} : readDataDir(overlay)),
+  });
+}
+
+/**
+ * Starts the workspace's test build against the mock seeded with `files` (a data dir's files by
+ * path), and builds the first bundle (`walk` serves any data dir this way; chunk 24).
+ */
+export async function startDataApp(root: string, files: Record<string, string>): Promise<DemoApp> {
   const dir = join(root, 'packages', 'app', 'dist-test');
   if (!existsSync(join(dir, 'index.html'))) {
     throw new Error(`the test build is missing: ${dir}/index.html (pnpm run build:test)`);
   }
   const served = await serveApp({ dir, owner: DEMO.owner, repo: DEMO.repo });
   try {
-    const data = {
-      ...readDataDir(join(root, 'tests', 'e2e', 'fixtures', 'data')),
-      ...(overlay === undefined ? {} : readDataDir(overlay)),
-    };
-    const mainPaths = new Set(await seedFiles(served.mock, 'main', data));
+    const mainPaths = new Set(await seedFiles(served.mock, 'main', files));
     const app: DemoApp = {
       url: served.url,
       mock: served.mock,
@@ -85,8 +92,15 @@ interface SourceWindow {
   __trip: { source: { set(src: Record<string, unknown>): Promise<void> } };
 }
 
-/** Sets the source and token through the bridge, reloads, and waits for the installed app. */
-export async function pairApp(session: Session, app: DemoApp): Promise<void> {
+/**
+ * Sets the source (as `user`, default the demo user) and token through the bridge, reloads, and
+ * waits for the installed app.
+ */
+export async function pairApp(
+  session: Session,
+  app: Pick<DemoApp, 'url'>,
+  user: string = DEMO.user,
+): Promise<void> {
   await appReady(session.page);
   const source = {
     kind: 'github',
@@ -94,7 +108,7 @@ export async function pairApp(session: Session, app: DemoApp): Promise<void> {
     repo: DEMO.repo,
     branch: 'main',
     bundleBranch: 'bundle',
-    user: DEMO.user,
+    user,
     apiBase: new URL('/gh', app.url).href,
   };
   await session.page.evaluate(async (src) => {
