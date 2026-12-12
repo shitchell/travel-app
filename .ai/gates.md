@@ -189,12 +189,12 @@ column above), as part of its acceptance.
 
 ## Journey checkpoints
 
-C12's list, extended by C13 for its new screens and by C15 for the pairing screen and the diagnostics page (BUILD §5.3; residue R-02: one checkpoint per
+C12's list, extended by C13 for its new screens, by C15 for the pairing screen and the diagnostics page, and by chunk 26 for the first run's home, trip and settings pages (BUILD §5.3; residue R-02: one checkpoint per
 screen a journey reaches; spec-gate digest `.ai/c13-spec.md` G4). The a11y gate
 (`scripts/gates/a11y`) runs axe at each, in light and dark (the schemes v0.1 has, one density),
 blocking on serious and critical. The visual gate (`scripts/gates/visual`, C13) takes a
 screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file>/<checkpoint>-<scheme>.png`
-(26 snapshots for the 13 checkpoints below); the journeys' Chromium sees only the font in
+(32 snapshots for the 16 checkpoints below); the journeys' Chromium sees only the font in
 `packages/trip-drive/fonts/`, so the baselines hold on any Linux host with the same Playwright.
 
 | Checkpoint         | Journey file                                 | Screen                                                          |
@@ -212,3 +212,6 @@ screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file
 | `trip-page`        | `tests/e2e/journeys/rate-trip-item.yaml`     | the trip page: loadout by kit, steppers on, Tasks               |
 | `pair-screen`      | `tests/e2e/journeys/pair-screen.yaml`        | the pairing screen, unpaired (`#/pair`, "Pair this device")     |
 | `diagnostics`      | `tests/e2e/journeys/diagnostics.yaml`        | the diagnostics page (`#/p/diagnostics`), clock frozen (R6-03)  |
+| `home`             | `tests/e2e/journeys/first-run.yaml`          | the paired home page, reached by taps from the not-paired guide |
+| `trip-from-home`   | `tests/e2e/journeys/first-run.yaml`          | the trip page ("Harbor visit"), opened from its home link       |
+| `settings`         | `tests/e2e/journeys/first-run.yaml`          | the menu's Settings page                                        |
