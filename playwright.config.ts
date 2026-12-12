@@ -14,7 +14,15 @@ import { defineConfig, devices } from '@playwright/test';
  * It also runs `pnpm run build:test` once, for the app shell's journeys (C11).
  *
  * The port is derived from this checkout's path, so worktrees running the tier side by side don't
- * share one server. One worker: some specs rebuild the packages the others load.
+ * share one server.
+ *
+ * Workers (chunk 24): the specs that rebuild what the others serve (`deploy-build`, `seam-cli`:
+ * `packages/app/dist/` and `dist-test/`), and any test tagged `@builds` (deploy-runtime's example
+ * build, which writes `src/tokens.css` and can put back `dist-test/`), run first, one at a time,
+ * in the `builds` project; the
+ * rest run in parallel once they are done (`chromium` depends on `builds`). Every server a spec
+ * starts listens on port 0, and builds of their own go to temporary dirs, so the rest share
+ * nothing but the read-only builds.
  */
 // Every browser the tier starts (the fixture's, the specs' own, the `trip-drive` bins') runs with
 // the host's D-Bus session bus cut off, as `trip-drive`'s BROWSER_ENV does: otherwise Linux
@@ -29,16 +37,41 @@ baseURL.port = String(port);
 const cspFixture = join(root, 'tests', 'e2e', 'fixtures', 'csp-strict');
 const cspControl = JSON.stringify(join(cspFixture, 'control-entry.js'));
 const cspControlOut = JSON.stringify(join(cspFixture, 'dist', 'control.js'));
+const BUILDS = ['**/deploy-build.spec.ts', '**/seam-cli.spec.ts'];
+/** Specs with some tests tagged `@builds`: those run in `builds`, the rest in `chromium`. */
+const TAGGED = ['**/deploy-runtime.spec.ts'];
 
 export default defineConfig({
   testDir: 'tests/e2e',
   testMatch: '**/*.spec.ts',
-  workers: 1,
+  workers: 4,
   forbidOnly: true,
   // assertion-tally fails the run when a test passes having asserted nothing (BUILD 6).
   reporter: [['list'], ['./tests/e2e/support/assertion-tally.ts']],
   use: { baseURL: baseURL.href },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'builds',
+      testMatch: BUILDS,
+      workers: 1,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'builds-tagged',
+      testMatch: TAGGED,
+      grep: /@builds/,
+      dependencies: ['builds'],
+      workers: 1,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'chromium',
+      testIgnore: BUILDS,
+      grepInvert: /@builds/,
+      dependencies: ['builds', 'builds-tagged'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
   webServer: {
     command: [
       'pnpm --filter "@trip/trip-drive..." --filter @trip/core run build',

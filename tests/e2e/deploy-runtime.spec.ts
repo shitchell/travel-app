@@ -256,198 +256,204 @@ test.describe('the empty-config boot test (DESIGN §10.1 "Enforced"; SC6-09, SQ6
   });
 });
 
-test.describe('the example-values config (SQ6-03; C16-R10; R4-07, R6-01)', () => {
-  test.describe.configure({ timeout: 300_000 });
+// Tagged `@builds`: its build writes `src/tokens.css` and can put back the shared `dist-test/`,
+// so it runs in the serial `builds` project before the parallel ones (playwright.config.ts).
+test.describe(
+  'the example-values config (SQ6-03; C16-R10; R4-07, R6-01)',
+  { tag: '@builds' },
+  () => {
+    test.describe.configure({ timeout: 300_000 });
 
-  let scratch = '';
-  let outDir = '';
-  let build: { code: number; stdout: string; stderr: string } = {
-    code: -1,
-    stdout: '',
-    stderr: '',
-  };
-  /** True when the build wrote to the shared dist-test/ (the seam missing); it is put back. */
-  let clobbered = false;
-  let app: AppServer | undefined;
+    let scratch = '';
+    let outDir = '';
+    let build: { code: number; stdout: string; stderr: string } = {
+      code: -1,
+      stdout: '',
+      stderr: '',
+    };
+    /** True when the build wrote to the shared dist-test/ (the seam missing); it is put back. */
+    let clobbered = false;
+    let app: AppServer | undefined;
 
-  const started = (): AppServer => {
-    if (app === undefined) {
-      throw new Error(
-        `the example build or its server did not start: ${build.stderr.slice(-2000)}`,
-      );
-    }
-    return app;
-  };
+    const started = (): AppServer => {
+      if (app === undefined) {
+        throw new Error(
+          `the example build or its server did not start: ${build.stderr.slice(-2000)}`,
+        );
+      }
+      return app;
+    };
 
-  test.beforeAll(async () => {
-    scratch = mkdtempSync(join(tmpdir(), 'trip-deploy-runtime-'));
-    outDir = join(scratch, 'example');
-    // A copy of the shared test build, to show it untouched (and to put it back if it isn't).
-    const shared = join(scratch, 'dist-test');
-    cpSync(TEST_BUILD, shared, { recursive: true });
+    test.beforeAll(async () => {
+      scratch = mkdtempSync(join(tmpdir(), 'trip-deploy-runtime-'));
+      outDir = join(scratch, 'example');
+      // A copy of the shared test build, to show it untouched (and to put it back if it isn't).
+      const shared = join(scratch, 'dist-test');
+      cpSync(TEST_BUILD, shared, { recursive: true });
 
-    const env: NodeJS.ProcessEnv = {};
-    for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('GIT_')) env[k] = v;
-    delete env['TRIP_OUTSIDE_SENDS'];
-    env['TRIP_CONFIG'] = EXAMPLE_CONFIG;
-    env['TRIP_OUT_DIR'] = outDir;
-    build = await new Promise((resolve) => {
-      execFile(
-        'pnpm',
-        ['--filter', '@trip/app', 'run', 'build:test'],
-        { cwd: ROOT, env, timeout: 240_000, maxBuffer: 64 * 1024 * 1024 },
-        (error, stdout, stderr) => {
-          const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1;
-          resolve({ code, stdout, stderr });
-        },
-      );
+      const env: NodeJS.ProcessEnv = {};
+      for (const [k, v] of Object.entries(process.env)) if (!k.startsWith('GIT_')) env[k] = v;
+      delete env['TRIP_OUTSIDE_SENDS'];
+      env['TRIP_CONFIG'] = EXAMPLE_CONFIG;
+      env['TRIP_OUT_DIR'] = outDir;
+      build = await new Promise((resolve) => {
+        execFile(
+          'pnpm',
+          ['--filter', '@trip/app', 'run', 'build:test'],
+          { cwd: ROOT, env, timeout: 240_000, maxBuffer: 64 * 1024 * 1024 },
+          (error, stdout, stderr) => {
+            const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1;
+            resolve({ code, stdout, stderr });
+          },
+        );
+      });
+
+      const now = (f: string): string => readFileSync(join(TEST_BUILD, f), 'utf8');
+      const before = (f: string): string => readFileSync(join(shared, f), 'utf8');
+      if (
+        !existsSync(join(TEST_BUILD, 'config.json')) ||
+        now('config.json') !== before('config.json') ||
+        now('index.html') !== before('index.html')
+      ) {
+        clobbered = true;
+        rmSync(TEST_BUILD, { recursive: true, force: true });
+        cpSync(shared, TEST_BUILD, { recursive: true });
+      }
+
+      if (build.code === 0 && existsSync(join(outDir, 'index.html'))) {
+        app = await startApp({
+          dir: outDir,
+          owner: EX_OWNER,
+          repo: EX_REPO,
+          defaultBranch: EX_OPS_BRANCH,
+        });
+      }
     });
 
-    const now = (f: string): string => readFileSync(join(TEST_BUILD, f), 'utf8');
-    const before = (f: string): string => readFileSync(join(shared, f), 'utf8');
-    if (
-      !existsSync(join(TEST_BUILD, 'config.json')) ||
-      now('config.json') !== before('config.json') ||
-      now('index.html') !== before('index.html')
-    ) {
-      clobbered = true;
-      rmSync(TEST_BUILD, { recursive: true, force: true });
-      cpSync(shared, TEST_BUILD, { recursive: true });
-    }
-
-    if (build.code === 0 && existsSync(join(outDir, 'index.html'))) {
-      app = await startApp({
-        dir: outDir,
-        owner: EX_OWNER,
-        repo: EX_REPO,
-        defaultBranch: EX_OPS_BRANCH,
-      });
-    }
-  });
-
-  test.afterAll(async () => {
-    await app?.close();
-    if (scratch !== '') rmSync(scratch, { recursive: true, force: true });
-  });
-
-  test('TRIP_OUT_DIR: the example test build goes to the named directory and leaves the shared dist-test/ untouched', () => {
-    expect(build.code, build.stderr.slice(-2000)).toBe(0);
-    expect(existsSync(join(outDir, 'index.html'))).toBe(true);
-    expect(clobbered).toBe(false);
-  });
-
-  test('the served config.json is the example config, parsed; the page fetches ./config.json at start', async ({
-    browser,
-  }) => {
-    const a = started();
-    const cfg = await served(a, 'config.json');
-    expect(cfg.status).toBe(200);
-    expect(JSON.parse(cfg.text)).toEqual(
-      await parsed(JSON.parse(readFileSync(EXAMPLE_CONFIG, 'utf8'))),
-    );
-    const { s, configFetches } = await openWatched(browser, a);
-    try {
-      await ready(s.page);
-      expect(configFetches()).toContain(new URL('config.json', a.url).href);
-    } finally {
-      await s.close();
-    }
-  });
-
-  test("the pairing form is prefilled with the config's source repo and bundle branch", async ({
-    browser,
-  }) => {
-    const s = await openSession({ browser, baseURL: started().url });
-    try {
-      await ready(s.page);
-      await openPair(s.page);
-      await expect(s.page.getByRole('textbox', { name: 'Data repo' })).toHaveValue(
-        `${EX_OWNER}/${EX_REPO}`,
-      );
-      await expect(s.page.getByRole('textbox', { name: 'Bundle branch' })).toHaveValue(EX_BUNDLE);
-    } finally {
-      await s.close();
-    }
-  });
-
-  test("pairing on the prefilled form stores the config's repo and bundle branch, and the repo's default branch as the ops branch, not bundle", async ({
-    browser,
-  }) => {
-    const a = started();
-    const s = await openSession({ browser, baseURL: a.url });
-    try {
-      const page = s.page;
-      await ready(page);
-      await openPair(page);
-      await pasteToken(page, EXAMPLE_TOKEN);
-      // Nothing typed: the prefill is what is submitted.
-      await page.getByRole('button', { name: 'Connect' }).click();
-      await pickDemoUser(page);
-      await expect(tripList(page).first()).toContainText(TRIP_NAME, { timeout: 15_000 });
-      const src = await storedSource(page);
-      expect(src).toMatchObject({
-        kind: 'github',
-        owner: EX_OWNER,
-        repo: EX_REPO,
-        bundleBranch: EX_BUNDLE,
-        user: USER,
-        branch: EX_OPS_BRANCH,
-      });
-      expect(src?.['branch']).not.toBe(EX_BUNDLE);
-    } finally {
-      await s.close();
-    }
-  });
-
-  /** Opens the example build with `config.json` answered by `fulfil`; returns the page and hits. */
-  async function withConfigRoute(
-    browser: Browser,
-    fulfil: { status: number; contentType: string; body: string },
-    body: (page: Page) => Promise<void>,
-  ): Promise<number> {
-    const a = started();
-    const context = await browser.newContext();
-    let hits = 0;
-    await context.route('**/config.json', async (route) => {
-      hits++;
-      await route.fulfill(fulfil);
+    test.afterAll(async () => {
+      await app?.close();
+      if (scratch !== '') rmSync(scratch, { recursive: true, force: true });
     });
-    const errors: string[] = [];
-    try {
-      const page = await context.newPage();
-      page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto(a.url);
-      await ready(page);
-      await body(page);
-    } finally {
-      await context.close();
-    }
-    expect(errors, 'uncaught page errors').toEqual([]);
-    return hits;
-  }
 
-  const broken = [
-    {
-      what: 'missing (404)',
-      fulfil: { status: 404, contentType: 'text/plain', body: 'not found' },
-    },
-    {
-      what: 'not valid JSON',
-      fulfil: { status: 200, contentType: 'application/json', body: '{"source": {"repo": ' },
-    },
-  ];
-  for (const b of broken) {
-    test(`config.json ${b.what} is the empty config: the app boots and offers an empty pairing form`, async ({
+    test('TRIP_OUT_DIR: the example test build goes to the named directory and leaves the shared dist-test/ untouched', () => {
+      expect(build.code, build.stderr.slice(-2000)).toBe(0);
+      expect(existsSync(join(outDir, 'index.html'))).toBe(true);
+      expect(clobbered).toBe(false);
+    });
+
+    test('the served config.json is the example config, parsed; the page fetches ./config.json at start', async ({
       browser,
     }) => {
-      const hits = await withConfigRoute(browser, b.fulfil, async (page) => {
-        await expect(page.getByText('Not paired')).toBeVisible();
-        await openPair(page);
-        // On this build the real config.json would prefill: empty shows the route's file was used.
-        await expect(page.getByRole('textbox', { name: 'Data repo' })).toHaveValue('');
-        await expect(page.getByRole('textbox', { name: 'Bundle branch' })).toHaveValue('');
-      });
-      expect(hits).toBeGreaterThan(0);
+      const a = started();
+      const cfg = await served(a, 'config.json');
+      expect(cfg.status).toBe(200);
+      expect(JSON.parse(cfg.text)).toEqual(
+        await parsed(JSON.parse(readFileSync(EXAMPLE_CONFIG, 'utf8'))),
+      );
+      const { s, configFetches } = await openWatched(browser, a);
+      try {
+        await ready(s.page);
+        expect(configFetches()).toContain(new URL('config.json', a.url).href);
+      } finally {
+        await s.close();
+      }
     });
-  }
-});
+
+    test("the pairing form is prefilled with the config's source repo and bundle branch", async ({
+      browser,
+    }) => {
+      const s = await openSession({ browser, baseURL: started().url });
+      try {
+        await ready(s.page);
+        await openPair(s.page);
+        await expect(s.page.getByRole('textbox', { name: 'Data repo' })).toHaveValue(
+          `${EX_OWNER}/${EX_REPO}`,
+        );
+        await expect(s.page.getByRole('textbox', { name: 'Bundle branch' })).toHaveValue(EX_BUNDLE);
+      } finally {
+        await s.close();
+      }
+    });
+
+    test("pairing on the prefilled form stores the config's repo and bundle branch, and the repo's default branch as the ops branch, not bundle", async ({
+      browser,
+    }) => {
+      const a = started();
+      const s = await openSession({ browser, baseURL: a.url });
+      try {
+        const page = s.page;
+        await ready(page);
+        await openPair(page);
+        await pasteToken(page, EXAMPLE_TOKEN);
+        // Nothing typed: the prefill is what is submitted.
+        await page.getByRole('button', { name: 'Connect' }).click();
+        await pickDemoUser(page);
+        await expect(tripList(page).first()).toContainText(TRIP_NAME, { timeout: 15_000 });
+        const src = await storedSource(page);
+        expect(src).toMatchObject({
+          kind: 'github',
+          owner: EX_OWNER,
+          repo: EX_REPO,
+          bundleBranch: EX_BUNDLE,
+          user: USER,
+          branch: EX_OPS_BRANCH,
+        });
+        expect(src?.['branch']).not.toBe(EX_BUNDLE);
+      } finally {
+        await s.close();
+      }
+    });
+
+    /** Opens the example build with `config.json` answered by `fulfil`; returns the page and hits. */
+    async function withConfigRoute(
+      browser: Browser,
+      fulfil: { status: number; contentType: string; body: string },
+      body: (page: Page) => Promise<void>,
+    ): Promise<number> {
+      const a = started();
+      const context = await browser.newContext();
+      let hits = 0;
+      await context.route('**/config.json', async (route) => {
+        hits++;
+        await route.fulfill(fulfil);
+      });
+      const errors: string[] = [];
+      try {
+        const page = await context.newPage();
+        page.on('pageerror', (e) => errors.push(e.message));
+        await page.goto(a.url);
+        await ready(page);
+        await body(page);
+      } finally {
+        await context.close();
+      }
+      expect(errors, 'uncaught page errors').toEqual([]);
+      return hits;
+    }
+
+    const broken = [
+      {
+        what: 'missing (404)',
+        fulfil: { status: 404, contentType: 'text/plain', body: 'not found' },
+      },
+      {
+        what: 'not valid JSON',
+        fulfil: { status: 200, contentType: 'application/json', body: '{"source": {"repo": ' },
+      },
+    ];
+    for (const b of broken) {
+      test(`config.json ${b.what} is the empty config: the app boots and offers an empty pairing form`, async ({
+        browser,
+      }) => {
+        const hits = await withConfigRoute(browser, b.fulfil, async (page) => {
+          await expect(page.getByText('Not paired')).toBeVisible();
+          await openPair(page);
+          // On this build the real config.json would prefill: empty shows the route's file was used.
+          await expect(page.getByRole('textbox', { name: 'Data repo' })).toHaveValue('');
+          await expect(page.getByRole('textbox', { name: 'Bundle branch' })).toHaveValue('');
+        });
+        expect(hits).toBeGreaterThan(0);
+      });
+    }
+  },
+);

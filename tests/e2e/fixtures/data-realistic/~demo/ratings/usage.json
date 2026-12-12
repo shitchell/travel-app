@@ -1,0 +1,133 @@
+{
+  "$schema": "urn:trip:schema:ratings",
+  "2026-09-coast-walk": {
+    "bag.backpack": {
+      "generic.bag.backpack": {
+        "_": {
+          "v": 0
+        }
+      }
+    },
+    "docs.passport": {
+      "generic.docs.passport": {
+        "_": {
+          "v": 1
+        }
+      }
+    },
+    "electronics.phone": {
+      "generic.electronics.phone": {
+        "_": {
+          "v": 2
+        }
+      }
+    },
+    "electronics.charger.wall": {
+      "generic.electronics.charger.wall": {
+        "_": {
+          "v": 3
+        }
+      }
+    },
+    "wash.toothbrush": {
+      "generic.wash.toothbrush": {
+        "_": {
+          "v": 4
+        }
+      }
+    },
+    "wash.soap": {
+      "generic.wash.soap": {
+        "_": {
+          "v": 5
+        }
+      }
+    },
+    "wash.towel": {
+      "generic.wash.towel": {
+        "_": {
+          "v": 0
+        }
+      }
+    },
+    "clothing.shirt.short": {
+      "generic.clothing.shirt.short": {
+        "_": {
+          "v": 1
+        }
+      }
+    },
+    "clothing.jacket.rain": {
+      "generic.clothing.jacket.rain": {
+        "_": {
+          "v": 2
+        }
+      }
+    },
+    "footwear.sandals": {
+      "generic.footwear.sandals": {
+        "_": {
+          "v": 3
+        }
+      }
+    },
+    "sleep.mask": {
+      "generic.sleep.mask": {
+        "_": {
+          "v": 4
+        }
+      }
+    },
+    "sleep.pillow": {
+      "generic.sleep.pillow": {
+        "_": {
+          "v": 5
+        }
+      }
+    }
+  },
+  "2026-10-hill-weekend": {
+    "bag.daypack": {
+      "generic.bag.daypack": {
+        "_": {
+          "v": 2
+        }
+      }
+    },
+    "clothing.fleece": {
+      "generic.clothing.fleece": {
+        "_": {
+          "v": 3
+        }
+      }
+    },
+    "clothing.jacket.rain": {
+      "generic.clothing.jacket.rain": {
+        "_": {
+          "v": 4
+        }
+      }
+    },
+    "footwear.shoes.walking": {
+      "generic.footwear.shoes.walking": {
+        "_": {
+          "v": 5
+        }
+      }
+    },
+    "kitchen.bottle": {
+      "generic.kitchen.bottle": {
+        "_": {
+          "v": 0
+        }
+      }
+    },
+    "electronics.lamp.head": {
+      "generic.electronics.lamp.head": {
+        "_": {
+          "v": 1
+        }
+      }
+    }
+  }
+}

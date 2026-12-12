@@ -1,0 +1,7 @@
+{
+  "$schema": "urn:trip:schema:users",
+  "~demo": {
+    "name": "Demo",
+    "email": "demo@example.org"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "urn:trip:schema:rating-dimensions",
+  "usage": {
+    "abbr": "u",
+    "scale": [0, 5],
+    "subject": "gear"
+  },
+  "importance": {
+    "abbr": "i",
+    "scale": [0, 5],
+    "subject": "gear"
+  }
+}

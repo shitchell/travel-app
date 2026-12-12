@@ -1,0 +1,145 @@
+{
+  "$schema": "urn:trip:schema:kits",
+  "carry": {
+    "name": "Carry",
+    "items": [
+      {
+        "role": "bag.backpack",
+        "model": "generic.bag.backpack"
+      },
+      {
+        "role": "bag.daypack",
+        "model": "generic.bag.daypack"
+      },
+      {
+        "role": "docs.passport",
+        "model": "generic.docs.passport"
+      },
+      {
+        "role": "docs.wallet",
+        "model": "generic.docs.wallet"
+      },
+      {
+        "role": "electronics.phone",
+        "model": "generic.electronics.phone"
+      },
+      {
+        "role": "electronics.charger.wall",
+        "model": "generic.electronics.charger.wall"
+      },
+      {
+        "role": "cable.usb-c.short",
+        "model": "generic.cable.usb-c.short"
+      },
+      {
+        "kit": "wash"
+      },
+      {
+        "kit": "clothes"
+      }
+    ]
+  },
+  "wash": {
+    "name": "Wash kit",
+    "items": [
+      {
+        "role": "wash.toothbrush",
+        "model": "generic.wash.toothbrush"
+      },
+      {
+        "role": "wash.toothpaste",
+        "model": "generic.wash.toothpaste"
+      },
+      {
+        "role": "wash.soap",
+        "model": "generic.wash.soap"
+      },
+      {
+        "role": "wash.towel",
+        "model": "generic.wash.towel"
+      },
+      {
+        "role": "wash.deodorant",
+        "model": "generic.wash.deodorant"
+      },
+      {
+        "role": "wash.sunscreen",
+        "model": "generic.wash.sunscreen"
+      }
+    ]
+  },
+  "clothes": {
+    "name": "Clothes",
+    "items": [
+      {
+        "role": "clothing.shirt.short",
+        "model": "generic.clothing.shirt.short",
+        "qty": 3
+      },
+      {
+        "role": "clothing.pants.light",
+        "model": "generic.clothing.pants.light"
+      },
+      {
+        "role": "clothing.socks",
+        "model": "generic.clothing.socks",
+        "qty": 4
+      },
+      {
+        "role": "clothing.underwear",
+        "model": "generic.clothing.underwear",
+        "qty": 4
+      },
+      {
+        "role": "clothing.jacket.rain",
+        "model": "generic.clothing.jacket.rain"
+      },
+      {
+        "role": "footwear.shoes.walking",
+        "model": "generic.footwear.shoes.walking"
+      },
+      {
+        "role": "footwear.sandals",
+        "model": "generic.footwear.sandals"
+      }
+    ]
+  },
+  "sleep": {
+    "name": "Sleep kit",
+    "items": [
+      {
+        "role": "sleep.mask",
+        "model": "generic.sleep.mask"
+      },
+      {
+        "role": "sleep.earplugs",
+        "model": "generic.sleep.earplugs"
+      },
+      {
+        "role": "sleep.pillow",
+        "model": "generic.sleep.pillow"
+      }
+    ]
+  },
+  "cold": {
+    "name": "Cold weather",
+    "items": [
+      {
+        "role": "clothing.fleece",
+        "model": "generic.clothing.fleece"
+      },
+      {
+        "role": "clothing.jacket.warm",
+        "model": "generic.clothing.jacket.warm"
+      },
+      {
+        "role": "clothing.hat.warm",
+        "model": "generic.clothing.hat.warm"
+      },
+      {
+        "role": "clothing.gloves",
+        "model": "generic.clothing.gloves"
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "urn:trip:schema:locations",
+  "example.coast": {
+    "name": "Coast",
+    "tz": "Europe/Lisbon"
+  },
+  "example.hills": {
+    "name": "Hills",
+    "tz": "Europe/Lisbon"
+  },
+  "example.lake": {
+    "name": "Lake",
+    "tz": "America/Denver"
+  }
+}

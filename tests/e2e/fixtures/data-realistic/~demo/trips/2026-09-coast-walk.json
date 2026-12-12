@@ -1,0 +1,21 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-09-coast-walk": {
+    "name": "Coast walk",
+    "start": "2026-09-04",
+    "end": "2026-09-15",
+    "legs": [
+      {
+        "location": "example.coast",
+        "from": "2026-09-04",
+        "to": "2026-09-10"
+      },
+      {
+        "location": "example.hills",
+        "from": "2026-09-10",
+        "to": "2026-09-15"
+      }
+    ],
+    "kits": ["carry", "sleep"]
+  }
+}

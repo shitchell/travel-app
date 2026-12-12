@@ -1,0 +1,508 @@
+{
+  "$schema": "urn:trip:schema:models",
+  "generic.bag.backpack": {
+    "name": "Plain backpack",
+    "mass_g": 1200,
+    "roles": ["bag.backpack"]
+  },
+  "spare.bag.backpack": {
+    "name": "Spare backpack",
+    "mass_g": 960,
+    "roles": ["bag.backpack"]
+  },
+  "generic.bag.daypack": {
+    "name": "Plain daypack",
+    "mass_g": 450,
+    "roles": ["bag.daypack"]
+  },
+  "generic.bag.sling": {
+    "name": "Plain sling bag",
+    "mass_g": 220,
+    "roles": ["bag.sling"]
+  },
+  "generic.bag.pouch.small": {
+    "name": "Plain small pouch",
+    "mass_g": 40,
+    "roles": ["bag.pouch.small"]
+  },
+  "generic.bag.pouch.large": {
+    "name": "Plain large pouch",
+    "mass_g": 80,
+    "roles": ["bag.pouch.large"]
+  },
+  "generic.bag.dry-sack": {
+    "name": "Plain dry sack",
+    "mass_g": 60,
+    "roles": ["bag.dry-sack"]
+  },
+  "generic.bag.packing-cube": {
+    "name": "Plain packing cube",
+    "mass_g": 90,
+    "roles": ["bag.packing-cube"]
+  },
+  "generic.bag.laundry": {
+    "name": "Plain laundry bag",
+    "mass_g": 50,
+    "roles": ["bag.laundry"]
+  },
+  "generic.clothing.shirt.short": {
+    "name": "Plain short sleeve shirt",
+    "mass_g": 140,
+    "roles": ["clothing.shirt.short"]
+  },
+  "generic.clothing.shirt.long": {
+    "name": "Plain long sleeve shirt",
+    "mass_g": 210,
+    "roles": ["clothing.shirt.long"]
+  },
+  "spare.clothing.shirt.long": {
+    "name": "Spare long sleeve shirt",
+    "mass_g": 168,
+    "roles": ["clothing.shirt.long"]
+  },
+  "generic.clothing.pants.light": {
+    "name": "Plain light pants",
+    "mass_g": 300,
+    "roles": ["clothing.pants.light"]
+  },
+  "generic.clothing.shorts": {
+    "name": "Plain shorts",
+    "mass_g": 180,
+    "roles": ["clothing.shorts"]
+  },
+  "generic.clothing.socks": {
+    "name": "Plain socks",
+    "mass_g": 50,
+    "roles": ["clothing.socks"]
+  },
+  "generic.clothing.underwear": {
+    "name": "Plain underwear",
+    "mass_g": 60,
+    "roles": ["clothing.underwear"]
+  },
+  "generic.clothing.fleece": {
+    "name": "Plain fleece",
+    "mass_g": 350,
+    "roles": ["clothing.fleece"]
+  },
+  "generic.clothing.jacket.rain": {
+    "name": "Plain rain jacket",
+    "mass_g": 280,
+    "roles": ["clothing.jacket.rain"]
+  },
+  "generic.clothing.jacket.warm": {
+    "name": "Plain warm jacket",
+    "mass_g": 420,
+    "roles": ["clothing.jacket.warm"]
+  },
+  "generic.clothing.hat.sun": {
+    "name": "Plain sun hat",
+    "mass_g": 90,
+    "roles": ["clothing.hat.sun"]
+  },
+  "generic.clothing.hat.warm": {
+    "name": "Plain warm hat",
+    "mass_g": 70,
+    "roles": ["clothing.hat.warm"]
+  },
+  "spare.clothing.hat.warm": {
+    "name": "Spare warm hat",
+    "mass_g": 56,
+    "roles": ["clothing.hat.warm"]
+  },
+  "generic.clothing.gloves": {
+    "name": "Plain gloves",
+    "mass_g": 80,
+    "roles": ["clothing.gloves"]
+  },
+  "generic.clothing.belt": {
+    "name": "Plain belt",
+    "mass_g": 110,
+    "roles": ["clothing.belt"]
+  },
+  "generic.clothing.scarf": {
+    "name": "Plain scarf",
+    "mass_g": 120,
+    "roles": ["clothing.scarf"]
+  },
+  "generic.footwear.shoes.walking": {
+    "name": "Plain walking shoes",
+    "mass_g": 700,
+    "roles": ["footwear.shoes.walking"]
+  },
+  "generic.footwear.sandals": {
+    "name": "Plain sandals",
+    "mass_g": 400,
+    "roles": ["footwear.sandals"]
+  },
+  "generic.footwear.slippers": {
+    "name": "Plain slippers",
+    "mass_g": 200,
+    "roles": ["footwear.slippers"]
+  },
+  "generic.footwear.insoles": {
+    "name": "Plain insoles",
+    "mass_g": 90,
+    "roles": ["footwear.insoles"]
+  },
+  "generic.sleep.mask": {
+    "name": "Plain sleep mask",
+    "mass_g": 20,
+    "roles": ["sleep.mask"]
+  },
+  "generic.sleep.earplugs": {
+    "name": "Plain earplugs",
+    "mass_g": 5,
+    "roles": ["sleep.earplugs"]
+  },
+  "spare.sleep.earplugs": {
+    "name": "Spare earplugs",
+    "mass_g": 4,
+    "roles": ["sleep.earplugs"]
+  },
+  "generic.sleep.pillow": {
+    "name": "Plain travel pillow",
+    "mass_g": 150,
+    "roles": ["sleep.pillow"]
+  },
+  "generic.sleep.liner": {
+    "name": "Plain sleeping bag liner",
+    "mass_g": 250,
+    "roles": ["sleep.liner"]
+  },
+  "generic.sleep.blanket": {
+    "name": "Plain light blanket",
+    "mass_g": 400,
+    "roles": ["sleep.blanket"]
+  },
+  "generic.wash.toothbrush": {
+    "name": "Plain toothbrush",
+    "mass_g": 15,
+    "roles": ["wash.toothbrush"]
+  },
+  "generic.wash.toothpaste": {
+    "name": "Plain toothpaste",
+    "mass_g": 60,
+    "roles": ["wash.toothpaste"]
+  },
+  "generic.wash.soap": {
+    "name": "Plain soap bar",
+    "mass_g": 90,
+    "roles": ["wash.soap"]
+  },
+  "generic.wash.shampoo": {
+    "name": "Plain shampoo",
+    "mass_g": 120,
+    "roles": ["wash.shampoo"]
+  },
+  "generic.wash.towel": {
+    "name": "Plain quick dry towel",
+    "mass_g": 180,
+    "roles": ["wash.towel"]
+  },
+  "generic.wash.razor": {
+    "name": "Plain razor",
+    "mass_g": 30,
+    "roles": ["wash.razor"]
+  },
+  "spare.wash.razor": {
+    "name": "Spare razor",
+    "mass_g": 24,
+    "roles": ["wash.razor"]
+  },
+  "generic.wash.comb": {
+    "name": "Plain comb",
+    "mass_g": 15,
+    "roles": ["wash.comb"]
+  },
+  "generic.wash.deodorant": {
+    "name": "Plain deodorant",
+    "mass_g": 70,
+    "roles": ["wash.deodorant"]
+  },
+  "generic.wash.nail-clippers": {
+    "name": "Plain nail clippers",
+    "mass_g": 25,
+    "roles": ["wash.nail-clippers"]
+  },
+  "generic.wash.sunscreen": {
+    "name": "Plain sunscreen",
+    "mass_g": 110,
+    "roles": ["wash.sunscreen"]
+  },
+  "generic.wash.lip-balm": {
+    "name": "Plain lip balm",
+    "mass_g": 10,
+    "roles": ["wash.lip-balm"]
+  },
+  "generic.health.first-aid": {
+    "name": "Plain first aid kit",
+    "mass_g": 250,
+    "roles": ["health.first-aid"]
+  },
+  "generic.health.bandages": {
+    "name": "Plain bandages",
+    "mass_g": 20,
+    "roles": ["health.bandages"]
+  },
+  "generic.health.pain-relief": {
+    "name": "Plain pain relief tablets",
+    "mass_g": 15,
+    "roles": ["health.pain-relief"]
+  },
+  "generic.health.insect-repellent": {
+    "name": "Plain insect repellent",
+    "mass_g": 100,
+    "roles": ["health.insect-repellent"]
+  },
+  "spare.health.insect-repellent": {
+    "name": "Spare insect repellent",
+    "mass_g": 80,
+    "roles": ["health.insect-repellent"]
+  },
+  "generic.health.hand-gel": {
+    "name": "Plain hand gel",
+    "mass_g": 60,
+    "roles": ["health.hand-gel"]
+  },
+  "generic.health.thermometer": {
+    "name": "Plain thermometer",
+    "mass_g": 30,
+    "roles": ["health.thermometer"]
+  },
+  "generic.health.masks": {
+    "name": "Plain face masks",
+    "mass_g": 20,
+    "roles": ["health.masks"]
+  },
+  "generic.electronics.phone": {
+    "name": "Plain phone",
+    "mass_g": 190,
+    "roles": ["electronics.phone"]
+  },
+  "generic.electronics.charger.wall": {
+    "name": "Plain wall charger",
+    "mass_g": 110,
+    "roles": ["electronics.charger.wall"]
+  },
+  "generic.electronics.charger.battery": {
+    "name": "Plain battery pack",
+    "mass_g": 210,
+    "roles": ["electronics.charger.battery"]
+  },
+  "generic.electronics.headphones": {
+    "name": "Plain headphones",
+    "mass_g": 50,
+    "roles": ["electronics.headphones"]
+  },
+  "generic.electronics.lamp.head": {
+    "name": "Plain head lamp",
+    "mass_g": 80,
+    "roles": ["electronics.lamp.head"]
+  },
+  "generic.electronics.adapter.plug": {
+    "name": "Plain plug adapter",
+    "mass_g": 70,
+    "roles": ["electronics.adapter.plug"]
+  },
+  "spare.electronics.adapter.plug": {
+    "name": "Spare plug adapter",
+    "mass_g": 56,
+    "roles": ["electronics.adapter.plug"]
+  },
+  "generic.electronics.reader": {
+    "name": "Plain e-reader",
+    "mass_g": 180,
+    "roles": ["electronics.reader"]
+  },
+  "generic.electronics.camera": {
+    "name": "Plain camera",
+    "mass_g": 400,
+    "roles": ["electronics.camera"]
+  },
+  "generic.electronics.watch": {
+    "name": "Plain watch",
+    "mass_g": 50,
+    "roles": ["electronics.watch"]
+  },
+  "generic.electronics.speaker": {
+    "name": "Plain small speaker",
+    "mass_g": 220,
+    "roles": ["electronics.speaker"]
+  },
+  "generic.cable.usb-c.short": {
+    "name": "Plain short usb-c cable",
+    "mass_g": 25,
+    "roles": ["cable.usb-c.short"]
+  },
+  "generic.cable.usb-c.long": {
+    "name": "Plain long usb-c cable",
+    "mass_g": 45,
+    "roles": ["cable.usb-c.long"]
+  },
+  "generic.cable.micro": {
+    "name": "Plain micro usb cable",
+    "mass_g": 30,
+    "roles": ["cable.micro"]
+  },
+  "generic.cable.extension": {
+    "name": "Plain extension lead",
+    "mass_g": 200,
+    "roles": ["cable.extension"]
+  },
+  "generic.docs.passport": {
+    "name": "Plain passport",
+    "mass_g": 40,
+    "roles": ["docs.passport"]
+  },
+  "spare.docs.passport": {
+    "name": "Spare passport",
+    "mass_g": 32,
+    "roles": ["docs.passport"]
+  },
+  "generic.docs.wallet": {
+    "name": "Plain wallet",
+    "mass_g": 80,
+    "roles": ["docs.wallet"]
+  },
+  "generic.docs.cards": {
+    "name": "Plain bank cards",
+    "mass_g": 10,
+    "roles": ["docs.cards"]
+  },
+  "generic.docs.tickets": {
+    "name": "Plain tickets",
+    "mass_g": 10,
+    "roles": ["docs.tickets"]
+  },
+  "generic.docs.insurance": {
+    "name": "Plain insurance papers",
+    "mass_g": 20,
+    "roles": ["docs.insurance"]
+  },
+  "generic.docs.notebook": {
+    "name": "Plain notebook",
+    "mass_g": 120,
+    "roles": ["docs.notebook"]
+  },
+  "generic.docs.pen": {
+    "name": "Plain pen",
+    "mass_g": 10,
+    "roles": ["docs.pen"]
+  },
+  "generic.kitchen.bottle": {
+    "name": "Plain water bottle",
+    "mass_g": 150,
+    "roles": ["kitchen.bottle"]
+  },
+  "generic.kitchen.cup": {
+    "name": "Plain cup",
+    "mass_g": 80,
+    "roles": ["kitchen.cup"]
+  },
+  "generic.kitchen.spork": {
+    "name": "Plain spork",
+    "mass_g": 20,
+    "roles": ["kitchen.spork"]
+  },
+  "spare.kitchen.spork": {
+    "name": "Spare spork",
+    "mass_g": 16,
+    "roles": ["kitchen.spork"]
+  },
+  "generic.kitchen.knife": {
+    "name": "Plain folding knife",
+    "mass_g": 60,
+    "roles": ["kitchen.knife"]
+  },
+  "generic.kitchen.snacks": {
+    "name": "Plain snacks",
+    "mass_g": 300,
+    "roles": ["kitchen.snacks"]
+  },
+  "generic.kitchen.filter": {
+    "name": "Plain water filter",
+    "mass_g": 90,
+    "roles": ["kitchen.filter"]
+  },
+  "generic.kitchen.container": {
+    "name": "Plain food container",
+    "mass_g": 110,
+    "roles": ["kitchen.container"]
+  },
+  "generic.tools.tape": {
+    "name": "Plain duct tape",
+    "mass_g": 50,
+    "roles": ["tools.tape"]
+  },
+  "generic.tools.cord": {
+    "name": "Plain utility cord",
+    "mass_g": 60,
+    "roles": ["tools.cord"]
+  },
+  "generic.tools.clips": {
+    "name": "Plain clips",
+    "mass_g": 20,
+    "roles": ["tools.clips"]
+  },
+  "generic.tools.carabiner": {
+    "name": "Plain carabiner",
+    "mass_g": 30,
+    "roles": ["tools.carabiner"]
+  },
+  "generic.tools.lock": {
+    "name": "Plain small lock",
+    "mass_g": 70,
+    "roles": ["tools.lock"]
+  },
+  "spare.tools.lock": {
+    "name": "Spare small lock",
+    "mass_g": 56,
+    "roles": ["tools.lock"]
+  },
+  "generic.tools.sewing": {
+    "name": "Plain sewing kit",
+    "mass_g": 30,
+    "roles": ["tools.sewing"]
+  },
+  "generic.tools.umbrella": {
+    "name": "Plain umbrella",
+    "mass_g": 250,
+    "roles": ["tools.umbrella"]
+  },
+  "generic.tools.sunglasses": {
+    "name": "Plain sunglasses",
+    "mass_g": 30,
+    "roles": ["tools.sunglasses"]
+  },
+  "generic.tools.glasses-case": {
+    "name": "Plain glasses case",
+    "mass_g": 60,
+    "roles": ["tools.glasses-case"]
+  },
+  "generic.camp.tent": {
+    "name": "Plain tent",
+    "mass_g": 1400,
+    "roles": ["camp.tent"]
+  },
+  "generic.camp.stove": {
+    "name": "Plain stove",
+    "mass_g": 300,
+    "roles": ["camp.stove"]
+  },
+  "generic.camp.lighter": {
+    "name": "Plain lighter",
+    "mass_g": 20,
+    "roles": ["camp.lighter"]
+  },
+  "spare.camp.lighter": {
+    "name": "Spare lighter",
+    "mass_g": 16,
+    "roles": ["camp.lighter"]
+  },
+  "generic.camp.tarp": {
+    "name": "Plain tarp",
+    "mass_g": 450,
+    "roles": ["camp.tarp"]
+  }
+}

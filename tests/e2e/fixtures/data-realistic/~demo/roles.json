@@ -1,0 +1,108 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "bag.backpack": {
+    "status": "keep"
+  },
+  "bag.pouch.small": {
+    "notes": "Check the small pouch before each trip"
+  },
+  "bag.pouch.large": {
+    "status": "review"
+  },
+  "clothing.shirt.short": {
+    "status": "upgrade"
+  },
+  "clothing.pants.light": {
+    "notes": "Check the light pants before each trip"
+  },
+  "clothing.socks": {
+    "status": "replace"
+  },
+  "clothing.jacket.warm": {
+    "status": "wanted"
+  },
+  "clothing.hat.sun": {
+    "notes": "Check the sun hat before each trip"
+  },
+  "clothing.belt": {
+    "status": "trip-dependent"
+  },
+  "footwear.slippers": {
+    "status": "keep",
+    "notes": "Check the slippers before each trip"
+  },
+  "sleep.pillow": {
+    "status": "review"
+  },
+  "wash.toothbrush": {
+    "notes": "Check the toothbrush before each trip"
+  },
+  "wash.toothpaste": {
+    "status": "upgrade"
+  },
+  "wash.razor": {
+    "status": "replace"
+  },
+  "wash.deodorant": {
+    "notes": "Check the deodorant before each trip"
+  },
+  "wash.sunscreen": {
+    "status": "wanted"
+  },
+  "health.pain-relief": {
+    "status": "trip-dependent"
+  },
+  "health.insect-repellent": {
+    "notes": "Check the insect repellent before each trip"
+  },
+  "health.masks": {
+    "status": "keep"
+  },
+  "electronics.headphones": {
+    "status": "review",
+    "notes": "Check the headphones before each trip"
+  },
+  "electronics.camera": {
+    "status": "upgrade"
+  },
+  "cable.usb-c.short": {
+    "notes": "Check the short usb-c cable before each trip"
+  },
+  "cable.usb-c.long": {
+    "status": "replace"
+  },
+  "docs.wallet": {
+    "status": "wanted"
+  },
+  "docs.tickets": {
+    "notes": "Check the tickets before each trip"
+  },
+  "docs.notebook": {
+    "status": "trip-dependent"
+  },
+  "kitchen.spork": {
+    "status": "keep"
+  },
+  "kitchen.knife": {
+    "notes": "Check the folding knife before each trip"
+  },
+  "kitchen.container": {
+    "status": "review"
+  },
+  "tools.carabiner": {
+    "status": "upgrade",
+    "notes": "Check the carabiner before each trip"
+  },
+  "tools.sunglasses": {
+    "status": "replace"
+  },
+  "camp.mat": {
+    "notes": "Check the sleeping mat before each trip"
+  },
+  "camp.stove": {
+    "status": "wanted"
+  },
+  "camp.tarp": {
+    "status": "trip-dependent"
+  }
+}

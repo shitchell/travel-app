@@ -1,0 +1,8 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-01-empty-trip": {
+    "name": "Empty trip",
+    "start": "2026-01-05",
+    "end": "2026-01-06"
+  }
+}

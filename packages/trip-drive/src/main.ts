@@ -8,15 +8,42 @@
  *   trip-drive journey <file.yaml> [--json]
  *                                     replay a journey file (C12); `--json` prints the report on
  *                                     stdout; exit 0 when it passed, 1 when it failed
+ *   trip-drive walk <data dir> [--user <~name>] [--json]
+ *                                     serve the test build on a data dir and walk it by taps
+ *                                     (chunk 24): every route reached, its screen and findings;
+ *                                     exit 0 with no findings, 1 with findings, 2 on usage error
+ *   trip-drive inspect <route> [--data <dir>] [--user <~name>] [--json]
+ *                                     every visible element's computed look on a route (fonts,
+ *                                     spacing, contrast, box, overflow) and a summary; default
+ *                                     data: the journeys' demo fixture data
  */
+import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { BROWSER_ENV, openSession } from './index.js';
+import { formatInspect, runInspect } from './inspect.js';
 import { formatReport, runJourney } from './journey.js';
 import { serveBlank } from './serve.js';
+import { formatWalk, runWalk, UsageError } from './walk.js';
+
+/** The workspace root, from this package's built (or source) module. */
+const WORKSPACE = fileURLToPath(new URL('../../../', import.meta.url));
 
 const USAGE =
   'usage: trip-drive screen [--url <url>] | trip-drive serve-blank [--port N] |' +
-  ' trip-drive journey <file.yaml> [--json]\n';
+  ' trip-drive journey <file.yaml> [--json] |\n' +
+  '       trip-drive walk <data dir> [--user <~name>] [--json] |' +
+  ' trip-drive inspect <route> [--data <dir>] [--user <~name>] [--json]\n';
+
+/** The positional arguments: everything that is neither a flag nor a flag's value. */
+function positionals(args: string[], valued: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (valued.includes(a)) i++;
+    else if (!a.startsWith('--')) out.push(a);
+  }
+  return out;
+}
 
 function option(args: string[], name: string): string | undefined {
   const i = args.indexOf(name);
@@ -66,11 +93,58 @@ async function journey(args: string[]): Promise<number> {
   return report.ok ? 0 : 1;
 }
 
+async function walk(args: string[]): Promise<number> {
+  const rest = positionals(args, ['--user']);
+  const [dir] = rest;
+  if (dir === undefined || rest.length !== 1) {
+    process.stderr.write(USAGE);
+    return 2;
+  }
+  try {
+    const report = await runWalk({ root: WORKSPACE, dataDir: dir, user: option(args, '--user') });
+    process.stdout.write(
+      args.includes('--json') ? `${JSON.stringify(report, null, 2)}\n` : formatWalk(report),
+    );
+    return report.ok ? 0 : 1;
+  } catch (err) {
+    if (!(err instanceof UsageError)) throw err;
+    process.stderr.write(`trip-drive walk: ${err.message}\n${USAGE}`);
+    return 2;
+  }
+}
+
+async function inspect(args: string[]): Promise<number> {
+  const rest = positionals(args, ['--data', '--user']);
+  const [route] = rest;
+  if (route === undefined || rest.length !== 1 || !route.startsWith('#/')) {
+    process.stderr.write(USAGE);
+    return 2;
+  }
+  try {
+    const report = await runInspect({
+      root: WORKSPACE,
+      route,
+      dataDir: option(args, '--data'),
+      user: option(args, '--user'),
+    });
+    process.stdout.write(
+      args.includes('--json') ? `${JSON.stringify(report, null, 2)}\n` : formatInspect(report),
+    );
+    return 0;
+  } catch (err) {
+    if (!(err instanceof UsageError)) throw err;
+    process.stderr.write(`trip-drive inspect: ${err.message}\n${USAGE}`);
+    return 2;
+  }
+}
+
 async function main(args: string[]): Promise<number> {
   const [command, ...rest] = args;
   if (command === 'screen') return screen(rest);
   if (command === 'serve-blank') return serve(rest);
   if (command === 'journey') return journey(rest);
+  if (command === 'walk') return walk(rest);
+  if (command === 'inspect') return inspect(rest);
   process.stderr.write(USAGE);
   return 2;
 }

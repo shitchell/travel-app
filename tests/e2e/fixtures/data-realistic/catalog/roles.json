@@ -1,0 +1,468 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "bag.backpack": {
+    "name": "Backpack",
+    "category": "Bag",
+    "tags": ["bag"]
+  },
+  "bag.daypack": {
+    "name": "Daypack",
+    "category": "Bag",
+    "tags": ["bag"]
+  },
+  "bag.sling": {
+    "name": "Sling bag",
+    "category": "Bag",
+    "tags": ["bag"]
+  },
+  "bag.pouch.small": {
+    "name": "Small pouch",
+    "category": "Bag",
+    "tags": ["bag"]
+  },
+  "bag.pouch.large": {
+    "name": "Large pouch",
+    "category": "Bag",
+    "tags": ["bag"]
+  },
+  "bag.dry-sack": {
+    "name": "Dry sack",
+    "category": "Bag",
+    "tags": ["bag"]
+  },
+  "bag.packing-cube": {
+    "name": "Packing cube",
+    "category": "Bag",
+    "tags": ["bag"]
+  },
+  "bag.laundry": {
+    "name": "Laundry bag",
+    "category": "Bag",
+    "tags": ["bag"]
+  },
+  "clothing.shirt.short": {
+    "name": "Short sleeve shirt",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.shirt.long": {
+    "name": "Long sleeve shirt",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.pants.light": {
+    "name": "Light pants",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.shorts": {
+    "name": "Shorts",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.socks": {
+    "name": "Socks",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.underwear": {
+    "name": "Underwear",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.fleece": {
+    "name": "Fleece",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.jacket.rain": {
+    "name": "Rain jacket",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.jacket.warm": {
+    "name": "Warm jacket",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.hat.sun": {
+    "name": "Sun hat",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.hat.warm": {
+    "name": "Warm hat",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.gloves": {
+    "name": "Gloves",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.belt": {
+    "name": "Belt",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "clothing.scarf": {
+    "name": "Scarf",
+    "category": "Clothing",
+    "tags": ["clothing"]
+  },
+  "footwear.shoes.walking": {
+    "name": "Walking shoes",
+    "category": "Footwear",
+    "tags": ["footwear"]
+  },
+  "footwear.sandals": {
+    "name": "Sandals",
+    "category": "Footwear",
+    "tags": ["footwear"]
+  },
+  "footwear.slippers": {
+    "name": "Slippers",
+    "category": "Footwear",
+    "tags": ["footwear"]
+  },
+  "footwear.insoles": {
+    "name": "Insoles",
+    "category": "Footwear",
+    "tags": ["footwear"]
+  },
+  "sleep.mask": {
+    "name": "Sleep mask",
+    "category": "Sleep",
+    "tags": ["sleep"]
+  },
+  "sleep.earplugs": {
+    "name": "Earplugs",
+    "category": "Sleep",
+    "tags": ["sleep"]
+  },
+  "sleep.pillow": {
+    "name": "Travel pillow",
+    "category": "Sleep",
+    "tags": ["sleep"]
+  },
+  "sleep.liner": {
+    "name": "Sleeping bag liner",
+    "category": "Sleep",
+    "tags": ["sleep"]
+  },
+  "sleep.blanket": {
+    "name": "Light blanket",
+    "category": "Sleep",
+    "tags": ["sleep"]
+  },
+  "wash.toothbrush": {
+    "name": "Toothbrush",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "wash.toothpaste": {
+    "name": "Toothpaste",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "wash.soap": {
+    "name": "Soap bar",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "wash.shampoo": {
+    "name": "Shampoo",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "wash.towel": {
+    "name": "Quick dry towel",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "wash.razor": {
+    "name": "Razor",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "wash.comb": {
+    "name": "Comb",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "wash.deodorant": {
+    "name": "Deodorant",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "wash.nail-clippers": {
+    "name": "Nail clippers",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "wash.sunscreen": {
+    "name": "Sunscreen",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "wash.lip-balm": {
+    "name": "Lip balm",
+    "category": "Wash",
+    "tags": ["wash"]
+  },
+  "health.first-aid": {
+    "name": "First aid kit",
+    "category": "Health",
+    "tags": ["health"]
+  },
+  "health.bandages": {
+    "name": "Bandages",
+    "category": "Health",
+    "tags": ["health"]
+  },
+  "health.pain-relief": {
+    "name": "Pain relief tablets",
+    "category": "Health",
+    "tags": ["health"]
+  },
+  "health.insect-repellent": {
+    "name": "Insect repellent",
+    "category": "Health",
+    "tags": ["health"]
+  },
+  "health.hand-gel": {
+    "name": "Hand gel",
+    "category": "Health",
+    "tags": ["health"]
+  },
+  "health.thermometer": {
+    "name": "Thermometer",
+    "category": "Health",
+    "tags": ["health"]
+  },
+  "health.masks": {
+    "name": "Face masks",
+    "category": "Health",
+    "tags": ["health"]
+  },
+  "electronics.phone": {
+    "name": "Phone",
+    "category": "Electronics",
+    "tags": ["electronics"]
+  },
+  "electronics.charger.wall": {
+    "name": "Wall charger",
+    "category": "Electronics",
+    "tags": ["electronics"]
+  },
+  "electronics.charger.battery": {
+    "name": "Battery pack",
+    "category": "Electronics",
+    "tags": ["electronics"]
+  },
+  "electronics.headphones": {
+    "name": "Headphones",
+    "category": "Electronics",
+    "tags": ["electronics"]
+  },
+  "electronics.lamp.head": {
+    "name": "Head lamp",
+    "category": "Electronics",
+    "tags": ["electronics"]
+  },
+  "electronics.adapter.plug": {
+    "name": "Plug adapter",
+    "category": "Electronics",
+    "tags": ["electronics"]
+  },
+  "electronics.reader": {
+    "name": "E-reader",
+    "category": "Electronics",
+    "tags": ["electronics"]
+  },
+  "electronics.camera": {
+    "name": "Camera",
+    "category": "Electronics",
+    "tags": ["electronics"]
+  },
+  "electronics.watch": {
+    "name": "Watch",
+    "category": "Electronics",
+    "tags": ["electronics"]
+  },
+  "electronics.speaker": {
+    "name": "Small speaker",
+    "category": "Electronics",
+    "tags": ["electronics"]
+  },
+  "cable.usb-c.short": {
+    "name": "Short USB-C cable",
+    "category": "Cable",
+    "tags": ["cable"]
+  },
+  "cable.usb-c.long": {
+    "name": "Long USB-C cable",
+    "category": "Cable",
+    "tags": ["cable"]
+  },
+  "cable.micro": {
+    "name": "Micro USB cable",
+    "category": "Cable",
+    "tags": ["cable"]
+  },
+  "cable.extension": {
+    "name": "Extension lead",
+    "category": "Cable",
+    "tags": ["cable"]
+  },
+  "docs.passport": {
+    "name": "Passport",
+    "category": "Documents",
+    "tags": ["docs"]
+  },
+  "docs.wallet": {
+    "name": "Wallet",
+    "category": "Documents",
+    "tags": ["docs"]
+  },
+  "docs.cards": {
+    "name": "Bank cards",
+    "category": "Documents",
+    "tags": ["docs"]
+  },
+  "docs.tickets": {
+    "name": "Tickets",
+    "category": "Documents",
+    "tags": ["docs"]
+  },
+  "docs.insurance": {
+    "name": "Insurance papers",
+    "category": "Documents",
+    "tags": ["docs"]
+  },
+  "docs.notebook": {
+    "name": "Notebook",
+    "category": "Documents",
+    "tags": ["docs"]
+  },
+  "docs.pen": {
+    "name": "Pen",
+    "category": "Documents",
+    "tags": ["docs"]
+  },
+  "kitchen.bottle": {
+    "name": "Water bottle",
+    "category": "Kitchen",
+    "tags": ["kitchen"]
+  },
+  "kitchen.cup": {
+    "name": "Cup",
+    "category": "Kitchen",
+    "tags": ["kitchen"]
+  },
+  "kitchen.spork": {
+    "name": "Spork",
+    "category": "Kitchen",
+    "tags": ["kitchen"]
+  },
+  "kitchen.knife": {
+    "name": "Folding knife",
+    "category": "Kitchen",
+    "tags": ["kitchen"]
+  },
+  "kitchen.snacks": {
+    "name": "Snacks",
+    "category": "Kitchen",
+    "tags": ["kitchen"]
+  },
+  "kitchen.filter": {
+    "name": "Water filter",
+    "category": "Kitchen",
+    "tags": ["kitchen"]
+  },
+  "kitchen.container": {
+    "name": "Food container",
+    "category": "Kitchen",
+    "tags": ["kitchen"]
+  },
+  "tools.tape": {
+    "name": "Duct tape",
+    "category": "Tools",
+    "tags": ["tools"]
+  },
+  "tools.cord": {
+    "name": "Utility cord",
+    "category": "Tools",
+    "tags": ["tools"]
+  },
+  "tools.clips": {
+    "name": "Clips",
+    "category": "Tools",
+    "tags": ["tools"]
+  },
+  "tools.carabiner": {
+    "name": "Carabiner",
+    "category": "Tools",
+    "tags": ["tools"]
+  },
+  "tools.lock": {
+    "name": "Small lock",
+    "category": "Tools",
+    "tags": ["tools"]
+  },
+  "tools.sewing": {
+    "name": "Sewing kit",
+    "category": "Tools",
+    "tags": ["tools"]
+  },
+  "tools.umbrella": {
+    "name": "Umbrella",
+    "category": "Tools",
+    "tags": ["tools"]
+  },
+  "tools.sunglasses": {
+    "name": "Sunglasses",
+    "category": "Tools",
+    "tags": ["tools"]
+  },
+  "tools.glasses-case": {
+    "name": "Glasses case",
+    "category": "Tools",
+    "tags": ["tools"]
+  },
+  "camp.tent": {
+    "name": "Tent",
+    "category": "Camp",
+    "tags": ["camp"]
+  },
+  "camp.mat": {
+    "name": "Sleeping mat",
+    "category": "Camp",
+    "tags": ["camp"]
+  },
+  "camp.stove": {
+    "name": "Stove",
+    "category": "Camp",
+    "tags": ["camp"]
+  },
+  "camp.pot": {
+    "name": "Cooking pot",
+    "category": "Camp",
+    "tags": ["camp"]
+  },
+  "camp.lighter": {
+    "name": "Lighter",
+    "category": "Camp",
+    "tags": ["camp"]
+  },
+  "camp.stakes": {
+    "name": "Tent stakes",
+    "category": "Camp",
+    "tags": ["camp"]
+  },
+  "camp.tarp": {
+    "name": "Tarp",
+    "category": "Camp",
+    "tags": ["camp"]
+  }
+}

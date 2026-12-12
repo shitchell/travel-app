@@ -1,0 +1,89 @@
+{
+  "$schema": "urn:trip:schema:ratings",
+  "2026-09-coast-walk": {
+    "bag.backpack": {
+      "generic.bag.backpack": {
+        "_": {
+          "v": 1
+        }
+      }
+    },
+    "docs.passport": {
+      "generic.docs.passport": {
+        "_": {
+          "v": 3
+        }
+      }
+    },
+    "electronics.phone": {
+      "generic.electronics.phone": {
+        "_": {
+          "v": 5
+        }
+      }
+    },
+    "electronics.charger.wall": {
+      "generic.electronics.charger.wall": {
+        "_": {
+          "v": 1
+        }
+      }
+    },
+    "wash.toothbrush": {
+      "generic.wash.toothbrush": {
+        "_": {
+          "v": 3
+        }
+      }
+    },
+    "wash.soap": {
+      "generic.wash.soap": {
+        "_": {
+          "v": 5
+        }
+      }
+    },
+    "wash.towel": {
+      "generic.wash.towel": {
+        "_": {
+          "v": 1
+        }
+      }
+    },
+    "clothing.shirt.short": {
+      "generic.clothing.shirt.short": {
+        "_": {
+          "v": 3
+        }
+      }
+    },
+    "clothing.jacket.rain": {
+      "generic.clothing.jacket.rain": {
+        "_": {
+          "v": 5
+        }
+      }
+    },
+    "footwear.sandals": {
+      "generic.footwear.sandals": {
+        "_": {
+          "v": 1
+        }
+      }
+    },
+    "sleep.mask": {
+      "generic.sleep.mask": {
+        "_": {
+          "v": 3
+        }
+      }
+    },
+    "sleep.pillow": {
+      "generic.sleep.pillow": {
+        "_": {
+          "v": 5
+        }
+      }
+    }
+  }
+}
