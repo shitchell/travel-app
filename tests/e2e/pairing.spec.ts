@@ -50,6 +50,10 @@ test.use({ actionTimeout: 15_000 });
 const SCAN_TOKEN = 'not-a-real-token-c15-scan';
 const PASTE_TOKEN = 'not-a-real-token-c15-paste';
 const BAD_TOKEN = 'not-a-real-token-c15-refused';
+/** The refusals the screen words for the user (review UX1), distinct from GitHub's 401. */
+const NOT_A_TOKEN =
+  "That doesn't look like a GitHub token. Copy it from GitHub again (it starts with github_pat_).";
+const DAMAGED_LINK = 'That pairing link is incomplete or damaged. Paste the token instead.';
 const BUNDLE_BRANCH = 'bundle';
 /**
  * The repo's default branch on the mock, where ops go (R6-01): not `main`, so only a read of the
@@ -242,7 +246,7 @@ test.describe('pairing screen (page level)', () => {
     }
   });
 
-  test('the token payload field is masked, and a payload pasted but not used is cleared when the route is left (SEC-2)', async ({
+  test('the GitHub token field is masked, and a token pasted but not used is cleared when the route is left (SEC-2)', async ({
     browser,
   }) => {
     const s = await openPairing(browser, started());
@@ -265,7 +269,7 @@ test.describe('pairing screen (page level)', () => {
     }
   });
 
-  test('a pasted payload pairs as a scanned one does: token sent, source stored, trip list renders', async ({
+  test('a pasted pairing code pairs as a scanned one does: token sent, source stored, trip list renders', async ({
     browser,
   }) => {
     const a = started();
@@ -304,7 +308,7 @@ test.describe('pairing screen (page level)', () => {
     ['no token', `trippat1:${JSON.stringify({ v: 1, expires: null })}`],
   ];
   for (const [what, text] of refused) {
-    test(`refusal: a pasted payload with ${what} shows an alert, is not accepted, and stores nothing`, async ({
+    test(`refusal: a pasted token with ${what} is told it does not look like a GitHub token, is not accepted, and stores nothing`, async ({
       browser,
     }) => {
       const s = await openPairing(browser, started());
@@ -316,6 +320,8 @@ test.describe('pairing screen (page level)', () => {
         const alert = page.getByRole('alert');
         await expect(alert).toBeVisible();
         expect((await alert.innerText()).trim().length).toBeGreaterThan(0);
+        // Review UX1: user-facing words, never core's internal reason.
+        await expect(alert).toHaveText(NOT_A_TOKEN);
         // The refusal never echoes the token.
         expect(await alert.innerText()).not.toContain(BAD_TOKEN);
         await expect(page.getByText('Token ready')).toHaveCount(0);
@@ -800,6 +806,8 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       await expectLinkStripped(page, second);
       await expect(page.getByText(TEXT.replace, { exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Replace pairing' })).toBeVisible();
+      // Review UX4: one way forward while the R4 notice is up.
+      await expect(page.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0);
       // Give an auto-connect the time it would need: none comes.
       await page.waitForTimeout(1_500);
       expect(bearer(auth, second)).toBe(0);
@@ -862,6 +870,118 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       auth.stop();
       await context.close();
       await fixture.close();
+    }
+  });
+
+  test('review SEC-1: on a paired device a pairing link pasted does not connect on its own; the R4 notice shows, Connect is hidden, and "Replace pairing" connects', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const first = 'github_pat_demo_test_sec1a';
+    const second = 'github_pat_demo_test_sec1b';
+    const { s, auth } = await openAt(browser, a, linkFor(a, first), { prefill: true });
+    try {
+      const page = s.page;
+      await expectTripList(page);
+      const paired = await storedSource(page);
+      await page.goto(new URL('#/pair', a.url).href);
+      await expect(page.getByRole('heading', HEADING)).toBeVisible();
+      await pasteRaw(page, linkFor(a, second));
+      await expect(page.getByText(TEXT.replace, { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(0);
+      await page.waitForTimeout(1_500);
+      expect(bearer(auth, second)).toBe(0);
+      expect(await storedSource(page)).toEqual(paired);
+      await page.getByRole('button', { name: 'Replace pairing' }).click();
+      await expectTripList(page);
+      await expect.poll(() => bearer(auth, second)).toBeGreaterThan(0);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
+  test('review UX1: a damaged pairing link pasted is told as damaged, not as a refused token', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      for (const text of [`${a.url}#/pair/not-a-pairing-code`, `${a.url}#/pair/`]) {
+        await pasteRaw(page, text);
+        await expect(page.getByRole('alert')).toHaveText(DAMAGED_LINK);
+        await expect(page.getByText('Token ready')).toHaveCount(0);
+      }
+      expect(await storedSource(page)).toBeNull();
+    } finally {
+      await s.close();
+    }
+  });
+
+  test('review UX2: "Use token" with the field empty says to paste a token first', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const page = s.page;
+      await page.getByRole('button', { name: 'Use token' }).click();
+      await expect(page.getByRole('alert')).toHaveText('Paste a token first.');
+    } finally {
+      await s.close();
+    }
+  });
+
+  for (const rest of ['', '%E0%A4%A']) {
+    test(`review UX3: a pairing link loaded with ${rest === '' ? 'nothing' : 'bad encoding'} after #/pair/ shows the damaged-link alert on the pairing screen`, async ({
+      browser,
+    }) => {
+      const a = sole();
+      const { s } = await openAt(browser, a, `${new URL(a.url).href}#/pair/${rest}`);
+      try {
+        const page = s.page;
+        expect(await page.evaluate(() => location.hash)).toBe('#/pair');
+        await expect(page.getByRole('heading', HEADING)).toBeVisible();
+        await expect(page.getByRole('alert')).toHaveText(DAMAGED_LINK);
+      } finally {
+        await s.close();
+      }
+    });
+  }
+
+  test('review UX5, SEC-3: while Connect fetches the status says "Connecting…", and a link arriving meanwhile starts no second connect', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const token = 'github_pat_demo_test_ux5';
+    const late = 'github_pat_demo_test_sec3';
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await s.context.route('**/gh/**', async (route) => {
+      await held;
+      await route.continue();
+    });
+    try {
+      const page = s.page;
+      await pasteRaw(page, token);
+      await enterRepoAndConnect(page);
+      await expect(page.getByText('Connecting…', { exact: true })).toBeVisible();
+      await expect(page.getByText('Token ready')).toHaveCount(0);
+      await page.goto(linkFor(a, late));
+      await expectLinkStripped(page, late);
+      await page.waitForTimeout(1_000);
+      release();
+      await expectTripList(page);
+      expect(bearer(auth, token)).toBeGreaterThan(0);
+      expect(bearer(auth, late)).toBe(0);
+    } finally {
+      release();
+      auth.stop();
+      await s.close();
     }
   });
 

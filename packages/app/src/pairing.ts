@@ -290,7 +290,27 @@ const TEXT = {
   repoHelp: 'The GitHub repository that holds your trip data, as owner/repo.',
   branchHelp: 'The branch the app reads its data bundle from.',
   replace: "This link will replace this device's current pairing.",
+  // Review UX1: refusals in the user's words, never core's reason, and distinct from GitHub's 401.
+  damagedLink: 'That pairing link is incomplete or damaged. Paste the token instead.',
+  notAToken:
+    "That doesn't look like a GitHub token. Copy it from GitHub again (it starts with github_pat_).",
+  pasteFirst: 'Paste a token first.',
 } as const;
+
+/** Whether pasted or scanned `text` is a pairing link, readable or not (`http(s)` with `#/pair/`). */
+function looksLikeLink(text: string): boolean {
+  try {
+    const url = new URL(text.trim());
+    return /^https?:$/.test(url.protocol) && url.hash.startsWith(PAIR_LINK_HASH);
+  } catch {
+    return false;
+  }
+}
+
+/** A pasted or scanned text that holds a readable pairing link (review SEC-1: R4 applies to it). */
+function isLink(text: string): boolean {
+  return pairTextFromLink(text.trim()) !== null;
+}
 
 function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
   const [repo, setRepo] = useState(hooks.prefill?.repo ?? '');
@@ -314,6 +334,8 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
   latest.current = { repo, bundleBranch, paired: hooks.paired === true };
   /** A token taken that did not connect at once: a late prefill may still start it. */
   const awaiting = useRef<{ pat: PatPayload; viaLink: boolean } | null>(null);
+  /** Whether a connect is running: a take or connect meanwhile is ignored (review SEC-3). */
+  const connecting = useRef(false);
 
   /** Stores the pairing with `src` (its user chosen); a failure is told without the token. */
   const finishWith = async (p: PatPayload, src: GithubSource): Promise<void> => {
@@ -327,6 +349,8 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
 
   /** Connect: the first fetch; a sole user finishes at once, two or more are asked. */
   const connectWith = async (p: PatPayload, r: string, b: string): Promise<void> => {
+    if (connecting.current) return;
+    connecting.current = true;
     awaiting.current = null;
     setBusy(true);
     setAlert(null);
@@ -345,6 +369,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
       setConnectingAs(one.name);
       await finishWith(p, { ...res.src, user: one.id });
     } finally {
+      connecting.current = false;
       setBusy(false);
     }
   };
@@ -379,15 +404,18 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
 
   /**
    * A pasted, scanned or linked text: taken (connecting at once when the fields allow it), or
-   * refused with core's reason (never the token).
+   * refused in the user's words (never core's reason, never the token). `link` is true for a
+   * pairing link, whether the shell took it from the URL or it was pasted or scanned (R4).
+   * Ignored while a connect is running (review SEC-3).
    */
   const take = (text: string, link: boolean): void => {
+    if (connecting.current) return;
     const res = decodePairingText(text);
     if (!res.ok) {
       awaiting.current = null;
       setPat(null);
       setViaLink(false);
-      setAlert(`That token was refused: ${res.reason}.`);
+      setAlert(link || looksLikeLink(text) ? TEXT.damagedLink : TEXT.notAToken);
       return;
     }
     setAlert(null);
@@ -415,7 +443,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     let cancelled = false;
     startScan(video.current, (text) => {
       setScanning(false);
-      take(text, false);
+      take(text, isLink(text));
     }).then(
       (stop) => {
         if (cancelled) stop();
@@ -500,7 +528,8 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
                 onClick: () => {
                   const text = pasted;
                   setPasted('');
-                  take(text, false);
+                  if (text.trim() === '') setAlert(TEXT.pasteFirst);
+                  else take(text, isLink(text));
                 },
               },
               'Use token',
@@ -536,7 +565,11 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
           h(
             'p',
             { role: 'status' },
-            connectingAs === null ? tokenStatus(pat.expires) : `Connecting as ${connectingAs}…`,
+            connectingAs !== null
+              ? `Connecting as ${connectingAs}…`
+              : busy
+                ? 'Connecting…'
+                : tokenStatus(pat.expires),
           ),
           h(
             'p',
@@ -591,8 +624,12 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
             h('button', { type: 'button', disabled: busy, onClick: onConnect }, 'Replace pairing'),
           ),
         ]
-      : null,
-    h('p', null, h('button', { type: 'button', disabled: busy, onClick: onConnect }, 'Connect')),
+      : // Review UX4: hidden while the R4 prompt offers "Replace pairing" instead.
+        h(
+          'p',
+          null,
+          h('button', { type: 'button', disabled: busy, onClick: onConnect }, 'Connect'),
+        ),
     found === null || found.users.length < 2
       ? null
       : h('section', { 'aria-labelledby': 'pair-users' }, [

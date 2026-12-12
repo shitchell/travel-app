@@ -270,8 +270,10 @@ export function startShell(root: HTMLElement): Shell {
       return;
     }
     history.replaceState(history.state, '', split.cleanUrl);
-    if (split.text === null || isFramed()) return;
-    linkText = split.text;
+    if (isFramed()) return;
+    // An empty or badly encoded link is handed over as '': the screen then says it is damaged
+    // (review UX3) instead of the link vanishing silently.
+    linkText = split.text ?? '';
     linkSeq += 1;
   };
   intakeLink();

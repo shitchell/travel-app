@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { meta as corePluginsMeta } from '@trip/core-plugins';
 import { describe, expect, it } from 'vitest';
 import { prepareDeployBuild } from './build.js';
@@ -290,5 +291,43 @@ describe('the inline boot script (C16-R5)', () => {
     expect(BOOT_SCRIPT.length).toBeGreaterThan(0);
     expect(BOOT_SCRIPT).not.toMatch(/https?:|wss?:|\/\//);
     expect(BOOT_SCRIPT).toContain('#/safe');
+  });
+
+  /** Runs the boot script against stubs, then fires `target`'s load error; the URL replaced. */
+  function failBoot(hash: string, target: { tagName: string; type: string }): string[] {
+    const replaced: string[] = [];
+    let onError: ((e: { target: unknown }) => void) | undefined;
+    const app = { replaceChildren: (): void => undefined };
+    const doc = {
+      getElementById: (id: string) => (id === 'app' ? app : null),
+      createElement: () => ({ hash: '#/safe' }),
+    };
+    const loc = { hash, pathname: '/trip/', search: '?x=1' };
+    const hist = {
+      replaceState: (_s: unknown, _t: string, url: string): void => {
+        replaced.push(url);
+        loc.hash = url.slice(url.indexOf('#'));
+      },
+    };
+    const listen = (_type: string, fn: (e: { target: unknown }) => void): void => {
+      onError = fn;
+    };
+    // The script under test, run on stubs in its own context.
+    runInNewContext(BOOT_SCRIPT, {
+      addEventListener: listen,
+      document: doc,
+      location: loc,
+      history: hist,
+    });
+    onError?.({ target });
+    return replaced;
+  }
+
+  it('a failed module load strips a pairing link to #/pair, keeping path and search (review SEC-2)', () => {
+    const module = { tagName: 'SCRIPT', type: 'module' };
+    expect(failBoot('#/pair/trippat1%3Asecret', module)).toEqual(['/trip/?x=1#/pair']);
+    expect(failBoot('#/pair', module)).toEqual([]);
+    expect(failBoot('#/', module)).toEqual([]);
+    expect(failBoot('#/pair/trippat1%3Asecret', { tagName: 'IMG', type: '' })).toEqual([]);
   });
 });

@@ -121,11 +121,15 @@ export function buildCsp(allowlist: readonly AllowlistEntry[], bootScriptHash: s
 /**
  * The one inline script `index.html` carries (C16-R5): when a module script fails to load, it
  * replaces `#app`'s content with a plain message pointing at `#/safe`. It only listens for that
- * load error, so a normal boot never meets it. No host and no config value.
+ * load error, so a normal boot never meets it. No host and no config value. A pairing link's
+ * `#/pair/<payload>` is stripped to `#/pair` first (review SEC-2): the app's own intake never ran,
+ * and the safe-mode link would otherwise leave the payload in Back.
  */
 export const BOOT_SCRIPT =
   "addEventListener('error',function(e){var s=e.target,a=document.getElementById('app');" +
   "if(!a||!s||s.tagName!=='SCRIPT'||s.type!=='module')return;" +
+  "if(location.hash.indexOf('#/pair/')===0)" +
+  "history.replaceState(null,'',location.pathname+location.search+'#/pair');" +
   "var l=document.createElement('a');l.href='#/safe';l.textContent='Open safe mode';" +
   'l.onclick=function(){location.hash=l.hash;location.reload();return false};' +
   "a.replaceChildren('The app failed to load. ',l)},true);";
