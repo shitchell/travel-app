@@ -304,6 +304,8 @@ const TEXT = {
   notAToken:
     "That doesn't look like a GitHub token. Copy it from GitHub again (it starts with github_pat_).",
   pasteFirst: 'Paste or scan a token first.',
+  // Review UX30-1: a token taken with Advanced's fields empty waits for them; say so.
+  needRepo: 'Fill in the data repo and branch under Advanced, then tap Connect.',
 } as const;
 
 /** Whether pasted or scanned `text` is a pairing link, readable or not (`http(s)` with `#/pair/`). */
@@ -436,6 +438,10 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
       void connectWith(res.payload, r, b);
     } else {
       awaiting.current = { pat: res.payload, viaLink: link };
+      if (r.trim() === '' || b.trim() === '') {
+        setAdvOpen(true);
+        setAlert(TEXT.needRepo);
+      }
     }
   };
 

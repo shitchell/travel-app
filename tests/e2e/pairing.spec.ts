@@ -282,7 +282,12 @@ test.describe('pairing screen (page level)', () => {
         .fill(encodePatPayload({ token: PASTE_TOKEN, expires: null }));
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
       await expect(page.getByText('Token ready')).toBeVisible();
+      // Review UX30-1: with the repo and branch empty, the screen says what is still needed.
+      await expect(page.getByRole('alert')).toHaveText(
+        'Fill in the data repo and branch under Advanced, then tap Connect.',
+      );
       await enterRepoAndConnect(page);
+      await expect(page.getByRole('alert')).toHaveCount(0);
       await page.getByRole('button', { name: DEMO_NAME }).click({ timeout: 15_000 });
       await expectTripList(page);
       expect(await storedSource(page)).toMatchObject({
