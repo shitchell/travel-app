@@ -13,7 +13,7 @@
  *
  * The list is today's truth, one entry per rule + route + `where` (the not-paired shell or a
  * screen opened by URL because no tap reaches it; walk may report one rule several times on a
- * route, e.g. one raw-id per record), each with the issue that will fix it: #25 (pairing) or #26
+ * route, e.g. one raw-id per record), each with the issue that will fix it: #26
  * (look and layout: Diagnostics in the menu, the raw collection index behind "All data", names in
  * place of ids). A finding not on the list fails; a listed one walk no longer reports fails too, so
  * the fix that clears it also removes it from the list.
@@ -105,18 +105,25 @@ function walkOnce(): Promise<{ code: number; report: WalkReport }> {
 }
 
 test.describe('the walk ratchet on the realistic fixture', () => {
-  test('the known-findings list: one entry per rule + route, each citing #25 or #26', () => {
+  test('the known-findings list: one entry per rule + route, each citing #26', () => {
     expect(known.length).toBeGreaterThan(0);
     expect(new Set(known.map(key)).size).toBe(known.length);
-    for (const k of known) expect([25, 26], key(k)).toContain(k.issue);
+    for (const k of known) expect([26], key(k)).toContain(k.issue);
     // Today's truth holds at least what the owner saw.
     for (const must of [
       'empty-main #/t/2026-10-hill-weekend',
       'unreachable-page #/p/diagnostics',
-      'unreachable-pairing #/',
-      'unlabeled-input #/pair (teleported)',
     ]) {
       expect(known.map(key)).toContain(must);
+    }
+    // #25 fixed these (chunk 25): a tap reaches pairing, the token field is described, and the
+    // not-paired main holds the first-run guide. None of them is listed any more.
+    for (const gone of [
+      'unreachable-pairing #/',
+      'unlabeled-input #/pair (teleported)',
+      'empty-main #/ (not-paired)',
+    ]) {
+      expect(known.map(key)).not.toContain(gone);
     }
   });
 

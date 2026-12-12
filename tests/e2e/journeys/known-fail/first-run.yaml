@@ -1,15 +1,17 @@
 # The first run, with no teleport (chunk 24, issue #24; design:D196): one `open:` at the start,
 # the not-paired shell, then only taps and typing, as a person on the installed app (no URL bar)
-# would. Reach the pairing screen, pair by the pasted-token path (the paste half of
-# tests/e2e/pairing.spec.ts), pick the user, open the trip from the trip list, then reach
-# Diagnostics and every menu page from the menu.
+# would. From the not-paired guide, tap "Pair this device", paste a raw GitHub token (a fake one,
+# shorter than a real token, so the secrets gate doesn't match it), and enter the data repo and
+# bundle branch (the test build's config.json names no source, so nothing is prefilled and the
+# pairing waits for Connect); the demo data has one user, so none is picked. Then open the trip
+# from the trip list, and reach Diagnostics and every menu page from the menu.
 #
-# A known failure, replayed by tests/e2e/journeys.spec.ts under `test.fail`, never skipped: today
-# the not-paired shell offers no way to the pairing screen (#25, step 2), and the menu has no
-# Diagnostics entry (#26, step 14). The control names past those steps are the ones the fixes are
-# expected to use; the fix that makes a step pass sets the name it really uses. When the journey
-# passes, remove the `test.fail` mark and move this file up to tests/e2e/journeys/ (the visual
-# gate replays every journey there, and fails on one that fails).
+# A known failure, replayed by tests/e2e/journeys.spec.ts under `test.fail`, never skipped: the
+# pairing steps pass since chunk 25 (#25), and the menu has no Diagnostics entry (#26, the first
+# Diagnostics tap). The control names past that step are the ones the fix is expected to use; the
+# fix that makes a step pass sets the name it really uses. When the journey passes, remove the
+# `test.fail` mark and move this file up to tests/e2e/journeys/ (the visual gate replays every
+# journey there, and fails on one that fails).
 #
 # Lives in known-fail/ because the visual gate's glob (tests/e2e/journeys/*.yaml) doesn't reach
 # it. The step forms are listed in tests/e2e/journeys.spec.ts.
@@ -17,24 +19,15 @@ journey: first run
 app: demo
 steps:
   - open: '#/'
-  # #25: the not-paired shell links to pairing.
+  # #25: the not-paired guide links to pairing; one paste, then repo and branch, then Connect.
   - tap: { role: link, name: Pair this device }
   - expect:
       visible: { role: heading, name: Pair this device }
-  - fill:
-      {
-        role: textbox,
-        name: Token payload,
-        value: 'trippat1:{"v":1,"token":"not-a-real-token-first-run","expires":null}',
-      }
-  - tap: { role: button, name: Use pasted token }
+  - fill: { role: textbox, name: GitHub token, value: github_pat_demo_first_run }
+  - tap: { role: button, name: Use token }
   - fill: { role: textbox, name: Data repo, value: demo-owner/demo-data }
   - fill: { role: textbox, name: Bundle branch, value: bundle }
   - tap: { role: button, name: Connect }
-  - expect:
-      visible: { role: button, name: Demo }
-      within: 15000
-  - tap: { role: button, name: Demo }
   - expect:
       visible: { role: link, name: Harbor visit }
       within: 15000

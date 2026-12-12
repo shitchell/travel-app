@@ -392,19 +392,16 @@ test.describe('pairing screen (page level)', () => {
       const tree = await framed.s.screen();
       // Not vacuous: the tree does reach into the frames (the control frame's text is there).
       expect(tree).toContain('Not paired');
-      for (const own of [
-        'Pair this device',
-        'Data repo',
-        'Bundle branch',
-        'GitHub token',
-        'Scan a QR code',
-        'Use token',
-        'Connect',
-      ]) {
+      // "Pair this device" is not in the list: since chunk 25 the control frame's not-paired guide
+      // links to pairing by that name. The pairing frame has no such text (checked below).
+      // "GitHub token" neither: the guide says "create a GitHub token"; the pairing frame's
+      // textbox check below covers the field.
+      for (const own of ['Data repo', 'Bundle branch', 'Scan a QR code', 'Use token', 'Connect']) {
         expect(tree, own).not.toContain(own);
       }
       const pairing = framed.s.page.frameLocator('iframe[name="pairing"]');
       await expect(pairing.getByRole('heading', HEADING)).toHaveCount(0);
+      await expect(pairing.getByText('Pair this device')).toHaveCount(0);
       await expect(pairing.getByRole('textbox')).toHaveCount(0);
       await expect(pairing.getByRole('button')).toHaveCount(0);
     } finally {

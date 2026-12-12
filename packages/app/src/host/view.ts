@@ -1,7 +1,7 @@
 /**
  * The widget host's view in Preact (DESIGN §15.2, §15.3; design:D141-D145; spec-gate digest
  * `.ai/c13-spec.md` W2-W6, L1-L3, §5, GAP-W2, GAP-L1, GAP-SF1). The shell keeps C11's text: a
- * heading "Trip"; "Not paired" with no source; "No data yet" with a source and no bundle; and, once
+ * heading "Trip"; with no source, the first-run guide (chunk 25: "Not paired yet" and the steps); "No data yet" with a source and no bundle; and, once
  * a source exists, the "Export outbox" button. Between them: the menu (every page), the host's
  * banners (an invalid stored layout, safe mode) and the current route's page, each widget
  * instance planned by `planInstance` and drawn inside an error boundary.
@@ -9,6 +9,7 @@
 import type { ResolvedLayout, WidgetEntry } from '@trip/core';
 import { Component, h } from 'preact';
 import type { ComponentChildren } from 'preact';
+import { tokenLink } from '../first-run.js';
 import { HOST_TEXT, failureText, planInstance, unknownWidgetText } from './boundary.js';
 import { routeHref } from './route.js';
 import type { Route } from './route.js';
@@ -29,6 +30,8 @@ export interface ShellModel {
   authFailed?: boolean;
   /** The diagnostics page's rows (`#/p/diagnostics`, plan v0.1 C15), once read. */
   diagnostics?: readonly (readonly [string, string])[];
+  /** The data repo `config.json` names (C16-R10), once it has arrived: the first-run guide's. */
+  repo?: { owner: string; repo: string };
 }
 
 /** The built-in diagnostics page's id: `#/p/diagnostics` (DESIGN §21 phase 1). */
@@ -180,10 +183,45 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
   }
 }
 
+/**
+ * The not-paired shell's first-run guide (chunk 25, spec Part C.2; ruling R5): what the app needs
+ * and three steps, create a token (GitHub's form, prefilled), pick the repo, pair this device.
+ */
+function firstRunGuide(repo?: { owner: string; repo: string }): ComponentChildren {
+  const which = repo === undefined ? 'your data repository' : `${repo.owner}/${repo.repo}`;
+  return h('main', null, [
+    h('h2', null, 'Not paired yet'),
+    h(
+      'p',
+      null,
+      'This app keeps your trips in a GitHub repository. To connect this device, create a GitHub token that can read and write that repository, then paste it here.',
+    ),
+    h('ol', null, [
+      h('li', null, [
+        h(
+          'a',
+          { href: tokenLink(repo), target: '_blank', rel: 'noopener noreferrer' },
+          'Create a GitHub token',
+        ),
+        " (GitHub opens with the token's name and permissions filled in).",
+      ]),
+      h(
+        'li',
+        null,
+        `Under Repository access, choose Only select repositories and pick ${which}. Then choose Generate token and copy it.`,
+      ),
+      h('li', null, [
+        h('a', { href: '#/pair' }, 'Pair this device'),
+        ' and paste the token, or scan a QR code.',
+      ]),
+    ]),
+  ]);
+}
+
 function Shell({ model }: { model: ShellModel }): ComponentChildren {
   const nodes: ComponentChildren[] = [h('h1', null, 'Trip')];
   if (model.status === 'not-paired') {
-    nodes.push(h('p', null, 'Not paired'));
+    nodes.push(firstRunGuide(model.repo));
     return h('div', null, nodes);
   }
   const { route, layout, widgets } = model;

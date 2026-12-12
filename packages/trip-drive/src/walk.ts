@@ -4,7 +4,8 @@
  * taps everything the not-paired shell offers, breadth first to a depth of `MAX_DEPTH`, looking
  * for the pairing screen, and runs the detectors (`detect.ts`) on every screen it reaches there
  * (findings marked `where: 'not-paired'`); it also opens the pairing screen by its URL and runs
- * them there (`where: 'teleported'`), since no tap reaches it today. After pairing it discovers
+ * them there (`where: 'teleported'`), so the screen is checked even if a tap stops reaching it
+ * (since chunk 25 the not-paired guide's "Pair this device" link does). After pairing it discovers
  * routes by tapping links from home (the menu, then each page's links; a collection's records are
  * sampled, its first one), never from a fixed list, again to `MAX_DEPTH`, and runs the detectors
  * on every route it reaches. Pages the app registers that no tap reached are reported too.
@@ -66,7 +67,7 @@ export interface WalkReport {
   user: string;
   /** The not-paired shell: its screen, the routes its taps reached, and each one's findings. */
   unpaired: { screen: string; reached: string[]; routes: WalkRoute[] };
-  /** Screens no tap reaches, opened by URL to check them anyway (the pairing screen). */
+  /** Screens opened by URL to check them whatever the taps reach (the pairing screen). */
   teleported: WalkRoute[];
   routes: WalkRoute[];
   /** Pages the app registers (layout pages and built-ins), as hashes. */
@@ -419,7 +420,8 @@ export async function runWalk(opts: WalkOptions): Promise<WalkReport> {
       reached: unpairedWalk.reached,
       routes: unpairedWalk.routes,
     };
-    // The pairing screen, opened by its URL: no tap reaches it today, but what it shows matters.
+    // The pairing screen, opened by its URL: checked even when no tap reaches it (since chunk 25
+    // the not-paired guide links to it; `detectUnreachablePairing` flags losing that link).
     await load(page, PAIRING_HASH);
     const pairScreen = await frameTree(page.mainFrame());
     const teleported: WalkRoute[] = [
@@ -533,8 +535,7 @@ export function formatWalk(report: WalkReport): string {
   const out: string[] = [`walk ${report.dataDir} as ${report.user}`, ''];
   out.push(`not paired, reached: ${report.unpaired.reached.join(', ')}`, '');
   for (const r of report.unpaired.routes) routeBlock(out, r, `not paired: ${tapPath(r)}`);
-  for (const r of report.teleported)
-    routeBlock(out, r, 'teleported: opened by URL, no tap reaches it');
+  for (const r of report.teleported) routeBlock(out, r, 'teleported: opened by URL');
   for (const r of report.routes) routeBlock(out, r, tapPath(r));
   out.push(`registered pages: ${report.registered.join(', ')}`);
   for (const u of report.untapped)

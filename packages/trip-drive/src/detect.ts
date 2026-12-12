@@ -17,8 +17,8 @@ export type Rule =
 
 /**
  * Where a finding was seen when it isn't the paired app reached by taps: `not-paired` (the
- * not-paired shell and what its taps reach) or `teleported` (a screen opened by its URL because
- * no tap reaches it, e.g. the pairing screen today).
+ * not-paired shell and what its taps reach) or `teleported` (a screen opened by its URL so it is
+ * checked whatever the taps reach: the pairing screen).
  */
 export type Where = 'not-paired' | 'teleported';
 

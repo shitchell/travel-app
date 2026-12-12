@@ -26,7 +26,7 @@ import type { Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
 import type { TripRow } from './host/types.js';
 import { DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
-import { PAIR_HASH, isFramed, pairingVNode, splitPairLink } from './pairing.js';
+import { PAIR_HASH, isFramed, pairingVNode, parseRepo, splitPairLink } from './pairing.js';
 import type { PairingHooks } from './pairing.js';
 import { FLUSHED_MESSAGE, SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
 import { background, storage } from './platform.js';
@@ -289,6 +289,8 @@ export function startShell(root: HTMLElement): Shell {
   let mounted = false;
   /** The pairing form's prefill from `config.json` (C16-R10), once it has arrived. */
   let prefill: PairingHooks['prefill'];
+  /** The first-run guide's data repo, split from the prefill's (null until it names one). */
+  let guideRepo: { owner: string; repo: string } | null = null;
   /** Draws the cached data on the current route, synchronously (a hash change only redraws). */
   const draw = (): void => {
     if (data === undefined) return;
@@ -320,6 +322,7 @@ export function startShell(root: HTMLElement): Shell {
     render(
       shellVNode({
         status: current.status,
+        ...(guideRepo === null ? {} : { repo: guideRepo }),
         route,
         layout,
         widgets: host.widgets(),
@@ -445,10 +448,14 @@ export function startShell(root: HTMLElement): Shell {
   };
 
   // The deployment's config.json (C16-R10), fetched by the page at start and never awaited by
-  // the render path (DESIGN §10): only the pairing form uses it, and redraws when it arrives.
+  // the render path (DESIGN §10): the pairing form and the not-paired guide use it, and redraw
+  // when it arrives.
   void loadRuntimeConfig().then((config) => {
     prefill = prefillOf(config);
-    if (prefill !== undefined && location.hash === PAIR_HASH) draw();
+    guideRepo = prefill === undefined ? null : parseRepo(prefill.repo);
+    if (prefill !== undefined && (location.hash === PAIR_HASH || data?.status === 'not-paired')) {
+      draw();
+    }
   });
 
   const started = (async () => {

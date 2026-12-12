@@ -1,7 +1,7 @@
 /**
  * `trip-drive inspect <route>` (chunk 24, issue #24; design:D196): the computed look of every
- * visible element in the page's main and nav, as text (never a screenshot): tag, role and name,
- * font, margin and padding, colour on its effective background with the WCAG contrast ratio, the
+ * visible element inside the app root (`#app`, else `body`), as text (never a screenshot): tag,
+ * role and name, font, margin and padding, colour on its effective background with the WCAG contrast ratio, the
  * box, overflow, and for images their natural width. A summary lists the type scale and spacing
  * values actually present, low-contrast text, overflowing elements, near-miss sibling alignment
  * and broken images.
@@ -71,7 +71,10 @@ interface RawElement {
   naturalWidth?: number;
 }
 
-/** Collects every visible element in main and nav, in document order (runs in the page). */
+/**
+ * Collects every visible element inside the app root (`#app`, else `body`), in document order
+ * (runs in the page). Since chunk 25 the root is a plain div holding the `h1` beside `main`.
+ */
 function collect(): RawElement[] {
   const IMPLICIT: Record<string, string> = {
     a: 'link',
@@ -146,7 +149,8 @@ function collect(): RawElement[] {
       rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'
     );
   };
-  const els = [...new Set(document.querySelectorAll('main, main *, nav, nav *'))];
+  const root = document.getElementById('app') ?? document.body;
+  const els = [...root.querySelectorAll('*')];
   const index = new Map<Element, number>();
   const out: RawElement[] = [];
   for (const el of els) {

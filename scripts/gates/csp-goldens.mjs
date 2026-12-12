@@ -30,6 +30,9 @@ const NON_NETWORK_URLS = new Set([
   'https://raw.githubusercontent.com/ajv-validator/ajv/master/lib/refs/data.json',
   // Workbox's console warning text, a link for a reader of the console.
   'https://bit.ly/wb-precache',
+  // The first-run guide's "Create a GitHub token" link (chunk 25, R5): a page the user opens in a
+  // new tab, never fetched by the app.
+  'https://github.com/settings/personal-access-tokens/new',
 ]);
 
 // A URL: scheme (any case), host (with a port), then the rest up to a delimiter; or a
