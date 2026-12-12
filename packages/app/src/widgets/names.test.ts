@@ -110,18 +110,53 @@ describe('CollectionIndex link text is a label (B2)', () => {
   };
 
   it.each([
-    ['phrase-categories', 'Phrase categories'],
-    ['rating-dimensions', 'Rating dimensions'],
-    ['models', 'Models'],
-  ])('collection %j links as %j, to the same route', (c, label) => {
-    const out = tree(render('CollectionIndex', {}, data));
-    const href = routeHref({ kind: 'collection', safe: false, collection: c } as unknown as Route);
-    expect(links(out)).toContainEqual({ text: label, href });
-  });
+    ['phrase-categories', 'Phrase categories (1)'],
+    ['rating-dimensions', 'Rating dimensions (1)'],
+    ['models', 'Models (1)'],
+  ])(
+    'collection %j links as %j (label, then its record count; ruling R-B1), to the same route',
+    (c, label) => {
+      const out = tree(render('CollectionIndex', {}, data));
+      const href = routeHref({
+        kind: 'collection',
+        safe: false,
+        collection: c,
+      } as unknown as Route);
+      expect(links(out)).toContainEqual({ text: label, href });
+    },
+  );
 
   it('no link text is a raw collection id', () => {
     const out = tree(render('CollectionIndex', {}, data));
     for (const l of links(out)) expect(Object.keys(data)).not.toContain(l.text);
+  });
+});
+
+describe('CollectionIndex link text carries the record count (ruling R-B1)', () => {
+  const href = (collection: string) =>
+    routeHref({ kind: 'collection', safe: false, collection } as unknown as Route);
+
+  it('a collection of 3 records reads "Trips (3)"', () => {
+    const data: Data = { trips: { a: {}, b: {}, c: {} } };
+    expect(links(tree(render('CollectionIndex', {}, data)))).toContainEqual({
+      text: 'Trips (3)',
+      href: href('trips'),
+    });
+  });
+
+  it('a collection with no records reads "(0)"', () => {
+    const data: Data = { settings: {}, trips: { a: {} } };
+    expect(links(tree(render('CollectionIndex', {}, data)))).toContainEqual({
+      text: 'Settings (0)',
+      href: href('settings'),
+    });
+  });
+
+  it('no collection link reads as a menu entry alone ("Trips", "Settings")', () => {
+    const data: Data = { settings: { s: {} }, trips: { a: {} } };
+    const texts = links(tree(render('CollectionIndex', {}, data))).map((l) => l.text);
+    expect(texts).not.toContain('Trips');
+    expect(texts).not.toContain('Settings');
   });
 });
 
@@ -275,6 +310,25 @@ describe('RecordDetail shows names, links references, nests structure (B4)', () 
   it('an array of plain values renders as a list of them', () => {
     const dd = ddFor(detail('notes', 'n1'), 'tags');
     expect(byTag(dd.children, 'li').map((l) => textOf(l.children))).toEqual(['a', 'b']);
+  });
+});
+
+describe('RecordDetail links back to its collection as "Back to <label>" (ruling R-B2)', () => {
+  const data: Data = { 'rating-dimensions': { usage: { abbr: 'u' } }, trips: { t: { name: 'T' } } };
+  const back = (collection: string, id: string) =>
+    links(tree(render('RecordDetail', { collection, id }, data))).filter(
+      (l) =>
+        l.href === routeHref({ kind: 'collection', safe: false, collection } as unknown as Route),
+    );
+
+  it('a rating dimension links "Back to Rating dimensions", to its collection', () => {
+    expect(back('rating-dimensions', 'usage').map((l) => l.text)).toEqual([
+      'Back to Rating dimensions',
+    ]);
+  });
+
+  it('a trip links "Back to Trips"', () => {
+    expect(back('trips', 't').map((l) => l.text)).toEqual(['Back to Trips']);
   });
 });
 

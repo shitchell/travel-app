@@ -369,7 +369,8 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
   });
 
   test('"All data" (#/p/data) lists every collection in the effective manifest (built-in ∪ travel.json) as a link (L3; chunk 26 A4)', async () => {
-    const collections = Object.keys(await expectedRecords(server()));
+    const expected = await expectedRecords(server());
+    const collections = Object.keys(expected);
     expect(collections).toEqual(
       expect.arrayContaining(['field-notes', 'layouts', 'trips', 'users']),
     );
@@ -377,8 +378,11 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
     const index = session().page.getByRole('list', { name: 'Collections', exact: true });
     await expect(index).toBeVisible();
     const names = await index.getByRole('link').allInnerTexts();
-    // Each by its label (chunk 26 B2), "Field notes" for `field-notes`.
-    expect(names.map((n) => n.trim()).sort()).toEqual(collections.map(labelOf).sort());
+    // Each by its label (chunk 26 B2), "Field notes" for `field-notes`, then its record count
+    // (ruling R-B1: "Trips (3)", so no collection link shares a name with a menu link).
+    expect(names.map((n) => n.trim()).sort()).toEqual(
+      collections.map((c) => `${labelOf(c)} (${String(expected[c]?.length ?? 0)})`).sort(),
+    );
   });
 
   test('every collection is browsable: its list shows exactly its records, and a record opens its detail page (L1, L2, W5)', async () => {
@@ -390,7 +394,7 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
       await go('#/p/data');
       await page
         .getByRole('list', { name: 'Collections', exact: true })
-        .getByRole('link', { name: label, exact: true })
+        .getByRole('link', { name: `${label} (${String(rows.length)})`, exact: true })
         .click();
       await expect(page).toHaveURL(new RegExp(`#/c/${collection}$`));
       if (rows.length === 0) {

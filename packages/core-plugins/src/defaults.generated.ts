@@ -66,13 +66,23 @@ export const defaultFiles = JSON.parse(`[
               "id": "loadout",
               "w": "QueryList",
               "props": {
-                "view": "loadout"
+                "view": "loadout",
+                "title": "Packing list"
               }
             },
             {
               "id": "tasks",
               "w": "TaskList",
-              "props": {}
+              "props": {
+                "title": "To-dos"
+              }
+            },
+            {
+              "id": "ratings",
+              "w": "TripRatings",
+              "props": {
+                "title": "Ratings"
+              }
             }
           ]
         }

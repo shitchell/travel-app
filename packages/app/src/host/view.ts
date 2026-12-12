@@ -195,9 +195,11 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
     title: string | null,
     items: InstanceRef[],
     label = title ?? page,
+    under: ComponentChildren = null,
   ): ComponentChildren =>
     h('section', { key: `${page}:${routeHref(route)}`, 'aria-label': label }, [
       title === null ? null : h('h2', null, title),
+      under,
       instances(page, items, widgets, ctx),
     ]);
   const missing = (): ComponentChildren => h('p', null, `No such page: ${routeHref(route)}`);
@@ -233,7 +235,9 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
       const page = pageOf(layout.layout, TRIP_PAGE);
       const trip = ctx.trips.find((t) => t.id === route.trip);
       if (page === undefined || trip === undefined) return missing();
-      return draw('trip', trip.name, page.widgets);
+      // Its dates under its heading, as the trip list shows them (chunk 26 C1).
+      const dates = h('p', { class: 'muted' }, `${trip.start} – ${trip.end}`);
+      return draw('trip', trip.name, page.widgets, trip.name, dates);
     }
     case 'unknown':
       return missing();

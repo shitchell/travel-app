@@ -22,8 +22,9 @@ steps:
         - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
         - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
-        - { page: trip, id: loadout, w: QueryList, props: { view: loadout } }
-        - { page: trip, id: tasks, w: TaskList, props: {} }
+        - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
+        - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }
+        - { page: trip, id: ratings, w: TripRatings, props: { title: Ratings } }
   - expect:
       screen: '- alert'
   - expect:

@@ -163,6 +163,8 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     // C14's trip page (`.ai/c14-spec.md` GAP-B3, GAP-B4).
     'QueryList',
     'TaskList',
+    // Chunk 26 C3: the trip page's ratings.
+    'TripRatings',
   ];
 
   it('is a layouts document the schema accepts', () => {
@@ -203,6 +205,19 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     expect(layoutInstances(layout()).filter((i) => i.page === 'home')).toEqual([
       { page: 'home', id: 'trips', w: 'TripList', props: { title: 'Trips' } },
       { page: 'home', id: 'all-data', w: 'PageLink', props: { page: 'data', label: 'All data' } },
+    ]);
+  });
+
+  it('the trip page holds "Packing list", then "To-dos", then "Ratings" (chunk 26 C2, C3)', () => {
+    expect(layoutInstances(layout()).filter((i) => i.page === 'trip')).toEqual([
+      {
+        page: 'trip',
+        id: 'loadout',
+        w: 'QueryList',
+        props: { view: 'loadout', title: 'Packing list' },
+      },
+      { page: 'trip', id: 'tasks', w: 'TaskList', props: { title: 'To-dos' } },
+      { page: 'trip', id: 'ratings', w: 'TripRatings', props: { title: 'Ratings' } },
     ]);
   });
 

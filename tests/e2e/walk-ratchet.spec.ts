@@ -19,8 +19,8 @@
  * the fix that clears it also removes it from the list.
  *
  * `empty-main` is structural, so rewording an empty state doesn't clear the past trip's entry;
- * and each trip page must show its items as a list (a known failure until #26), so the only way
- * to clear that entry is a real list of the trip's items.
+ * and each trip page must show its items as a list (the past trip by its ratings since #26 C3), so
+ * the only way to clear that entry is a real list of the trip's items.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -106,13 +106,8 @@ function walkOnce(): Promise<{ code: number; report: WalkReport }> {
 
 test.describe('the walk ratchet on the realistic fixture', () => {
   test('the known-findings list: one entry per rule + route, each citing #26', () => {
-    expect(known.length).toBeGreaterThan(0);
     expect(new Set(known.map(key)).size).toBe(known.length);
     for (const k of known) expect([26], key(k)).toContain(k.issue);
-    // Today's truth holds at least what the owner saw.
-    for (const must of ['empty-main #/t/2026-10-hill-weekend']) {
-      expect(known.map(key)).toContain(must);
-    }
     // #25 fixed these (chunk 25): a tap reaches pairing, the token field is described, and the
     // not-paired main holds the first-run guide. None of them is listed any more.
     for (const gone of [
@@ -137,12 +132,22 @@ test.describe('the walk ratchet on the realistic fixture', () => {
     expect(
       known.filter((k) => k.rule === 'empty-main' && k.route.startsWith('#/c/')).map(key),
     ).toEqual([]);
+    // #26 Part C clears the past trip's page (it lists its rated items, each widget with its own
+    // empty text) and ruling R-B1 the collection index's links that shared a menu link's name.
+    for (const gone of [
+      'empty-main #/t/2026-10-hill-weekend',
+      'repeated-text #/t/2026-10-hill-weekend',
+      'untappable-link #/p/data',
+    ]) {
+      expect(known.map(key)).not.toContain(gone);
+    }
   });
 
   test('walk reaches the past trips and the upcoming one by taps from home', async () => {
     const { code, report } = await walkOnce();
-    expect(code).toBe(1);
-    expect(report.ok).toBe(false);
+    // Exit 1 while any finding is listed; with the list empty (#26 E2), a clean walk exits 0.
+    expect(code).toBe(known.length === 0 ? 0 : 1);
+    expect(report.ok).toBe(known.length === 0);
     for (const [hash, name] of TRIPS) {
       const route = report.routes.find((r) => r.hash === hash);
       expect(route, `walk did not reach ${hash}`).toBeDefined();
@@ -150,10 +155,7 @@ test.describe('the walk ratchet on the realistic fixture', () => {
     }
   });
 
-  test('each trip page lists its items by name in its main (known failure: the past trip "Hill weekend" shows none, #26)', async () => {
-    // Known failure until #26: "Hill weekend" ties its items to it only by ratings, and its page
-    // shows none of them. Never skipped: when #26 lands this passes and test.fail must go.
-    test.fail(true, '#26: the past trip page lists none of its rated items');
+  test('each trip page lists its items by name in its main (the past trip "Hill weekend" by its ratings, #26 C3)', async () => {
     const { report } = await walkOnce();
     const names = itemNames();
     for (const [hash] of TRIPS) {

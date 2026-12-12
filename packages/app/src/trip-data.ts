@@ -35,9 +35,29 @@ export interface Stepper {
   key: Obj;
 }
 
+/** One rating of a rated item: its dimension's label (its `name`, else its id) and value. */
+export interface ItemRating {
+  dimension: string;
+  label: string;
+  value: number;
+  /** The dimension's scale maximum, when it declares one. */
+  max: number | undefined;
+}
+
+/** One item the trip has ratings for (role, model, instance), with all its ratings (chunk 26 C3). */
+export interface RatedItem {
+  role: string;
+  /** The rated model, or undefined when the rating names none (`_`). */
+  model: string | undefined;
+  instance: string;
+  ratings: ItemRating[];
+}
+
 export interface TripPage {
   id: string;
   name: string;
+  /** Every item the trip has ratings for, in first-rated order (chunk 26 C3). */
+  ratings: RatedItem[];
   /** A View (by name) evaluated over this trip's row sources. */
   view(name: string): ViewResult;
   tasks: TripTask[];
@@ -79,6 +99,59 @@ function gearDimensions(files: Obj, user: string): Dimension[] {
   return out;
 }
 
+/** The labels and scales `user`'s rating dimensions declare, in file order (any subject). */
+function dimensionLabels(files: Obj, user: string): Map<string, { label: string; max?: number }> {
+  const out = new Map<string, { label: string; max?: number }>();
+  const doc = files[`${user}/ratings/dimensions.json`];
+  if (!isObj(doc)) return out;
+  for (const [id, d] of Object.entries(doc)) {
+    if (id === '$schema' || !isObj(d)) continue;
+    const name = d['name'];
+    const scale = d['scale'];
+    const max = Array.isArray(scale) && typeof scale[1] === 'number' ? scale[1] : undefined;
+    out.set(id, {
+      label: typeof name === 'string' && name !== '' ? name : id,
+      ...(max === undefined ? {} : { max }),
+    });
+  }
+  return out;
+}
+
+/** The items trip `id` has ratings for, each with every dimension's rating of it (chunk 26 C3). */
+export function ratedItems(files: Obj, user: string, id: string): RatedItem[] {
+  const dims = dimensionLabels(files, user);
+  const byDim = ratingFiles(files, user);
+  // Declared dimensions first, in their file order; then any other ratings file.
+  const order = [
+    ...[...dims.keys()].filter((d) => Object.hasOwn(byDim, d)),
+    ...Object.keys(byDim).filter((d) => !dims.has(d)),
+  ];
+  const items = new Map<string, RatedItem>();
+  for (const dim of order) {
+    const roles = child(byDim[dim], id);
+    if (!isObj(roles)) continue;
+    for (const [role, models] of Object.entries(roles)) {
+      if (!isObj(models)) continue;
+      for (const [model, instances] of Object.entries(models)) {
+        if (!isObj(instances)) continue;
+        for (const [instance, leaf] of Object.entries(instances)) {
+          const v = child(leaf, 'v');
+          if (typeof v !== 'number') continue;
+          const key = JSON.stringify([role, model, instance]);
+          let item = items.get(key);
+          if (item === undefined) {
+            item = { role, model: model === '_' ? undefined : model, instance, ratings: [] };
+            items.set(key, item);
+          }
+          const d = dims.get(dim);
+          item.ratings.push({ dimension: dim, label: d?.label ?? dim, value: v, max: d?.max });
+        }
+      }
+    }
+  }
+  return [...items.values()];
+}
+
 /** The trip page's data for trip `id`, or undefined when there is no such trip. */
 export function tripPage(input: {
   loaded: LoadOk;
@@ -111,6 +184,7 @@ export function tripPage(input: {
   return {
     id,
     name: label('trips', id),
+    ratings: ratedItems(files, user, id),
     tasks,
     label,
     view(name) {

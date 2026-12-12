@@ -1,8 +1,4 @@
 {
   "$comment": "The walk ratchet (tests/e2e/walk-ratchet.spec.ts): every finding `trip-drive walk tests/e2e/fixtures/data-realistic` reports today, as rule + route (+ `where` for the not-paired shell or a teleported screen), each with the issue that will fix it (#26 look and layout, which also puts Diagnostics in the menu, labels the collection index and shows names in place of ids). A finding not listed here fails the spec; so does a listed one walk no longer reports: remove it from the list. Empty collection index pages (a collection with no records) are not findings.",
-  "findings": [
-    { "rule": "empty-main", "route": "#/t/2026-10-hill-weekend", "issue": 26 },
-    { "rule": "repeated-text", "route": "#/t/2026-10-hill-weekend", "issue": 26 },
-    { "rule": "untappable-link", "route": "#/p/data", "issue": 26 }
-  ]
+  "findings": []
 }

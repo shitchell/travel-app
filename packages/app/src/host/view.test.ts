@@ -285,7 +285,30 @@ describe('A5: #/p/trip with no trip shows one line and a link to Trips', () => {
     expect(all([main], (e) => e.tag === 'widget').map((w) => w.props['id'])).toEqual([
       'loadout',
       'tasks',
+      'ratings',
     ]);
     expect(text(main)).not.toContain(LINE);
+  });
+});
+
+describe("C1: the trip page shows the trip's dates under its heading", () => {
+  const section = (tree: Node[]): El =>
+    one(tree, (e) => e.tag === 'section' && e.props['aria-label'] === 'Coast walk', 'trip section');
+
+  it('the element right after the heading "Coast walk" reads its dates as the trip list does', () => {
+    const kids = section(shell('#/t/t1', { trips: true }).tree).children.filter(
+      (c): c is El => typeof c !== 'string',
+    );
+    const at = kids.findIndex((k) => k.tag === 'h2' && text(k) === 'Coast walk');
+    expect(at, 'the trip heading').toBeGreaterThanOrEqual(0);
+    expect(kids[at + 1] === undefined ? '' : text(kids[at + 1] as El).trim()).toBe(
+      '2026-09-01 – 2026-09-03',
+    );
+  });
+
+  it('the dates line is not a heading (the trip name stays the only page heading)', () => {
+    const { tree } = shell('#/t/t1', { trips: true });
+    const heads = all([section(tree)], (e) => /^h[1-6]$/.test(e.tag)).map(text);
+    expect(heads).toEqual(['Coast walk']);
   });
 });
