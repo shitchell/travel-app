@@ -65,13 +65,13 @@ setup() {
 # a warning by default, failing only with TEST_E2E_BUDGET_STRICT=1.
 e2e_files() { mkdir -p tests/e2e && touch tests/e2e/a.spec.ts; }
 
-@test "e2e: runs playwright and ends with its wall time and the 333 s budget" {
+@test "e2e: runs playwright and ends with its wall time and the 256 s budget" {
     e2e_files
     run scripts/test-tier e2e
     echo "$output"
     [ "$status" -eq 0 ]
     [ "$(cat "$STUB_RUNS")" = "pnpm exec playwright test" ]
-    [[ ${lines[${#lines[@]} - 1]} =~ ^test:e2e:\ [0-9]+s\ wall,\ exit\ 0\;\ budget\ 333s$ ]]
+    [[ ${lines[${#lines[@]} - 1]} =~ ^test:e2e:\ [0-9]+s\ wall,\ exit\ 0\;\ budget\ 256s$ ]]
 }
 
 @test "e2e: over TEST_E2E_BUDGET it prints OVER BUDGET but still exits 0 (a warning by default)" {
@@ -97,5 +97,5 @@ e2e_files() { mkdir -p tests/e2e && touch tests/e2e/a.spec.ts; }
     printf '#!/usr/bin/env bash\nexit 3\n' >"$STUBS/pnpm"
     run scripts/test-tier e2e
     [ "$status" -eq 3 ]
-    [[ ${lines[${#lines[@]} - 1]} == *"exit 3; budget 333s" ]]
+    [[ ${lines[${#lines[@]} - 1]} == *"exit 3; budget 256s" ]]
 }
