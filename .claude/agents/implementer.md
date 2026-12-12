@@ -15,6 +15,13 @@ define done (written by the test author; don't weaken them).
 4. Commit with `git add -- <explicit paths>` and `git commit -F <file>` (conventional commit,
    GVP `Refs:` trailer). Push nothing.
 
+**UI checks by text first.** Inspect a UI through text: the accessibility tree, the DOM, computed
+styles, console and network logs, `trip-drive walk` and `trip-drive inspect`. When a visual
+question comes up (alignment, colour, whether an image loaded), answer it from `inspect`'s text,
+or build text tooling for it. Take no screenshots unless your prompt asks for one: L0 takes a
+handful as the last check, once the text says everything is right. (Visual-gate baselines are
+test files, not something you look at.)
+
 Return: the commits (sha and subject), the test and gate tails, and any deviation from the spec
 with its reason. Keep the reply under 300 words; big output goes to files in the worktree.
 

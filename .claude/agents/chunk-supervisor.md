@@ -51,6 +51,13 @@ report's `tierRationale`. Tools go up a tier.
 Gates are `scripts/gates/ci-checks` plus the acceptance command (and the emulator suite when the
 criterion needs a device), all run in the worktree. Paste their tails.
 
+**A chunk that changes what a user sees** (any tier) ends with the walk and the UX lens: run
+`pnpm exec trip-drive walk tests/e2e/fixtures/data-realistic` (and `trip-drive inspect` on each
+route the change touches) into files under the worktree, then dispatch a `reviewer-lens` with
+the lens `ux`, those files, the diff and the spec (`.ai/lenses/ux.md`). It counts as the chunk's
+lens when the chunk's dominant risk is UX; otherwise it is an extra lens. Its findings go
+through the same fix round.
+
 ## Workers
 
 - Each worker's prompt is the fixed slot bundle (from `.ai/`, assembled by script once it exists),
@@ -58,6 +65,11 @@ criterion needs a device), all run in the worktree. Paste their tails.
 - A reviewer gets the diff (`git -C <worktree> diff main...HEAD`) and the spec, never the
   implementer's transcript or your conclusions.
 - Workers return structured results; big output goes to files under the worktree.
+- UI checks by text first, in your own checks and in every brief that touches UI: the
+  accessibility tree, the DOM, computed styles, logs, `trip-drive walk` and `inspect`; text
+  tooling for visual questions; no worker takes screenshots unless its brief asks for one, and
+  the screenshots (a handful) are the last check, once the text says everything is right. Each
+  worker definition carries the rule; say it in the brief anyway.
 
 ## Commits
 
