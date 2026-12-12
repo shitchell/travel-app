@@ -23,6 +23,8 @@ export interface DemoApp extends ServedApp {
   readonly mainPaths: Set<string>;
   /** The fold-and-build harness over `main`, publishing a new bundle (C11-10). */
   fold(): Promise<FoldBuildResult>;
+  /** The latest fold's result (the first bundle's, once started). */
+  readonly lastFold?: FoldBuildResult | undefined;
 }
 
 /**
@@ -49,7 +51,7 @@ export async function startDataApp(root: string, files: Record<string, string>):
   const served = await serveApp({ dir, owner: DEMO.owner, repo: DEMO.repo });
   try {
     const mainPaths = new Set(await seedFiles(served.mock, 'main', files));
-    const app: DemoApp = {
+    const app: DemoApp & { lastFold?: FoldBuildResult } = {
       url: served.url,
       mock: served.mock,
       puts: () => served.puts(),
@@ -61,6 +63,7 @@ export async function startDataApp(root: string, files: Record<string, string>):
         for (const put of served.puts()) if (put.branch === 'main') mainPaths.add(put.path);
         const res = await foldAndBuild({ mock: served.mock, paths: mainPaths });
         for (const path of res.changed) mainPaths.add(path);
+        app.lastFold = res;
         return res;
       },
     };

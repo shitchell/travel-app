@@ -15,7 +15,12 @@ import {
   detectUnlabeledInputs,
   detectUnreachablePages,
   detectUnreachablePairing,
+  detectUntappableLink,
+  idTokens,
+  isEmptyCollectionIndex,
+  isSecretLike,
   PAIRING_HASH,
+  SHORT_TEXT_MAX,
   type Finding,
 } from './detect.js';
 
@@ -70,6 +75,74 @@ const rules = (fs: Finding[]): string[] => fs.map((f) => f.rule);
 describe('EMPTY_STATE_TEXTS', () => {
   it("includes the app's empty-state text 'Nothing here yet'", () => {
     expect(EMPTY_STATE_TEXTS).toContain('Nothing here yet');
+  });
+
+  it("includes the shell's no-data text 'No data yet'", () => {
+    expect(EMPTY_STATE_TEXTS).toContain('No data yet');
+  });
+});
+
+describe('detectEmptyMain: structural, not by the empty-state wording (review F1)', () => {
+  it('flags a reworded empty state: only a heading and short paragraphs', () => {
+    const reworded = page(
+      '      - region "Harbor visit":',
+      '        - heading "Harbor visit" [level=2]',
+      '        - paragraph: No items for this trip',
+      '        - paragraph: No items for this trip',
+    );
+    expect(rules(detectEmptyMain('#/t/2026-11-harbor-visit', reworded))).toEqual(['empty-main']);
+  });
+
+  it("flags the shell's 'No data yet' alone in main", () => {
+    const noData = lines(
+      '- document:',
+      '  - main:',
+      '    - heading "Trip" [level=1]',
+      '    - paragraph: No data yet',
+      '    - button "Export outbox"',
+    );
+    // The innermost main is the shell's own: its Export button is the page's only control.
+    const shellOnly = lines(
+      '- document:',
+      '  - main:',
+      '    - heading "Trip" [level=1]',
+      '    - paragraph: No data yet',
+    );
+    expect(rules(detectEmptyMain('#/', shellOnly))).toEqual(['empty-main']);
+    expect(detectEmptyMain('#/', noData)).toEqual([]);
+  });
+
+  it('flags a record page showing only its heading inside an article', () => {
+    const record = page(
+      '      - region "c/clock/fields":',
+      '        - article "fields":',
+      '          - heading "fields" [level=2]',
+    );
+    expect(rules(detectEmptyMain('#/c/clock/fields', record))).toEqual(['empty-main']);
+  });
+
+  it('does not flag a main with a definition list, a table, an input or a link', () => {
+    for (const body of [
+      ['        - term: name', '        - definition: Carry'],
+      ['        - table:', '          - row:', '            - cell: one'],
+      ['        - textbox "Settings JSON"'],
+      ['        - link "Details":', '          - /url: "#/c/kits/carry"'],
+    ]) {
+      const snap = page('      - region "X":', '        - heading "X" [level=2]', ...body);
+      expect(detectEmptyMain('#/x', snap), body.join(' ')).toEqual([]);
+    }
+  });
+
+  it(`does not flag a paragraph of real prose (${String(SHORT_TEXT_MAX)} characters or more)`, () => {
+    const prose =
+      'This trip is a long walk along the coast with stops in three towns and a ferry back.';
+    expect(prose.length).toBeGreaterThanOrEqual(SHORT_TEXT_MAX);
+    const snap = page(
+      '      - region "X":',
+      '        - heading "X" [level=2]',
+      `        - paragraph: ${prose}`,
+    );
+    expect(detectEmptyMain('#/x', snap)).toEqual([]);
   });
 });
 
@@ -325,5 +398,123 @@ describe('detectUnlabeledInputs', () => {
         { role: 'button', name: '', description: '' },
       ]),
     ).toEqual([]);
+  });
+});
+
+describe('detectUnlabeledInputs: secret-like fields (review F2)', () => {
+  it('flags a password field named "Token payload" with no description and no help text', () => {
+    const fs = detectUnlabeledInputs('#/pair', [
+      { role: 'textbox', name: 'Token payload', description: '', type: 'password', help: '' },
+    ]);
+    expect(rules(fs)).toEqual(['unlabeled-input']);
+    expect(fs[0]?.detail).toContain('Token payload');
+  });
+
+  it('flags a field whose name attribute says secret, with no help near it', () => {
+    expect(
+      rules(
+        detectUnlabeledInputs('#/x', [
+          { role: 'textbox', name: 'Access code', description: '', nameAttr: 'api_secret' },
+        ]),
+      ),
+    ).toEqual(['unlabeled-input']);
+  });
+
+  it('does not flag a secret field with a description, or with help text beside it', () => {
+    expect(
+      detectUnlabeledInputs('#/pair', [
+        { role: 'textbox', name: 'Token payload', description: 'From the CLI', type: 'password' },
+        {
+          role: 'textbox',
+          name: 'Token payload',
+          description: '',
+          type: 'password',
+          help: 'Paste what `trip pair` printed on your computer',
+        },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('does not count an ordinary two-word field as secret-like ("Data path", "Bundle branch")', () => {
+    expect(isSecretLike({ role: 'textbox', name: 'Data path', description: '' })).toBe(false);
+    expect(isSecretLike({ role: 'textbox', name: 'Bundle branch', description: '' })).toBe(false);
+    expect(isSecretLike({ role: 'textbox', name: 'Your PAT', description: '' })).toBe(true);
+    expect(
+      detectUnlabeledInputs('#/pair', [
+        { role: 'textbox', name: 'Bundle branch', description: '' },
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe('idTokens and raw ids in quotes, brackets and sentences (review F6)', () => {
+  it('splits on anything but letters, digits and ._~#- and trims a trailing full stop', () => {
+    expect(idTokens('"kit.bag.main" (generic.lamp-small) [~demo] owned#1.')).toEqual([
+      'kit.bag.main',
+      'generic.lamp-small',
+      '~demo',
+      'owned#1',
+    ]);
+    expect(idTokens('Pack kit.bag.main.')).toEqual(['Pack', 'kit.bag.main']);
+  });
+
+  it('flags ids in quotes, in brackets and before a full stop', () => {
+    const records = {
+      'kit.bag.main': { name: 'Main bag' },
+      'generic.lamp-small': { title: 'Lamp' },
+    };
+    for (const text of ['Uses "kit.bag.main" today', 'Bag [kit.bag.main]', 'Pack kit.bag.main.']) {
+      const snap = page('      - region "X":', `        - paragraph: ${JSON.stringify(text)}`);
+      expect(rules(detectRawIds('#/x', snap, records)), text).toEqual(['raw-id']);
+    }
+  });
+
+  it('flags a link whose whole text is a collection id with a dash or dot', () => {
+    const snap = page(
+      '      - region "Home":',
+      '        - list "Collections":',
+      '          - listitem:',
+      '            - link "phrase-categories":',
+      '              - /url: "#/c/phrase-categories"',
+      '          - listitem:',
+      '            - link "kits":',
+      '              - /url: "#/c/kits"',
+    );
+    const fs = detectRawIds('#/p/home', snap, {}, ['phrase-categories', 'kits']);
+    expect(fs).toHaveLength(1);
+    expect(fs[0]?.detail).toContain('phrase-categories');
+  });
+
+  it('does not flag a dashed link text that is not a collection id', () => {
+    const snap = page(
+      '      - region "X":',
+      '        - link "well-known":',
+      '          - /url: "#/x"',
+    );
+    expect(detectRawIds('#/x', snap, {}, ['phrase-categories'])).toEqual([]);
+  });
+});
+
+describe('detectUntappableLink (review F5)', () => {
+  it('is a finding naming the link and why', () => {
+    expect(detectUntappableLink('#/p/home', 'Trips', 'element is not visible')).toEqual({
+      rule: 'untappable-link',
+      route: '#/p/home',
+      detail: expect.stringContaining('"Trips"') as string,
+    });
+  });
+});
+
+describe('isEmptyCollectionIndex (review F3)', () => {
+  const counts = { activities: 0, kits: 5, 'phrase-categories': 0 };
+  it('is true for the index page of a collection with no records', () => {
+    expect(isEmptyCollectionIndex('#/c/activities', counts)).toBe(true);
+    expect(isEmptyCollectionIndex('#/c/phrase-categories', counts)).toBe(true);
+  });
+  it('is false for a collection with records, an unknown one, a record page or a page', () => {
+    expect(isEmptyCollectionIndex('#/c/kits', counts)).toBe(false);
+    expect(isEmptyCollectionIndex('#/c/unknown', counts)).toBe(false);
+    expect(isEmptyCollectionIndex('#/c/activities/one', counts)).toBe(false);
+    expect(isEmptyCollectionIndex('#/p/activities', counts)).toBe(false);
   });
 });

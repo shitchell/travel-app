@@ -12,16 +12,32 @@ export type Rule =
   | 'unreachable-page'
   | 'unreachable-pairing'
   | 'raw-id'
-  | 'unlabeled-input';
+  | 'unlabeled-input'
+  | 'untappable-link';
+
+/**
+ * Where a finding was seen when it isn't the paired app reached by taps: `not-paired` (the
+ * not-paired shell and what its taps reach) or `teleported` (a screen opened by its URL because
+ * no tap reaches it, e.g. the pairing screen today).
+ */
+export type Where = 'not-paired' | 'teleported';
 
 export interface Finding {
   rule: Rule;
   route: string;
   detail: string;
+  where?: Where;
 }
 
-/** The app's empty-state texts (a widget with nothing to show). */
-export const EMPTY_STATE_TEXTS: readonly string[] = ['Nothing here yet'];
+/**
+ * The app's known empty-state texts: the host's widget empty state (`HOST_TEXT.empty`) and the
+ * shell's no-data text. `empty-main` is structural (see `detectEmptyMain`); these are only an
+ * extra signal named in the detail.
+ */
+export const EMPTY_STATE_TEXTS: readonly string[] = ['Nothing here yet', 'No data yet'];
+
+/** Text this long or longer is content in itself, not a short empty-state or status line. */
+export const SHORT_TEXT_MAX = 80;
 
 /** The pairing screen's route. */
 export const PAIRING_HASH = '#/pair';
@@ -112,48 +128,57 @@ function isProp(n: SnapNode): boolean {
   return n.role.startsWith('/');
 }
 
-/** Roles that are content in themselves, whatever their text. */
-const CONTENT_ROLES = new Set([
-  'link',
-  'button',
-  'textbox',
-  'searchbox',
-  'checkbox',
-  'radio',
-  'combobox',
-  'switch',
-  'slider',
-  'spinbutton',
-  'img',
-  'cell',
-  'rowheader',
-  'columnheader',
-  'gridcell',
-  'option',
-  'tab',
-  'menuitem',
+/**
+ * Roles that only group what they hold: `empty-main` looks inside them. Everything that is not
+ * one of these, a heading or a short text block (a list, table, link, input, definition list,
+ * button, image...) is content.
+ */
+const CONTAINER_ROLES = new Set([
+  'region',
+  'article',
+  'group',
+  'generic',
+  'section',
+  'main',
+  'document',
+  'form',
 ]);
+
+/** Short text blocks: a paragraph, bare text, a status or alert line. */
+const TEXT_ROLES = new Set(['paragraph', 'text', 'status', 'alert', 'note']);
 
 const isEmptyState = (text: string): boolean => EMPTY_STATE_TEXTS.includes(text.trim());
 
-/** Counts a subtree's content (skipping headings and nav) and its empty-state texts. */
+/**
+ * Tallies a subtree (skipping nav and headings): `content` counts anything beyond headings and
+ * short text, `empty` the known empty-state texts, `short` the other short texts.
+ */
 function tally(
   nodes: SnapNode[],
-  acc = { content: 0, empty: 0 },
-): { content: number; empty: number } {
+  acc = { content: 0, empty: 0, short: 0 },
+): { content: number; empty: number; short: number } {
   for (const n of nodes) {
-    if (isProp(n) || n.role === 'navigation') continue;
-    if (n.role === 'heading') continue;
-    if (CONTENT_ROLES.has(n.role)) acc.content++;
-    else if (n.text !== '' && isEmptyState(n.text)) acc.empty++;
-    else if (n.text.trim() !== '') acc.content++;
-    tally(n.children, acc);
+    if (isProp(n) || n.role === 'navigation' || n.role === 'heading') continue;
+    if (CONTAINER_ROLES.has(n.role) || TEXT_ROLES.has(n.role)) {
+      const text = (n.text !== '' ? n.text : TEXT_ROLES.has(n.role) ? n.name : '').trim();
+      if (text !== '') {
+        if (isEmptyState(text)) acc.empty++;
+        else if (text.length < SHORT_TEXT_MAX) acc.short++;
+        else acc.content++;
+      }
+      tally(n.children, acc);
+    } else {
+      acc.content++;
+    }
   }
   return acc;
 }
 
 /**
- * `empty-main`: the page's main holds nothing but headings and empty-state text. With
+ * `empty-main`: structurally, the page's main holds no list, table, link (beyond nav), input,
+ * definition list or other control: only headings and short text (under `SHORT_TEXT_MAX`
+ * characters). The known empty-state texts are named in the detail when present, but rewording
+ * them doesn't clear the finding. With
  * `needsContext` (a menu page that is really a record's page, e.g. `#/p/trip`) the finding is
  * `context-less-page` and says the page needs a record context.
  */
@@ -164,12 +189,15 @@ export function detectEmptyMain(
 ): Finding[] {
   const main = innermostMain(snapshot);
   if (main === undefined) return [];
-  const { content, empty } = tally(main.children);
+  const { content, empty, short } = tally(main.children);
   if (content > 0) return [];
+  const parts = ['only headings'];
+  if (empty > 0) parts.push(`empty-state text (${String(empty)} × a known empty-state text)`);
+  if (short > 0) parts.push(`${String(short)} short text block${short === 1 ? '' : 's'}`);
   const what =
-    empty > 0
-      ? `only headings and empty-state text (${String(empty)} × "${EMPTY_STATE_TEXTS.join('" / "')}")`
-      : 'only headings';
+    parts.length === 1
+      ? 'only headings'
+      : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1] ?? ''}`;
   if (opts.needsContext === true) {
     return [
       {
@@ -180,6 +208,15 @@ export function detectEmptyMain(
     ];
   }
   return [{ rule: 'empty-main', route, detail: `the page's main holds ${what}, nothing else` }];
+}
+
+/**
+ * A collection's index page (`#/c/<collection>`, not a record's) whose collection has no records
+ * in the folded data: its empty state is right, so `empty-main` skips it (review F3).
+ */
+export function isEmptyCollectionIndex(hash: string, counts: Record<string, number>): boolean {
+  const collection = /^#\/c\/([^/]+)$/.exec(hash)?.[1];
+  return collection !== undefined && counts[decodeURIComponent(collection)] === 0;
 }
 
 /** Text with at least two letters (a dash or a digit repeated is not a finding). */
@@ -257,21 +294,41 @@ function hasDisplayName(record: Record<string, unknown>): boolean {
 /** An id that is one plain word: no dot, dash, digit or `~` sets it apart from prose. */
 const BARE_WORD = /^\p{Ll}+$/u;
 
-/** `raw-id`: visible text in the page's main that is the id of a record with a name or title. */
+/** Where `raw-id` splits text into candidate ids: anything but letters, digits and `._~#-`. */
+const ID_SPLIT = /[^\p{L}\p{N}._~#-]+/u;
+
+/** The candidate ids in a text: split on `ID_SPLIT`, a sentence's trailing full stops trimmed. */
+export function idTokens(text: string): string[] {
+  return text
+    .split(ID_SPLIT)
+    .map((t) => t.replace(/\.+$/, ''))
+    .filter((t) => t !== '');
+}
+
+/**
+ * `raw-id`: visible text in the page's main that is the id of a record with a name or title, or
+ * a link whose whole text is a collection id with a `-` or `.` in it ("phrase-categories": a raw
+ * name in place of a label). `collections` is the folded data's collection names.
+ */
 export function detectRawIds(
   route: string,
   snapshot: string,
   records: Record<string, Record<string, unknown>>,
+  collections: readonly string[] = [],
 ): Finding[] {
   const main = innermostMain(snapshot);
   if (main === undefined) return [];
   const found = new Set<string>();
+  const rawCollections = new Set<string>();
   const visit = (nodes: SnapNode[]): void => {
     for (const n of nodes) {
       if (isProp(n)) continue;
+      if (n.role === 'link' && /[-.]/.test(n.name) && collections.includes(n.name.trim())) {
+        rawCollections.add(n.name.trim());
+      }
       for (const text of [n.name, n.text]) {
         const whole = text.trim();
-        for (const token of text.split(/[\s,;:()]+/)) {
+        for (const token of idTokens(text)) {
           const record = Object.hasOwn(records, token) ? records[token] : undefined;
           if (record === undefined || !hasDisplayName(record)) continue;
           // A one-word id (kit `sleep`) inside longer text is the word, not the id ("Plain sleep
@@ -284,11 +341,18 @@ export function detectRawIds(
     }
   };
   visit(main.children);
-  return [...found].map((id) => ({
-    rule: 'raw-id' as const,
-    route,
-    detail: `shows the record id "${id}" where the record has a name or title`,
-  }));
+  return [
+    ...[...found].map((id) => ({
+      rule: 'raw-id' as const,
+      route,
+      detail: `shows the record id "${id}" where the record has a name or title`,
+    })),
+    ...[...rawCollections].map((name) => ({
+      rule: 'raw-id' as const,
+      route,
+      detail: `a link's whole text is the collection id "${name}", not a label`,
+    })),
+  ];
 }
 
 /** The input roles `unlabeled-input` checks. */
@@ -303,31 +367,66 @@ export const INPUT_ROLES = new Set([
   'slider',
 ]);
 
+/** What walk knows of an input: its accessible name and description, and DOM facts. */
+export interface InputFacts {
+  role: string;
+  name: string;
+  description: string;
+  /** The `type` attribute (`password`...), '' when not an `<input>` or unset. */
+  type?: string;
+  /** The `name` attribute, '' when unset. */
+  nameAttr?: string;
+  /** Visible help text near the field (beside it in its block, or a text block next to it). */
+  help?: string;
+}
+
 /**
- * `unlabeled-input`: an input with no accessible name, or whose name is one bare word with no
- * accessible description (a "Token" field that doesn't say what token).
+ * A field that takes a secret: `type=password`, or an accessible name or `name` attribute that
+ * says token, key, secret, payload or PAT. `pat` is matched as a word, so "path" doesn't count.
  */
-export function detectUnlabeledInputs(
-  route: string,
-  inputs: { role: string; name: string; description: string }[],
-): Finding[] {
+export function isSecretLike(input: InputFacts): boolean {
+  if ((input.type ?? '').toLowerCase() === 'password') return true;
+  return [input.name, input.nameAttr ?? ''].some((s) =>
+    /token|key|secret|payload|\bpat\b/i.test(s),
+  );
+}
+
+/**
+ * `unlabeled-input`: an input with no accessible name; or whose name is one bare word with no
+ * accessible description (a "Token" field that doesn't say what token); or a secret-like field
+ * (`isSecretLike`) with no accessible description and no visible help text near it (a "Token
+ * payload" field that doesn't say what to paste or where to get it).
+ */
+export function detectUnlabeledInputs(route: string, inputs: InputFacts[]): Finding[] {
   const out: Finding[] = [];
   for (const input of inputs) {
     if (!INPUT_ROLES.has(input.role)) continue;
     const name = input.name.trim();
+    const described = input.description.trim() !== '';
     if (name === '') {
       out.push({
         rule: 'unlabeled-input',
         route,
         detail: `a ${input.role} with no accessible name`,
       });
-    } else if (!/\s/.test(name) && input.description.trim() === '') {
+    } else if (!/\s/.test(name) && !described) {
       out.push({
         rule: 'unlabeled-input',
         route,
         detail: `${input.role} "${name}": a bare one-word name with no description`,
       });
+    } else if (isSecretLike(input) && !described && (input.help ?? '').trim() === '') {
+      out.push({
+        rule: 'unlabeled-input',
+        route,
+        detail: `${input.role} "${name}" takes a secret but has no description and no help text near it`,
+      });
     }
   }
   return out;
+}
+
+/** `untappable-link`: a link walk saw but could not tap (an accessibility problem in itself). */
+export function detectUntappableLink(route: string, name: string, why: string): Finding {
+  return { rule: 'untappable-link', route, detail: `link "${name}" could not be tapped: ${why}` };
 }
