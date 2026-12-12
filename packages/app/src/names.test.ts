@@ -108,6 +108,28 @@ describe('the name index (B1)', () => {
   });
 });
 
+describe('the name index falls back to `text` and names owned items by model (UX-7)', () => {
+  it('a record with no name or title is named by its `text`', () => {
+    const idx = buildNameIndex({ tasks: { 'task-keys': { text: 'Leave the keys' } } });
+    expect(idx.name('task-keys')).toBe('Leave the keys');
+    expect(idx.record('tasks', 'task-keys')).toBe('Leave the keys');
+  });
+
+  it('an owned item is named "<model name> #<n>"', () => {
+    const idx = buildNameIndex({
+      models: { 'generic.bag.backpack': { name: 'Backpack' } },
+      owned: { 'generic.bag.backpack#1': { model: 'generic.bag.backpack' } },
+    });
+    expect(idx.record('owned', 'generic.bag.backpack#1')).toBe('Backpack #1');
+  });
+
+  it('record() is undefined for a nameless record or another collection', () => {
+    const idx = buildNameIndex({ models: { m: {} }, roles: { r: { name: 'R' } } });
+    expect(idx.record('models', 'm')).toBeUndefined();
+    expect(idx.record('models', 'r')).toBeUndefined();
+  });
+});
+
 describe('collection labels (B2)', () => {
   it.each([
     ['phrase-categories', 'Phrase categories'],

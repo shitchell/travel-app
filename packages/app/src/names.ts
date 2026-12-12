@@ -15,8 +15,10 @@ export interface NameTarget {
 }
 
 export interface NameIndex {
-  /** The named record's name (`name`, else `title`); the id itself when no record names it. */
+  /** The named record's name (`name`, else `title`, else `text`); the id itself when none. */
   name(id: string, field?: string): string;
+  /** The name of the record `id` in `collection`, or undefined when it has none. */
+  record(collection: string, id: string): string | undefined;
   /** The named record the id points at, or undefined when no record with that id has a name. */
   target(id: string, field?: string): NameTarget | undefined;
 }
@@ -39,24 +41,43 @@ export const KEY_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ratings: ['trip', 'role', 'model'],
 };
 
-/** A record's display name: a non-empty string `name`, else `title`; undefined with neither. */
+/**
+ * A record's display name: a non-empty string `name`, else `title`, else `text` (a task's; chunk
+ * 26 UX-7); undefined with none.
+ */
 export function displayName(record: unknown): string | undefined {
   if (!isObj(record)) return undefined;
-  for (const k of ['name', 'title']) {
+  for (const k of ['name', 'title', 'text']) {
     const v = record[k];
     if (typeof v === 'string' && v !== '') return v;
   }
   return undefined;
 }
 
+/**
+ * An owned item's name when it has none of its own: its model's name and its number, the part of
+ * its id after the last `#` ("Backpack #1"; chunk 26 UX-7). Undefined when the model is unnamed.
+ */
+function ownedName(id: string, record: unknown, models: Obj): string | undefined {
+  if (!isObj(record) || typeof record['model'] !== 'string') return undefined;
+  const model = displayName(models[record['model']]);
+  if (model === undefined) return undefined;
+  const hash = id.lastIndexOf('#');
+  return hash < 0 ? model : `${model} #${id.slice(hash + 1)}`;
+}
+
 /** The name index over `data` (collection → id → record). */
 export function buildNameIndex(data: Readonly<Record<string, Obj>>): NameIndex {
   const byId = new Map<string, NameTarget[]>();
+  const byRecord = new Map<string, string>();
+  const models = data['models'] ?? {};
   for (const collection of Object.keys(data).sort()) {
     const records = data[collection] ?? {};
     for (const [id, record] of Object.entries(records)) {
-      const name = displayName(record);
+      const name =
+        displayName(record) ?? (collection === 'owned' ? ownedName(id, record, models) : undefined);
       if (name === undefined) continue;
+      byRecord.set(`${collection}\u0000${id}`, name);
       const list = byId.get(id);
       const t = { collection, id, name };
       if (list === undefined) byId.set(id, [t]);
@@ -69,7 +90,11 @@ export function buildNameIndex(data: Readonly<Record<string, Obj>>): NameIndex {
     const hinted = field === undefined ? undefined : FIELD_COLLECTION[field];
     return list.find((t) => t.collection === hinted) ?? list[0];
   };
-  return { target, name: (id, field) => target(id, field)?.name ?? id };
+  return {
+    target,
+    name: (id, field) => target(id, field)?.name ?? id,
+    record: (collection, id) => byRecord.get(`${collection}\u0000${id}`),
+  };
 }
 
 /** A collection's label: its registered one, else the id with `-`/`.`/`_` as spaces, capitalised. */

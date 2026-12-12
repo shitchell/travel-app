@@ -9,6 +9,7 @@ import {
   advancedOpen,
   autoConnect,
   connectSafely,
+  connectStep,
   parseRepo,
   soleUser,
   splitPairLink,
@@ -164,5 +165,19 @@ describe('soleUser: the pick made for the user (spec Part B.2)', () => {
   });
   it('is null with no users', () => {
     expect(soleUser([])).toBeNull();
+  });
+});
+
+describe('connectStep: what Connect does (review UX-1)', () => {
+  it('connects with the token held, whatever the field holds', () => {
+    expect(connectStep(true, '')).toBe('connect');
+    expect(connectStep(true, 'github_pat_x')).toBe('connect');
+  });
+  it('takes the text pasted but not taken yet, as "Use token" does', () => {
+    expect(connectStep(false, 'github_pat_x')).toBe('take');
+  });
+  it('asks for a token when none is held and the field is blank', () => {
+    expect(connectStep(false, '')).toBe('ask');
+    expect(connectStep(false, '   ')).toBe('ask');
   });
 });

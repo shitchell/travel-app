@@ -289,6 +289,13 @@ describe('C3: TripRatings lists every rated item by name, with each rating', () 
     expect(rows.find((r) => r.includes('Daypack'))).toMatch(/importance\D*4/i);
   });
 
+  it('a row separates role and model in its text, and humanises a dimension id (UX-3)', async () => {
+    const rows = items(await render('TripRatings', RATED, {}));
+    const daypack = rows.find((r) => r.includes('Daypack'));
+    expect(daypack).toContain('Daypack · Plain daypack');
+    expect(daypack).toContain('Importance 4/5');
+  });
+
   it('an item rated in two dimensions is one row holding both ratings', async () => {
     const rows = items(await render('TripRatings', RATED, {}));
     const daypack = rows.filter((r) => r.includes('Daypack') && !r.includes('Fleece'));

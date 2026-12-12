@@ -154,7 +154,8 @@ function menu(layout: Obj, route: Route): ComponentChildren {
     ...listed.map((id): [string, string] => [id, pageOf(layout, id)?.title ?? id]),
     [DIAGNOSTICS_PAGE, 'Diagnostics'],
   ];
-  const current = currentPage(layout, route);
+  // A trip's page sits under Trips, so Trips is current there (chunk 26 UX-6).
+  const current = route.kind === 'trip' ? 'trips' : currentPage(layout, route);
   return h(
     'nav',
     { 'aria-label': 'Menu' },
@@ -228,7 +229,9 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
             props: { collection: route.collection, id: route.id },
           },
         ],
-        displayName(ctx.records(route.collection)[route.id]) ?? route.id,
+        ctx.names.record(route.collection, route.id) ??
+          displayName(ctx.records(route.collection)[route.id]) ??
+          route.id,
       );
     case 'trip': {
       // The layout's `trip` page, titled by the trip's name (`.ai/c14-spec.md` GAP-B1, GAP-B5).

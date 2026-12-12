@@ -181,6 +181,10 @@ describe('A2: the menu marks the current page aria-current="page"', () => {
     expect(current('#/')).toEqual(['Home']);
   });
 
+  it("on a trip's page (#/t/<id>) Trips is current (UX-6)", () => {
+    expect(current('#/t/2026-09-coast-walk')).toEqual(['Trips']);
+  });
+
   it('on a page the menu does not list (#/p/data) no link is current', () => {
     expect(current('#/p/data')).toEqual([]);
   });

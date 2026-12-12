@@ -7,6 +7,7 @@
 import { evaluateView, resolveTrip, tripEvaluator, tripTimeContext, viewSources } from '@trip/core';
 import type { LoadOk, ViewResult, ViewRow } from '@trip/core';
 import { meta } from '@trip/core-plugins';
+import { collectionLabel } from './names.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -35,7 +36,7 @@ export interface Stepper {
   key: Obj;
 }
 
-/** One rating of a rated item: its dimension's label (its `name`, else its id) and value. */
+/** One rating of a rated item: its dimension's label (its `name`, else its id humanised) and value. */
 export interface ItemRating {
   dimension: string;
   label: string;
@@ -110,7 +111,8 @@ function dimensionLabels(files: Obj, user: string): Map<string, { label: string;
     const scale = d['scale'];
     const max = Array.isArray(scale) && typeof scale[1] === 'number' ? scale[1] : undefined;
     out.set(id, {
-      label: typeof name === 'string' && name !== '' ? name : id,
+      // Its id humanised when it has no name, "usage" as "Usage" (chunk 26 UX-3).
+      label: typeof name === 'string' && name !== '' ? name : collectionLabel(id),
       ...(max === undefined ? {} : { max }),
     });
   }
@@ -144,7 +146,12 @@ export function ratedItems(files: Obj, user: string, id: string): RatedItem[] {
             items.set(key, item);
           }
           const d = dims.get(dim);
-          item.ratings.push({ dimension: dim, label: d?.label ?? dim, value: v, max: d?.max });
+          item.ratings.push({
+            dimension: dim,
+            label: d?.label ?? collectionLabel(dim),
+            value: v,
+            max: d?.max,
+          });
         }
       }
     }

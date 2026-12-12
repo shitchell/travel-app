@@ -55,7 +55,8 @@ function TripList({ id, props, ctx }: WidgetProps): ComponentChildren {
       h('li', { key: t.id, 'data-trip': t.id }, [
         h('a', { href: routeHref({ kind: 'trip', safe: ctx.route.safe, trip: t.id }) }, t.name),
         ' ',
-        h('span', null, `${t.start} – ${t.end}`),
+        // Muted, as on the trip page (chunk 26 UX-9).
+        h('span', { class: 'muted' }, `${t.start} – ${t.end}`),
       ]),
     ),
   );
@@ -99,7 +100,11 @@ function CollectionList({ props, ctx }: WidgetProps): ComponentChildren {
     { 'aria-label': collectionLabel(collection) },
     ids.map((id) => {
       const href = routeHref({ kind: 'record', safe: ctx.route.safe, collection, id });
-      return h('li', { key: id }, h('a', { href }, displayName(records[id]) ?? id));
+      return h(
+        'li',
+        { key: id },
+        h('a', { href }, ctx.names.record(collection, id) ?? displayName(records[id]) ?? id),
+      );
     }),
   );
 }
@@ -139,6 +144,8 @@ function valueNode(
 ): ComponentChildren {
   if (isBlank(v)) return NONE_TEXT;
   if (typeof v === 'string') return idNode(v, field, ctx);
+  const leaf = storedLeaf(v);
+  if (leaf !== undefined) return valueNode(leaf.v, field, [], ctx);
   if (Array.isArray(v)) {
     return h(
       'ul',
@@ -148,6 +155,20 @@ function valueNode(
   }
   if (isObj(v)) return fieldList(v, keyFields, ctx);
   return String(v);
+}
+
+/**
+ * A stored value with no instance (`{_: {v: x}}`, a rating's cell): the `_` and `v` are storage
+ * keys, not fields, so the value shows alone (chunk 26 UX-5).
+ */
+function storedLeaf(v: unknown): { v: unknown } | undefined {
+  if (!isObj(v)) return undefined;
+  const keys = Object.keys(v);
+  if (keys.length !== 1 || keys[0] !== '_') return undefined;
+  const inner = v['_'];
+  if (!isObj(inner)) return undefined;
+  const innerKeys = Object.keys(inner);
+  return innerKeys.length === 1 && innerKeys[0] === 'v' ? { v: inner['v'] } : undefined;
 }
 
 /** An object's fields as a `dl`: each key (its record's name when it is a named id), its value. */
@@ -172,7 +193,7 @@ function RecordDetail({ props, ctx }: WidgetProps): ComponentChildren {
   const id = str(props['id']);
   const collection = str(props['collection']);
   const record = ctx.records(collection)[id];
-  const title = displayName(record) ?? id;
+  const title = ctx.names.record(collection, id) ?? displayName(record) ?? id;
   const keyFields = KEY_FIELDS[collection] ?? [];
   const body =
     record === undefined
@@ -419,8 +440,9 @@ function TripRatings({ id, props, ctx }: WidgetProps): ComponentChildren {
         .join(', ');
       return h('li', { key: `${item.role}:${item.model ?? '_'}:${item.instance}` }, [
         h('span', null, trip.label('roles', item.role)),
-        model === null ? null : [' ', h('span', { class: 'muted' }, model)],
-        item.instance === '_' ? null : [' ', h('span', { class: 'muted' }, item.instance)],
+        // A separator in the text, not only the muted colour (chunk 26 UX-3).
+        model === null ? null : [' · ', h('span', { class: 'muted' }, model)],
+        item.instance === '_' ? null : [' · ', h('span', { class: 'muted' }, item.instance)],
         ': ',
         h('span', null, values),
       ]);

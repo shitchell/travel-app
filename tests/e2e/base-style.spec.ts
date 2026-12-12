@@ -111,6 +111,8 @@ interface LightRead {
   pair: {
     controls: { tag: string; padding: number[]; radius: number; border: number }[];
     focus: { tag: string; outlineStyle: string; outlineWidth: number } | null;
+    buttons: { name: string; background: string }[];
+    colorScheme: string;
     surface: string;
     text: string;
   };
@@ -118,6 +120,8 @@ interface LightRead {
     menu: { name: string; top: number; height: number; current: boolean; marks: string }[];
     main: { width: number; left: number; right: number };
     bar: { background: string; bodyBackground: string; padding: number[] };
+    links: { name: string; height: number }[];
+    dateColor: string;
   };
   trip: { body: number; h1: number; h2: number; h3: number; muted: string; text: string };
   diagnostics: { th: string; cellPadding: number[]; cellBorder: number };
@@ -162,6 +166,15 @@ function readLight(browser: Browser): Promise<LightRead> {
         });
       }
       const body = await styleOf(page, 'body', ['background-color', 'color']);
+      const buttons = await page.evaluate(() =>
+        [...document.querySelectorAll('main button')].map((b) => ({
+          name: b.textContent,
+          background: getComputedStyle(b).backgroundColor,
+        })),
+      );
+      const colorScheme = await page.evaluate(
+        () => getComputedStyle(document.documentElement).colorScheme,
+      );
 
       await pairApp(s, started());
       await go(page, '#/');
@@ -196,6 +209,14 @@ function readLight(browser: Browser): Promise<LightRead> {
         'padding-left',
       ]);
       const bodyBg = await styleOf(page, 'body', ['background-color']);
+      const links = await page.evaluate(() =>
+        [...document.querySelectorAll('main a')].map((a) => ({
+          name: a.textContent,
+          height: a.getBoundingClientRect().height,
+        })),
+      );
+      const dateColor =
+        (await styleOf(page, 'main li[data-trip] > span', ['color']))['color'] ?? '';
 
       await go(page, TRIP_PAGE);
       const size = async (sel: string): Promise<number> =>
@@ -237,6 +258,8 @@ function readLight(browser: Browser): Promise<LightRead> {
         pair: {
           controls,
           focus,
+          buttons,
+          colorScheme,
           surface: body['background-color'] ?? '',
           text: body['color'] ?? '',
         },
@@ -250,6 +273,8 @@ function readLight(browser: Browser): Promise<LightRead> {
               px(h1[p]),
             ),
           },
+          links,
+          dateColor,
         },
         trip,
         diagnostics: {
@@ -328,6 +353,37 @@ test.describe('D2: the base stylesheet, light', () => {
       expect(c.radius, c.tag).toBe(radius);
       expect(c.border, c.tag).toBeGreaterThan(0);
     }
+  });
+
+  test('UX-1: "Scan a QR code" is a secondary button, unlike the primary "Use token"', async ({
+    browser,
+  }) => {
+    const { buttons } = (await readLight(browser)).pair;
+    const bg = (name: string): string | undefined =>
+      buttons.find((b) => b.name === name)?.background;
+    expect(bg('Use token')).toBeDefined();
+    expect(bg('Scan a QR code')).toBeDefined();
+    expect(bg('Scan a QR code')).not.toBe(bg('Use token'));
+    expect(bg('Connect')).toBe(bg('Use token'));
+  });
+
+  test('UX-4: the page declares color-scheme light dark (native controls follow the mode)', async ({
+    browser,
+  }) => {
+    expect((await readLight(browser)).pair.colorScheme).toBe('light dark');
+  });
+
+  test('UX-2: every link in main on Home (trip names, All data) is at least 44px tall', async ({
+    browser,
+  }) => {
+    const { links } = (await readLight(browser)).home;
+    expect(links.map((l) => l.name)).toContain('All data');
+    for (const l of links) expect(l.height, l.name).toBeGreaterThanOrEqual(44);
+  });
+
+  test("UX-9: a trip's dates on Home are muted like on the trip page", async ({ browser }) => {
+    const r = await readLight(browser);
+    expect(r.home.dateColor).toBe(r.trip.muted);
   });
 
   test('keyboard focus (:focus-visible) draws a solid outline on the focused control', async ({

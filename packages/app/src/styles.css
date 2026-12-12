@@ -18,6 +18,11 @@ body {
   line-height: var(--line-height);
 }
 
+/* Native controls and scrollbars follow the mode too (chunk 26 UX-4). */
+:root {
+  color-scheme: light dark;
+}
+
 a {
   color: var(--color-accent);
 }
@@ -76,6 +81,14 @@ main {
   max-width: var(--content-max);
   margin: 0 auto;
   padding: var(--space-2) var(--space-page) var(--space-3);
+}
+
+/* A link on its own in a list row or a paragraph is a tap target (chunk 26 UX-2). */
+main li > a:any-link,
+main p > a:only-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-hit-target);
 }
 
 h2,
@@ -166,6 +179,12 @@ button {
   background-color: var(--color-accent);
   color: var(--color-on-accent);
   cursor: pointer;
+}
+
+/* A secondary action: outlined on the surface, so the primary one stands out (chunk 26 UX-1). */
+button.secondary {
+  background-color: var(--color-surface);
+  color: var(--color-accent);
 }
 
 form > button {

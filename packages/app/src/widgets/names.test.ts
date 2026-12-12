@@ -290,6 +290,14 @@ describe('RecordDetail shows names, links references, nests structure (B4)', () 
     expect(text).toContain('3');
   });
 
+  it('a value stored as {_: {v: x}} shows x alone, no `_` or `v` field (UX-5)', () => {
+    const out = detail('ratings', 'importance');
+    const dts = byTag(out, 'dt').map((d) => textOf(d.children));
+    expect(dts).not.toContain('_');
+    expect(dts).not.toContain('v');
+    expect(textOf(ddFor(out, 'Role X').children)).toBe('3');
+  });
+
   it('field names stay as they are', () => {
     const dts = byTag(detail('notes', 'n1'), 'dt').map((d) => textOf(d.children));
     expect(dts).toEqual(expect.arrayContaining(['model', 'tags', 'text']));
@@ -361,5 +369,30 @@ describe('RecordDetail says when a record or field is empty (B5)', () => {
   it.each(['a', 'b', 'c', 'd'])('field %j with nothing in it reads "None"', (field) => {
     const dd = ddFor(detail('things', 'blank'), field);
     expect(textOf(dd.children)).toBe('None');
+  });
+});
+
+describe("names fall back to a task's text and an owned item's model (UX-7)", () => {
+  const data: Data = {
+    tasks: { 'task-keys': { text: 'Leave the keys' } },
+    models: { 'generic.bag.backpack': { name: 'Backpack' } },
+    owned: { 'generic.bag.backpack#2': { model: 'generic.bag.backpack' } },
+  };
+  const firstLink = (collection: string): string | undefined =>
+    links(tree(render('CollectionList', { collection }, data)))[0]?.text;
+
+  it('a task is listed by its text', () => {
+    expect(firstLink('tasks')).toBe('Leave the keys');
+  });
+
+  it('an owned item is listed as "<model name> #<n>"', () => {
+    expect(firstLink('owned')).toBe('Backpack #2');
+  });
+
+  it('an owned item is headed as "<model name> #<n>"', () => {
+    const out = tree(
+      render('RecordDetail', { collection: 'owned', id: 'generic.bag.backpack#2' }, data),
+    );
+    expect(textOf(byTag(out, 'h2'))).toBe('Backpack #2');
   });
 });
