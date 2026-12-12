@@ -41,6 +41,7 @@ const FILES: Obj = {
     $schema: 'urn:trip:schema:roles',
     'bag.daypack': { name: 'Daypack', category: 'Bag' },
     'clothing.fleece': { name: 'Fleece', category: 'Clothing' },
+    'bag.drybag': { name: 'Dry bag', category: 'Bag' },
   },
   [`${USER}/models.json`]: {
     $schema: 'urn:trip:schema:models',
@@ -49,7 +50,15 @@ const FILES: Obj = {
   },
   [`${USER}/kits.json`]: {
     $schema: 'urn:trip:schema:kits',
-    carry: { name: 'Carry', items: [{ role: 'bag.daypack', model: 'generic.bag.daypack' }] },
+    carry: {
+      name: 'Carry',
+      items: [
+        { role: 'bag.daypack', model: 'generic.bag.daypack' },
+        { role: 'clothing.fleece', model: 'generic.clothing.fleece', qty: 2 },
+        // No model: the row names its role only (chunk 27 part 1).
+        { role: 'bag.drybag' },
+      ],
+    },
   },
   [`${USER}/tasks.json`]: {
     $schema: 'urn:trip:schema:tasks',
@@ -248,6 +257,26 @@ describe('C2: each trip widget shows its title as a visible heading', () => {
   it('TaskList with no title draws no heading', async () => {
     const out = await render('TaskList', FULL, {});
     expect(headings(out)).toEqual([]);
+  });
+});
+
+describe('chunk 27 part 1: a packing-list row separates role and model in its text (UX-3)', () => {
+  const rows = async (): Promise<string[]> =>
+    items(await render('QueryList', FULL, { view: 'loadout', title: 'Packing list' }));
+
+  it('a row with a model reads "<role> · <model>", the separator TripRatings uses', async () => {
+    expect(await rows()).toContain('Daypack · Plain daypack');
+  });
+
+  it('a row with a quantity and a model reads "<role> ×<qty> · <model>"', async () => {
+    expect(await rows()).toContain('Fleece ×2 · Warm fleece');
+  });
+
+  it('a row with no model reads its role name only, with no separator', async () => {
+    const all = await rows();
+    const drybag = all.find((r) => r.includes('Dry bag'));
+    expect(drybag, `a Dry bag row in ${JSON.stringify(all)}`).toBe('Dry bag');
+    expect(drybag).not.toContain('·');
   });
 });
 

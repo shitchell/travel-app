@@ -371,7 +371,8 @@ function QueryList({ id, props, ctx }: WidgetProps): ComponentChildren {
               h('span', null, `${roleName}${qty}`),
               model === ''
                 ? null
-                : [' ', h('span', { class: 'muted' }, trip.label('models', model))],
+                : // A separator in the text, as TripRatings has (chunk 27, UX-3).
+                  [' · ', h('span', { class: 'muted' }, trip.label('models', model))],
               steppers ? trip.steppers(row).map((s) => stepperNode(s, roleName, ctx)) : null,
             ]);
           }),

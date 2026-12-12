@@ -73,7 +73,8 @@ interface RawElement {
 
 /**
  * Collects every visible element inside the app root (`#app`, else `body`), in document order
- * (runs in the page). Since chunk 25 the root is a plain div holding the `h1` beside `main`.
+ * (runs in the page). Since chunk 25 the root is a plain div holding the `h1` (in a `header` since chunk 27) beside
+ * `main`.
  */
 function collect(): RawElement[] {
   const IMPLICIT: Record<string, string> = {

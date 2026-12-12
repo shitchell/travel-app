@@ -118,7 +118,7 @@ const C13_JOURNEYS: Record<string, string[]> = {
 
 test.describe("C13's journeys, replayed through trip-drive journey", () => {
   for (const [name, checkpoints] of Object.entries(C13_JOURNEYS)) {
-    test(`journey ${name}.yaml passes every step, and its checkpoints (${checkpoints.join(', ')}) pass axe serious+ in light then dark`, async () => {
+    test(`journey ${name}.yaml passes every step, and its checkpoints (${checkpoints.join(', ')}) pass axe serious+ in light then dark, with no axe "region" (chunk 27)`, async () => {
       const file = join(JOURNEYS, `${name}.yaml`);
       expect(checkpointNames(file)).toEqual(checkpoints);
       const { code, report } = await replay(file);
@@ -130,6 +130,12 @@ test.describe("C13's journeys, replayed through trip-drive journey", () => {
         expect(
           cp.violations.filter((v) => BLOCKING.includes(v.impact)),
           `${cp.name} (${cp.scheme})`,
+        ).toEqual([]);
+        // All content in landmarks (chunk 27): a moderate finding, so asserted here, not by the
+        // gate's threshold. The checkpoint list above proves each ran in both schemes.
+        expect(
+          cp.violations.filter((v) => v.id === 'region'),
+          `${cp.name} (${cp.scheme}): axe region`,
         ).toEqual([]);
       }
     });

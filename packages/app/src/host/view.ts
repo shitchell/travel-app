@@ -283,7 +283,9 @@ function firstRunGuide(repo?: { owner: string; repo: string }): ComponentChildre
 }
 
 function Shell({ model }: { model: ShellModel }): ComponentChildren {
-  const nodes: ComponentChildren[] = [h('h1', null, 'Trip')];
+  // The h1 sits in a header (a banner landmark), so all content is in a landmark (chunk 27; axe
+  // "region"). The host's alert and status banners are live regions, which axe counts as regions.
+  const nodes: ComponentChildren[] = [h('header', null, h('h1', null, 'Trip'))];
   if (model.status === 'not-paired') {
     nodes.push(firstRunGuide(model.repo));
     return h('div', null, nodes);

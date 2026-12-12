@@ -669,6 +669,9 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
 /** The pairing screen's root, or null when framed (it renders nothing of its own then). */
 export function pairingVNode(hooks: PairingHooks): ComponentChildren {
   if (isFramed()) return null;
-  // h1 then main, as the shell (the page root is a plain div since chunk 25).
-  return h('div', null, [h('h1', null, 'Trip'), h('main', null, h(Pairing, { hooks }))]);
+  // header (the h1) then main, as the shell (the page root is a plain div since chunk 25).
+  return h('div', null, [
+    h('header', null, h('h1', null, 'Trip')),
+    h('main', null, h(Pairing, { hooks })),
+  ]);
 }
