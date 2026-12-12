@@ -1,0 +1,8 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-10-hill-weekend": {
+    "name": "Hill weekend",
+    "start": "2026-10-16",
+    "end": "2026-10-18"
+  }
+}

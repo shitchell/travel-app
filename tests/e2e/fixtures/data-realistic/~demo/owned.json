@@ -1,0 +1,306 @@
+{
+  "$schema": "urn:trip:schema:owned",
+  "generic.bag.backpack#1": {
+    "model": "generic.bag.backpack"
+  },
+  "spare.bag.backpack#1": {
+    "model": "spare.bag.backpack"
+  },
+  "generic.bag.daypack#1": {
+    "model": "generic.bag.daypack"
+  },
+  "generic.bag.sling#1": {
+    "model": "generic.bag.sling"
+  },
+  "generic.bag.pouch.small#1": {
+    "model": "generic.bag.pouch.small"
+  },
+  "generic.bag.pouch.large#1": {
+    "model": "generic.bag.pouch.large"
+  },
+  "generic.bag.dry-sack#1": {
+    "model": "generic.bag.dry-sack"
+  },
+  "generic.bag.packing-cube#1": {
+    "model": "generic.bag.packing-cube"
+  },
+  "generic.bag.laundry#1": {
+    "model": "generic.bag.laundry"
+  },
+  "generic.clothing.shirt.short#1": {
+    "model": "generic.clothing.shirt.short"
+  },
+  "generic.clothing.shirt.long#1": {
+    "model": "generic.clothing.shirt.long"
+  },
+  "spare.clothing.shirt.long#1": {
+    "model": "spare.clothing.shirt.long"
+  },
+  "generic.clothing.pants.light#1": {
+    "model": "generic.clothing.pants.light"
+  },
+  "generic.clothing.shorts#1": {
+    "model": "generic.clothing.shorts"
+  },
+  "generic.clothing.socks#1": {
+    "model": "generic.clothing.socks"
+  },
+  "generic.clothing.underwear#1": {
+    "model": "generic.clothing.underwear"
+  },
+  "generic.clothing.fleece#1": {
+    "model": "generic.clothing.fleece"
+  },
+  "generic.clothing.jacket.rain#1": {
+    "model": "generic.clothing.jacket.rain"
+  },
+  "generic.clothing.jacket.warm#1": {
+    "model": "generic.clothing.jacket.warm"
+  },
+  "generic.clothing.hat.sun#1": {
+    "model": "generic.clothing.hat.sun"
+  },
+  "generic.clothing.hat.warm#1": {
+    "model": "generic.clothing.hat.warm"
+  },
+  "spare.clothing.hat.warm#1": {
+    "model": "spare.clothing.hat.warm"
+  },
+  "generic.clothing.gloves#1": {
+    "model": "generic.clothing.gloves"
+  },
+  "generic.clothing.belt#1": {
+    "model": "generic.clothing.belt"
+  },
+  "generic.clothing.scarf#1": {
+    "model": "generic.clothing.scarf"
+  },
+  "generic.footwear.shoes.walking#1": {
+    "model": "generic.footwear.shoes.walking"
+  },
+  "generic.footwear.sandals#1": {
+    "model": "generic.footwear.sandals"
+  },
+  "generic.footwear.slippers#1": {
+    "model": "generic.footwear.slippers"
+  },
+  "generic.footwear.insoles#1": {
+    "model": "generic.footwear.insoles"
+  },
+  "generic.sleep.mask#1": {
+    "model": "generic.sleep.mask"
+  },
+  "generic.sleep.earplugs#1": {
+    "model": "generic.sleep.earplugs"
+  },
+  "spare.sleep.earplugs#1": {
+    "model": "spare.sleep.earplugs"
+  },
+  "generic.sleep.pillow#1": {
+    "model": "generic.sleep.pillow"
+  },
+  "generic.sleep.liner#1": {
+    "model": "generic.sleep.liner"
+  },
+  "generic.sleep.blanket#1": {
+    "model": "generic.sleep.blanket"
+  },
+  "generic.wash.toothbrush#1": {
+    "model": "generic.wash.toothbrush"
+  },
+  "generic.wash.toothpaste#1": {
+    "model": "generic.wash.toothpaste"
+  },
+  "generic.wash.soap#1": {
+    "model": "generic.wash.soap"
+  },
+  "generic.wash.shampoo#1": {
+    "model": "generic.wash.shampoo"
+  },
+  "generic.wash.towel#1": {
+    "model": "generic.wash.towel"
+  },
+  "generic.wash.razor#1": {
+    "model": "generic.wash.razor"
+  },
+  "spare.wash.razor#1": {
+    "model": "spare.wash.razor"
+  },
+  "generic.wash.comb#1": {
+    "model": "generic.wash.comb"
+  },
+  "generic.wash.deodorant#1": {
+    "model": "generic.wash.deodorant"
+  },
+  "generic.wash.nail-clippers#1": {
+    "model": "generic.wash.nail-clippers"
+  },
+  "generic.wash.sunscreen#1": {
+    "model": "generic.wash.sunscreen"
+  },
+  "generic.wash.lip-balm#1": {
+    "model": "generic.wash.lip-balm"
+  },
+  "generic.health.first-aid#1": {
+    "model": "generic.health.first-aid"
+  },
+  "generic.health.bandages#1": {
+    "model": "generic.health.bandages"
+  },
+  "generic.health.pain-relief#1": {
+    "model": "generic.health.pain-relief"
+  },
+  "generic.health.insect-repellent#1": {
+    "model": "generic.health.insect-repellent"
+  },
+  "spare.health.insect-repellent#1": {
+    "model": "spare.health.insect-repellent"
+  },
+  "generic.health.hand-gel#1": {
+    "model": "generic.health.hand-gel"
+  },
+  "generic.health.thermometer#1": {
+    "model": "generic.health.thermometer"
+  },
+  "generic.health.masks#1": {
+    "model": "generic.health.masks"
+  },
+  "generic.electronics.phone#1": {
+    "model": "generic.electronics.phone"
+  },
+  "generic.electronics.charger.wall#1": {
+    "model": "generic.electronics.charger.wall"
+  },
+  "generic.electronics.charger.battery#1": {
+    "model": "generic.electronics.charger.battery"
+  },
+  "generic.electronics.headphones#1": {
+    "model": "generic.electronics.headphones"
+  },
+  "generic.electronics.lamp.head#1": {
+    "model": "generic.electronics.lamp.head"
+  },
+  "generic.electronics.adapter.plug#1": {
+    "model": "generic.electronics.adapter.plug"
+  },
+  "spare.electronics.adapter.plug#1": {
+    "model": "spare.electronics.adapter.plug"
+  },
+  "generic.electronics.reader#1": {
+    "model": "generic.electronics.reader"
+  },
+  "generic.electronics.camera#1": {
+    "model": "generic.electronics.camera"
+  },
+  "generic.electronics.watch#1": {
+    "model": "generic.electronics.watch"
+  },
+  "generic.electronics.speaker#1": {
+    "model": "generic.electronics.speaker"
+  },
+  "generic.cable.usb-c.short#1": {
+    "model": "generic.cable.usb-c.short"
+  },
+  "generic.cable.usb-c.long#1": {
+    "model": "generic.cable.usb-c.long"
+  },
+  "generic.cable.micro#1": {
+    "model": "generic.cable.micro"
+  },
+  "generic.cable.extension#1": {
+    "model": "generic.cable.extension"
+  },
+  "generic.docs.passport#1": {
+    "model": "generic.docs.passport"
+  },
+  "spare.docs.passport#1": {
+    "model": "spare.docs.passport"
+  },
+  "generic.docs.wallet#1": {
+    "model": "generic.docs.wallet"
+  },
+  "generic.docs.cards#1": {
+    "model": "generic.docs.cards"
+  },
+  "generic.docs.tickets#1": {
+    "model": "generic.docs.tickets"
+  },
+  "generic.docs.insurance#1": {
+    "model": "generic.docs.insurance"
+  },
+  "generic.docs.notebook#1": {
+    "model": "generic.docs.notebook"
+  },
+  "generic.docs.pen#1": {
+    "model": "generic.docs.pen"
+  },
+  "generic.kitchen.bottle#1": {
+    "model": "generic.kitchen.bottle"
+  },
+  "generic.kitchen.cup#1": {
+    "model": "generic.kitchen.cup"
+  },
+  "generic.kitchen.spork#1": {
+    "model": "generic.kitchen.spork"
+  },
+  "spare.kitchen.spork#1": {
+    "model": "spare.kitchen.spork"
+  },
+  "generic.kitchen.knife#1": {
+    "model": "generic.kitchen.knife"
+  },
+  "generic.kitchen.snacks#1": {
+    "model": "generic.kitchen.snacks"
+  },
+  "generic.kitchen.filter#1": {
+    "model": "generic.kitchen.filter"
+  },
+  "generic.kitchen.container#1": {
+    "model": "generic.kitchen.container"
+  },
+  "generic.tools.tape#1": {
+    "model": "generic.tools.tape"
+  },
+  "generic.tools.cord#1": {
+    "model": "generic.tools.cord"
+  },
+  "generic.tools.clips#1": {
+    "model": "generic.tools.clips"
+  },
+  "generic.tools.carabiner#1": {
+    "model": "generic.tools.carabiner"
+  },
+  "generic.tools.lock#1": {
+    "model": "generic.tools.lock"
+  },
+  "spare.tools.lock#1": {
+    "model": "spare.tools.lock"
+  },
+  "generic.tools.sewing#1": {
+    "model": "generic.tools.sewing"
+  },
+  "generic.tools.umbrella#1": {
+    "model": "generic.tools.umbrella"
+  },
+  "generic.tools.sunglasses#1": {
+    "model": "generic.tools.sunglasses"
+  },
+  "generic.tools.glasses-case#1": {
+    "model": "generic.tools.glasses-case"
+  },
+  "generic.camp.tent#1": {
+    "model": "generic.camp.tent"
+  },
+  "generic.camp.stove#1": {
+    "model": "generic.camp.stove"
+  },
+  "generic.camp.lighter#1": {
+    "model": "generic.camp.lighter"
+  },
+  "spare.camp.lighter#1": {
+    "model": "spare.camp.lighter"
+  },
+  "generic.camp.tarp#1": {
+    "model": "generic.camp.tarp"
+  }
+}

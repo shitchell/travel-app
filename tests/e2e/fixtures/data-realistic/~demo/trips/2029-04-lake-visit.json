@@ -1,0 +1,30 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2029-04-lake-visit": {
+    "name": "Lake visit",
+    "start": "2029-04-10",
+    "end": "2029-04-17",
+    "legs": [
+      {
+        "location": "example.lake",
+        "from": "2029-04-10",
+        "to": "2029-04-17"
+      }
+    ],
+    "kits": ["carry", "cold"],
+    "tasks": [
+      {
+        "id": "task-passport",
+        "template": "check-passport"
+      },
+      {
+        "id": "task-charge",
+        "template": "charge-devices"
+      },
+      {
+        "id": "task-plants",
+        "template": "water-plants"
+      }
+    ]
+  }
+}

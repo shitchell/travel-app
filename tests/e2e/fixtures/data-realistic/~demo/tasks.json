@@ -1,0 +1,12 @@
+{
+  "$schema": "urn:trip:schema:tasks",
+  "check-passport": {
+    "text": "Check the passport expiry date"
+  },
+  "charge-devices": {
+    "text": "Charge every device the night before"
+  },
+  "water-plants": {
+    "text": "Ask someone to water the plants"
+  }
+}
