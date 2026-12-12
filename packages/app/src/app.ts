@@ -26,7 +26,7 @@ import type { Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
 import type { TripRow } from './host/types.js';
 import { DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
-import { PAIR_HASH, isFramed, pairingVNode } from './pairing.js';
+import { PAIR_HASH, isFramed, pairingVNode, splitPairLink } from './pairing.js';
 import type { PairingHooks } from './pairing.js';
 import { FLUSHED_MESSAGE, SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
 import { background, storage } from './platform.js';
@@ -37,6 +37,11 @@ import { ratingFiles, tripPage } from './trip-data.js';
 import { deviceZone, loadFiles, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
 
+/** The pairing route, or a pairing link to it (`#/pair/<text>`, chunk 25). */
+function isPairHash(hash: string): boolean {
+  return hash === PAIR_HASH || hash.startsWith(`${PAIR_HASH}/`);
+}
+
 /**
  * Renders the shell's first text into `root`, before IndexedDB is read; nothing on a framed
  * pairing route, which renders nothing of its own (design:D88; SEC-3).
@@ -45,7 +50,7 @@ export function mountApp(
   root: HTMLElement,
   win: Window | undefined = typeof window === 'undefined' ? undefined : window,
 ): void {
-  if (win !== undefined && win.location.hash === PAIR_HASH && isFramed(win)) return;
+  if (win !== undefined && isPairHash(win.location.hash) && isFramed(win)) return;
   root.textContent = 'Trip';
 }
 
@@ -247,6 +252,34 @@ async function exportNow(): Promise<void> {
 
 /** Starts the shell in `root` and returns its calls. */
 export function startShell(root: HTMLElement): Shell {
+  /**
+   * A pairing link's text (spec Part B.1), in memory only until the pairing screen takes it; the
+   * screen hands it to `finish` alone. Never logged, stored or put in an attribute.
+   */
+  let linkText: string | null = null;
+  let linkSeq = 0;
+  /**
+   * Takes a pairing link out of the URL at once (`replaceState` to the same path and search with
+   * `#/pair`), before any render, fetch or IndexedDB access; framed, its text is discarded.
+   */
+  const intakeLink = (): void => {
+    const split = splitPairLink(location.href);
+    if (split === null) {
+      // Left the pairing route before the screen took it: the text goes.
+      if (location.hash !== PAIR_HASH) linkText = null;
+      return;
+    }
+    history.replaceState(history.state, '', split.cleanUrl);
+    if (split.text === null || isFramed()) return;
+    linkText = split.text;
+    linkSeq += 1;
+  };
+  intakeLink();
+  const takeLink = (): string | null => {
+    const text = linkText;
+    linkText = null;
+    return text;
+  };
   mountApp(root);
   const onExport = (): void => {
     void exportNow();
@@ -274,7 +307,12 @@ export function startShell(root: HTMLElement): Shell {
     // The pairing screen stands alone: no menu, no layout (and nothing at all when framed).
     if (location.hash === PAIR_HASH) {
       render(
-        pairingVNode(prefill === undefined ? pairingHooks : { ...pairingHooks, prefill }),
+        pairingVNode({
+          ...pairingHooks,
+          ...(prefill === undefined ? {} : { prefill }),
+          paired: current.status !== 'not-paired',
+          link: { seq: linkSeq, take: takeLink },
+        }),
         root,
       );
       return;
@@ -340,6 +378,7 @@ export function startShell(root: HTMLElement): Shell {
     await readDiagnosticsPage();
   };
   window.addEventListener('hashchange', () => {
+    intakeLink();
     draw();
     void readDiagnosticsPage();
   });
