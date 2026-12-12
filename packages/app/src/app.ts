@@ -26,6 +26,8 @@ import type { Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
 import type { TripRow } from './host/types.js';
 import { BUILTIN_PAGES, DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
+import { buildNameIndex } from './names.js';
+import type { NameIndex } from './names.js';
 import { PAIR_HASH, isFramed, pairingVNode, parseRepo, splitPairLink } from './pairing.js';
 import type { PairingHooks } from './pairing.js';
 import { FLUSHED_MESSAGE, SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
@@ -174,6 +176,20 @@ interface Data {
   authFailed: boolean;
 }
 
+/** Each data read's name index, built once per folded bundle, not per draw (chunk 26 B1). */
+const nameIndexes = new WeakMap<Data, NameIndex>();
+
+function namesOf(data: Data, records: (c: string) => Record<string, unknown>): NameIndex {
+  let idx = nameIndexes.get(data);
+  if (idx === undefined) {
+    idx = buildNameIndex(
+      Object.fromEntries(Object.keys(data.collections).map((c) => [c, records(c)])),
+    );
+    nameIndexes.set(data, idx);
+  }
+  return idx;
+}
+
 async function readData(): Promise<Data> {
   const v = await currentView();
   const authFailed = (await getKv('authFailed')) === true;
@@ -306,6 +322,7 @@ export function startShell(root: HTMLElement): Shell {
       ...host.defaults(c),
       ...(current.collections[c] ?? {}),
     });
+    const names = namesOf(current, records);
     if (!mounted) {
       root.textContent = '';
       mounted = true;
@@ -334,6 +351,7 @@ export function startShell(root: HTMLElement): Shell {
           trips: tripRows(current.collections),
           collections: Object.keys(current.collections).sort(),
           records,
+          names,
           userSettings,
           saveSettings: (text) => saveSettings(text),
           trip: (id) => {

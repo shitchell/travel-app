@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { buildNameIndex } from '../names.js';
 import { register as appWidgets } from '../widgets/index.js';
 import { resolveFor } from './model.js';
 import { parseRoute } from './route.js';
@@ -100,6 +101,7 @@ function shell(
       trips,
       collections: ['trips'],
       records: () => ({}),
+      names: buildNameIndex({}),
       userSettings: {},
       saveSettings: () => Promise.resolve([]),
       trip: () => undefined,

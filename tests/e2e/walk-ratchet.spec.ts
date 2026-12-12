@@ -131,6 +131,12 @@ test.describe('the walk ratchet on the realistic fixture', () => {
     ]) {
       expect(known.map(key)).not.toContain(gone);
     }
+    // #26 Part B clears these: names, not ids, everywhere a name exists (B1-B4, B6), and a record
+    // page with nothing in it says so (B5). No raw-id entry and no record-page empty-main remain.
+    expect(known.filter((k) => k.rule === 'raw-id').map(key)).toEqual([]);
+    expect(
+      known.filter((k) => k.rule === 'empty-main' && k.route.startsWith('#/c/')).map(key),
+    ).toEqual([]);
   });
 
   test('walk reaches the past trips and the upcoming one by taps from home', async () => {

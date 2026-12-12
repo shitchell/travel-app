@@ -13,6 +13,7 @@ import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { routeHref } from '../host/route.js';
+import { KEY_FIELDS, collectionLabel, displayName } from '../names.js';
 import type { InstanceRef, WidgetProps } from '../host/types.js';
 import type { Stepper, TripPage } from '../trip-data.js';
 
@@ -74,19 +75,17 @@ function CollectionIndex({ ctx }: WidgetProps): ComponentChildren {
       h(
         'li',
         { key: c },
-        h('a', { href: routeHref({ kind: 'collection', safe: ctx.route.safe, collection: c }) }, c),
+        h(
+          'a',
+          { href: routeHref({ kind: 'collection', safe: ctx.route.safe, collection: c }) },
+          collectionLabel(c),
+        ),
       ),
     ),
   );
 }
 
-/** GAP-L2's terse label: the first of `name`, `title`, `label` that is a string. */
-function terse(record: unknown): string {
-  if (!isObj(record)) return '';
-  for (const k of ['name', 'title', 'label']) if (typeof record[k] === 'string') return record[k];
-  return '';
-}
-
+/** A collection's records, each linked by its name (its id when it has none; chunk 26 B3). */
 function CollectionList({ props, ctx }: WidgetProps): ComponentChildren {
   const collection = str(props['collection']);
   const records = ctx.records(collection);
@@ -94,42 +93,99 @@ function CollectionList({ props, ctx }: WidgetProps): ComponentChildren {
   if (ids.length === 0) return ctx.empty();
   return h(
     'ul',
-    { 'aria-label': collection },
+    { 'aria-label': collectionLabel(collection) },
     ids.map((id) => {
-      const label = terse(records[id]);
       const href = routeHref({ kind: 'record', safe: ctx.route.safe, collection, id });
-      return h('li', { key: id }, [h('a', { href }, id), label === '' ? null : ` ${label}`]);
+      return h('li', { key: id }, h('a', { href }, displayName(records[id]) ?? id));
     }),
   );
 }
 
-/** GAP-L2's detail: every top-level field rendered by type. */
-function fieldText(v: unknown): string {
-  if (typeof v === 'string') return v;
-  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
-  return JSON.stringify(v, null, 2);
+const NONE_TEXT = 'None';
+
+const isBlank = (v: unknown): boolean =>
+  v === null ||
+  v === undefined ||
+  v === '' ||
+  (Array.isArray(v) && v.length === 0) ||
+  (isObj(v) && Object.keys(v).length === 0);
+
+/** An id shown by its record's name, linked to that record; anything else as written. */
+function idNode(id: string, field: string | undefined, ctx: WidgetProps['ctx']): ComponentChildren {
+  const t = ctx.names.target(id, field);
+  if (t === undefined) return id;
+  const href = routeHref({
+    kind: 'record',
+    safe: ctx.route.safe,
+    collection: t.collection,
+    id: t.id,
+  });
+  return h('a', { href }, t.name);
 }
 
+/**
+ * A value, nested (chunk 26 B4, B5): a named id as its linked name, an object as a `dl` (keys that
+ * are named ids shown by name), an array as a list, nothing as "None". `keyFields` says what each
+ * level of keys below is (`KEY_FIELDS`); `field` is the field the value sits in.
+ */
+function valueNode(
+  v: unknown,
+  field: string | undefined,
+  keyFields: readonly string[],
+  ctx: WidgetProps['ctx'],
+): ComponentChildren {
+  if (isBlank(v)) return NONE_TEXT;
+  if (typeof v === 'string') return idNode(v, field, ctx);
+  if (Array.isArray(v)) {
+    return h(
+      'ul',
+      null,
+      v.map((item, i) => h('li', { key: String(i) }, valueNode(item, field, keyFields, ctx))),
+    );
+  }
+  if (isObj(v)) return fieldList(v, keyFields, ctx);
+  return String(v);
+}
+
+/** An object's fields as a `dl`: each key (its record's name when it is a named id), its value. */
+function fieldList(
+  record: Obj,
+  keyFields: readonly string[],
+  ctx: WidgetProps['ctx'],
+): ComponentChildren {
+  const [keyField, ...below] = keyFields;
+  return h(
+    'dl',
+    null,
+    Object.entries(record).flatMap(([k, v]) => [
+      h('dt', { key: `k:${k}` }, idNode(k, keyField, ctx)),
+      h('dd', { key: `v:${k}` }, valueNode(v, k, below, ctx)),
+    ]),
+  );
+}
+
+/** A record's detail, headed by its name, every field rendered nested (chunk 26 B4, B5). */
 function RecordDetail({ props, ctx }: WidgetProps): ComponentChildren {
   const id = str(props['id']);
-  const record = ctx.records(str(props['collection']))[id];
-  const fields = isObj(record) ? Object.entries(record) : [];
-  return h('article', { 'aria-label': id }, [
-    h('h2', null, id),
+  const collection = str(props['collection']);
+  const record = ctx.records(collection)[id];
+  const title = displayName(record) ?? id;
+  const keyFields = KEY_FIELDS[collection] ?? [];
+  const body =
     record === undefined
       ? ctx.empty()
-      : h(
-          'dl',
-          null,
-          fields.flatMap(([k, v]) => [
-            h('dt', { key: `k:${k}` }, k),
-            h(
-              'dd',
-              { key: `v:${k}` },
-              isObj(v) || Array.isArray(v) ? h('pre', null, fieldText(v)) : fieldText(v),
-            ),
-          ]),
-        ),
+      : isBlank(record)
+        ? h('p', null, 'No fields')
+        : isObj(record)
+          ? fieldList(record, keyFields, ctx)
+          : valueNode(record, undefined, keyFields, ctx);
+  const label = collectionLabel(collection);
+  const all = routeHref({ kind: 'collection', safe: ctx.route.safe, collection });
+  return h('article', { 'aria-label': title }, [
+    h('h2', null, title),
+    body,
+    // The way to the record's collection (not named as the collection alone: the menu may be).
+    h('p', null, h('a', { href: all }, `All ${label.charAt(0).toLowerCase()}${label.slice(1)}`)),
   ]);
 }
 

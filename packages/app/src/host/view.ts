@@ -11,6 +11,7 @@ import type { ResolvedLayout, WidgetEntry } from '@trip/core';
 import { Component, h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { tokenLink } from '../first-run.js';
+import { collectionLabel, displayName } from '../names.js';
 import { HOST_TEXT, failureText, planInstance, unknownWidgetText } from './boundary.js';
 import { routeHref } from './route.js';
 import type { Route } from './route.js';
@@ -189,8 +190,13 @@ function noTrip(safe: boolean): ComponentChildren {
 /** The route's page: its title and its instances. */
 function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
   const { route, layout, widgets } = model;
-  const draw = (page: string, title: string | null, items: InstanceRef[]): ComponentChildren =>
-    h('section', { key: `${page}:${routeHref(route)}`, 'aria-label': title ?? page }, [
+  const draw = (
+    page: string,
+    title: string | null,
+    items: InstanceRef[],
+    label = title ?? page,
+  ): ComponentChildren =>
+    h('section', { key: `${page}:${routeHref(route)}`, 'aria-label': label }, [
       title === null ? null : h('h2', null, title),
       instances(page, items, widgets, ctx),
     ]);
@@ -205,17 +211,23 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
       return draw(id, page.title, page.widgets);
     }
     case 'collection':
-      return draw(`c/${route.collection}`, route.collection, [
+      return draw(`c/${route.collection}`, collectionLabel(route.collection), [
         { id: 'collection-list', w: 'CollectionList', props: { collection: route.collection } },
       ]);
     case 'record':
-      return draw(`c/${route.collection}/${route.id}`, null, [
-        {
-          id: 'record-detail',
-          w: 'RecordDetail',
-          props: { collection: route.collection, id: route.id },
-        },
-      ]);
+      // Labelled by the record's name, not its path (chunk 26 B6); RecordDetail draws the heading.
+      return draw(
+        `c/${route.collection}/${route.id}`,
+        null,
+        [
+          {
+            id: 'record-detail',
+            w: 'RecordDetail',
+            props: { collection: route.collection, id: route.id },
+          },
+        ],
+        displayName(ctx.records(route.collection)[route.id]) ?? route.id,
+      );
     case 'trip': {
       // The layout's `trip` page, titled by the trip's name (`.ai/c14-spec.md` GAP-B1, GAP-B5).
       const page = pageOf(layout.layout, TRIP_PAGE);

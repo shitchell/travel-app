@@ -5,6 +5,7 @@
  * its data.
  */
 import type { ComponentChildren } from 'preact';
+import type { NameIndex } from '../names.js';
 import type { TripPage } from '../trip-data.js';
 import type { Route } from './route.js';
 
@@ -33,6 +34,8 @@ export interface HostContext {
   collections: string[];
   /** A collection's records, the loaded view's over the built-in level's: id → record. */
   records(collection: string): Obj;
+  /** The names of the records `records` holds, built once per folded bundle (chunk 26 B1). */
+  names: NameIndex;
   /** The user level's settings as stored now (`$schema`, `v` dropped). */
   userSettings: Obj;
   /** Saves the raw-JSON edit: `[]` once its ops are enqueued, else every problem (none queued). */
