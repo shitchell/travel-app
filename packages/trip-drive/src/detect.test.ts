@@ -154,6 +154,29 @@ describe('detectRepeatedText', () => {
     );
     expect(detectRepeatedText('#/t/2026-11-harbor-visit', apart)).toEqual([]);
   });
+
+  it("does not flag a checkbox beside the text that labels it (a task's tick and its text)", () => {
+    const task = page(
+      '      - region "Lake visit":',
+      '        - list "Tasks":',
+      '          - listitem:',
+      '            - checkbox "Charge every device"',
+      '            - text: Charge every device',
+    );
+    expect(detectRepeatedText('#/t/2029-04-lake-visit', task)).toEqual([]);
+  });
+
+  it('still flags two text blocks repeating beside a checkbox of the same name', () => {
+    const twice = page(
+      '      - region "Lake visit":',
+      '        - list "Tasks":',
+      '          - listitem:',
+      '            - checkbox "Charge every device"',
+      '            - text: Charge every device',
+      '            - text: Charge every device',
+    );
+    expect(rules(detectRepeatedText('#/t/2029-04-lake-visit', twice))).toEqual(['repeated-text']);
+  });
 });
 
 describe('detectUnreachablePages', () => {
@@ -236,6 +259,28 @@ describe('detectRawIds', () => {
       '          - /url: "#/r/kits/kit.bag.main"',
     );
     expect(detectRawIds('#/c/kits', snap, records)).toEqual([]);
+  });
+
+  it('does not flag a one-word id inside longer text (kit "sleep" in "Plain sleep mask")', () => {
+    const snap = page(
+      '      - region "Trip":',
+      '        - list "Sleep kit":',
+      '          - listitem: Sleep mask Plain sleep mask',
+    );
+    expect(detectRawIds('#/t/2026-09-coast-walk', snap, { sleep: { name: 'Sleep kit' } })).toEqual(
+      [],
+    );
+  });
+
+  it('flags a one-word id that is the whole text of a block or link', () => {
+    const snap = page(
+      '      - region "Kits":',
+      '        - link "sleep":',
+      '          - /url: "#/c/kits/sleep"',
+    );
+    expect(rules(detectRawIds('#/c/kits', snap, { sleep: { name: 'Sleep kit' } }))).toEqual([
+      'raw-id',
+    ]);
   });
 });
 

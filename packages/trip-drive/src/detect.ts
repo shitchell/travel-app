@@ -196,7 +196,8 @@ function shownText(n: SnapNode): string {
 
 /**
  * `repeated-text`: the same non-trivial text shown by adjacent blocks (siblings) of the page's
- * main.
+ * main. An input named by the text beside it (a task's checkbox and its label) is that text's
+ * label, not a second showing of it, so input controls don't count toward a run.
  */
 export function detectRepeatedText(route: string, snapshot: string): Finding[] {
   const main = innermostMain(snapshot);
@@ -209,11 +210,12 @@ export function detectRepeatedText(route: string, snapshot: string): Finding[] {
       const text = shownText(blocks[i] as SnapNode);
       let j = i + 1;
       while (j < blocks.length && shownText(blocks[j] as SnapNode) === text) j++;
-      if (j - i > 1 && nonTrivial(text)) {
+      const shown = blocks.slice(i, j).filter((n) => !INPUT_ROLES.has(n.role)).length;
+      if (shown > 1 && nonTrivial(text)) {
         out.push({
           rule: 'repeated-text',
           route,
-          detail: `"${text}" appears in ${String(j - i)} adjacent blocks`,
+          detail: `"${text}" appears in ${String(shown)} adjacent blocks`,
         });
       }
       i = j;
@@ -252,6 +254,9 @@ function hasDisplayName(record: Record<string, unknown>): boolean {
   return ['name', 'title'].some((k) => typeof record[k] === 'string' && record[k] !== '');
 }
 
+/** An id that is one plain word: no dot, dash, digit or `~` sets it apart from prose. */
+const BARE_WORD = /^\p{Ll}+$/u;
+
 /** `raw-id`: visible text in the page's main that is the id of a record with a name or title. */
 export function detectRawIds(
   route: string,
@@ -265,9 +270,14 @@ export function detectRawIds(
     for (const n of nodes) {
       if (isProp(n)) continue;
       for (const text of [n.name, n.text]) {
+        const whole = text.trim();
         for (const token of text.split(/[\s,;:()]+/)) {
           const record = Object.hasOwn(records, token) ? records[token] : undefined;
-          if (record !== undefined && hasDisplayName(record)) found.add(token);
+          if (record === undefined || !hasDisplayName(record)) continue;
+          // A one-word id (kit `sleep`) inside longer text is the word, not the id ("Plain sleep
+          // mask"); it is an id shown raw only when it is the block's whole text.
+          if (BARE_WORD.test(token) && token !== whole) continue;
+          found.add(token);
         }
       }
       visit(n.children);
