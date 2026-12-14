@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# merge-trailers <commit-msg file> (lefthook commit-msg; git merge runs it too): a chunk merge,
+# subject `Merge branch 'chunk/<b>' ...`, must carry `Chunk: chunk/<b>` in its message's last
+# paragraph, the trailer block git, red-main-case, approval-check and CI's guidance job read.
+# A `Co-Authored-By` (or any trailer) in a paragraph of its own after `Chunk:` hides it (#33):
+# every trailer goes in one closing paragraph. Read as red-main-case reads it, after the cleanup
+# git applies to a message given with -F and no editor (cleanup=space): trailing whitespace and
+# \r go, so a whitespace-only line splits paragraphs; '#' lines stay, as git keeps them then.
+set -euo pipefail
+export LC_ALL=C
+
+msg=${1:?usage: merge-trailers <commit message file>}
+body=$(sed 's/[[:space:]]*$//' "$msg")
+subject=$(grep -m1 -v '^$' <<<"$body" || true)
+[[ $subject =~ ^Merge\ (remote-tracking\ )?branch\ \'(origin/)?(chunk/[^\']+)\' ]] || exit 0
+want=${BASH_REMATCH[3]}
+
+last=$(awk 'BEGIN { RS = "" } { p = $0 } END { print p }' <<<"$body")
+branch=$(sed -n 's/^Chunk:\(.*\)$/\1/p' <<<"$last" | tail -n 1)
+branch=${branch#"${branch%%[![:space:]]*}"}
+branch=${branch%"${branch##*[![:space:]]}"}
+branch=${branch#refs/heads/}
+[[ $branch == "$want" ]] && exit 0
+
+if grep -q '^Chunk:' <<<"$body"; then
+    echo "merge-trailers: 'Chunk:' isn't in the last paragraph; put every trailer (Chunk:, Closes," \
+        "Refs:, Co-Authored-By) in one closing paragraph" >&2
+else
+    echo "merge-trailers: a merge of $want needs a 'Chunk: $want' trailer in its last paragraph" >&2
+fi
+[[ -z $branch ]] || echo "merge-trailers: the last paragraph's Chunk: names $branch, not $want" >&2
+exit 1

@@ -70,9 +70,10 @@ rebased tree, then makes a local `--no-ff` merge with `Chunk:`, `Closes #<n>` an
 and pushes `main`: one merge per push, each push waiting for its `ci.yml` run through
 `scripts/wait-ci` before the next (BUILD §3 rules table; §3.1 "Red `main`"; §6 "L0's merge
 procedure"). A `--no-ff` merge keeps git's `Merge branch '<b>' into <target>` subject
-(`CLAUDE.md`).
+(`CLAUDE.md`), and every trailer (`Chunk:`, `Closes`, `Refs:`, `Co-Authored-By`) goes in one closing
+paragraph: git and the gates read only the last paragraph as trailers (#33).
 _Caught by:_ `guard-git` (`merge`, `rebase`, `push origin main` main-session only); lefthook
-`pre-push` on `main` (`approval-check`, one merge per push, `ci-checks`; BUILD §7.1, §6.1 A35).
+`commit-msg` (`merge-trailers`); lefthook `pre-push` on `main` (`approval-check`, one merge per push, `ci-checks`; BUILD §7.1, §6.1 A35).
 
 **I need to write `.ai/STATE.md`.**
 Only L0 writes it (the driver writes only `stop:`, between its L0 runs). A subagent puts what L0

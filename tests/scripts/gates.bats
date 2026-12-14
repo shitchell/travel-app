@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# ci-checks (the check set, its gate flags and tree-id cache), pre-push and refs-trailer,
+# ci-checks (the check set, its gate flags and tree-id cache), pre-push, refs-trailer and merge-trailers,
 # run in a scratch repo with the real scripts and stubbed check commands.
 
 setup() {
@@ -7,7 +7,7 @@ setup() {
     REPO="$BATS_TEST_TMPDIR/repo"
     STUBS="$BATS_TEST_TMPDIR/stubs"
     mkdir -p "$REPO/scripts/gates" "$REPO/.ai" "$STUBS"
-    cp "$ROOT"/scripts/gates/{ci-checks,pre-push,refs-trailer} "$REPO/scripts/gates/"
+    cp "$ROOT"/scripts/gates/{ci-checks,pre-push,refs-trailer,merge-trailers} "$REPO/scripts/gates/"
     # A fixture with every gate off, not the repo's live flags: those turn on as stages land
     # (cairn-coverage from stage 1), and these cases test ci-checks, not today's flag values.
     jq '.gates |= with_entries(.value = {active: false, until: "a later stage (fixture)"})' \
@@ -339,5 +339,49 @@ refs/heads/topic $sha refs/heads/topic 0000000000000000000000000000000000000000"
     echo b >docs/b.md && git add docs/b.md
     printf 'fix: docs\n' >msg
     run scripts/gates/refs-trailer msg
+    [ "$status" -eq 0 ]
+}
+
+@test "merge-trailers: a chunk merge needs Chunk: in the last paragraph, naming its branch" {
+    # The C17 form (#33): Co-Authored-By in a paragraph of its own hides Chunk:.
+    printf "Merge branch 'chunk/7-x' into main\n\nbody\n\nChunk: chunk/7-x\nCloses #7\n\nCo-Authored-By: A <a@example.org>\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    [[ $output == *"isn't in the last paragraph"* ]]
+    printf "Merge branch 'chunk/7-x' into main\n\nbody\n\nChunk: chunk/7-x\nCloses #7\nCo-Authored-By: A <a@example.org>\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 0 ]
+    printf "Merge branch 'chunk/7-x' into main\n\nbody\n\nChunk: chunk/8-y\nCloses #7\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    printf "Merge branch 'chunk/7-x' into main\n\nbody\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    # Git's cleanup for -F (no editor): a whitespace-only or \r line splits paragraphs, and
+    # '#' lines are kept, so a trailing '#' paragraph hides Chunk: too.
+    printf "Merge branch 'chunk/7-x' into main\n\nbody\n\nChunk: chunk/7-x\n \nCo-Authored-By: A <a@example.org>\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    printf "Merge branch 'chunk/7-x' into main\r\n\r\nChunk: chunk/7-x\r\n\r\nCo-Authored-By: A <a@example.org>\r\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    printf "Merge branch 'chunk/7-x' into main\r\n\r\nChunk: chunk/7-x  \r\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 0 ]
+    printf "Merge branch 'chunk/7-x' into main\n\nChunk: chunk/7-x\n\n# more\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    printf "Merge remote-tracking branch 'origin/chunk/7-x' into main\n\nbody\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    printf "Merge remote-tracking branch 'origin/chunk/7-x'\n\nChunk: chunk/7-x\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 0 ]
+    # Other subjects pass.
+    printf "Merge branch 'stage/0-ground' into main\n\nbody\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 0 ]
+    printf 'feat: a\n' >msg
+    run scripts/gates/merge-trailers msg
     [ "$status" -eq 0 ]
 }
