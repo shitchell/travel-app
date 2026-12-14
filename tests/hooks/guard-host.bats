@@ -93,3 +93,28 @@ HOST_FORMS=(
 @test "without TRIP_DRIVER local rsync passes" {
     allow_host 'rsync -a a/ b/'
 }
+
+# --- fix round: compound-command bodies and computed operands (review F1, F2) ----------------
+
+@test "TRIP_DRIVER=1: ssh inside an if-then body is denied" { deny_host 'if true; then ssh h; fi'; }
+@test "TRIP_DRIVER=1: scp inside an if-then body is denied" { deny_host 'if true; then scp f host:/x; fi'; }
+@test "TRIP_DRIVER=1: ssh inside a for-do body is denied" { deny_host 'for x in a; do ssh h; done'; }
+@test "TRIP_DRIVER=1: ssh inside a while-do body is denied" { deny_host 'while false; do ssh h; done'; }
+@test "TRIP_DRIVER=1: rsync with a computed remote operand inside a for-do body is denied" {
+    deny_host 'for h in a b; do rsync -a d $h:/x; done'
+}
+@test "TRIP_DRIVER=1: scp with a quoted variable operand set on the line is denied" {
+    deny_host 'D=host:/x; scp f "$D"'
+}
+@test "TRIP_DRIVER=1: scp with a quoted variable operand is denied (fail closed)" { deny_host 'scp f "$D"'; }
+@test "TRIP_DRIVER=1: ssh run through xargs is denied (fail closed)" { deny_host 'echo h | xargs ssh'; }
+
+@test "TRIP_DRIVER=1: ssh -V (no destination) passes" {
+    export TRIP_DRIVER=1
+    allow_host 'ssh -V'
+}
+
+@test "TRIP_DRIVER=1: local rsync inside an if-then body passes" {
+    export TRIP_DRIVER=1
+    allow_host 'if true; then rsync -a a/ b/; fi'
+}

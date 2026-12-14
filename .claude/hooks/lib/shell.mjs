@@ -7,6 +7,23 @@ import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 
 const OPERATORS = ['&&', '||', ';;', '|&', ';', '|', '&'];
+// Words dropped when they lead a command: grouping, negation and the shell's reserved words that
+// precede a command (`fi`, `done`, `esac` end one and run nothing, so they stay harmless words).
+const RESERVED_LEADS = new Set([
+  '{',
+  '}',
+  '(',
+  ')',
+  '!',
+  'if',
+  'then',
+  'else',
+  'elif',
+  'while',
+  'until',
+  'do',
+  'time',
+]);
 const REDIRECT = /^(\d*)(>>|>\||>&|>|<<<|<<-|<<|<>|<&|<)/;
 
 /**
@@ -56,7 +73,9 @@ export function parse(src) {
       cur.assigns.push(w);
       return;
     }
-    if (!w.quoted && cur.words.length === 0 && ['{', '}', '(', ')', '!'].includes(w.text)) return;
+    // Grouping and reserved words that open a command's body: the word after them is the
+    // command (`if true; then ssh h; fi` runs ssh, not "then").
+    if (!w.quoted && cur.words.length === 0 && RESERVED_LEADS.has(w.text)) return;
     cur.words.push(w);
   };
   const endCommand = (sep) => {

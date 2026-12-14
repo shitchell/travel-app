@@ -126,7 +126,7 @@ if [[ $mode == lower ]]; then
         exit 1
     fi
     blocks=$(jq -n --argjson s "$mode_score" --argjson f "$floor" --argjson t "$tolerance" \
-        '$s < $f - $t')
+        '($s * 100 | round) < (($f - $t) * 100 | round)')
     if [[ $blocks != true ]]; then
         echo "mutation-floor: score $mode_score is at or above floor - tolerance ($floor - $tolerance);" \
             "it doesn't block, so the floor stays (BUILD-v55 5.6 (d) lowers only a blocking score)" >&2
@@ -174,10 +174,12 @@ if [[ $floor == null ]]; then
 fi
 
 # Outside any `if`, so a jq error fails the gate (set -e) instead of reading as "not below".
-# Blocking compares against floor - tolerance; the non-blocking note still reports a score
+# Blocking compares against floor - tolerance in hundredths (scores have 2 decimals; a raw float
+# 64.01 - 1.0 is 63.010000000000005, which would make 63.01 block); the non-blocking note still reports a score
 # under the floor itself, so a drop inside the tolerance is seen.
 below=$(jq -n --argjson s "$score" --argjson f "$floor" '$s < $f')
-blocks=$(jq -n --argjson s "$score" --argjson f "$floor" --argjson t "$tolerance" '$s < $f - $t')
+blocks=$(jq -n --argjson s "$score" --argjson f "$floor" --argjson t "$tolerance" \
+    '($s * 100 | round) < (($f - $t) * 100 | round)')
 echo "mutation-floor: score $score floor $floor"
 if [[ $blocking == true && $blocks == true ]]; then
     echo "mutation-floor: score $score is below the floor $floor less its tolerance $tolerance (blocking)" >&2

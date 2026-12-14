@@ -3,8 +3,9 @@
 // `rsync` with a remote operand (`host:...`, `user@host:...`, `host::module` or a `scp://` /
 // `rsync://` URL), alone, inside a compound command, `sh -c`, `eval` or $(...). Local rsync and
 // everything in a session without TRIP_DRIVER pass. It decides on parsed command words, so quoted
-// text (`echo "ssh host"`) isn't a command and passes; a shape the parser can't follow that
-// mentions one of the three programs is denied (fail closed). Denials start with [guard:host].
+// text (`echo "ssh host"`) isn't a command and passes. An operand it can't read (a variable, a
+// substitution) or a call through xargs is denied (fail closed), and so is a shape the parser
+// can't follow that mentions one of the three programs. Denials start with [guard:host].
 
 import { Deny, bashCommand, cwdOf, guard } from './hook.mjs';
 import { basename, walk } from './shell.mjs';
@@ -22,7 +23,8 @@ const REMOTE = /^(?:(?:scp|rsync|ssh):\/\/|[^/:]+::?)/;
 function remoteOperand(words) {
   for (const w of words.slice(1)) {
     if (w.text.startsWith('-')) continue;
-    if (REMOTE.test(w.text) || (w.dynamic && w.text.includes(':'))) return w.text;
+    // A computed operand can't be read, so it's taken as remote (fail closed).
+    if (REMOTE.test(w.text) || w.dynamic) return w.text;
   }
   return null;
 }
@@ -45,6 +47,11 @@ guard('host', (input) => {
   for (const c of w.commands) {
     const program = basename(c.words[0]?.text ?? '');
     if (!PROGRAMS.has(program)) continue;
+    if (c.viaXargs) {
+      throw new Deny(
+        `${program} run through xargs (operands the guard can't read) is denied here: ${ALLOWED}, not this unit.`,
+      );
+    }
     if (program === 'ssh') {
       if (c.words.slice(1).some((x) => !x.text.startsWith('-'))) {
         throw new Deny(`ssh to another host is denied here: ${ALLOWED}, not this unit.`);

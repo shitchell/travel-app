@@ -460,3 +460,24 @@ unchanged_from() { cmp -s "$1" "$FIX/floor.json"; }
     [ "$status" -eq 0 ]
     assert_score_line "mutation-floor: score 65 floor 65"
 }
+
+# --- fix round: compare in hundredths, not raw floats (review F3) ----------------------------
+# 64.01 - 1.0 is 63.010000000000005 in floating point; a score of exactly floor - tolerance must
+# not block, and so must not be lowered to either.
+
+@test "tolerance: floor 64.01, tolerance 1.0, blocking, score 63.01 (exactly floor - tolerance) exits 0" {
+    tol_file 64.01 true 1.0
+    run --separate-stderr env TRIP_MUTATION_SCORE=63.01 TRIP_MUTATION_FLOOR_FILE="$FIX/floor.json" \
+        scripts/gates/mutation-floor
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+}
+
+@test "lower: floor 64.01, tolerance 1.0, --lower 63.01 (exactly floor - tolerance) is refused" {
+    tol_file 64.01 true 1.0
+    cp "$FIX/floor.json" "$FIX/before.json"
+    run --separate-stderr floor_mode --lower 63.01 --reason x
+    echo "$output"; echo "$stderr"
+    [ "$status" -ne 0 ]
+    unchanged_from "$FIX/before.json"
+}
