@@ -54,7 +54,9 @@ the pre-flight's `R7-NN` (`.ai/residue/stage7-preflight.md`); cite the file with
   pair and an operator credential generated for that run and passed through the same environment
   variables and CLI config file the deployment uses (the config pointed at a temporary directory),
   and every subscription's endpoint set to a recording fake, so no real push service is reached. No
-  separate code path: the same binary and auth checks run. The recording fake is for face C and
+  separate code path: the same binary and auth checks run. One exception, L0's call D2-32 (hand-off run 2 Q17): an
+  injected clock seam, present only in test mode, so C28's test can advance the sender's delivery
+  loop with the page's clock; the deployed sender runs on the real clock. The recording fake is for face C and
   the CLI e2e only: a device part (C22, C28) runs the same local sender with real FCM subscription
   endpoints, which reach the emulator with a locally generated VAPID key (spike 3 §10–11;
   `.ai/plan-v0.2.md` C22 Device part).
@@ -109,3 +111,76 @@ the pre-flight's `R7-NN` (`.ai/residue/stage7-preflight.md`); cite the file with
 - **How it is detected**: P1's report (explorer issues, and the agent's own stop reason); P7.
 - **Therefore**: P1 step 6 writes the brief and keeps it with the report; if it works, a later
   pass may turn it into an agent file.
+
+### R7P-07 · `trip pull`'s commit and push against travel-data's git hooks — medium · hand-off run 2 Q9
+
+- **Anchor**: `.ai/plan-v0.2.md` C20 (`trip pull` "commits, pushes, and retries a rejected push"),
+  P6; DESIGN-v25 §12.3, §11.4; travel-data `lefthook.yml` (a conventional `commit-msg` check; a
+  `pre-push` that, on pushes to `main`, runs approval-check, then ci-checks unless the pushed tree
+  already passed); S7P-05 (`trip pull`'s own push, routed to stage 3).
+- **The guess**: `trip pull`'s commit message is conventional, so it passes `commit-msg` (C20
+  asserts it). The hooks run only where `lefthook install` ran: on the sender's host (if U1 puts
+  `trip pull` on a timer there) none run; in L0's travel-data checkout (P6) they run, and a relayed-ops
+  commit touches only `relayed-*`, which approval-check doesn't hold for approval. "Retries a
+  rejected push" covers only the remote refusing a non-fast-forward; a local hook's refusal is
+  reported and not retried, and `trip pull` exits non-zero with the hook's output.
+- **Cost if wrong**: P6's `trip pull` stops on a hook refusal and the visit op stays in the
+  persistent session until L0 handles it by hand; a retry loop on a hook refusal never ends.
+- **How it is detected**: C20's `trip pull` cases (stubbed remote); P6's run in L0's checkout.
+- **Therefore**: C20 takes the guess and states it in its report; stage 3 settles the push with
+  S7P-05.
+
+### R7P-08 · Where the legs' join code is kept — medium · hand-off run 2 Q12
+
+- **Anchor**: DESIGN-v25 §12.4 ("Re-pairing rotates the room and key. Secrets live only on devices
+  (`CR1`)"), §11.4 secrets table (relay credentials and push sender token, "re-pair rotates");
+  `.ai/plan-v0.2.md` D2-30, D2-31 (one `trip pair` at P1 step 8; P2 pairs the phone with the same
+  code; P6 drains with `trip pull`). No source says where the operator keeps a printed join code,
+  or where the CLI keeps the room and key `trip pull` uses.
+- **The guess**: `trip pair` keeps its pairing (room, key, relay account, push token) in the
+  operator's CLI config, where `trip pull` and `trip push` read it, and writes the printed join
+  code to a file beside the test token (`~/.config/trip/`, mode 600, outside both repos; name C22's).
+  C22's install-and-pair command and P2's phone pairing read that file; nothing commits it (the data
+  build refuses a join code, DESIGN-v25 §9 check 8).
+- **Cost if wrong**: P2 can't pair the phone without a new `trip pair`, which rotates the room and
+  breaks the emulator's pairing; or P6's drain reads a different room than the phone publishes to,
+  and the visit op never arrives through the relay.
+- **How it is detected**: U1 (the command reads the stored code); P1 step 8's push leg; P2's
+  stored items for the phone; P6's `trip pull`.
+- **Therefore**: C22 takes the guess, names the file in its report, and U1 records it in DEPLOY
+  (R7P-01); stage 3 confirms the CLI's pairing state.
+
+### R7P-09 · The test Task's time inside the rolling test-trip window — low · hand-off run 2 Q20 · **closed** (plan D2-39: a one-off added in the P2 session)
+
+- **Anchor**: `.ai/plan-v0.2.md` P2 preparation, D2-10, D2-34 (dates: the prep day to 14 days
+  later); BUILD-v55 §5.4 (a) (E4: a sealed-queue reminder delivered overnight); R7-12 (the trip's
+  name and dates). The prep unit runs before the owner picks the E4 night, so no single due time
+  is known.
+- **The guess**: the test Task repeats daily (C18's `CH1` subset) at a fixed early-morning hour
+  over the window, with no location half, so whichever night is E4 has one queued occurrence; the
+  test trip's name marks it as test data. P2's record names the occurrence expected that night.
+- **Cost if wrong**: the owner's phone gets one test notification every night until P6 removes
+  the trip; a one-off time set for a guessed night misses the actual E4 night and E4 records
+  nothing.
+- **How it is detected**: P2's stored items (one occurrence for the night); P3's read.
+- **Therefore**: the P2 prep unit takes the guess and names the hour in its report; if nightly
+  notifications bother the owner, P2's session skips the remaining occurrences by override.
+
+### R7P-10 · Deploying `pages.yml` at the release tag — medium · hand-off run 2 Q23 · **closed** (plan D2-40: dispatch on `main` while its head is the tagged sha)
+
+- **Anchor**: `.ai/plan-v0.2.md` P7, C17 item 5, D2-35; `.github/workflows/pages.yml`
+  (`workflow_dispatch`, `deploy` job in the `github-pages` environment); `packages/app/src/deploy/
+version.ts` (`describe` from `git describe --tags --always`). Read 2026-12-14 with `gh api`: the
+  `github-pages` environment has a custom deployment policy allowing only the branch `main`, so a
+  dispatch at `--ref v0.2.0` builds but its deploy job is refused.
+- **The guess**: in P7 (owner present), before the dispatch, the environment gains a tag rule for
+  `v*` (`gh api -X POST repos/<owner>/<repo>/environments/github-pages/deployment-branch-policies
+-f name='v*' -f type=tag`, run by the owner or by Claude in that interactive session, as
+  v0.1's sitting enabled Pages and set the variables, BUILD-v55 §3.1), recorded in the tag's record; once added, it
+  serves every later release.
+- **Cost if wrong**: the deployed `describe` stays at the pre-tag sha's form and P7's acceptance
+  fails, or a later `main` push without `.ai/`-only paths redeploys over the tag's build.
+- **How it is detected**: P7's `version.json` read; the `deploy` job's refusal in the run log.
+- **Therefore**: P7 checks the policy first and adds the rule with the owner present; if adding it
+  is unwanted, P7 accepts `version` (the highest tag merged) as the name and records that
+  `describe` reads `v0.2.0-N-g…`, and stage 3's next pass settles which field names the release.
