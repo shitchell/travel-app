@@ -5,6 +5,9 @@ name: Pages
 on:
   push:
     branches: [main]
+    # A merge touching only .ai/ (a mutation-floor ratchet or --lower commit) doesn't redeploy, so
+    # the deployed `describe` keeps naming the sha the tag's dispatch deployed (plan v0.2 C17).
+    paths-ignore: ['.ai/**']
   workflow_dispatch:
 
 permissions:
