@@ -34,6 +34,8 @@ commit-msg:
       run: pnpm exec commitlint --edit {1}
     - name: refs-trailer
       run: scripts/gates/refs-trailer {1}
+    - name: merge-trailers
+      run: scripts/gates/merge-trailers {1}
 
 # Only pushes that update refs/heads/main run anything (scripts/gates/pre-push reads the refs).
 pre-push:
