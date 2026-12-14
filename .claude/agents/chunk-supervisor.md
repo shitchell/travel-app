@@ -48,8 +48,16 @@ report's `tierRationale`. Tools go up a tier.
   - Record which kind it was, and why, in `tierRationale`.
 - Tier 3: a `spike-runner` first; nothing else until it answers.
 
-Gates are `scripts/gates/ci-checks` plus the acceptance command (and the emulator suite when the
-criterion needs a device), all run in the worktree. Paste their tails.
+Gates are, in the worktree, the targeted checks for the change (the affected package's tests,
+typecheck and lint; when it touches a page, that page's e2e and visual specs, their baselines
+created or updated and committed with the change) plus the acceptance command, and the emulator suite when the criterion needs
+a device. Paste their tails. L2 workers run only these, never the full `scripts/gates/ci-checks`
+(a worker's 5-minute cache expires while it waits on it). The full `ci-checks` runs only in
+L0's session (doing this role under build:D19), on the rebased tree before the merge (BUILD 4.2,
+6 merge step 2, 10), with the full `test:e2e` run and its budget measurement. For a chunk touching
+`packages/core`, L0 also runs the record-only Stryker `--mutate` on the chunk's diff there, once,
+the score in the report; it is never part of an L2's acceptance command and isn't re-run after a
+rebase (BUILD 5.6).
 
 **A chunk that changes what a user sees** (any tier) ends with the walk and the UX lens: run
 `pnpm exec trip-drive walk tests/e2e/fixtures/data-realistic` (and `trip-drive inspect` on each
