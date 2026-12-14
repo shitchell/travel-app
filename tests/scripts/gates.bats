@@ -357,10 +357,27 @@ refs/heads/topic $sha refs/heads/topic 0000000000000000000000000000000000000000"
     printf "Merge branch 'chunk/7-x' into main\n\nbody\n" >msg
     run scripts/gates/merge-trailers msg
     [ "$status" -eq 1 ]
-    # Comment lines are dropped before reading, as git does; other subjects pass.
-    printf "Merge branch 'chunk/7-x' into main\n\nChunk: chunk/7-x\n# a comment\n\n# more\n" >msg
+    # Git's cleanup for -F (no editor): a whitespace-only or \r line splits paragraphs, and
+    # '#' lines are kept, so a trailing '#' paragraph hides Chunk: too.
+    printf "Merge branch 'chunk/7-x' into main\n\nbody\n\nChunk: chunk/7-x\n \nCo-Authored-By: A <a@example.org>\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    printf "Merge branch 'chunk/7-x' into main\r\n\r\nChunk: chunk/7-x\r\n\r\nCo-Authored-By: A <a@example.org>\r\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    printf "Merge branch 'chunk/7-x' into main\r\n\r\nChunk: chunk/7-x  \r\n" >msg
     run scripts/gates/merge-trailers msg
     [ "$status" -eq 0 ]
+    printf "Merge branch 'chunk/7-x' into main\n\nChunk: chunk/7-x\n\n# more\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    printf "Merge remote-tracking branch 'origin/chunk/7-x' into main\n\nbody\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 1 ]
+    printf "Merge remote-tracking branch 'origin/chunk/7-x'\n\nChunk: chunk/7-x\n" >msg
+    run scripts/gates/merge-trailers msg
+    [ "$status" -eq 0 ]
+    # Other subjects pass.
     printf "Merge branch 'stage/0-ground' into main\n\nbody\n" >msg
     run scripts/gates/merge-trailers msg
     [ "$status" -eq 0 ]
