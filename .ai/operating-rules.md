@@ -267,14 +267,16 @@ main-session only and limited to those files) (BUILD §7.2).
 
 **My work needs the push sender's host, the relay broker, or the deployment's settings.**
 Not from a headless unit or a chunk. The push sender's deployment (its server unit, web server,
-DNS, VAPID keys, the broker side), moving its pinned sha, the CSP-reaching repository variables
+DNS, VAPID keys, the broker side, the follow timer that moves its pinned sha; `.ai/plan-v0.2.md`
+D2-09), the CSP-reaching repository variables
 (`RELAY_URL`, `RELAY_TOPIC_ROOT`, `PUSH_SENDER_URL`, `VAPID_PUBLIC_KEY`, owner steps) and the test
 places in the deployment's data belong to v0.2's interactive units (BUILD-v55 §9, §3.1 step 2;
 §7.2). Test against the real sender in test mode or the local mosquitto with toxiproxy
 (`.ai/testing-strategy.md` §5); report anything that needs the host to L0. Host names and paths
 stay out of `travel-app` (DEPLOY-v14 lives in `travel-data`).
-_Caught by:_ `guard-git` for the variables (BUILD §7.2). Reaching the host itself: none named
-(flag S7S-01).
+_Caught by:_ `guard-git` for the variables (BUILD §7.2). Reaching the host itself: from v0.2's
+C17, a guard denying `ssh`/`scp`/`rsync` to remote hosts with `TRIP_DRIVER=1` (`.ai/plan-v0.2.md`
+C17 item 4; flag S7S-01); until it merges, nothing but this rule.
 
 **I am running headless and hit a guard denial.**
 Since build:D21 the driver runs L0 with `--permission-mode bypassPermissions`: there are no

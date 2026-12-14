@@ -37,4 +37,17 @@ with numbers · cost · generality · status · where the rule lives"):
 
 ## Lessons
 
-None recorded yet. DESIGN, BUILD, the spikes and the residue files record no entry as a lesson.
+### L-1 · A subagent that waits more than 5 minutes pays to re-write its whole context
+
+- **Project / date**: travel-app · 2026-12-14
+- **What happened** (with numbers): the v0.1 build spent 2,445M tokens, 73% of it in subagents. 59 of
+  the 63 subagent cache re-writes left after C12 were implementers waiting more than 5 minutes on
+  the full `ci-checks` run (subagents get a 5-minute prompt cache; the main session gets 1 hour).
+  Moving chunk supervision into L0 (build:D19) already cut C12-C16 by 43% per chunk against C0-C11.
+- **Cost**: about 8% of weighted build spend (BUILD-v55 §4.2, §10; `.ai/reports/v0.1-token-accounting.md`
+  in the main checkout).
+- **Generality**: any-project
+- **Status**: fixed (s7 pre-flight decision 24, travel-app dde58ed)
+- **Where the rule lives**: L2 workers run targeted checks; the full `ci-checks`, the full e2e budget
+  and the record-only mutation run happen once in L0's session before merge
+  (`.claude/agents/implementer.md`, `.claude/agents/chunk-supervisor.md`, `.ai/routing.md`).

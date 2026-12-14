@@ -1,8 +1,11 @@
 # v0.2 Implementation Plan
 
 > **For agent workers:** each chunk below is one GitHub issue, one local branch `chunk/<n>-<slug>`,
-> one worktree (BUILD-v55 §4.1), run by an L1 through the tier pipeline of BUILD-v55 §4.2. This plan
-> carries chunk-level fields only; the test-first steps inside a chunk are its L1's. Units marked
+> one worktree (BUILD-v55 §4.1), run through the tier pipeline of `.ai/routing.md` (BUILD-v55 §4.2,
+> build:D19). **L0 supervises each chunk in its own session**, following
+> `.claude/agents/chunk-supervisor.md` and dispatching the L2 workers directly; no chunk-supervisor
+> subagent is started (build:D19). Where an item below says "the L1", read L0 in that role. This
+> plan carries chunk-level fields only; the test-first steps inside a chunk are its supervisor's. Units marked
 > `interactive` need the owner present and run only with the driver stopped (BUILD-v55 §3.1 step 2);
 > every other unit is `driver`.
 
@@ -27,7 +30,8 @@ The v0.2 plan at the hand-off bar (BUILD-v55 §2 rule "Before stages 7 and 8, st
 ai-infra phase 4 step 8): every item has a deliverable, an observable acceptance criterion and its
 dependencies named; no item needs an artifact a later item produces; nothing an item needs is owned
 by no item ("Dependency check" below). Gaps found while transcribing are in
-`.ai/prepare/s7-flags-plan.md` (S7P-NN), cited per item.
+`.ai/prepare/s7-flags-plan.md` (S7P-NN) and `.ai/prepare/s7-flags-slots.md` (S7S-NN), each with its
+status; those routed to implementers are in `.ai/residue/stage7-prepare.md` (R7P-NN), cited per item.
 
 ### Source
 
@@ -53,13 +57,26 @@ agent, ≤ 3"); the edges below are the only ordering constraints.
 
 ### Every item's gates (BUILD-v55 §4.2, §6 merge step 2; decision 24)
 
+- **The pipeline** is the tier's row in `.ai/routing.md`. At tier 2 each item says whether it is
+  **routine** (one lens, one fix round) or **high-risk** (two lenses, fix loop cap 2): high-risk when
+  it changes how data is merged, folded or ordered, touches credentials or tokens, the CSP or the
+  outside-sends list, or deploy (build:D19; `chunk-supervisor.md` "Pipeline"). A single lens that
+  returns a `blocker` makes any tier-2 chunk high-risk. The supervisor still asks the routing
+  question and records `tierRationale`; a different answer is a re-route, noted in
+  `deviationsFromPlan`.
 - **The L2 worker** runs only the targeted checks for its change: the affected package's tests,
   typecheck and lint; and, for a change that touches a page, that page's e2e and visual specs,
   creating or updating their baselines and committing them with the change (s7-r2 decision 7). L2
-  workers never run the full `scripts/gates/ci-checks` (BUILD-v55 §4.2).
+  workers never run the full `scripts/gates/ci-checks` or Stryker (BUILD-v55 §4.2;
+  `.claude/agents/implementer.md` step 3).
+- **The chunk's acceptance command** (each item's **Command**) runs in the worktree as part of the
+  gates, by the supervisor (`.ai/routing.md` "Gates"); it never includes the full `ci-checks`.
+- **A chunk that changes what a user sees** (C20, C22–C29) ends with `trip-drive walk` (and `inspect`
+  on each route it touches) and a `reviewer-lens` with the `ux` lens, which counts as its lens when
+  its dominant risk is UX, otherwise as an extra one (`chunk-supervisor.md`).
 - **L0, in its session, before merge** (merge step 2, on the rebased committed tree): the full
   `scripts/gates/ci-checks` (with it the full `test:e2e` run and its budget's measurement), the
-  chunk's acceptance command, the emulator suite when the chunk has a device part, and, **once per
+  acceptance command again on that tree, the emulator suite when the chunk has a device part, and, **once per
   chunk touching `packages/core`**, the record-only Stryker `--mutate` run on its diff, its score
   written in the chunk's report, not repeated after a rebase or redo (BUILD-v55 §5.6 (a), s7-r2
   decision 1).
@@ -73,7 +90,8 @@ side says so in `deviationsFromPlan` and L0 moves the label (BUILD-v55 §7.2). *
 when the data needs a newer CLI**, through merge step 7's travel-data form (L0 commits `trip-app.sha`
 on the travel-data chunk branch once the travel-app half is green). **It also moves at release**, in
 the pre-tag driver unit (BUILD-v55 §8 stage 6 step 1.1), and **the push sender's pin moves with it**
-(BUILD-v55 §9, s7-r2 decision 3; route: R7-13, chosen in U1).
+(BUILD-v55 §9, s7-r2 decision 3; route: R7-13; this plan's default, the host following the pin
+itself, is L0's call D2-09, set up in U1).
 
 ### Chunk issues
 
@@ -95,7 +113,14 @@ Field key: **Deliverable** · **Acceptance** (observable; the thing asserted on)
 part** · **Tier** · **Repos** · **Unit** (driver/interactive) · **Depends on** · **Residue/flags**.
 Every chunk also passes "Every item's gates" above.
 
-### C17 · machinery: the mutation-floor gate's tolerance and ratchet; the v0.2 procedure; context ceiling and oversight cwd
+### C17 · machinery: the mutation-floor gate's tolerance and ratchet; the interactive ceiling and oversight launch; the headless host guard
+
+The token-accounting items are checked against the report itself: `.ai/reports/v0.1-token-accounting.md`
+§6 "Recommendations for v0.2 (measured)", which is gitignored and lives only in the main checkout
+(S7P-06). Its recommendation 1 (keep build:D19 and the 150k ceiling) and 5 (no work on subagent
+startup) need nothing; recommendation 2 (ci-checks out of subagents) is already in
+`chunk-supervisor.md`, `implementer.md` and `.ai/routing.md` at e976822 (dde58ed), so v0.1's item
+"align the agent files with decision 24" is dropped (D2-08).
 
 - **Deliverable:**
   1. `scripts/gates/mutation-floor` reads `.ai/mutation-floor.json`'s `tolerance` and implements
@@ -104,24 +129,43 @@ Every chunk also passes "Every item's gates" above.
      `floor = max(floor, score)` and never lowers it; a `--lower <score> --reason <text>` path for
      §5.6 (d) that is the only way the floor falls, recording the reason in the file (R7-14).
      `blocking` stays `false` here; P1 flips it (D2-01).
-  2. `.claude/agents/chunk-supervisor.md` and `.claude/agents/implementer.md` match decision 24 and
-     s7-r2 decision 7 (targeted checks only in L2; full `ci-checks`, full `test:e2e` and the
-     `--mutate` run in L0's session), changed only where they don't already say so (S7P-08).
-  3. A context ceiling for interactive sessions, matching the existing subagent `[context-ceiling]`
-     hook's behaviour (build:D19) for the interactive main session (queued from the v0.1 token
-     accounting; S7P-06).
-  4. Oversight sessions start from the project directory so the project's hooks load: a check in
-     the SessionStart hook (or the skill that starts oversight) that warns when the cwd is outside
-     travel-app's checkout (queued from the v0.1 token accounting; S7P-06).
+  2. **The interactive context ceiling** (report §6 recommendation 3). `.claude/hooks/context-ceiling.sh`
+     already fires for the main session of any session started in the checkout, interactive or not,
+     but its main-session text is the driver's ("the driver starts a fresh L0"). It gains a second
+     main-session text when `TRIP_DRIVER` is unset: at the next step boundary, write the hand-off
+     (STATE.md's Next action for an L0; a hand-off note in the reply for any other session) and tell
+     the owner to start a fresh session from it. The ceiling stays 150k (recommendation 1;
+     recommendation 3's range is ~150–200k).
+  3. **Oversight and usage reviews start in the checkout** (report §6 recommendation 4: `7cceecea` ran
+     from `~`, so the project's ceiling hook never loaded). A project hook can't fire in a session
+     started elsewhere, so the fix is the entry point: a launcher script under `scripts/` (name the
+     L1's) that starts the interactive session from the main checkout whatever the caller's cwd, and
+     the brief it passes tells the session to delegate log crunching (JSONL accounting) to a subagent
+     (recommendation 4's second half); `.ai/operating-rules.md` names the launcher. Sessions in other
+     repos (the design agent in travel-data, recommendation 3's `ada2a727`) are not travel-app's
+     machinery: L0 raises them outside this plan.
+  4. **The headless host guard** (S7S-01; L0's call D2-12): a PreToolUse Bash guard in the style of
+     `.claude/hooks/guard-git.sh` (a `.sh` wrapper over a `lib/*.mjs`, `onFailure: block`, wired in
+     `.claude/settings.json`), or a rule in `guard-git.mjs` (the L1's choice), that with
+     `TRIP_DRIVER=1` denies `ssh`, `scp` and `rsync` to a remote host (a `host:` or `user@host`
+     operand, or `ssh` with any destination), with a `[guard:<name>]` message naming the allowed
+     form: report the need to L0; the interactive unit does it. Local `rsync` (no remote operand) and
+     everything without `TRIP_DRIVER` pass. `.ai/operating-rules.md` "My work needs the push
+     sender's host" names it under _Caught by_; `.ai/gates.md` "Hooks are not gates" lists it.
 - **Acceptance:** bats cases in `tests/` asserting, against fixture JSON: score = floor − 0.5 with
   `blocking: true` exits 0; score = floor − 1.5 exits non-zero; ratchet with a lower score leaves
   `floor` unchanged; ratchet with a higher score raises it; `--lower` without a reason is refused;
-  `deferred-gates.bats` still asserts `blocking: false`. A bats case for the interactive ceiling hook
-  (input over the ceiling yields the hand-off text) and one for the cwd warning (cwd outside the repo
-  warns, inside doesn't).
+  `deferred-gates.bats` still asserts `blocking: false`. In `tests/hooks/context-ceiling.bats`: main
+  session over the ceiling with `TRIP_DRIVER=1` → the driver text (the existing case), without it →
+  the interactive text. A bats case for the launcher (a stub `claude` on `PATH` records its cwd: the
+  main checkout, from a cwd outside it). Bite tests in `tests/hooks/` for the guard: with
+  `TRIP_DRIVER=1`, `ssh host`, `scp f host:/x`, `rsync -a d user@host:/x` and the same inside a
+  compound command are denied with the allowed form in the message; local `rsync -a a/ b/` passes;
+  without `TRIP_DRIVER` all pass.
 - **Command:** `pnpm test` (bats included).
-- **Device part:** no. **Tier:** 1. **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** none.
-- **Residue/flags:** R7-14; S7P-06, S7P-08.
+- **Device part:** no. **Tier:** 1 ("Additions to existing machinery, with named stubbed cases",
+  `.ai/routing.md`). **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** none.
+- **Residue/flags:** R7-14; S7P-06, S7S-01.
 
 ### C18 · core: recurring Task occurrences, overrides, the trip bound, stale recurring ticks [DESIGN-v25 §5.2, §5.5]
 
@@ -138,11 +182,11 @@ Every chunk also passes "Every item's gates" above.
   task and generated tasks (BUILD-v55 §5.6 unit row, §9 "carried from v50"); goldens of
   `trip resolve --explain` for a daily `BYHOUR=21` Task across a two-zone trip (last evening kept);
   an override-outside-trip fixture `trip validate` rejects (non-zero exit, message in JSON); the
-  stale-tick fixture: face B diagnostics lists the tick as stale and `state.resolvedTrip()` shows no
-  ticked occurrence.
+  stale-tick fixture: face B `state.diagnostics()` lists the tick as stale and
+  `state.resolvedTrip(id)`'s `ticks` show no ticked occurrence (both exist, `packages/test-bridge`).
 - **Command:** `pnpm test && pnpm test:golden && pnpm test:cli`.
-- **Device part:** no. **Tier:** 2 (`core`). **Repos:** `repo:travel-app`. **Unit:** driver.
-  **Depends on:** C17 (the procedure).
+- **Device part:** no. **Tier:** 2, routine ("Core logic", `.ai/routing.md`). **Repos:**
+  `repo:travel-app`. **Unit:** driver. **Depends on:** C17 (the procedure).
 - **Residue/flags:** none.
 
 ### C19 · core: join code, room crypto, padding steps, bundle ordering by generation and watermark [DESIGN-v25 §10, §12.3, §12.4, §13.2]
@@ -167,7 +211,8 @@ push: {senderUrl, vapidPublicKey, token}?}` parse/serialize in `core`, with the 
   MQTT agree on the verdict (R7-02's detection); `trip pair --json` output parses back to the same
   join code.
 - **Command:** `pnpm test && pnpm test:cli`.
-- **Device part:** no. **Tier:** 2. **Repos:** `repo:both`: the bundle gains fields the app's ordering
+- **Device part:** no. **Tier:** 2, high-risk (core logic and a data-repo chunk; it orders bundles
+  by generation and watermark and holds the room key). **Repos:** `repo:both`: the bundle gains fields the app's ordering
   needs, so the data side needs the newer CLI ("an app change that needs a bundle the pinned CLI
   can't build", BUILD-v55 §8 "Two repos"); the travel-data half is L0's pin bump only.
   **Unit:** driver. **Depends on:** C17.
@@ -188,29 +233,33 @@ push: {senderUrl, vapidPublicKey, token}?}` parse/serialize in `core`, with the 
 - **Acceptance:** against a local broker in the test run: an op published while the CLI is
   disconnected is in `relayed-*` after `trip pull` (file content asserted) exactly once after a
   forced re-send; a queued op reaches a handler registered right after `connect()` (DESIGN-v25
-  §12.5's named test); face B: two contexts, only one holds the lock (`state.transport()` or the
-  L1's equivalent); a git bundle and an MQTT bundle with a higher watermark → the app's resolved
-  bundle is the MQTT one, a tie → the git one; a `trip-drive` journey pastes a join code with a
+  §12.5's named test); face B: two contexts, only one holds the lock, read through a face B
+  accessor **C20 adds** (none reports the transport today; `state.transport()` or the L1's name,
+  added to `AppHooks.state` in `packages/test-bridge`); a git bundle and an MQTT bundle with a higher watermark → the app's resolved
+  bundle is the MQTT one, a tie → the git one; a `trip-drive` journey `fill`s a join code with a
   non-allowlisted relay and `screen` shows §10's message; `trip pull` against a remote that moved
   (stubbed) rebases and pushes (the local log asserted).
 - **Command:** `pnpm test && pnpm test:cli && pnpm test:e2e -- <the chunk's specs>`.
 - **Device part:** no (the relay on a carrier was E1, stage-2 phone check, BUILD-v55 §5.4).
-  **Tier:** 2. **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C19.
-- **Residue/flags:** R7-10; S7P-05 (`trip pull`'s own push).
+  **Tier:** 2, high-risk (adds CLI commands; applies bundle ordering; `trip pull` writes ops to the
+  data repo). **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C19.
+- **Residue/flags:** R7-10; S7P-05 (`trip pull`'s own push; routed to stage 3, the plan assumes a
+  relayed-ops commit is an "other writer").
 
 ### C21 · the broker integration suite on its sandbox branch [BUILD-v55 §4.5, §5.6 integration row]
 
 - **Deliverable:** the broker suite behind `scripts/e2e/run`, under toxiproxy faults: a broker
   restart with autosave, overflow past `max_queued_messages`, a connection cut mid-publish, added
   latency; invariant: after any sequence of them, the fold of git plus the relay equals the fold of
-  the ops published, no op lost from git, none applied twice (BUILD-v55 §4.5). Its L1 runs it **the
+  the ops published, no op lost from git, none applied twice (BUILD-v55 §4.5). L0, supervising the chunk, runs it **the
   way C10 ran the race test**: a sandbox worktree in travel-data-e2e on `spike/<n>-<slug>`
   (`git worktree add -B`), an L2 `spike-runner`, copies of what it tests taken from the chunk's tree,
   `wait-ci --branch spike/<n>-<slug>` (BUILD-v55 §4.5, §7.2).
 - **Acceptance:** **a green sandbox run on the chunk's final tree** (BUILD-v55 §4.5), its run URL and
   the invariant's per-fault assertion counts (non-zero) in the report.
 - **Command:** the spike-runner's `wait-ci --branch spike/<n>-<slug>` result.
-- **Device part:** no. **Tier:** 2 (tools). **Repos:** `repo:travel-app` (the sandbox branch is a test
+- **Device part:** no. **Tier:** 2, routine (an integration suite is a tool, and C10, the same route,
+  was tier 2; S7S-04, `.ai/routing.md` row updated). **Repos:** `repo:travel-app` (the sandbox branch is a test
   route, not a third repo's merge; plan-v0.1 "Merge rule"). **Unit:** driver. **Depends on:** C20.
 - **Residue/flags:** none.
 
@@ -236,15 +285,18 @@ push` sends the notify after publishing; `trip pair` registers (and on re-pairin
   L1's stated status), the preflight → 2xx with CORS headers; two notifies within N minutes → one
   send in the delivery log; `trip pair` then a re-pair → the old token is refused; the sha route
   returns the build's sha. Face C: a subscribed page receives a data-updated push fired through CDP
-  and `registration.getNotifications()` shows "trip updated" after the bundle fetch.
+  (`trip-drive`'s `firePush(payload)`) and its `notifications()` (which reads
+  `registration.getNotifications()`) shows "trip updated" after the bundle fetch.
 - **Command:** `pnpm test && pnpm test:cli && pnpm test:e2e -- <the chunk's specs>`.
 - **Device part: yes:** a data-updated push to the installed WebAPK on the emulator, its notification
   read through C12's **notification-parsing** adapter (`dumpsys notification --noredact`)
   (BUILD-v55 §5.4 "The pre-tag device run": "notification parsing with the push / sealed-queue
   item"; D2-07).
-- **Tier:** 2. **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C20 (`trip push`), C19
+- **Tier:** 2, high-risk (a CLI command that holds credentials: the operator credential, the push
+  sender token, the VAPID key). **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C20 (`trip push`), C19
   (join code `push` block).
-- **Residue/flags:** R7-08; S7P-02.
+- **Residue/flags:** R7-08, R7P-03; S7P-02 (the sha route also goes to stage 3 as a DESIGN-v25
+  §14.1 table row; D2-11).
 
 ### U1 · interactive: the push sender's deployment and the test places [BUILD-v55 §9; DEPLOY-v14 "Push sender", "Data import"]
 
@@ -260,11 +312,14 @@ push` sends the notify after publishing; `trip pair` registers (and on re-pairin
   3. create the operator credential (CLI half in the operator's CLI config, the sender's half in its
      environment) and record the exact file and variable names in DEPLOY;
   4. check the relay broker on the same host and set up only what is missing;
-  5. **choose and record R7-13's route** (how the sender's pin move reaches the host: an interactive
-     step at each bump, or the host following travel-data's `trip-app.sha` itself), and where the pin
-     is kept on the host; **R7-06**: the host name, install/config/state paths and the service unit's
+  5. **set up R7-13's route** (how the sender's pin move reaches the host). This plan's default (L0's
+     call D2-09) is **the host-side follow**: a timer on the host reads travel-data `main`'s
+     `trip-app.sha` and, when it differs from the running sha, redeploys the pinned sha; set up and
+     recorded here, with where the pin is read from and the timer's name. BUILD-v55 §9 leaves the
+     route to this unit: if it chooses an interactive step at each bump instead, it records why, and
+     P1 gains that step. **R7-06**: the host name, install/config/state paths and the service unit's
      name; whether `trip pull` runs by hand or on a timer (DEPLOY-v14 "`trip pull`"). All recorded in
-     DEPLOY before step 6 (S7P-04 for how DEPLOY is revised);
+     DEPLOY before step 6 (R7P-01 for how DEPLOY is revised);
   6. print the owner's four `gh variable set` commands (`RELAY_URL`, `RELAY_TOPIC_ROOT`,
      `PUSH_SENDER_URL`, `VAPID_PUBLIC_KEY`); the owner runs them; Claude re-runs `pages.yml`;
   7. hand-edit the agent-authored **test Activity and test Location placed by coordinates** into the
@@ -272,12 +327,13 @@ push` sends the notify after publishing; `trip pair` registers (and on re-pairin
      table), merged into travel-data through L0's merge procedure with `trip validate` green.
 - **Acceptance (observable):** from this machine: TLS reachable on the sender's URL; an
   unauthenticated call refused; a burst over `limit_req` gets 429 (or nginx's configured status); the
-  sha route (operator credential) returns the deployed sha; a test notify via `trip push` lands as a
+  sha route (operator credential) returns the deployed sha; the follow timer, run once by hand after
+  a no-op pin read, leaves the sha unchanged and logs the read; a test notify via `trip push` lands as a
   notification on the emulator's installed WebAPK paired with the deployed app; the deployed
   `config.json` names the four values; travel-data `main` holds the test Activity and Location and
   its CI is green; DEPLOY records items 3 and 5; the host's change log has the entries.
 - **Unit:** interactive (owner present). **Depends on:** C22 merged; C20 (`trip push`).
-- **Residue/flags:** R7-06, R7-13; S7P-01, S7P-04.
+- **Residue/flags:** R7-06, R7-13, R7P-01; S7P-01 (D2-09).
 
 ### C23 · generated settings pages, profiles, qualifiers, params → settings, CEL `settings`/`location` [DESIGN-v25 §15.5, §15.9]
 
@@ -295,11 +351,13 @@ push` sends the notify after publishing; `trip pair` registers (and on re-pairin
 - **Acceptance:** `trip validate` on a fixture user settings file with `ui.rating_steppers` → no
   warning; with `ui.no_such_key` → one "unknown" warning (JSON asserted). Face C journey: open
   Settings → search "density" → one result; change it → modified-only lists it → reset → gone;
-  export then import into a fresh context → `state.settings()` equal. Unit: profile stacking and
+  export then import into a fresh context → `state.settings.resolve(key)` returns the same value and
+  layer for the changed key in both contexts. Unit: profile stacking and
   cycle check; a View param edited in settings changes the View's CEL result. Visual and axe at the
   new checkpoints.
 - **Command:** `pnpm test && pnpm test:cli && pnpm test:e2e -- <the chunk's specs>`.
-- **Device part:** no. **Tier:** 2. **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C17.
+- **Device part:** no. **Tier:** 2, routine ("App features that add a CLI command": it changes
+  `trip validate`). **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C17.
 - **Residue/flags:** none (UX-8 and the `ui.rating_steppers` warning closed here).
 
 ### C24 · themes: Theme › Advanced, contrast warnings, Aqua, three densities, no-flash boot, the visual matrix [DESIGN-v25 §15.8; BUILD-v55 §5.3]
@@ -312,18 +370,21 @@ push` sends the notify after publishing; `trip pair` registers (and on re-pairin
   level and "make this my default"; the inline boot script allowed by CSP hash applying the cached
   resolved tokens before first paint (DESIGN-v25 §15.8). The visual/axe matrix becomes BUILD-v55
   §5.3's: every checkpoint in the default scheme and density, light and dark; **one representative
-  journey** across Aqua and the other two densities (the L1 names it, S7P-09). `test:e2e`'s budget
+  journey** across Aqua and the other two densities (the L1 names it, R7P-02). `test:e2e`'s budget
   is re-measured and re-set by L0's full `ci-checks` run before this chunk's merge, still a warning
   (BUILD-v55 §5.3).
-- **Acceptance:** face C: pick Aqua, dark, big → computed style of a row shows the Aqua dark surface
+- **Acceptance:** face C: pick Aqua, dark, big → computed style of a row (`trip-drive inspect`) shows the Aqua dark surface
   token and a hit target ≥ 48 px; override one Aqua-dark token → Aqua-light unchanged; reload with
-  the network throttled → the first paint's computed background equals the cached token (no flash;
+  the network throttled (no `trip-drive` throttling verb exists yet: C24 adds it, or throttles
+  through CDP in its spec) → the first paint's computed background equals the cached token (no flash;
   asserted from a `performance` mark or the L1's equivalent); a token pair below 4.5:1 shows the
   warning text. The CSP golden updated with the boot script's hash. Visual baselines for the matrix
   committed; the new `test:e2e` budget in `.ai/gates.md`.
 - **Command:** `pnpm test && pnpm test:golden && pnpm test:e2e -- <the chunk's specs>`.
-- **Device part:** no. **Tier:** 2. **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C23.
-- **Residue/flags:** R7-04; S7P-09.
+- **Device part:** no. **Tier:** 2, high-risk (the boot script changes the CSP; one level up from
+  "App features on the foundations", because every later page's baselines use its matrix; D2-14).
+  **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C23.
+- **Residue/flags:** R7-04, R7P-02.
 
 ### C25 · Location Service, first-run page, Visits, check-ins, revisit filters [DESIGN-v25 §16, §15.7, §5.4]
 
@@ -336,10 +397,14 @@ push` sends the notify after publishing; `trip pair` registers (and on re-pairin
   (pairing or sources, location, notifications, rating steppers, `calendar.home_tz` prefilled only
   when unset; everything repeated in Settings, §15.7). **Also C25's:** the axe region check covering
   the not-paired shell and the pairing screen (closes UX27-1).
-- **Acceptance:** face C with `geo` world control: a route played into the test Activity's radius for
+- **Acceptance:** face C with a geo world control **C25 adds** (face B `world.setLocation(...)`,
+  named in `.ai/testing-strategy.md` face B but not built; `WorldCalls` has only `setClock`,
+  `advance`, `expirePat`): a route played into the test Activity's radius for
   `checkin.dwell_min` and `min_fixes` → the sheet shows (`screen`); Check in → a visit op in the outbox
   with `source: geo-prompt`; the same place again that trip-day → no sheet; app setting off with
-  permission granted → no `watchPosition` call (face B counter). Unit tests per kind for duration and
+  permission granted → no `watchPosition` call (a face B read **C25 adds**, e.g. the
+  `LocationService`'s `permissionState` and watch count; the name is the L1's). The visit op is read
+  through `state.outbox()`. Unit tests per kind for duration and
   trip-day (R7-03). First-run journey from a fresh context reaches the trip page and `calendar.home_tz`
   equals the device zone; a second run leaves it. Axe passes on the not-paired shell and the pairing
   screen checkpoints.
@@ -349,7 +414,8 @@ push` sends the notify after publishing; `trip pair` registers (and on re-pairin
   **`typeText`**; on `trip-main`, the location **permission dialog** adapter granting location from a
   user tap, then an `adb emu geo fix` route raising the sheet in the WebAPK (BUILD-v55 §5.4 "The
   pre-tag device run").
-- **Tier:** 2. **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C23 (settings),
+- **Tier:** 2, routine (it adds face B world and read calls, a tool; and the detection heuristic is
+  fixed by DESIGN-v25 §16.2 and R7-03). **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C23 (settings),
   C18 (trip-day and Task model unchanged; listed for the trip-context rule).
 - **Residue/flags:** R7-03.
 
@@ -362,13 +428,16 @@ push` sends the notify after publishing; `trip pair` registers (and on re-pairin
   override; one-tap capture into `trip.optional_activities`; the Active trips / Active todos tabs;
   MiniSearch over collections only (DESIGN-v25 §15.4, §10 Search; §21). Tasks from every
   task-relevant trip, with C18's occurrences (DESIGN-v25 §5.2).
-- **Acceptance:** face B `state.query("now")` (or the L1's name) on a fixture with a fixed clock and
-  `geo`: a Task due in 47 h is in Due, 49 h is not (`due_hours` 48); an undated Activity 1.5 km away
+- **Acceptance:** a face B read of the `now` View's sections **C26 adds** (no View query accessor
+  exists; the name is the L1's), on a fixture with `world.setClock` and C25's `world.setLocation`: a Task due in 47 h is in Due, 49 h is not (`due_hours` 48); an undated Activity 1.5 km away
   is in Nearby, 2.5 km is not; dated rows precede undated; changing `todo.prep_horizon_days` moves a
   prep Task in or out. Face C journey: search "lodging" → the Task row; capture an Activity → an op
   adding it to `optional_activities`. Visual/axe at the page's checkpoints.
 - **Command:** `pnpm test && pnpm test:e2e -- <the chunk's specs>`.
-- **Device part:** no. **Tier:** 2. **Repos:** `repo:travel-app`. **Unit:** driver.
+- **Device part:** no. **Tier:** 2, routine, not tier 3 (`.ai/routing.md` makes scoring work tier 3 by
+  default; DESIGN-v25 §15.4 fixes the sections' thresholds, so the spec gate decides: if §15.4 leaves
+  an ordering open that changes what a user sees, the chunk stops and re-routes; D2-15).
+  **Repos:** `repo:travel-app`. **Unit:** driver.
   **Depends on:** C18, C23 (params as settings), C25 (`location`).
 - **Residue/flags:** R7-05.
 
@@ -386,14 +455,16 @@ calendar.task_alarm_minutes`; date-only: `calendar.allday_alarm_time`; time-and-
   changed: re-export"; `calendar.mode` offering only `export` (s7-r2).
 - **Acceptance:** ICS goldens (LF-stored) for each mapping case, accepted by two parsers that agree
   (BUILD-v55 §5.5); unit: reminder times for timed, date-only and time-and-location Tasks; a skip
-  silences the in-app reminder; face C with the clock and `geo`: a location-only Task fires when the
-  route reaches its Location (`registration.getNotifications()` or the banner in `screen`); a
+  silences the in-app reminder; face C with `world.setClock`/`world.advance` and C25's
+  `world.setLocation`: a location-only Task fires when the route reaches its Location
+  (`trip-drive`'s `notifications()` or the banner in `screen`); a
   time-and-location Task whose time passed while closed shows "missed" on open; Settings shows
   `calendar.mode` with one option.
 - **Command:** `pnpm test && pnpm test:golden && pnpm test:e2e -- <the chunk's specs>`.
 - **Device part:** no (`download-and-open <file.ics>` into Google Calendar on `trip-main` is offered
   by BUILD-v55 §5.3; the L1 may add it; E2 stands on the stage-2 phone check).
-  **Tier:** 2. **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C18, C25, C23.
+  **Tier:** 2, routine ("Core logic": `toICS()` and the reminder-time rule in `core`).
+  **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C18, C25, C23.
 - **Residue/flags:** R7-01.
 
 ### C28 · the content-free digest and the sealed queue [DESIGN-v25 §14.1]
@@ -408,9 +479,11 @@ calendar.task_alarm_minutes`; date-only: `calendar.allday_alarm_time`; time-and-
   horizon and are replaced before it**; with the sealed queue on, exported events for covered
   reminders carry no alarm (DESIGN-v25 §14.1).
 - **Acceptance:** **a test shows no dummy ever produces a push** (decision 4): the sender's delivery
-  log after a simulated horizon-length run contains only real occurrence ids; a zone change replaces
+  log after a simulated horizon-length run contains only real occurrence ids; a zone change (face B
+  `world.setZone(...)`, named in `.ai/testing-strategy.md` but not built: **C28 adds** it) replaces
   the queue (the sender's stored items asserted); a sealed item delivered at its time shows its
-  notification decrypted only on the device (face C, push fired from a local sender); the digest
+  notification decrypted only on the device (face C, push sent by a local `trip reminders serve`, read
+  with `notifications()`); the digest
   schedule posted as UTC instants (request body asserted); `toICS()` with the sealed queue on → no
   `VALARM` on covered events.
 - **Command:** `pnpm test && pnpm test:cli && pnpm test:e2e -- <the chunk's specs>`.
@@ -418,7 +491,8 @@ calendar.task_alarm_minutes`; date-only: `calendar.allday_alarm_time`; time-and-
   emulator is in forced Doze, stepped to a maintenance window with C12's **Doze-stepping** adapter
   (`dumpsys deviceidle step`), the notification read with the notification-parsing adapter
   (BUILD-v55 §5.4).
-- **Tier:** 2. **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C22, C27.
+- **Tier:** 2, high-risk (encryption to subscription keys, RFC 8291; the sender's stored items).
+  **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C22, C27.
 - **Residue/flags:** R7-07.
 
 ### C29 · the "how we use your data" page [DESIGN-v25 §10.2, §15.9, §21]
@@ -431,7 +505,8 @@ calendar.task_alarm_minutes`; date-only: `calendar.allday_alarm_time`; time-and-
   by this version"; a fixture list with an extra entry → the page shows it (generated, not
   hand-written). Axe/visual at its checkpoint.
 - **Command:** `pnpm test && pnpm test:e2e -- <the chunk's specs>`.
-- **Device part:** no. **Tier:** 1. **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C23.
+- **Device part:** no. **Tier:** 1 ("App features on the foundations"; it reads the outside-sends
+  list, never changes it). **Repos:** `repo:travel-app`. **Unit:** driver. **Depends on:** C23.
 - **Residue/flags:** none.
 
 ---
@@ -445,10 +520,12 @@ new head (BUILD-v55 §8 stage 6 step 1.1), and the pre-sitting check after it.
 
 1. **Pin to the release candidate** (BUILD-v55 §8 stage 6 step 1.1): L0 bumps travel-data's
    `trip-app.sha` to travel-app `main`'s head through merge step 7's travel-data form.
-2. **The sender's pin follows** (BUILD-v55 §9; R7-13): by the route U1 recorded in DEPLOY. If U1
-   chose "the host follows `trip-app.sha`", P1 waits until the sender's sha route reports the RC
-   sha. If U1 chose "an interactive step", P1 ends here and **P1b** (interactive, owner-free per R7-13)
-   moves the sender's pin, then P1c (driver) resumes at step 3 (S7P-01).
+2. **The sender's pin follows** (BUILD-v55 §9; R7-13; D2-09): the host's follow timer (U1) redeploys
+   the pinned sha by itself; P1 only verifies it, calling the sender's sha route (C22) with the
+   operator credential until it reports the RC sha, with a bound the unit states in its report; past
+   the bound it stops with the last reported sha (the host is out of headless reach). If U1 recorded
+   an interactive step instead, P1 ends after step 1, an owner-free interactive unit moves the
+   sender's pin, and a driver unit resumes P1 at this step.
 3. **The emulator device suite:** `pnpm test:device`, every item, including each chunk's device part
    (C22, C25, C28); every C12 native-layer adapter has a v0.2 consumer above, so none runs alone
    here (BUILD-v55 §5.4); any red is fixed as chunk work.
@@ -457,7 +534,11 @@ new head (BUILD-v55 §8 stage 6 step 1.1), and the pre-sitting check after it.
    machinery; runs the full Stryker pass (`ignoreStatic`) on `core` with `pnpm test:mutate`; below
    `floor − 1.0` blocks the tag: one test-writing chunk (the remedy cap), then, if still below, the
    score is recorded and the floor lowered with C17's `--lower` and the reason kept for the release
-   notes.
+   notes. **The remedy chunk** (S7S-05) is an ordinary chunk with its own issue and worktree, L0
+   supervising: tier 1 (test-author writes the killing tests against the surviving mutants listed in
+   the Stryker report, the implementer only fixes a test that a real defect makes fail, which
+   re-routes it to tier 2 as a fix; one lens), its acceptance the full Stryker pass at or above
+   `floor − 1.0`. Its merge moves `main`, so P1 restarts at step 1 on the new head.
 5. **The release e2e run** (BUILD-v55 §4.5 "Release"; D2-02): once the RC's `ci.yml` push run is
    green, `gh workflow run e2e.yml -R <owner>/travel-data-e2e -f sha=<RC sha>` and
    `scripts/wait-ci --dispatch`; it runs the race test and the broker suite. Red →
@@ -479,11 +560,17 @@ new head (BUILD-v55 §8 stage 6 step 1.1), and the pre-sitting check after it.
 
 ### P2 · interactive (owner, evening): the E4 overnight set-up (BUILD-v55 §5.4 (a))
 
-The owner's phone paired with the deployed RC (join code with `push`), notifications on, the digest
-on with a time overnight and the sealed queue on with a reminder due overnight (S7P-03 for the Task
-that carries it); the delivery times expected are recorded; the owner leaves the phone idle.
-**Acceptance:** the sender's stored items and subscription for the phone (operator view) and the
-expected delivery times in the unit's record.
+**Preparation, before the owner arrives** (S7P-03; L0's call D2-10): L0 adds the short **test trip**
+(marked test data) to travel-data through its merge procedure, with dates covering the E4 night
+through the planned E6 walk day, holding U1's test Activity and one **test Task** with a time half
+due during the E4 night (no location half, so the sealed queue covers it); `trip validate` green, CI
+green. One test trip serves both legs and is removed once, at P6. Then: the owner's phone paired with
+the deployed RC (join code with `push`), notifications on, the digest on with a time overnight and
+the sealed queue on, so the test Task's occurrence is queued; the delivery times expected are
+recorded; the owner leaves the phone idle.
+**Acceptance:** the travel-data commit adding the test trip and its green run; the sender's stored
+items and subscription for the phone (operator view) and the expected delivery times in the unit's
+record.
 
 ### P3 · interactive (morning): the E4 read (BUILD-v55 §5.4 (a))
 
@@ -492,12 +579,14 @@ recorded, not blocking; never arriving after Doze ends blocks (a bug, fixed as c
 Doze wasn't reached, the forced `dumpsys deviceidle force-idle` run is done in the tag sitting (P6).
 **Acceptance:** the record of each item's arrival time (or absence) and whether deep Doze was reached.
 
-### P4 · driver: the E6 preparation (R7-12; D2-05)
+### P4 · driver: the E6 preparation (R7-12; D2-05, D2-10)
 
-Add the short test trip (marked test data) whose dates cover the walk day, holding the test Activity,
-to travel-data through L0's merge procedure; record its name and dates in DEPLOY (S7P-04); check on
-the emulator with a `geo fix` route past the test place that the check-in sheet shows (R7-12's
-detection). **Acceptance:** the travel-data commit, its green run, and the emulator observation.
+Check that P2's test trip is still on travel-data `main` with the test Activity and its dates still
+cover the walk day (if the walk moved past them, extend the dates through L0's merge procedure);
+record its name and dates in DEPLOY (R7P-01); check on the emulator with a `geo fix` route past the
+test place that the check-in sheet shows (R7-12's detection). **Acceptance:** the test trip's
+presence and dates read from `main` (or the extending commit and its green run), and the emulator
+observation.
 
 ### P5 · interactive (owner, outdoors): the E6 walk (BUILD-v55 §5.4 (b))
 
@@ -508,7 +597,8 @@ and the diagnostics values in the record.
 ### P6 · driver: `trip pull`, evidence capture and clean-up (BUILD-v55 §5.4 (b), s7-r2; R7-12)
 
 L0 runs `trip pull` (S7P-05), confirms **the visit op landed in travel-data** (the op file asserted),
-captures E4/E6 evidence for the release notes, then removes the test trip and confirms its removal.
+captures E4/E6 evidence for the release notes, then removes P2's test trip (with its test Task) and
+confirms its removal.
 **Acceptance:** the visit op's id in travel-data `main`; the clean-up commit; the evidence file.
 
 ### P7 · interactive (owner): the tag sitting (BUILD-v55 §5.4 (c); §8 stage 6 steps 2.4–2.6)
@@ -555,8 +645,9 @@ graph LR
 
 1. **No item needs an artifact a later item produces:** each edge points backward in the order
    C17, C18, C19, C20, C21, C22, U1, C23, C24, C25, C26, C27, C28, C29, P1–P7. U1 needs C22's
-   `trip reminders serve` and C20's `trip push`; P1 needs U1's R7-13 choice; P1 step 3 needs every
-   device part; P1 step 8 needs C22's sha route and U1's test places; P4 needs U1's test Activity.
+   `trip reminders serve` and C20's `trip push`; P1 needs U1's follow timer (or its recorded alternative); P1 step 3 needs every
+   device part; P1 step 2 and step 8 need C22's sha route and U1's follow timer; P2's preparation needs U1's test
+   Activity; P4 and P6 need P2's test trip.
 2. **Nothing needed is owned by no item:** the R7 items (table below); the C12 adapters (C22, C25,
    C28); the broker suite (C21) and its release run (P1); the mutation script (C17), its flip (P1),
    its ratchet (P7); the sender's sha route (C22, D2-03); the sender's variables (U1); the explorer
@@ -564,29 +655,32 @@ graph LR
 
 ## Residue and queue placement
 
-| Item                                                              | Where                                                                                                         |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| R7-01 location-half field                                         | C27                                                                                                           |
-| R7-02 padding steps                                               | C19                                                                                                           |
-| R7-03 check-in duration                                           | C25                                                                                                           |
-| R7-04 contrast pairs                                              | C24                                                                                                           |
-| R7-05 Stuff To Do Decisions                                       | C26                                                                                                           |
-| R7-06 sender DNS, paths                                           | U1 step 5                                                                                                     |
-| R7-07 digest default                                              | C28                                                                                                           |
-| R7-08 sender routes                                               | C22                                                                                                           |
-| R7-09 feed publisher question                                     | **out of v0.2**: asked when phase 3 is planned (BUILD-v55 §9 v0.3.0; R7-09)                                   |
-| R7-10 allowlisted overrides                                       | C19 (core), C20 (UI)                                                                                          |
-| R7-11 rebase generation                                           | C19                                                                                                           |
-| R7-12 E6 test trip                                                | P4 (add, record), P6 (remove)                                                                                 |
-| R7-13 sender pin route                                            | **U1 chooses and records in DEPLOY**; P1 step 2 executes                                                      |
-| R7-14 mutation-floor script                                       | C17 (tolerance, ratchet, lower); P1 step 4 (`blocking: true` and its bats)                                    |
-| Interactive context ceiling                                       | C17                                                                                                           |
-| Oversight sessions from the project dir                           | C17                                                                                                           |
-| `trip validate` unknown `ui.rating_steppers`                      | C23                                                                                                           |
-| UX-8 raw JSON settings                                            | C23                                                                                                           |
-| UX27-1 axe on not-paired shell, pairing screen                    | C25                                                                                                           |
-| Dev/test branch with a test deploy (`travel-app:G14`, `build:D8`) | **deferred**: build:D8 defers it until a test deployment target exists, and no v0.2 item creates one (S7P-10) |
-| R4-25, R4-33                                                      | **not this plan's**: the brief routes them to stage 3's next pass (S7P-07)                                    |
+| Item                                                              | Where                                                                                                                                                     |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R7-01 location-half field                                         | C27                                                                                                                                                       |
+| R7-02 padding steps                                               | C19                                                                                                                                                       |
+| R7-03 check-in duration                                           | C25                                                                                                                                                       |
+| R7-04 contrast pairs                                              | C24                                                                                                                                                       |
+| R7-05 Stuff To Do Decisions                                       | C26                                                                                                                                                       |
+| R7-06 sender DNS, paths                                           | U1 step 5                                                                                                                                                 |
+| R7-07 digest default                                              | C28                                                                                                                                                       |
+| R7-08 sender routes                                               | C22                                                                                                                                                       |
+| R7-09 feed publisher question                                     | **out of v0.2**: asked when phase 3 is planned (BUILD-v55 §9 v0.3.0; R7-09)                                                                               |
+| R7-10 allowlisted overrides                                       | C19 (core), C20 (UI)                                                                                                                                      |
+| R7-11 rebase generation                                           | C19                                                                                                                                                       |
+| R7-12 E6 test trip                                                | P2 preparation (add, also carrying E4's test Task; D2-10), P4 (check, record), P6 (remove)                                                                |
+| R7-13 sender pin route                                            | default host-side follow (D2-09), set up and recorded in DEPLOY by U1; P1 step 2 verifies                                                                 |
+| R7-14 mutation-floor script                                       | C17 (tolerance, ratchet, lower); P1 step 4 (`blocking: true` and its bats)                                                                                |
+| Interactive context ceiling (report §6 rec. 3)                    | C17 item 2; sessions in other repos: L0, outside this plan                                                                                                |
+| Oversight sessions from the project dir (report §6 rec. 4)        | C17 item 3                                                                                                                                                |
+| Headless reach to the sender's host (S7S-01)                      | C17 item 4 (guard)                                                                                                                                        |
+| Mutation remedy chunk (S7S-05)                                    | P1 step 4, tier 1                                                                                                                                         |
+| Sender test mode and the operator credential in tests (S7S-10)    | C22 (R7P-03)                                                                                                                                              |
+| `trip validate` unknown `ui.rating_steppers`                      | C23                                                                                                                                                       |
+| UX-8 raw JSON settings                                            | C23                                                                                                                                                       |
+| UX27-1 axe on not-paired shell, pairing screen                    | C25                                                                                                                                                       |
+| Dev/test branch with a test deploy (`travel-app:G14`, `build:D8`) | **deferred**: build:D8 defers it until a test deployment target exists, and no v0.2 item creates one (S7P-10)                                             |
+| R4-25, R4-33                                                      | **not this plan's**: still open (BUILD-v55 §4.5 keeps the dispatch leg); stage 3's next pass (S7P-07). C21 has no dispatch leg, so R4-25 doesn't touch it |
 
 ## Scope coverage (DESIGN-v25 §21 phase 2 → chunk)
 
@@ -601,22 +695,30 @@ graph LR
 | Recurring Tasks; reminders (time, location, both); device layers; digest; sealed queue; `.ics` export | C18, C27, C28                     |
 | The data-use page                                                                                     | C29                               |
 
-## Deviations from the sources (D2-NN; Claude's reasoning, L2 planner)
+## Deviations from the sources (D2-NN; Claude's reasoning, L2 planner, except rows marked "L0's call")
 
-| #     | Item(s)       | Deviation                                                                                                                        | Reasoning                                                                                                                                                                                                                                            |
-| ----- | ------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D2-01 | C17; P1       | The script's tolerance, ratchet and lower paths land in C17 with `blocking: false`; the flip to `true` and its bats in P1        | R7-14 lets either the chunk or the pre-tag unit own it; landing the logic early lets every chunk's bats cover it, and flipping at P1 keeps `deferred-gates.bats` true until the gate turns on                                                        |
-| D2-02 | P1            | The release e2e dispatch moves from the interactive unit to the pre-tag driver unit                                              | v0.1 ran it in the sitting only because the sandbox `main` push is interactive-only; BUILD-v55 §4.5 says later suites never need that push again, and `gh workflow run` is a main-session form (§7.2); a red e2e then stops before any owner sitting |
-| D2-03 | C22           | The sender gets an authenticated route reporting its travel-app sha                                                              | R7-13's detection ("the pre-sitting check compares the sender's reported sha with `trip-app.sha`") needs it, and no source owns it; authenticated, since the sender rejects unauthenticated calls (DESIGN-v25 §14.1)                                 |
-| D2-04 | P1            | The milestone explorer runs in the pre-tag driver unit                                                                           | BUILD-v55 §5.3 says "at each milestone" and names no unit; before the pre-sitting check is the last point its findings can still be fixed as chunk work                                                                                              |
-| D2-05 | P4            | The E6 preparation is its own driver unit                                                                                        | BUILD-v55 §5.4 (b) puts the preparation inside the leg, but it is a travel-data merge plus an emulator check, which need no owner; keeping it out of the owner's sitting follows "the owner sees only what an agent has already walked" (§5.4)       |
-| D2-06 | P7            | The floor's ratchet is written in the tag sitting, after the tag                                                                 | §5.6 (c) says "after a passing tag"; the tag is in P7                                                                                                                                                                                                |
-| D2-07 | C22, C25, C28 | C12's adapters assigned: notification parsing → C22; install prompt and `typeText`, permission dialog → C25; Doze stepping → C28 | BUILD-v55 §5.4 names the item kinds ("the push / sealed-queue item", "the Location Service or first-run item", "the first-run journey"); these are the first chunks of each kind                                                                     |
-| D2-08 | C17           | The two token-accounting machinery items join C17                                                                                | queued with no owner; C17 is the only machinery chunk                                                                                                                                                                                                |
+| #     | Item(s)       | Deviation                                                                                                                                                                                                                                                                                                           | Reasoning                                                                                                                                                                                                                                                                                            |
+| ----- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D2-01 | C17; P1       | The script's tolerance, ratchet and lower paths land in C17 with `blocking: false`; the flip to `true` and its bats in P1                                                                                                                                                                                           | R7-14 lets either the chunk or the pre-tag unit own it; landing the logic early lets every chunk's bats cover it, and flipping at P1 keeps `deferred-gates.bats` true until the gate turns on                                                                                                        |
+| D2-02 | P1            | The release e2e dispatch moves from the interactive unit to the pre-tag driver unit                                                                                                                                                                                                                                 | v0.1 ran it in the sitting only because the sandbox `main` push is interactive-only; BUILD-v55 §4.5 says later suites never need that push again, and `gh workflow run` is a main-session form (§7.2); a red e2e then stops before any owner sitting                                                 |
+| D2-03 | C22           | The sender gets an authenticated route reporting its travel-app sha                                                                                                                                                                                                                                                 | R7-13's detection ("the pre-sitting check compares the sender's reported sha with `trip-app.sha`") needs it, and no source owns it; authenticated, since the sender rejects unauthenticated calls (DESIGN-v25 §14.1)                                                                                 |
+| D2-04 | P1            | The milestone explorer runs in the pre-tag driver unit                                                                                                                                                                                                                                                              | BUILD-v55 §5.3 says "at each milestone" and names no unit; before the pre-sitting check is the last point its findings can still be fixed as chunk work                                                                                                                                              |
+| D2-05 | P4            | The E6 preparation is its own driver unit                                                                                                                                                                                                                                                                           | BUILD-v55 §5.4 (b) puts the preparation inside the leg, but it is a travel-data merge plus an emulator check, which need no owner; keeping it out of the owner's sitting follows "the owner sees only what an agent has already walked" (§5.4)                                                       |
+| D2-06 | P7            | The floor's ratchet is written in the tag sitting, after the tag                                                                                                                                                                                                                                                    | §5.6 (c) says "after a passing tag"; the tag is in P7                                                                                                                                                                                                                                                |
+| D2-07 | C22, C25, C28 | C12's adapters assigned: notification parsing → C22; install prompt and `typeText`, permission dialog → C25; Doze stepping → C28                                                                                                                                                                                    | BUILD-v55 §5.4 names the item kinds ("the push / sealed-queue item", "the Location Service or first-run item", "the first-run journey"); these are the first chunks of each kind                                                                                                                     |
+| D2-08 | C17           | The token-accounting machinery items join C17; v0.1's "align the agent files with decision 24" is dropped                                                                                                                                                                                                           | queued with no owner, and C17 is the only machinery chunk; `.ai/reports/v0.1-token-accounting.md` §6 (main checkout) recommendation 2 is already in `chunk-supervisor.md`, `implementer.md` and `routing.md` at e976822, so that item had nothing left to change (Claude's reasoning, prepare check) |
+| D2-09 | U1; P1        | R7-13's route defaults to the host-side follow: a timer on the sender host reads travel-data's `trip-app.sha` and redeploys the pinned sha; P1 only verifies it through the sha route. U1 may still choose an interactive step (BUILD-v55 §9 makes it U1's choice), recorded in DEPLOY, and P1 then gains that step | **L0's call** (S7P-01): headless units can't reach the host, and an interactive step at every RC bump would need a sitting each time the bump is redone because `main` moved; a follow makes P1 a driver unit that only verifies the sha through the sender's sha route                              |
+| D2-10 | P2; P4; P6    | The test trip is added at P2's preparation (before the E4 evening set-up), its dates covering the E4 night through the walk day, holding the test Activity and E4's timed test Task; removed at P6. BUILD-v55 §9 adds it at the E6 preparation                                                                      | **L0's call** (S7P-03): E4's sealed-queue reminder needs a Task on a task-relevant trip and nothing else carries one; one test trip serves both legs, with one clean-up. P4 shrinks to checking it is still in place                                                                                 |
+| D2-11 | C22           | C22's authenticated sha route stays (D2-03); the flag goes to stage 3's next pass as a DESIGN-v25 §14.1 endpoint-table addition                                                                                                                                                                                     | **L0's call** (S7P-02): R7-13's detection needs it now; the design table is stage 3's to change, never a chunk's                                                                                                                                                                                     |
+| D2-12 | C17           | A guard denies `ssh`/`scp`/`rsync` to remote hosts with `TRIP_DRIVER=1`, with bite tests in `tests/hooks/`                                                                                                                                                                                                          | **L0's call** (S7S-01): BUILD-v55 §9 and R7-13 already treat the host as out of headless reach; a rule nothing enforces gets broken (ai-infra F-10), and the guard is cheap                                                                                                                          |
+| D2-13 | C21; P1       | The broker suite's chunk is tier 2 routine; the mutation remedy chunk is tier 1                                                                                                                                                                                                                                     | **L0's call** to name them here (S7S-04, S7S-05; `.ai/routing.md` rows updated). The tiers are Claude's reading of `routing.md`: the suite is a tool on C10's route, which was tier 2, and changes no merge code; the remedy adds tests against listed survivors, a bounded change with few readings |
+| D2-14 | C24           | Tier 2 high-risk, not "App features on the foundations" (1)                                                                                                                                                                                                                                                         | `routing.md`'s escalation rule: every later page's visual baselines use its matrix and densities, and the boot script changes the CSP, which build:D19 makes high-risk (Claude's reasoning)                                                                                                          |
+| D2-15 | C26           | Tier 2, not the tier 3 `routing.md` gives scoring work by default                                                                                                                                                                                                                                                   | DESIGN-v25 §15.4 fixes the sections' thresholds (`due_hours`, the distance, undated-last), so right is known; the spec gate re-routes the chunk if an ordering that changes what a user sees is left open (Claude's reasoning)                                                                       |
+| D2-16 | C20, C24–C28  | Face B and `trip-drive` calls the acceptance criteria need but that don't exist are added by the chunk that first needs them: transport lock read (C20), throttling (C24), `world.setLocation` and a location read (C25), a View-sections read (C26), `world.setZone` (C28)                                         | checked against `packages/test-bridge/src/index.ts` (`AppHooks`, `WorldCalls`) and `packages/trip-drive/src/index.ts`; the bridge is a tool, so each addition sits in a tier-2 chunk (Claude's reasoning)                                                                                            |
 
 ## Plan-level checks not run here
 
-- The hand-off test (two fresh agents) and the cairn-writing-plans ID check were not run in this
-  pass. This pass hit the 150k context ceiling before reading `.ai/routing.md`,
-  `.ai/testing-strategy.md`, `.ai/gates.md`, the agent files and `.ai/residue/stage4.md`; tiers above
-  come from BUILD-v55 §4.2 directly (S7P-08).
+- The hand-off test (two fresh agents) and the cairn-writing-plans ID check were not run. The
+  machinery check the drafting pass skipped (S7P-08) was done in a second pass: tiers and per-chunk
+  procedure against `.ai/routing.md`, `chunk-supervisor.md` and `implementer.md`; C17 against the
+  token-accounting report §6; face B and `trip-drive` names against `packages/`.

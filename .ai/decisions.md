@@ -97,6 +97,7 @@ detection story:
 | `.ai/residue/stage5.md`           | stage 5's G-PI/4 loop, its queued Decisions, the roster's open items | `G5-1`–`G5-4`, `R5-01`–`R5-05` |
 | `.ai/residue/stage6-preflight.md` | stage 6's second pre-flight (BUILD-v55 §62)                          | `R6-01`–`R6-05`                |
 | `.ai/residue/stage7-preflight.md` | stage 7's re-plan pre-flight, s7-r1 and s7-r2 (BUILD-v55 §65)        | `R7-01`–`R7-14`                |
+| `.ai/residue/stage7-prepare.md`   | stage 7's Prepare (stage 4 re-run) for `.ai/plan-v0.2.md`            | `R7P-01`–`R7P-03`              |
 | `.ai/residue/gvp-stage1.md`       | what stage 1's consistency loop left in the library                  | unnumbered; by element ID      |
 | `.ai/residue/approval-gate.md`    | the approval-gate chunk's accepted costs (BUILD §6.1)                | unnumbered; headed entries     |
 | `.ai/residue/device-owner.md`     | the device-owner chunk's open items (BUILD §5.4.1)                   | `R1`–`R4`                      |
