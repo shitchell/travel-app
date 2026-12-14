@@ -201,8 +201,8 @@ screen a journey reaches; spec-gate digest `.ai/c13-spec.md` G4). The a11y gate
 blocking on serious and critical. From v0.2 the matrix is not the full cross product (BUILD v55
 §5.3): every checkpoint runs in the default scheme and density, light and dark, and one
 representative journey (its checkpoints) also runs across Aqua and the other two densities; the
-chunk that lands the densities names that journey here and re-sets the `test:e2e` budget (still
-a warning). The visual gate (`scripts/gates/visual`, C13) takes a
+chunk that lands the densities names that journey here, and L0 re-sets the `test:e2e` budget at
+that chunk's merge (still a warning; plan-v0.2 D2-25). The visual gate (`scripts/gates/visual`, C13) takes a
 screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file>/<checkpoint>-<scheme>.png`
 (32 snapshots for the 16 checkpoints below); the journeys' Chromium sees only the font in
 `packages/trip-drive/fonts/`, so the baselines hold on any Linux host with the same Playwright.

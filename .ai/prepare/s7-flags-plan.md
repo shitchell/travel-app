@@ -33,7 +33,7 @@ the anchor), **stage 3** (the design source must change).
 - **Routing:** stage 3 (or L0): proposed fix: P2's preparation adds the test trip early, covering the
   E4 night through the E6 walk day, with one timed test Task; P4 then only checks it. Until decided,
   P2 names the gap.
-- **Status:** closed (L0's call, plan D2-10): the test trip is added at P2's preparation, dates covering the E4 night through the walk day, holding the test Activity and a timed test Task; P4 only checks it; P6 removes it. A deviation from BUILD-v55 §9 (which adds it at the E6 preparation).
+- **Status:** closed (L0's call, plan D2-10): the test trip is added at P2's preparation, dates covering the E4 night through the walk day, holding the test Activity; the timed test Task is a one-off added in the P2 session, not the prep unit (plan D2-39); P4 only checks it; P6 removes it. A deviation from BUILD-v55 §9 (which adds it at the E6 preparation).
 
 ### S7P-04 · "Recorded in DEPLOY" during a unit, but DEPLOY is a versioned design doc — medium
 
