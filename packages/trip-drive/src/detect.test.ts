@@ -345,6 +345,29 @@ describe('detectRawIds', () => {
     );
   });
 
+  it('does not flag the id shown as an id: the definition after a term reading "ID" (chunk 31 UX31-2)', () => {
+    const snap = page(
+      '      - region "Main bag":',
+      '        - article "Main bag":',
+      '          - heading "Main bag" [level=2]',
+      '          - term: ID',
+      '          - definition: kit.bag.main',
+      '          - term: name',
+      '          - definition: Main bag',
+    );
+    expect(detectRawIds('#/c/kits/kit.bag.main', snap, records)).toEqual([]);
+  });
+
+  it('still flags an id in a definition under any other term', () => {
+    const snap = page(
+      '      - region "Trip":',
+      '        - article "Trip":',
+      '          - term: kit',
+      '          - definition: kit.bag.main',
+    );
+    expect(rules(detectRawIds('#/c/trips/t1', snap, records))).toEqual(['raw-id']);
+  });
+
   it('flags a one-word id that is the whole text of a block or link', () => {
     const snap = page(
       '      - region "Kits":',

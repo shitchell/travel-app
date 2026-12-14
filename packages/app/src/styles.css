@@ -224,9 +224,15 @@ label {
   outline-offset: var(--size-focus);
 }
 
-/* One body line (chunk 31 B5): no vertical padding, body line height; still a 24 px target. */
+/*
+ * One body line of layout (chunk 31 B5), a 44 px tap target (UX31-3): vertical padding tops the
+ * line up to the hit target, an equal negative margin gives the space back; positioned so its
+ * padding, not a neighbour, takes the taps.
+ */
 summary {
-  padding: 0;
+  position: relative;
+  padding: calc((var(--size-hit-target) - var(--line-height) * 1em) / 2) 0;
+  margin: calc((var(--line-height) * 1em - var(--size-hit-target)) / 2) 0;
   line-height: var(--line-height);
   cursor: pointer;
 }

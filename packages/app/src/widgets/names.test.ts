@@ -230,6 +230,21 @@ describe('RecordDetail shows names, links references, nests structure (B4)', () 
     expect(article?.props['aria-label']).toBe('Carry');
   });
 
+  it("chunk 31 UX31-2: shows the record's id, as a first ID term and definition", () => {
+    const [dl] = byTag(detail('kits', 'carry'), 'dl');
+    const [dt, dd] = (dl?.children ?? []).filter((c): c is El => typeof c !== 'string');
+    expect(textOf(dt?.children ?? [])).toBe('ID');
+    expect(textOf(dd?.children ?? [])).toBe('carry');
+  });
+
+  it('chunk 31 UX31-2: shows the id for a record with no fields too', () => {
+    const out = tree(
+      render('RecordDetail', { collection: 'x', id: 'empty' }, { x: { empty: {} } }),
+    );
+    expect(textOf(out)).toContain('ID');
+    expect(textOf(out)).toContain('empty');
+  });
+
   it('a record without a name is headed and labelled by its id', () => {
     const out = detail('kits', 'bare');
     expect(textOf(byTag(out, 'h1', 'h2', 'h3'))).toBe('bare');
@@ -430,6 +445,20 @@ describe('chunk 31 A5: record names and values render inline emphasis, labels dr
     expect(textOf(byTag(out, 'h1', 'h2', 'h3'))).toBe('Odd **bag');
     expect(textOf(ddFor(out, 'notes').children)).toBe('a * b');
     expect(byTag(out, 'strong', 'em')).toEqual([]);
+  });
+
+  it('chunk 31 UX31-4: a CollectionList link with emphasis is labelled by the plain name', () => {
+    const out = tree(render('CollectionList', { collection: 'models' }, data));
+    const link = byTag(out, 'a').find((a) => textOf(a.children) === 'Main bag');
+    expect(link?.props['aria-label']).toBe('Main bag');
+  });
+
+  it('chunk 31 UX31-4: a linked reference with emphasis is labelled by the plain name', () => {
+    const refs: Data = { ...data, notes: { n1: { model: 'generic.bag.main' } } };
+    const out = tree(render('RecordDetail', { collection: 'notes', id: 'n1' }, refs));
+    const link = byTag(out, 'a').find((a) => textOf(a.children) === 'Main bag');
+    expect(link, JSON.stringify(links(out))).toBeDefined();
+    expect(link?.props['aria-label']).toBe('Main bag');
   });
 
   it('a CollectionList item renders the name with <strong>, its link text without markers', () => {

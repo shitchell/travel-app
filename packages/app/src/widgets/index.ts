@@ -118,11 +118,7 @@ function CollectionList({ props, ctx }: WidgetProps): ComponentChildren {
       return h(
         'li',
         { key: id },
-        h(
-          'a',
-          { href },
-          inline(ctx.names.record(collection, id) ?? displayName(records[id]) ?? id),
-        ),
+        nameLink(href, ctx.names.record(collection, id) ?? displayName(records[id]) ?? id),
       );
     }),
   );
@@ -137,6 +133,13 @@ const isBlank = (v: unknown): boolean =>
   (Array.isArray(v) && v.length === 0) ||
   (isObj(v) && Object.keys(v).length === 0);
 
+/**
+ * A link reading `name` with its inline emphasis, labelled by the plain name (chunk 31 UX31-4: the
+ * emphasis elements would otherwise put stray spaces in its accessible name).
+ */
+const nameLink = (href: string, name: string): ComponentChildren =>
+  h('a', { href, 'aria-label': plain(name) }, inline(name));
+
 /** An id shown by its record's name, linked to that record; anything else as written. */
 function idNode(id: string, field: string | undefined, ctx: WidgetProps['ctx']): ComponentChildren {
   const t = ctx.names.target(id, field);
@@ -147,7 +150,7 @@ function idNode(id: string, field: string | undefined, ctx: WidgetProps['ctx']):
     collection: t.collection,
     id: t.id,
   });
-  return h('a', { href }, inline(t.name));
+  return nameLink(href, t.name);
 }
 
 /**
@@ -226,6 +229,8 @@ function RecordDetail({ props, ctx }: WidgetProps): ComponentChildren {
   const all = routeHref({ kind: 'collection', safe: ctx.route.safe, collection });
   return h('article', { 'aria-label': plain(title) }, [
     h('h2', null, inline(title)),
+    // The id, which data entries refer to (chunk 31 UX31-2: e.g. a trip's `{template: <id>}`).
+    h('dl', null, [h('dt', null, 'ID'), h('dd', null, id)]),
     body,
     // The way to the record's collection (not named as the collection alone: the menu may be;
     // ruling R-B2).
@@ -299,20 +304,25 @@ const EMPTY_TEXT = {
     "No to-dos yet. Your data has task templates this trip doesn't list.",
     "To add one, put { template: <its id> } in this trip's tasks.",
   ],
+  // Chunk 31 UX31-2: the template ids are shown on the task templates' own pages.
+  tasksUnlistedLink: 'See your task templates and their ids',
   ratings: 'No ratings for this trip yet.',
 };
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * A row's readable name (chunk 31 A1, A2; one helper for QueryList and TripRatings): the role's own
- * name when it has one, the model's name after it; else the model's name alone (never twice); else
- * the role id. `instance` is the row's instance when it is not `_`. `label` is the plain text the
- * steppers are named by ("<lead>" or "<lead> · <instance>").
+ * A row's readable name (chunk 31 A1, A2, UX31-1; one helper for QueryList and TripRatings): the
+ * role's own name when it has one, the model's name after it; else, when the model has a name, the
+ * model's name then the role id (model names are often only qualifiers, so the role id says what
+ * the item is and tells two such rows apart); else the role id. `instance` is the row's instance
+ * when it is not `_`. `label` is the plain text the steppers are named by: the lead, the role id
+ * when shown, the instance, joined by " · ".
  */
 interface ItemName {
   lead: string;
   model: string | undefined;
+  roleId: string | undefined;
   instance: string | undefined;
   label: string;
 }
@@ -322,14 +332,11 @@ function itemName(trip: TripPage, role: string, model: string, instance: string)
   const modelName = model === '' ? undefined : trip.ownName('models', model);
   const shown = model === '' ? undefined : trip.label('models', model);
   const lead = roleName ?? modelName ?? role;
-  const rest = roleName === undefined && modelName !== undefined ? undefined : shown;
+  const byModel = roleName === undefined && modelName !== undefined;
+  const roleId = byModel ? role : undefined;
   const inst = instance === '' || instance === '_' ? undefined : instance;
-  return {
-    lead,
-    model: rest,
-    instance: inst,
-    label: plain(inst === undefined ? lead : `${lead} · ${inst}`),
-  };
+  const label = [plain(lead), roleId, inst].filter((p) => p !== undefined).join(' · ');
+  return { lead, model: byModel ? undefined : shown, roleId, instance: inst, label };
 }
 
 /** The name's parts after the lead: " · <model>" and " · <instance>", muted, as text. */
@@ -337,6 +344,7 @@ function nameRest(n: ItemName): ComponentChildren {
   return [
     // A separator in the text, not only the muted colour (chunk 26 UX-3, chunk 27).
     n.model === undefined ? null : [' · ', h('span', { class: 'muted' }, inline(n.model))],
+    n.roleId === undefined ? null : [' · ', h('span', { class: 'muted' }, n.roleId)],
     n.instance === undefined ? null : [' · ', h('span', { class: 'muted' }, n.instance)],
   ];
 }
@@ -453,7 +461,12 @@ function TaskList({ id, props, ctx }: WidgetProps): ComponentChildren {
   const heading = titleNode(id, props);
   if (trip.tasks.length === 0) {
     if (!trip.unlistedTemplates) return [heading, h('p', null, EMPTY_TEXT.tasks)];
-    return [heading, ...EMPTY_TEXT.tasksUnlisted.map((line) => h('p', { key: line }, line))];
+    const templates = routeHref({ kind: 'collection', safe: ctx.route.safe, collection: 'tasks' });
+    return [
+      heading,
+      ...EMPTY_TEXT.tasksUnlisted.map((line) => h('p', { key: line }, line)),
+      h('p', { key: 'link' }, h('a', { href: templates }, EMPTY_TEXT.tasksUnlistedLink)),
+    ];
   }
   const list = h(
     'ul',

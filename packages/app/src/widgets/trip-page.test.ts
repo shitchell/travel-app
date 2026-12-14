@@ -52,12 +52,15 @@ const FILES: Obj = {
     'bag.pouch': { category: 'Bag' },
     'bag.sack': { category: 'Bag' },
     'bag.tote': { category: 'Bag' },
+    // Chunk 31 UX31-1: another unnamed role whose model shares the pouch model's name.
+    'bag.case': { category: 'Bag' },
   },
   [`${USER}/models.json`]: {
     $schema: 'urn:trip:schema:models',
     'generic.bag.daypack': { name: 'Plain daypack', roles: ['bag.daypack'] },
     'generic.clothing.fleece': { name: 'Warm fleece', roles: ['clothing.fleece'] },
     'generic.bag.pouch': { name: 'Zip pouch', roles: ['bag.pouch'] },
+    'generic.bag.case': { name: 'Zip pouch', roles: ['bag.case'] },
     // Chunk 31 A5: inline emphasis in a name.
     'generic.bag.tote': { name: '**Big** tote', roles: ['bag.tote'] },
   },
@@ -77,6 +80,7 @@ const FILES: Obj = {
       name: '_Spare_ kit',
       items: [
         { role: 'bag.pouch', model: 'generic.bag.pouch' },
+        { role: 'bag.case', model: 'generic.bag.case' },
         { role: 'bag.sack' },
         { role: 'bag.tote', model: 'generic.bag.tote' },
         { role: 'bag.daypack', model: 'generic.bag.daypack' },
@@ -506,16 +510,29 @@ const ariaLabels = (nodes: Nodes): string[] =>
 
 const groups = (nodes: Nodes): El[] => els(nodes).filter((e) => e.props['role'] === 'group');
 
-describe("chunk 31 A1: a row leads with the item's readable name (role name, else model name, else role id)", () => {
-  it('a row whose role has no name leads with its model\'s name, once, with no " · "', async () => {
+describe('chunk 31 A1, UX31-1: a row names the item (role name · model name, else model name · role id, else role id)', () => {
+  it('a row whose role has no name leads with its model\'s name, then " · <role id>"', async () => {
     const out = await render('QueryList', EXTRA, LOADOUT);
-    expect(items(out)).toContain('Zip pouch');
+    expect(items(out)).toContain('Zip pouch · bag.pouch');
     expect(items(out).join('|')).not.toContain('Zip pouch · Zip pouch');
   });
 
-  it('a row whose role has no name does not show the role id', async () => {
+  it("the role id after an unnamed role's model name is muted, after the separator", async () => {
     const out = await render('QueryList', EXTRA, LOADOUT);
-    expect(items(out).join('|')).not.toContain('bag.pouch');
+    const li = rowEl(out, 'Zip pouch · bag.pouch');
+    const muted = els(li.children).filter((e) => e.props['class'] === 'muted');
+    expect(muted.map((e) => textOf(e.children))).toEqual(['bag.pouch']);
+  });
+
+  it('two unnamed roles whose models share a name differ in text and in every stepper name', async () => {
+    const out = await render('QueryList', EXTRA, LOADOUT, STEPPERS);
+    const pouch = rowEl(out, 'Zip pouch · bag.pouch');
+    const kase = rowEl(out, 'Zip pouch · bag.case');
+    const a = ariaLabels([pouch]);
+    const b = ariaLabels([kase]);
+    expect(a.length).toBeGreaterThan(0);
+    expect(b.length).toBe(a.length);
+    for (const l of b) expect(a).not.toContain(l);
   });
 
   it('a row whose role has a name keeps it as the lead, the model\'s name after " · "', async () => {
@@ -528,16 +545,15 @@ describe("chunk 31 A1: a row leads with the item's readable name (role name, els
     expect(items(out)).toContain('bag.sack');
   });
 
-  it("a row's steppers are named by the same readable name (model name when the role has none)", async () => {
+  it('an unnamed role\'s steppers are named by the row\'s text: "<model name> · <role id>"', async () => {
     const out = await render('QueryList', EXTRA, LOADOUT, STEPPERS);
-    const labels = ariaLabels([rowEl(out, 'Zip pouch')]);
-    expect(labels).toContain('Importance of Zip pouch');
-    expect(labels).toContain('Raise importance of Zip pouch');
-    expect(labels).toContain('Lower importance of Zip pouch');
-    expect(labels.join('|')).not.toContain('bag.pouch');
+    const labels = ariaLabels([rowEl(out, 'Zip pouch · bag.pouch')]);
+    expect(labels).toContain('Importance of Zip pouch · bag.pouch');
+    expect(labels).toContain('Raise importance of Zip pouch · bag.pouch');
+    expect(labels).toContain('Lower importance of Zip pouch · bag.pouch');
   });
 
-  it('TripRatings leads a row whose role has no name with the model\'s name, once, with no " · "', async () => {
+  it('TripRatings leads a row whose role has no name with "<model name> · <role id>"', async () => {
     const files: Obj = {
       ...FILES,
       [`${USER}/ratings/importance.json`]: {
@@ -545,13 +561,19 @@ describe("chunk 31 A1: a row leads with the item's readable name (role name, els
         [RATED]: {
           'bag.daypack': { 'generic.bag.daypack': leaf(4) },
           'bag.pouch': { 'generic.bag.pouch': leaf(1) },
+          'bag.case': { 'generic.bag.case': leaf(2) },
         },
       },
     };
     const rows = items(await render('TripRatings', RATED, {}, { files }));
-    const pouch = rows.find((r) => r.includes('Zip pouch'));
-    expect(pouch, `a Zip pouch row in ${JSON.stringify(rows)}`).toMatch(/^Zip pouch: /);
-    expect(pouch).not.toContain('bag.pouch');
+    expect(
+      rows.find((r) => r.includes('bag.pouch')),
+      JSON.stringify(rows),
+    ).toMatch(/^Zip pouch · bag\.pouch: /);
+    expect(
+      rows.find((r) => r.includes('bag.case')),
+      JSON.stringify(rows),
+    ).toMatch(/^Zip pouch · bag\.case: /);
   });
 });
 
@@ -647,15 +669,15 @@ describe("chunk 31 A4: a stepper's visible label is its dimension's label, not i
 describe('chunk 31 A5: names render inline emphasis; accessible names drop the markers', () => {
   it('a row name with **x** renders <strong>x</strong>, its text without the markers', async () => {
     const out = await render('QueryList', EXTRA, LOADOUT);
-    const li = rowEl(out, 'Big tote');
+    const li = rowEl(out, 'Big tote · bag.tote');
     expect(els([li]).some((e) => e.tag === 'strong' && textOf(e.children) === 'Big')).toBe(true);
-    expect(rowText(li)).toBe('Big tote');
+    expect(rowText(li)).toBe('Big tote · bag.tote');
   });
 
   it("the row's stepper names use the name without markers", async () => {
     const out = await render('QueryList', EXTRA, LOADOUT, STEPPERS);
-    const labels = ariaLabels([rowEl(out, 'Big tote')]);
-    expect(labels).toContain('Importance of Big tote');
+    const labels = ariaLabels([rowEl(out, 'Big tote · bag.tote')]);
+    expect(labels).toContain('Importance of Big tote · bag.tote');
     expect(labels.join('|')).not.toContain('*');
   });
 
@@ -705,6 +727,13 @@ describe('chunk 31 A6: with Task templates the trip does not list, the to-dos em
     expect(text).toMatch(/\btasks\b/);
     expect(text).toMatch(/\btemplate\b/);
     expect(text).not.toContain(EMPTY);
+  });
+
+  it('UX31-2: links to the task templates collection, where their ids are shown', async () => {
+    const out = await render('TaskList', BARE, { title: 'To-dos' });
+    const link = els(out).find((e) => e.tag === 'a');
+    expect(link?.props['href']).toBe('#/c/tasks');
+    expect(textOf(link?.children ?? [])).toMatch(/task templates/);
   });
 
   it('differs from the text for data with no templates at all', async () => {
