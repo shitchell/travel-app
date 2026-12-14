@@ -181,7 +181,8 @@ gaps, their kinds and decision consequences, and the queued Decision texts: `.ai
 ## Hooks are not gates
 
 The Claude Code guards (`guard-git`, `guard-protected`, `guard-generic`, `guard-state`,
-`guard-readonly`) and the SessionStart, PostToolUse and SubagentStop hooks are BUILD §7.2; each was
+`guard-readonly`, and from v0.2's C17 `guard-host`, which denies a headless unit's `ssh`/`scp`/`rsync`
+to a remote host) and the SessionStart, PostToolUse and SubagentStop hooks are BUILD §7.2; each was
 watched firing in stage 0 and the guards fail closed (`"onFailure": "block"`). They are fast
 feedback against accidents; the gates above are what enforce (BUILD §7.2).
 

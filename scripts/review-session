@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# review-session <brief>: starts an interactive `claude` for an oversight or usage review in this
+# repo's main checkout, whatever the caller's cwd, so the project's hooks (the context ceiling)
+# load (plan v0.2 C17 deliverable 3; the v0.1 token-accounting report's recommendation 4).
+#
+#   - The main checkout is the working tree of `git rev-parse --git-common-dir` for the checkout
+#     holding this script: a chunk worktree resolves to the main checkout, a plain checkout to
+#     itself.
+#   - The brief is the caller's argument, passed to `claude` as one argument with a fixed
+#     paragraph prepended telling the session to delegate log crunching (JSONL accounting) to a
+#     subagent.
+#   - For oversight and usage-review sessions only, never L0: L0 is started by the driver or the
+#     owner (BUILD-v55 3.1, "no launcher script"; L0's call D2-45).
+#
+# Exit: 2 on a usage error; otherwise it execs `claude` (from PATH) and exits with it.
+set -euo pipefail
+
+if (($# != 1)) || [[ -z $1 ]]; then
+    echo "usage: review-session <brief>  (the review's brief, one argument)" >&2
+    exit 2
+fi
+brief=$1
+
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+common=$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)
+main=$(cd "$common/.." && pwd -P)
+
+delegation="You are an oversight or usage-review session, started in the main checkout so this \
+project's hooks (the context ceiling among them) apply. Delegate log crunching to a subagent: \
+reading and totalling the session JSONL transcripts (token accounting, per-turn costs, tool-call \
+counts) happens in a subagent that returns only the figures and its method, never in this \
+session's own context. Keep this session for judgement and the write-up."
+
+cd "$main"
+exec claude "$delegation
+
+$brief"

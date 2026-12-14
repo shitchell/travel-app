@@ -10,8 +10,11 @@
 # written asynchronously, so the reading can lag a turn; that's fine for a ceiling.
 #
 # It says so once when the ceiling is crossed, then again every TRIP_CONTEXT_NAG more tokens, through
-# additionalContext. The main session (L0) is told to hand off through STATE.md; a subagent to
-# commit and return a hand-off summary. Below the ceiling, or on anything it can't read, it
+# additionalContext. The main session's text depends on TRIP_DRIVER (plan v0.2 C17): set (a driver
+# unit), L0 hands off through STATE.md and the driver starts a fresh L0; unset (an interactive
+# session, L0 or an oversight or usage review), it writes the hand-off at the next step boundary
+# (STATE.md's Next action for an L0, a hand-off note in the reply otherwise) and tells the owner
+# to start a fresh session from it. A subagent is told to commit and return a hand-off summary. Below the ceiling, or on anything it can't read, it
 # prints nothing and exits 0: a ceiling must never break a tool call.
 #
 #   TRIP_CONTEXT_CEILING  tokens (default 150000)
@@ -52,7 +55,9 @@ last=$(cat -- "$mark" 2>/dev/null || echo -1)
 echo "$level" >"$mark"
 
 k=$((ctx / 1000))
-if [[ $who == main ]]; then
+if [[ $who == main && -z ${TRIP_DRIVER:-} ]]; then
+    msg="[context-ceiling] Your context is ${k}k tokens, over the ${ceiling} hand-off ceiling (build:D19). Every further turn re-reads all of it. At the next step boundary (not mid-edit), write the hand-off: as L0, update .ai/STATE.md's Next action (the chunk, the pipeline step reached, the worktree and branch, the commits so far, and what the next step needs); as any other session, put a hand-off note in your reply (what is done, what is left, the exact next step). Then tell the owner to start a fresh session from it, and stop."
+elif [[ $who == main ]]; then
     msg="[context-ceiling] Your context is ${k}k tokens, over the ${ceiling} hand-off ceiling (build:D19). Every further turn re-reads all of it. At the next step boundary (not mid-edit): update .ai/STATE.md so a fresh L0 can resume (Next action names the chunk, the pipeline step reached, the worktree and branch, the commits so far, and what the next step needs), then end the session. The driver starts a fresh L0 on the same next action."
 else
     msg="[context-ceiling] Your context is ${k}k tokens, over the ${ceiling} hand-off ceiling (build:D19). Every further turn re-reads all of it. Finish the step you're in, commit what is done (git add -- <paths>; git commit -F <file>), and return now with a hand-off: what is done (commits), what is left, and the exact next step, so a fresh agent can continue from it."

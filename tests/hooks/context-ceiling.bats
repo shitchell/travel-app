@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # context-ceiling.sh (PostToolUse, every tool; build:D19): warn an agent once its context passes
-# the hand-off ceiling, once per TRIP_CONTEXT_NAG step, and stay silent (exit 0) otherwise.
+# the hand-off ceiling, once per TRIP_CONTEXT_NAG step, and stay silent (exit 0) otherwise. The
+# main session's text depends on TRIP_DRIVER (plan v0.2 C17): set, the driver starts a fresh L0;
+# unset (an interactive session), write the hand-off and tell the owner to start a fresh session.
 
 bats_require_minimum_version 1.5.0
 
@@ -16,6 +18,7 @@ setup() {
     mkdir -p "$(dirname "$SUB")"
     : >"$MAIN"
     : >"$SUB"
+    unset TRIP_DRIVER
 }
 
 # turn <file> <cache_read>: append an assistant message with that much cached context.
@@ -34,12 +37,28 @@ sub_in() { jq -cn --arg s "$SESSION" --arg t "$MAIN" '{session_id: $s, transcrip
     [ -z "$output" ]
 }
 
-@test "main session over the ceiling: tells L0 to hand off through STATE.md, once" {
+@test "main session over the ceiling with TRIP_DRIVER=1: the driver text (hand off through STATE.md; the driver starts a fresh L0), once" {
+    export TRIP_DRIVER=1
     turn "$MAIN" 160000
     run "$HOOK" <<<"$(main_in)"
     [ "$status" -eq 0 ]
     jq -e '.hookSpecificOutput.hookEventName == "PostToolUse"' <<<"$output"
-    jq -e '.hookSpecificOutput.additionalContext | test("160k") and test("STATE.md")' <<<"$output"
+    jq -e '.hookSpecificOutput.additionalContext | test("160k") and test("STATE.md")
+        and test("The driver starts a fresh L0")' <<<"$output"
+    run "$HOOK" <<<"$(main_in)"
+    [ -z "$output" ]
+}
+
+@test "main session over the ceiling without TRIP_DRIVER: the interactive text (hand-off, then tell the owner to start a fresh session), once" {
+    turn "$MAIN" 160000
+    run "$HOOK" <<<"$(main_in)"
+    [ "$status" -eq 0 ]
+    jq -e '.hookSpecificOutput.hookEventName == "PostToolUse"' <<<"$output"
+    # Stable phrases: the step boundary, STATE.md's Next action for an L0, a hand-off note in
+    # the reply otherwise, and the owner starting a fresh session; never the driver's line.
+    jq -e '.hookSpecificOutput.additionalContext | test("160k") and test("next step boundary")
+        and test("Next action") and test("hand-off note") and test("owner")
+        and test("start a fresh session") and (test("driver starts") | not)' <<<"$output"
     run "$HOOK" <<<"$(main_in)"
     [ -z "$output" ]
 }
