@@ -1,27 +1,70 @@
 #!/usr/bin/env bash
-# Gate: mutation-floor, the mutation score of `core` against a recorded floor (BUILD-v52 5.6
-# "mutation" row; BUILD 6 deferred table). Also `pnpm test:mutate`.
-# Trigger: the pre-tag driver unit (BUILD-v52 8 stage 6 step 1.3): v0.1 runs it record-only and
-#   writes the score as the floor (residue R-05, R6-02).
+# Gate: mutation-floor, the mutation score of `core` against a recorded floor (BUILD-v55 5.6
+# "mutation" row (b)-(d); BUILD 6 deferred table). Also `pnpm test:mutate`.
+# Trigger: the pre-tag driver unit (BUILD-v55 8 stage 6 step 1.3): the full pass, checked against
+#   floor - tolerance; v0.1 ran it record-only and wrote the score as the floor (residue R-05, R6-02).
 # Defends against: tests that assert nothing, or too little to notice a changed line.
-# Met when: the `core` mutation score is at or above the floor, or no floor is set yet.
+# Met when: the `core` mutation score is at or above floor - tolerance, or no floor is set yet.
 # Out of scope: packages other than `core`.
-# Cap: blocks the tag once "blocking" is true (v0.2 onward, BUILD 5.6); v0.1 is record-only
-#   (residue R-05): a null floor, or a score under a non-blocking floor, exits 0.
-# Threshold: the "floor" key of .ai/mutation-floor.json (null until set; "blocking" says whether a
-#   score under it blocks).
+# Cap: blocks the tag once "blocking" is true (v0.2's pre-tag unit flips it, BUILD-v55 5.6 (b));
+#   while it is false, a null floor, or a score under the floor, exits 0.
+# Threshold: the "floor" key of .ai/mutation-floor.json (null until set) less its "tolerance"
+#   (a number; absent means 0, the strict comparison); "blocking" says whether a score under
+#   floor - tolerance blocks.
 #
-# Runs Stryker (stryker.config.mjs) over packages/core/src and reads Stryker's mutationScore from
-# its JSON report, computed with jq: (Killed + Timeout) / (Killed + Timeout + Survived +
-# NoCoverage) * 100, i.e. over covered and uncovered valid mutants, rounded to 2 decimals.
-# Prints, on stdout, exactly one line `mutation-floor: score <s> floor <f|none>` in every non-error
-# case. Exit 1 on a setup error (missing floor file, a failed run) or a blocking score under the floor.
+# Modes:
+#   mutation-floor                                 the gate (below)
+#   mutation-floor --ratchet <score>               floor = max(floor, score); never lowers it
+#                                                  (5.6 (c), after a passing tag; a null floor
+#                                                  becomes the score)
+#   mutation-floor --lower <score> --reason <text> the only way the floor falls (5.6 (d), the
+#                                                  remedy cap): refused without a non-empty reason,
+#                                                  with no floor set, or for a score at or above
+#                                                  floor - tolerance (a score that doesn't block);
+#                                                  otherwise floor = score and the file records
+#                                                  "lowered": {from, to, reason}
+# The write modes run no Stryker, keep every other key of the file, write through a temp file
+# and mv, and don't consult "blocking". Exit 0 on a write, 1 on a refusal or setup error, 2 on a
+# usage error.
+#
+# The gate runs Stryker (stryker.config.mjs) over packages/core/src and reads Stryker's
+# mutationScore from its JSON report, computed with jq: (Killed + Timeout) / (Killed + Timeout +
+# Survived + NoCoverage) * 100, i.e. over covered and uncovered valid mutants, rounded to 2
+# decimals. Prints, on stdout, exactly one line `mutation-floor: score <s> floor <f|none>` in every
+# non-error case. Exit 1 on a setup error (missing or malformed floor file, a failed run) or a
+# blocking score under floor - tolerance.
 # Seams: TRIP_MUTATION_SCORE=<number> skips the run and uses that score; TRIP_MUTATION_FLOOR_FILE
-#   reads that floor file instead of .ai/mutation-floor.json.
+#   reads (and, in the write modes, writes) that floor file instead of .ai/mutation-floor.json.
 #
 # ci-checks runs this only while its flag in .ai/gates-active.json is on; it stays off (a full run
 # is too slow for every merge; the pre-tag unit runs it).
 set -euo pipefail
+
+usage() {
+    echo "usage: mutation-floor [--ratchet <score> | --lower <score> --reason <text>]" >&2
+    exit 2
+}
+
+mode=gate mode_score='' reason='' have_reason=false
+while (($# > 0)); do
+    case $1 in
+        --ratchet | --lower)
+            [[ $mode == gate && $# -ge 2 ]] || usage
+            mode=${1#--} mode_score=$2
+            shift 2
+            ;;
+        --reason)
+            (($# >= 2)) || usage
+            reason=$2 have_reason=true
+            shift 2
+            ;;
+        *) usage ;;
+    esac
+done
+if [[ $have_reason == true && $mode != lower ]]; then usage; fi
+
+# is_number <value>: a finite decimal only (no Infinity, NaN, exponent or empty value).
+is_number() { [[ $1 =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; }
 
 cd "$(git rev-parse --show-toplevel)"
 
@@ -32,13 +75,68 @@ if [[ ! -f $floor_file ]]; then
 fi
 # The floor must be null or a number and "blocking" a boolean; anything else is a setup error
 # (fail closed: a malformed floor must not let a blocking gate pass).
-if ! jq -e '(.floor | type) as $f | (.blocking | type) as $b
-            | ($f == "null" or $f == "number") and $b == "boolean"' "$floor_file" >/dev/null; then
-    echo "mutation-floor: $floor_file needs \"floor\": null|number and \"blocking\": true|false" >&2
+# "tolerance", when present, must be a number (absent: 0, the strict comparison).
+if ! jq -e '(.floor | type) as $f | (.blocking | type) as $b | (.tolerance | type) as $t
+            | ($f == "null" or $f == "number") and $b == "boolean"
+              and ($t == "null" or $t == "number")' "$floor_file" >/dev/null; then
+    echo "mutation-floor: $floor_file needs \"floor\": null|number, \"blocking\": true|false" \
+        "and an optional numeric \"tolerance\"" >&2
     exit 1
 fi
 floor=$(jq -r '.floor' "$floor_file")
 blocking=$(jq -r '.blocking' "$floor_file")
+tolerance=$(jq -r '.tolerance // 0' "$floor_file")
+
+# write_floor <jq filter> [jq args...]: rewrites the floor file through a temp file and mv, so a
+# failed jq leaves it as it was.
+write_floor() {
+    local filter=$1 tmp
+    shift
+    tmp=$(mktemp "$floor_file.XXXXXX")
+    if ! jq "$@" "$filter" "$floor_file" >"$tmp"; then
+        rm -f "$tmp"
+        echo "mutation-floor: could not write $floor_file" >&2
+        exit 1
+    fi
+    mv "$tmp" "$floor_file"
+}
+
+if [[ $mode != gate ]]; then
+    if ! is_number "$mode_score"; then
+        echo "mutation-floor: score '$mode_score' is not a finite number" >&2
+        exit 2
+    fi
+fi
+
+if [[ $mode == ratchet ]]; then
+    write_floor '.floor = (if .floor == null or $s > .floor then $s else .floor end)' \
+        --argjson s "$mode_score"
+    echo "mutation-floor: ratchet with score $mode_score: floor $floor -> $(jq -r '.floor' "$floor_file")"
+    exit 0
+fi
+
+if [[ $mode == lower ]]; then
+    if [[ -z $reason ]]; then
+        echo "mutation-floor: --lower needs a non-empty --reason (BUILD-v55 5.6 (d): the floor" \
+            "falls only with a recorded reason)" >&2
+        exit 1
+    fi
+    if [[ $floor == null ]]; then
+        echo "mutation-floor: no floor is set; nothing to lower (use --ratchet to set one)" >&2
+        exit 1
+    fi
+    blocks=$(jq -n --argjson s "$mode_score" --argjson f "$floor" --argjson t "$tolerance" \
+        '($s * 100 | round) < (($f - $t) * 100 | round)')
+    if [[ $blocks != true ]]; then
+        echo "mutation-floor: score $mode_score is at or above floor - tolerance ($floor - $tolerance);" \
+            "it doesn't block, so the floor stays (BUILD-v55 5.6 (d) lowers only a blocking score)" >&2
+        exit 1
+    fi
+    write_floor '.lowered = {from: .floor, to: $s, reason: $r} | .floor = $s' \
+        --argjson s "$mode_score" --arg r "$reason"
+    echo "mutation-floor: lowered floor $floor -> $mode_score: $reason"
+    exit 0
+fi
 
 report=reports/mutation/mutation.json
 if [[ -n ${TRIP_MUTATION_SCORE:-} ]]; then
@@ -64,8 +162,7 @@ else
     fi
 fi
 
-# A finite decimal only (no Infinity, NaN, exponent or empty value).
-if [[ ! $score =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; then
+if ! is_number "$score"; then
     echo "mutation-floor: score '$score' is not a finite number" >&2
     exit 1
 fi
@@ -77,13 +174,23 @@ if [[ $floor == null ]]; then
 fi
 
 # Outside any `if`, so a jq error fails the gate (set -e) instead of reading as "not below".
+# Blocking compares against floor - tolerance in hundredths (scores have 2 decimals; a raw float
+# 64.01 - 1.0 is 63.010000000000005, which would make 63.01 block); the non-blocking note still reports a score
+# under the floor itself, so a drop inside the tolerance is seen.
 below=$(jq -n --argjson s "$score" --argjson f "$floor" '$s < $f')
+blocks=$(jq -n --argjson s "$score" --argjson f "$floor" --argjson t "$tolerance" \
+    '($s * 100 | round) < (($f - $t) * 100 | round)')
 echo "mutation-floor: score $score floor $floor"
+if [[ $blocking == true && $blocks == true ]]; then
+    echo "mutation-floor: score $score is below the floor $floor less its tolerance $tolerance (blocking)" >&2
+    exit 1
+fi
 if [[ $below == true ]]; then
     if [[ $blocking == true ]]; then
-        echo "mutation-floor: score $score is below the floor $floor (blocking)" >&2
-        exit 1
+        echo "mutation-floor: score $score is below the floor $floor, within the tolerance" \
+            "$tolerance (not blocking)" >&2
+    else
+        echo "mutation-floor: score $score is below the floor $floor (not blocking)" >&2
     fi
-    echo "mutation-floor: score $score is below the floor $floor (not blocking)" >&2
 fi
 exit 0

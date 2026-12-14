@@ -315,3 +315,169 @@ run_gate() {
     [ "$status" -eq 1 ]
     [[ $output != *"mutation-floor: score "* ]]
 }
+
+# --- v0.2: tolerance, ratchet and lower (BUILD-v55 5.6 (b)-(d); plan v0.2 C17; residue R7-14) ---
+# The floor file now carries "tolerance"; with blocking true the gate exits non-zero only below
+# floor - tolerance. Two write modes, both on the file TRIP_MUTATION_FLOOR_FILE names:
+#   --ratchet <score>                 floor = max(floor, score); never lowers it
+#   --lower <score> --reason <text>   the only way the floor falls: refused without a reason or
+#                                     for a score at or above floor - tolerance; otherwise sets
+#                                     floor = score and records lowered: {from, to, reason}
+# Neither write mode runs the mutation tool (the stubs record any call).
+
+# tol_file <floor-json> <blocking-json> <tolerance-json>: a v0.2 floor file with the extra keys
+# the real one carries, so a write mode is seen to keep them.
+tol_file() {
+    jq -n --argjson f "$1" --argjson b "$2" --argjson t "$3" \
+        '{floor: $f, blocking: $b, setBy: "fixture", tolerance: $t, policy: "fixture policy"}' \
+        >"$FIX/floor.json"
+}
+
+# floor_mode <args...>: the gate in a write mode on the fixture floor file, no score seam.
+floor_mode() { TRIP_MUTATION_FLOOR_FILE="$FIX/floor.json" scripts/gates/mutation-floor "$@"; }
+
+# unchanged_from <copy>: the fixture floor file is byte-identical to <copy>. A refusal also runs no
+# mutation tool (no $STUB_RUNS), so a gate that ignores the flags and fails on the stub is not a pass.
+unchanged_from() { cmp -s "$1" "$FIX/floor.json"; }
+
+@test "tolerance: blocking, score = floor - 0.5 (inside the tolerance) exits 0" {
+    tol_file 70 true 1.0
+    run --separate-stderr env TRIP_MUTATION_SCORE=69.5 TRIP_MUTATION_FLOOR_FILE="$FIX/floor.json" \
+        scripts/gates/mutation-floor
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+    assert_score_line "mutation-floor: score 69.5 floor 70"
+}
+
+@test "tolerance: blocking, score exactly floor - tolerance is not below it: exits 0" {
+    tol_file 70 true 1.0
+    run --separate-stderr env TRIP_MUTATION_SCORE=69 TRIP_MUTATION_FLOOR_FILE="$FIX/floor.json" \
+        scripts/gates/mutation-floor
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+}
+
+@test "tolerance: blocking, score = floor - 1.5 (past the tolerance) exits non-zero" {
+    tol_file 70 true 1.0
+    run --separate-stderr env TRIP_MUTATION_SCORE=68.5 TRIP_MUTATION_FLOOR_FILE="$FIX/floor.json" \
+        scripts/gates/mutation-floor
+    echo "$output"; echo "$stderr"
+    [ "$status" -ne 0 ]
+    assert_score_line "mutation-floor: score 68.5 floor 70"
+}
+
+@test "ratchet: a lower score leaves floor unchanged" {
+    tol_file 70 true 1.0
+    run --separate-stderr floor_mode --ratchet 65
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+    jq -e '.floor == 70' "$FIX/floor.json"
+    [ ! -e "$STUB_RUNS" ]
+}
+
+@test "ratchet: a higher score raises floor to it and keeps the other keys" {
+    tol_file 70 true 1.0
+    run --separate-stderr floor_mode --ratchet 75.5
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+    jq -e '.floor == 75.5 and .blocking == true and .tolerance == 1.0 and .setBy == "fixture"
+           and .policy == "fixture policy"' "$FIX/floor.json"
+    [ ! -e "$STUB_RUNS" ]
+}
+
+@test "ratchet: writes only the file TRIP_MUTATION_FLOOR_FILE names, not .ai/mutation-floor.json" {
+    floor_file .ai/mutation-floor.json 50 false
+    cp .ai/mutation-floor.json "$FIX/repo-copy.json"
+    tol_file 70 true 1.0
+    run --separate-stderr floor_mode --ratchet 80
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+    jq -e '.floor == 80' "$FIX/floor.json"
+    cmp -s .ai/mutation-floor.json "$FIX/repo-copy.json"
+}
+
+@test "lower: without --reason is refused and the file is unchanged" {
+    tol_file 70 true 1.0
+    cp "$FIX/floor.json" "$FIX/before.json"
+    run --separate-stderr floor_mode --lower 65
+    echo "$output"; echo "$stderr"
+    [ "$status" -ne 0 ]
+    [[ $stderr == *reason* ]]
+    unchanged_from "$FIX/before.json"
+    [ ! -e "$STUB_RUNS" ]
+}
+
+@test "lower: an empty --reason is refused and the file is unchanged" {
+    tol_file 70 true 1.0
+    cp "$FIX/floor.json" "$FIX/before.json"
+    run --separate-stderr floor_mode --lower 65 --reason ""
+    echo "$output"; echo "$stderr"
+    [ "$status" -ne 0 ]
+    [[ $stderr == *reason* ]]
+    unchanged_from "$FIX/before.json"
+    [ ! -e "$STUB_RUNS" ]
+}
+
+@test "lower: a score exactly at floor - tolerance (not blocking) is refused, file unchanged" {
+    tol_file 70 true 1.0
+    cp "$FIX/floor.json" "$FIX/before.json"
+    run --separate-stderr floor_mode --lower 69 --reason "remedy chunk spent"
+    echo "$output"; echo "$stderr"
+    [ "$status" -ne 0 ]
+    unchanged_from "$FIX/before.json"
+    [ ! -e "$STUB_RUNS" ]
+}
+
+@test "lower: a score above floor - tolerance is refused, file unchanged" {
+    tol_file 70 true 1.0
+    cp "$FIX/floor.json" "$FIX/before.json"
+    run --separate-stderr floor_mode --lower 69.5 --reason "remedy chunk spent"
+    echo "$output"; echo "$stderr"
+    [ "$status" -ne 0 ]
+    unchanged_from "$FIX/before.json"
+    [ ! -e "$STUB_RUNS" ]
+}
+
+@test "lower: a reason and a blocking score set floor to the score and record lowered {from, to, reason}" {
+    tol_file 70 true 1.0
+    run --separate-stderr floor_mode --lower 65 --reason "remedy chunk spent; see the release notes"
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+    jq -e '.floor == 65
+           and .lowered.from == 70 and .lowered.to == 65
+           and .lowered.reason == "remedy chunk spent; see the release notes"
+           and .blocking == true and .tolerance == 1.0' "$FIX/floor.json"
+    [ ! -e "$STUB_RUNS" ]
+}
+
+@test "lower: afterwards the same score passes the blocking gate (it sits tolerance above the new bar)" {
+    tol_file 70 true 1.0
+    run --separate-stderr floor_mode --lower 65 --reason "remedy chunk spent"
+    [ "$status" -eq 0 ]
+    run --separate-stderr env TRIP_MUTATION_SCORE=65 TRIP_MUTATION_FLOOR_FILE="$FIX/floor.json" \
+        scripts/gates/mutation-floor
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+    assert_score_line "mutation-floor: score 65 floor 65"
+}
+
+# --- fix round: compare in hundredths, not raw floats (review F3) ----------------------------
+# 64.01 - 1.0 is 63.010000000000005 in floating point; a score of exactly floor - tolerance must
+# not block, and so must not be lowered to either.
+
+@test "tolerance: floor 64.01, tolerance 1.0, blocking, score 63.01 (exactly floor - tolerance) exits 0" {
+    tol_file 64.01 true 1.0
+    run --separate-stderr env TRIP_MUTATION_SCORE=63.01 TRIP_MUTATION_FLOOR_FILE="$FIX/floor.json" \
+        scripts/gates/mutation-floor
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+}
+
+@test "lower: floor 64.01, tolerance 1.0, --lower 63.01 (exactly floor - tolerance) is refused" {
+    tol_file 64.01 true 1.0
+    cp "$FIX/floor.json" "$FIX/before.json"
+    run --separate-stderr floor_mode --lower 63.01 --reason x
+    echo "$output"; echo "$stderr"
+    [ "$status" -ne 0 ]
+    unchanged_from "$FIX/before.json"
+}

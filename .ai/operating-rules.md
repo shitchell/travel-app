@@ -274,9 +274,11 @@ places in the deployment's data belong to v0.2's interactive units (BUILD-v55 §
 §7.2). Test against the real sender in test mode or the local mosquitto with toxiproxy
 (`.ai/testing-strategy.md` §5); report anything that needs the host to L0. Host names and paths
 stay out of `travel-app` (DEPLOY-v14 lives in `travel-data`).
-_Caught by:_ `guard-git` for the variables (BUILD §7.2). Reaching the host itself: from v0.2's
-C17, a guard denying `ssh`/`scp`/`rsync` to remote hosts with `TRIP_DRIVER=1` (`.ai/plan-v0.2.md`
-C17 item 4; flag S7S-01); until it merges, nothing but this rule.
+_Caught by:_ `guard-git` for the variables (BUILD §7.2). Reaching the host itself: `guard-host`
+(`.claude/hooks/guard-host.sh`, PreToolUse Bash) denies, with `TRIP_DRIVER=1`, `ssh` with any
+destination and `scp`/`rsync` with a remote operand (`host:…`, `user@host:…`), as `[guard:host]`
+naming the allowed form: report the need to L0; the interactive unit does it (`.ai/plan-v0.2.md`
+C17 item 4; flag S7S-01).
 
 **I am running headless and hit a guard denial.**
 Since build:D21 the driver runs L0 with `--permission-mode bypassPermissions`: there are no
@@ -297,6 +299,14 @@ Stop the driver first: `scripts/next-unit --stop`, which returns once it has exi
 _Caught by:_ `scripts/l0-running` (the driver refuses to start, or exits, while another Claude
 session is in the checkout); `/next-unit` without `TRIP_DRIVER` only reports while a driver runs
 (`scripts/next-unit --check`); the SessionStart hook warns (BUILD §3.1, §7.2).
+
+**I need to start an oversight or usage review.**
+Start it with `scripts/review-session "<the review's brief>"`, from any directory: it opens the
+interactive session in the main checkout, so the project's hooks (the context ceiling) load, and
+prepends a fixed paragraph telling the session to delegate log crunching (JSONL accounting) to a
+subagent (`.ai/plan-v0.2.md` C17 item 3). It is for oversight and usage-review sessions only,
+never L0: L0 is started by the driver or by the owner (BUILD-v55 §3.1; D2-45).
+_Caught by:_ none named.
 
 **I need the emulator.**
 Every emulator boot goes through `scripts/avd-run`, which holds the AVD lock; `trip-main` is never

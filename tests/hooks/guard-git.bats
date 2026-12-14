@@ -879,6 +879,11 @@ main_only() { # main_only <command> [main cwd] [subagent cwd]
     denied git "force"
 }
 
+@test "denied: a force push inside an if-then body (the reserved word is not the program)" {
+    main_run 'if true; then git push --force origin main; fi'
+    denied git "force"
+}
+
 @test "denied: agents push nothing (a chunk branch)" {
     sub_run 'git push origin chunk/1-demo'
     denied git "push"

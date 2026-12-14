@@ -153,3 +153,38 @@ EOF
     [ "$(step_index "$BATS_TEST_TMPDIR/wf.yml" 'runs-on')" -eq -1 ]
     step_text "$BATS_TEST_TMPDIR/wf.yml" 0 | grep -q 'fetch-depth: 0'
 }
+
+# --- pages.yml's triggers (plan v0.2 C17 deliverable 5; L0's call D2-35) ----------------------
+# A merge touching only .ai/ (a mutation-floor ratchet or --lower commit) must start no Pages run,
+# and the manual dispatch P7 uses must remain. Read as text (no yq on the dev machine or in CI).
+
+# on_block <file>: the lines of the top-level `on:` mapping (up to the next top-level key).
+on_block() { awk '/^on:[[:space:]]*$/ { f = 1; next } f && /^[^[:space:]#]/ { exit } f' "$1"; }
+
+# push_block <file>: the lines under `on:` -> `push:` (up to the next key at push's indent).
+push_block() {
+    on_block "$1" | awk '
+        function indent(s) { match(s, /^ */); return RLENGTH }
+        !f && /^[[:space:]]+push:[[:space:]]*$/ { f = 1; ind = indent($0); next }
+        f && /^[[:space:]]*$/ { next }
+        f && indent($0) <= ind { exit }
+        f'
+}
+
+@test "pages.yml: the push trigger ignores .ai/** (paths-ignore), so an .ai-only merge starts no Pages run" {
+    local push
+    push=$(push_block "$WF/pages.yml")
+    echo "$push"
+    grep -qE '^[[:space:]]+branches:.*main' <<<"$push"
+    # Either `paths-ignore: ['.ai/**']` inline or a block list item under paths-ignore.
+    if grep -qE "^[[:space:]]+paths-ignore:[[:space:]]*\[.*['\"]?\.ai/\*\*['\"]?.*\]" <<<"$push"; then
+        return 0
+    fi
+    awk '/^[[:space:]]+paths-ignore:[[:space:]]*$/ { f = 1; next }
+         f && /^[[:space:]]+-[[:space:]]/ { print; next }
+         f { exit }' <<<"$push" | grep -qE "^[[:space:]]+-[[:space:]]+['\"]?\.ai/\*\*['\"]?[[:space:]]*$"
+}
+
+@test "pages.yml: workflow_dispatch remains a trigger" {
+    on_block "$WF/pages.yml" | grep -qE '^[[:space:]]+workflow_dispatch:'
+}
