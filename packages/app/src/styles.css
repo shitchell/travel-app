@@ -224,8 +224,10 @@ label {
   outline-offset: var(--size-focus);
 }
 
+/* One body line (chunk 31 B5): no vertical padding, body line height; still a 24 px target. */
 summary {
-  padding: var(--space-1) 0;
+  padding: 0;
+  line-height: var(--line-height);
   cursor: pointer;
 }
 

@@ -13,9 +13,9 @@ import type { PluginApi, WidgetSpec } from '@trip/core';
 import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { routeHref } from '../host/route.js';
+import { pageDrawsTitle, routeHref } from '../host/route.js';
 import { inline, plain } from '../inline.js';
-import { KEY_FIELDS, collectionLabel, displayName } from '../names.js';
+import { KEY_FIELDS, MACHINE_COLLECTIONS, collectionLabel, displayName } from '../names.js';
 import type { InstanceRef, WidgetProps } from '../host/types.js';
 import type { RatedItem, Stepper, TripPage } from '../trip-data.js';
 
@@ -45,9 +45,11 @@ function Banner({ props }: WidgetProps): ComponentChildren {
 }
 
 /** The trips, by name and dates; with `props.title`, under a visible heading (chunk 26 A4). */
-function TripList({ id, props, ctx }: WidgetProps): ComponentChildren {
+function TripList({ id, page, props, ctx }: WidgetProps): ComponentChildren {
   const title = str(props['title']);
-  const heading = title === '' ? null : h('h3', { id: `${id}-heading` }, title);
+  // Under the page's h2 an h3; on home, which draws no title, an h2 (chunk 31 B4).
+  const tag = pageDrawsTitle(page) ? 'h3' : 'h2';
+  const heading = title === '' ? null : h(tag, { id: `${id}-heading` }, title);
   if (ctx.trips.length === 0) return heading === null ? ctx.empty() : [heading, ctx.empty()];
   const list = h(
     'ul',
@@ -74,24 +76,32 @@ function PageLink({ props, ctx }: WidgetProps): ComponentChildren {
   return h('p', null, h('a', { href }, str(props['label'])));
 }
 
-function CollectionIndex({ ctx }: WidgetProps): ComponentChildren {
+function CollectionIndex({ id, ctx }: WidgetProps): ComponentChildren {
   if (ctx.collections.length === 0) return ctx.empty();
-  return h(
-    'ul',
-    { 'aria-label': 'Collections' },
-    ctx.collections.map((c) =>
+  const item = (c: string): ComponentChildren =>
+    h(
+      'li',
+      { key: c },
       h(
-        'li',
-        { key: c },
-        h(
-          'a',
-          { href: routeHref({ kind: 'collection', safe: ctx.route.safe, collection: c }) },
-          // Label, then record count (ruling R-B1): no link shares a name with a menu link.
-          `${collectionLabel(c)} (${String(Object.keys(ctx.records(c)).length)})`,
-        ),
+        'a',
+        { href: routeHref({ kind: 'collection', safe: ctx.route.safe, collection: c }) },
+        // Label, then record count (ruling R-B1): no link shares a name with a menu link.
+        `${collectionLabel(c)} (${String(Object.keys(ctx.records(c)).length)})`,
       ),
-    ),
-  );
+    );
+  // The user's collections first; the ones the app writes itself under "System" (chunk 31 B3).
+  const user = ctx.collections.filter((c) => !MACHINE_COLLECTIONS.includes(c));
+  const machine = ctx.collections.filter((c) => MACHINE_COLLECTIONS.includes(c));
+  const headingId = `${id}-system-heading`;
+  return [
+    user.length === 0 ? null : h('ul', { 'aria-label': 'Collections' }, user.map(item)),
+    machine.length === 0
+      ? null
+      : [
+          h('h3', { id: headingId }, 'System'),
+          h('ul', { 'aria-labelledby': headingId }, machine.map(item)),
+        ],
+  ];
 }
 
 /** A collection's records, each linked by its name (its id when it has none; chunk 26 B3). */

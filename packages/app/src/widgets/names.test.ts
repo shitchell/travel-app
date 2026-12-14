@@ -439,3 +439,79 @@ describe('chunk 31 A5: record names and values render inline emphasis, labels dr
     expect(byTag(link?.children ?? [], 'strong').map((e) => textOf(e.children))).toEqual(['Main']);
   });
 });
+
+/**
+ * Chunk 31 B3 (issue item 9; spec `.ai/reports/31-post-v01-polish/spec.md` B3, ruling "group,
+ * don't hide"): user collections first; the machine collections the app writes itself (`ops`,
+ * `quarantine`, `watermark`, `clock`) under a "System" heading below, in their own list, still
+ * linked. Whether `ticks` (user ticks kept under `state/`) is machine is left to the implementer.
+ */
+describe('B3: CollectionIndex puts the machine collections under "System", in their own list', () => {
+  const MACHINE = ['ops', 'quarantine', 'watermark', 'clock'];
+  const USER = ['trips', 'models', 'kits'];
+  const data: Data = {
+    trips: { a: { name: 'A' } },
+    models: { m: { name: 'M' } },
+    kits: { k: { name: 'K' } },
+    ops: { x: {} },
+    quarantine: {},
+    watermark: { files: {} },
+    clock: { f: {} },
+  };
+  const href = (collection: string) =>
+    routeHref({ kind: 'collection', safe: false, collection } as unknown as Route);
+  /** Every node in document order (pre-order), elements only. */
+  const order = (nodes: (El | string)[]): El[] => all(nodes, () => true);
+  const listOf = (out: (El | string)[], collection: string): El => {
+    const lists = byTag(out, 'ul', 'ol').filter((l) =>
+      byTag([l], 'a').some((a) => a.props['href'] === href(collection)),
+    );
+    expect(lists, `exactly one list links ${collection}`).toHaveLength(1);
+    return lists[0] as El;
+  };
+  const systemHeading = (out: (El | string)[]): El[] =>
+    all(out, (e) => /^h[1-6]$/.test(e.tag) && textOf(e.children).trim() === 'System');
+
+  it('renders one heading reading "System"', () => {
+    expect(systemHeading(tree(render('CollectionIndex', {}, data)))).toHaveLength(1);
+  });
+
+  it.each(MACHINE)('the machine collection %j is still linked to its collection route', (c) => {
+    const out = tree(render('CollectionIndex', {}, data));
+    expect(links(out).map((l) => l.href)).toContain(href(c));
+  });
+
+  it('the machine collections share one list, and no user collection is in it', () => {
+    const out = tree(render('CollectionIndex', {}, data));
+    const system = listOf(out, 'ops');
+    for (const c of MACHINE) expect(listOf(out, c), c).toBe(system);
+    const inSystem = byTag([system], 'a').map((a) => a.props['href']);
+    for (const c of USER) expect(inSystem, c).not.toContain(href(c));
+  });
+
+  it('the user collections share one list, with no machine collection in it', () => {
+    const out = tree(render('CollectionIndex', {}, data));
+    const user = listOf(out, 'trips');
+    for (const c of USER) expect(listOf(out, c), c).toBe(user);
+    const inUser = byTag([user], 'a').map((a) => a.props['href']);
+    for (const c of MACHINE) expect(inUser, c).not.toContain(href(c));
+  });
+
+  it('order: the user list, then the "System" heading, then the machine list', () => {
+    const out = tree(render('CollectionIndex', {}, data));
+    const seq = order(out);
+    const user = seq.indexOf(listOf(out, 'trips'));
+    const heading = seq.indexOf(systemHeading(out)[0] as El);
+    const system = seq.indexOf(listOf(out, 'ops'));
+    expect(user).toBeGreaterThanOrEqual(0);
+    expect(heading).toBeGreaterThan(user);
+    expect(system).toBeGreaterThan(heading);
+  });
+
+  it('with no machine collection in the data there is no "System" heading', () => {
+    const userOnly: Data = { trips: { a: { name: 'A' } }, models: { m: { name: 'M' } } };
+    const out = tree(render('CollectionIndex', {}, userOnly));
+    expect(systemHeading(out)).toHaveLength(0);
+    expect(links(out).map((l) => l.href)).toEqual([href('models'), href('trips')]);
+  });
+});

@@ -38,22 +38,24 @@ interface El {
 }
 type Node = El | string;
 
-function expand(node: unknown): Node[] {
+function expand(node: unknown, deep = false): Node[] {
   if (node === null || node === undefined || typeof node === 'boolean') return [];
   if (typeof node === 'string' || typeof node === 'number') return [String(node)];
-  if (Array.isArray(node)) return node.flatMap(expand);
+  if (Array.isArray(node)) return node.flatMap((n) => expand(n, deep));
   const v = node as { type: unknown; props: Obj };
   if (typeof v.type === 'string') {
     const { children, ...props } = v.props;
-    return [{ tag: v.type, props, children: expand(children) }];
+    return [{ tag: v.type, props, children: expand(children, deep) }];
   }
   if (typeof v.type === 'function') {
     const fn = v.type as { prototype?: { render?: unknown } } & ((p: Obj) => unknown);
     // A class component is the error boundary around one widget instance: kept opaque.
+    // `deep` draws it (no error: the boundary renders its children) to read widget headings.
     if (fn.prototype?.render !== undefined) {
+      if (deep) return expand(v.props['children'], deep);
       return [{ tag: 'widget', props: { id: v.props['id'] }, children: [] }];
     }
-    return expand(fn(v.props));
+    return expand(fn(v.props), deep);
   }
   return [];
 }
@@ -73,6 +75,9 @@ const DIAG_ROWS = [
   ['Unsynced changes', '0'],
 ] as const;
 
+/** The diagnostics page's export handler: the export button is found by it, not its words (B2). */
+const ON_EXPORT = (): void => undefined;
+
 /** The shell for `hash` over the default layout (or `layout`), as expanded nodes. */
 function shell(
   hash: string,
@@ -81,13 +86,15 @@ function shell(
     layout?: Obj;
     diagnostics?: boolean;
     trips?: boolean;
+    /** Draw widget instances too (their boundaries rendered), not opaque `widget` nodes. */
+    deep?: boolean;
   } = {},
 ): { tree: Node[]; onExport: () => void } {
   const h = host();
   const route = parseRoute(hash);
   const resolved = resolveFor(h, {}, '~demo', route.safe).layout;
   const layout = opts.layout === undefined ? resolved : { ...resolved, layout: opts.layout };
-  const onExport = (): void => undefined;
+  const onExport = ON_EXPORT;
   const trips =
     opts.trips === true
       ? [{ id: 't1', name: 'Coast walk', start: '2026-09-01', end: '2026-09-03' }]
@@ -111,14 +118,14 @@ function shell(
     onExport,
     ...(opts.diagnostics === false ? {} : { diagnostics: DIAG_ROWS }),
   };
-  return { tree: expand(shellVNode(model)), onExport };
+  return { tree: expand(shellVNode(model), opts.deep === true), onExport };
 }
 
 const nav = (tree: Node[]): El =>
   one(tree, (e) => e.tag === 'nav' && e.props['aria-label'] === 'Menu', 'the menu nav');
 const menuLinks = (tree: Node[]): El[] => all([nav(tree)], (e) => e.tag === 'a');
 const exportButtons = (tree: Node[]): El[] =>
-  all(tree, (e) => e.tag === 'button' && text(e) === 'Export outbox');
+  all(tree, (e) => e.tag === 'button' && e.props['onClick'] === ON_EXPORT);
 
 const defaultLayout = (): Obj =>
   JSON.parse(readFileSync(join(ROOT, 'defaults', 'layouts', 'default.json'), 'utf8')) as Obj;
@@ -207,7 +214,11 @@ describe('A3: "Export outbox" lives on the diagnostics page, not in the shell', 
     const { tree, onExport } = shell('#/p/diagnostics');
     const main = one(tree, (e) => e.tag === 'main', 'main');
     const inMain = els([main]);
-    const button = one([main], (e) => e.tag === 'button' && text(e) === 'Export outbox', 'button');
+    const button = one(
+      [main],
+      (e) => e.tag === 'button' && e.props['onClick'] === ON_EXPORT,
+      'button',
+    );
     const table = one([main], (e) => e.tag === 'table', 'the diagnostics table');
     expect(inMain.indexOf(button)).toBeGreaterThan(inMain.indexOf(table));
     expect(button.props['onClick']).toBe(onExport);
@@ -328,5 +339,98 @@ describe("C1: the trip page shows the trip's dates under its heading", () => {
     const { tree } = shell('#/t/t1', { trips: true });
     const heads = all([section(tree)], (e) => /^h[1-6]$/.test(e.tag)).map(text);
     expect(heads).toEqual(['Coast walk']);
+  });
+});
+
+/** Chunk 31 B1 (issue item 7; spec B1): the not-paired guide says where the token is pasted. */
+describe('B1: the not-paired guide says where to paste the token', () => {
+  const guide = (): El =>
+    one(shell('#/', { status: 'not-paired' }).tree, (e) => e.tag === 'main', 'main');
+  const intro = (): string => {
+    const ps = all([guide()], (e) => e.tag === 'p').map(text);
+    expect(ps.length, 'the guide has its paragraph').toBeGreaterThan(0);
+    return ps[0] as string;
+  };
+
+  it('the paragraph no longer says "paste it here" (the field is on the next page)', () => {
+    expect(intro()).not.toMatch(/paste it here/i);
+  });
+
+  it('the paragraph names the "Pair this device" step, the link that opens the field', () => {
+    expect(intro()).toContain('Pair this device');
+    const link = one([guide()], (e) => e.tag === 'a' && text(e) === 'Pair this device', 'the link');
+    expect(link.props['href']).toBe('#/pair');
+  });
+});
+
+/**
+ * Chunk 31 B2 (issue item 8; spec B2): the diagnostics page's button and its help say what they do
+ * in plain words: no "ops", "outbox", "quarantine" or "machine".
+ */
+describe("B2: the diagnostics page's export button reads in plain words", () => {
+  const JARGON = [/\bops?\b/i, /outbox/i, /quarantin/i, /machine/i];
+  const main = (): El => one(shell('#/p/diagnostics').tree, (e) => e.tag === 'main', 'main');
+
+  it('the button (wired to onExport) is still there, once', () => {
+    expect(exportButtons([main()])).toHaveLength(1);
+  });
+
+  it('the button text says none of ops, outbox, quarantine, machine', () => {
+    const label = text(exportButtons([main()])[0] as El);
+    expect(label.trim()).not.toBe('');
+    for (const word of JARGON) expect(label).not.toMatch(word);
+  });
+
+  it('the help text beside it says none of them either', () => {
+    for (const p of all([main()], (e) => e.tag === 'p').map(text)) {
+      for (const word of JARGON) expect(p).not.toMatch(word);
+    }
+  });
+});
+
+/**
+ * Chunk 31 B4 (issue item 10; spec B4): the home page draws no page-title h2 "Home" under the
+ * app's h1; the trips widget's heading "Trips" is the first heading under it, with no level
+ * skipped (the heading-order gate). Other pages keep their title h2.
+ */
+describe('B4: home has no page-title h2; other pages keep theirs', () => {
+  const headings = (tree: Node[]): { level: number; text: string }[] =>
+    all(tree, (e) => /^h[1-6]$/.test(e.tag)).map((e) => ({
+      level: Number(e.tag.slice(1)),
+      text: text(e).trim(),
+    }));
+  const noSkip = (hs: { level: number }[]): void => {
+    for (let i = 1; i < hs.length; i++) {
+      expect(hs[i]?.level, `heading ${String(i)}`).toBeLessThanOrEqual((hs[i - 1]?.level ?? 0) + 1);
+    }
+  };
+
+  it.each(['#/', '#/p/home'])('%s: no heading reads "Home"', (hash) => {
+    const hs = headings(shell(hash, { trips: true, deep: true }).tree);
+    expect(hs.map((x) => x.text)).not.toContain('Home');
+  });
+
+  it.each([true, false])(
+    '#/ (trips: %s): the first heading under the h1 "Trip" is "Trips", with no level skipped',
+    (trips) => {
+      const hs = headings(shell('#/', { trips, deep: true }).tree);
+      expect(hs[0]).toEqual({ level: 1, text: 'Trip' });
+      expect(hs[1]?.text).toBe('Trips');
+      noSkip(hs);
+    },
+  );
+
+  it.each([
+    ['#/p/trips', 'Trips'],
+    ['#/p/settings', 'Settings'],
+    ['#/p/data', 'All data'],
+  ])('%s keeps its page-title h2 %j', (hash, title) => {
+    const main = one(shell(hash).tree, (e) => e.tag === 'main', 'main');
+    expect(all([main], (e) => e.tag === 'h2').map(text)).toContain(title);
+  });
+
+  it('#/t/<trip> keeps the trip name as its h2', () => {
+    const main = one(shell('#/t/t1', { trips: true }).tree, (e) => e.tag === 'main', 'main');
+    expect(all([main], (e) => e.tag === 'h2').map(text)).toContain('Coast walk');
   });
 });

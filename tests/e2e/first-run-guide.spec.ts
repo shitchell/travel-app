@@ -39,7 +39,7 @@ test.afterAll(async () => {
  * tests/e2e/pairing.spec.ts does for the prefill.
  */
 const GUIDE_TEXT =
-  'This app keeps your trips in a GitHub repository. To connect this device, create a GitHub token that can read and write that repository, then paste it here.';
+  'This app keeps your trips in a GitHub repository. To connect this device, create a GitHub token that can read and write that repository, then tap Pair this device and paste it there.';
 const TOKEN_FORM = 'https://github.com/settings/personal-access-tokens/new';
 const SOURCE_CONFIG = JSON.stringify({
   v: 1,

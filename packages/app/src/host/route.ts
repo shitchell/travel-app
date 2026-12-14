@@ -79,3 +79,11 @@ export function routeHref(route: Route): string {
       return route.hash;
   }
 }
+
+/** The home page: the host draws no page-title h2 for it, the app's h1 says enough (chunk 31 B4). */
+export const HOME_PAGE = 'home';
+
+/** Whether the host draws the page's title as an h2 (every page but home; chunk 31 B4). */
+export function pageDrawsTitle(page: string): boolean {
+  return page !== HOME_PAGE;
+}

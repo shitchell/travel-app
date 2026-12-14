@@ -4,14 +4,15 @@
 #
 # The page is `#/p/diagnostics`: a heading "Diagnostics" and a table named "Diagnostics" with one
 # row per field, named "<label> <value>" (a row header and a cell), so `screen` reads each one:
-#   Persistent storage   Yes | No | Unknown
-#   Unsynced ops         <n>        (undelivered outbox ops)
-#   Quarantined ops      <n>        (delivered ops the bundle lists as quarantined)
-#   Last sync            <ISO instant of the last successful flush> | Never
-#   Token expires        <YYYY-MM-DD> | Unknown; "<date> (expires soon)" from 14 days before,
-#                        "<date> (expired)" once the date has passed
-#   Dropped messages     0 (no live transport is configured)              (residue R4-12)
-#   Skipped machine ops  <n>        (the bundle's count of skipped machine-made ops, §13.3)
+#   Saved on this device for good  Yes: <what it means> | No: <what it means> | Unknown
+#   Changes waiting to sync        <n>  (undelivered outbox ops)
+#   Changes set aside (couldn't apply)  <n>  (delivered ops the bundle lists as quarantined)
+#   Last synced                    <ISO instant of the last successful flush> | Never
+#   Access token expires           <YYYY-MM-DD> | Unknown; "<date> (expires soon)" from 14 days
+#                                  before, "<date> (expired)" once the date has passed
+#   Dropped live messages          0 (no live transport is configured)    (residue R4-12)
+#   Skipped system changes         <n>  (the bundle's count of skipped machine-made ops, §13.3)
+# (Plain-word labels: chunk 31 B2.)
 # Face B `state.diagnostics()` returns the same fields: {persisted, unsynced, quarantined,
 # lastSync, tokenExpires, tokenExpiryWarning, droppedMessages, transport, skippedMachineOps,
 # authFailed}.
@@ -63,19 +64,19 @@ steps:
         authFailed: false
       within: 10000
   - expect:
-      screen: 'row "Persistent storage No"'
+      screen: 'row "Saved on this device for good No: the browser may clear unsynced changes when space runs low"'
   - expect:
-      screen: 'row "Unsynced ops 0"'
+      screen: 'row "Changes waiting to sync 0"'
   - expect:
-      screen: 'row "Quarantined ops 0"'
+      screen: 'row "Changes set aside (couldn''t apply) 0"'
   - expect:
-      screen: 'row "Last sync Never"'
+      screen: 'row "Last synced Never"'
   - expect:
-      screen: 'row "Token expires 2026-06-30"'
+      screen: 'row "Access token expires 2026-06-30"'
   - expect:
-      screen: 'row "Dropped messages 0 (no live transport is configured)"'
+      screen: 'row "Dropped live messages 0 (no live transport is configured)"'
   - expect:
-      screen: 'row "Skipped machine ops 1"'
+      screen: 'row "Skipped system changes 1"'
   # The 14-day edge, on the bridge's clock: exactly 14 days before, the warning shows.
   - call: world.setClock
     args: ['2026-06-16T00:00:00.000Z']
@@ -85,9 +86,9 @@ steps:
       bridge: state.diagnostics
       match: { tokenExpires: '2026-06-30', tokenExpiryWarning: true }
   - expect:
-      screen: 'row "Token expires 2026-06-30 (expires soon)"'
+      screen: 'row "Access token expires 2026-06-30 (expires soon)"'
       within: 5000
-  # Unsynced ops: up by one per offline edit.
+  # Changes waiting to sync: up by one per offline edit.
   - offline
   - call: outbox.enqueue
     args:
@@ -103,7 +104,7 @@ steps:
       bridge: state.diagnostics
       match: { unsynced: 1, lastSync: null }
   - expect:
-      screen: 'row "Unsynced ops 1"'
+      screen: 'row "Changes waiting to sync 1"'
       within: 5000
   - call: outbox.enqueue
     args:
@@ -119,7 +120,7 @@ steps:
       bridge: state.diagnostics
       match: { unsynced: 2 }
   - expect:
-      screen: 'row "Unsynced ops 2"'
+      screen: 'row "Changes waiting to sync 2"'
       within: 5000
   # Back online the flush delivers both: unsynced back to 0, last sync set to the frozen clock.
   - online
@@ -130,10 +131,10 @@ steps:
   - open: '#/'
   - open: '#/p/diagnostics'
   - expect:
-      screen: 'row "Unsynced ops 0"'
+      screen: 'row "Changes waiting to sync 0"'
       within: 5000
   - expect:
-      screen: 'row "Last sync 2026-06-16T00:00:00.000Z"'
+      screen: 'row "Last synced 2026-06-16T00:00:00.000Z"'
   # R6-03: the clock is frozen right before the checkpoint, so last sync and the expiry warning
   # render fixed values under the 0-pixel visual gate.
   - call: world.setClock
@@ -168,7 +169,7 @@ steps:
       bridge: state.diagnostics
       match: { unsynced: 0, quarantined: 1 }
   - expect:
-      screen: 'row "Quarantined ops 1"'
+      screen: 'row "Changes set aside (couldn''t apply) 1"'
       within: 5000
   - expect:
-      screen: 'row "Unsynced ops 0"'
+      screen: 'row "Changes waiting to sync 0"'

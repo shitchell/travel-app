@@ -242,6 +242,9 @@ function shownName(id: string, record: unknown): string {
   return id;
 }
 
+/** The collections the app writes itself, listed under "System" on All data (chunk 31 B3). */
+const MACHINE = ['ops', 'quarantine', 'watermark', 'clock'];
+
 /** A collection's label with none registered (chunk 26 B2): `-`/`.`/`_` as spaces, capitalised. */
 function labelOf(collection: string): string {
   const words = collection.replace(/[-._]/g, ' ');
@@ -381,14 +384,22 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
       expect.arrayContaining(['field-notes', 'layouts', 'trips', 'users']),
     );
     await go('#/p/data');
-    const index = session().page.getByRole('list', { name: 'Collections', exact: true });
+    const page = session().page;
+    const index = page.getByRole('list', { name: 'Collections', exact: true });
     await expect(index).toBeVisible();
-    const names = await index.getByRole('link').allInnerTexts();
+    // The user's collections in "Collections", the app's own under "System" (chunk 31 B3).
+    const system = page.getByRole('list', { name: 'System', exact: true });
+    const userNames = await index.getByRole('link').allInnerTexts();
+    const systemNames =
+      (await system.count()) === 0 ? [] : await system.getByRole('link').allInnerTexts();
+    const shown = (c: string): string => `${labelOf(c)} (${String(expected[c]?.length ?? 0)})`;
     // Each by its label (chunk 26 B2), "Field notes" for `field-notes`, then its record count
     // (ruling R-B1: "Trips (3)", so no collection link shares a name with a menu link).
-    expect(names.map((n) => n.trim()).sort()).toEqual(
-      collections.map((c) => `${labelOf(c)} (${String(expected[c]?.length ?? 0)})`).sort(),
+    expect([...userNames, ...systemNames].map((n) => n.trim()).sort()).toEqual(
+      collections.map(shown).sort(),
     );
+    const machine = collections.filter((c) => MACHINE.includes(c));
+    expect(systemNames.map((n) => n.trim()).sort()).toEqual(machine.map(shown).sort());
   });
 
   test('every collection is browsable: its list shows exactly its records, and a record opens its detail page (L1, L2, W5)', async () => {
@@ -398,8 +409,9 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
     for (const [collection, rows] of Object.entries(expected)) {
       const label = labelOf(collection);
       await go('#/p/data');
+      // Either list: "Collections" or "System" (chunk 31 B3).
       await page
-        .getByRole('list', { name: 'Collections', exact: true })
+        .getByRole('main')
         .getByRole('link', { name: `${label} (${String(rows.length)})`, exact: true })
         .click();
       await expect(page).toHaveURL(new RegExp(`#/c/${collection}$`));
@@ -486,22 +498,28 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
     }
   });
 
-  test('A3: "Export outbox" is not on the home page; it is on the diagnostics page, below the table, with a sentence saying what it is for', async () => {
+  test('A3: "Save unsynced changes to a file" is not on the home page; it is on the diagnostics page, below the table, with a sentence saying what it is for', async () => {
     const page = session().page;
-    const button = page.getByRole('button', { name: 'Export outbox', exact: true });
+    const button = page.getByRole('button', {
+      name: 'Save unsynced changes to a file',
+      exact: true,
+    });
     await go('#/');
     await expect(page.getByRole('list', { name: 'Trips', exact: true })).toBeVisible();
     await expect(button).toHaveCount(0);
     await go('#/p/diagnostics');
     const main = page.getByRole('main');
-    await expect(main.getByRole('button', { name: 'Export outbox', exact: true })).toBeVisible();
+    await expect(
+      main.getByRole('button', { name: 'Save unsynced changes to a file', exact: true }),
+    ).toBeVisible();
     const table = main.getByRole('table', { name: 'Diagnostics' });
     const tableBox = await table.boundingBox();
     const buttonBox = await button.boundingBox();
     expect(tableBox).not.toBeNull();
     expect(buttonBox).not.toBeNull();
     expect((buttonBox?.y ?? 0) >= (tableBox?.y ?? 0) + (tableBox?.height ?? 0)).toBe(true);
-    await expect(main.getByText(/\bfile\b/i)).toBeVisible();
+    // The help paragraph, not the button, which also says "file" (chunk 31 B2).
+    await expect(main.getByRole('paragraph').filter({ hasText: /\bfile\b/i })).toBeVisible();
   });
 
   test('A4: tapping "All data" on home opens #/p/data, titled "All data", holding the collection index', async () => {

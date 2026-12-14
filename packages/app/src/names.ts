@@ -34,6 +34,14 @@ const FIELD_COLLECTION: Readonly<Record<string, string>> = {
 };
 
 /**
+ * The collections the app and the fold write themselves (`state/clock.json`, `state/watermark.json`,
+ * `state/quarantine.json`, the op files): machine keys, not the user's records. All data lists them
+ * under "System" (chunk 31 B3). `ticks` is the user's own data and is not here. trip-drive's walk
+ * keeps the same list for its raw-id exemption (`packages/trip-drive/src/detect.ts`).
+ */
+export const MACHINE_COLLECTIONS: readonly string[] = ['ops', 'quarantine', 'watermark', 'clock'];
+
+/**
  * What each level of a record's keys is, for collections keyed by ids rather than field names:
  * a rating dimension's table is `/<trip>/<role>/<model>/<instance|_>` (core's registry layout).
  */
