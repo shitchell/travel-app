@@ -396,3 +396,46 @@ describe("names fall back to a task's text and an owned item's model (UX-7)", ()
     expect(textOf(byTag(out, 'h2'))).toBe('Backpack #2');
   });
 });
+
+describe('chunk 31 A5: record names and values render inline emphasis, labels drop the markers', () => {
+  const data: Data = {
+    models: {
+      'generic.bag.main': { name: '**Main** bag', notes: 'Keep *dry* and _flat_' },
+      'generic.bag.odd': { name: 'Odd **bag', notes: 'a * b' },
+    },
+  };
+  const detail = (id: string) => tree(render('RecordDetail', { collection: 'models', id }, data));
+
+  it('a record name with **x** heads the detail with <strong>x</strong>, reading without markers', () => {
+    const [heading] = byTag(detail('generic.bag.main'), 'h1', 'h2', 'h3');
+    expect(textOf(heading?.children ?? [])).toBe('Main bag');
+    expect(byTag(heading?.children ?? [], 'strong').map((e) => textOf(e.children))).toEqual([
+      'Main',
+    ]);
+  });
+
+  it("the detail article's aria-label is the name without markers", () => {
+    const [article] = byTag(detail('generic.bag.main'), 'article');
+    expect(article?.props['aria-label']).toBe('Main bag');
+  });
+
+  it('a field value with *x* and _x_ renders each as <em>', () => {
+    const dd = ddFor(detail('generic.bag.main'), 'notes');
+    expect(textOf(dd.children)).toBe('Keep dry and flat');
+    expect(byTag(dd.children, 'em').map((e) => textOf(e.children))).toEqual(['dry', 'flat']);
+  });
+
+  it('unbalanced markers are shown as typed, with no emphasis', () => {
+    const out = detail('generic.bag.odd');
+    expect(textOf(byTag(out, 'h1', 'h2', 'h3'))).toBe('Odd **bag');
+    expect(textOf(ddFor(out, 'notes').children)).toBe('a * b');
+    expect(byTag(out, 'strong', 'em')).toEqual([]);
+  });
+
+  it('a CollectionList item renders the name with <strong>, its link text without markers', () => {
+    const out = tree(render('CollectionList', { collection: 'models' }, data));
+    const link = byTag(out, 'a').find((a) => textOf(a.children) === 'Main bag');
+    expect(link, `a "Main bag" link in ${JSON.stringify(links(out))}`).toBeDefined();
+    expect(byTag(link?.children ?? [], 'strong').map((e) => textOf(e.children))).toEqual(['Main']);
+  });
+});

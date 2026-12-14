@@ -12,6 +12,7 @@ import { Component, h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { tokenLink } from '../first-run.js';
 import { collectionLabel, displayName } from '../names.js';
+import { inline, plain } from '../inline.js';
 import { HOST_TEXT, failureText, planInstance, unknownWidgetText } from './boundary.js';
 import { routeHref } from './route.js';
 import type { Route } from './route.js';
@@ -200,8 +201,9 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
     label = title ?? page,
     under: ComponentChildren = null,
   ): ComponentChildren =>
-    h('section', { key: `${page}:${routeHref(route)}`, 'aria-label': label }, [
-      title === null ? null : h('h2', null, title),
+    // Names render inline emphasis; the region's name drops the markers (chunk 31 A5).
+    h('section', { key: `${page}:${routeHref(route)}`, 'aria-label': plain(label) }, [
+      title === null ? null : h('h2', null, inline(title)),
       under,
       instances(page, items, widgets, ctx),
     ]);
