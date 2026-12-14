@@ -18,10 +18,11 @@ vocabulary (BUILD's, which GLOSSARY doesn't cover) and the words used in more th
 - **Scheduled Activity**: a calendar entry at a fixed time (`calendar/<year>.json`). Not "Event".
 - **Event**: umbrella term, **not a collection**: anything with an `at`.
 - **Task template**: reusable obligation with relative (CEL) dues only (`tasks.json`).
-- **Task**: an entry in a trip's `tasks` (or brought in by `triggers`); always trip-scoped, identity `(trip, id)`; a `repeat` is bounded by the trip's dates.
+- **Task**: an entry in a trip's `tasks` (or brought in by `triggers`); always trip-scoped, identity `(trip, id)`; a `repeat` is bounded by the trip's dates; an optional location half makes it a location reminder (GLOSSARY "Task").
 - **Task-relevant trip**, **Occurrence** / **occurrence key** (`YYYY-MM-DDTHH:MM`, never a calendar UID alone), **Prerequisite** (informal, not a type), **Stuff To Do** (the UI page), **Visit**, **Check in** (verb), **Geo-prompt**.
 - **Calendar export**: an `.ics` file; one series per recurring item, written expanded when it has any skip or override (DESIGN §5.5).
 - **Routine**: an exported recurring Task with no `where`; its calendar copy carries no alarm (DESIGN §5.5, `design:D63`).
+- **Reminder**: in v0, a Task with a time half, a location half (an optional Task field naming a Location, an Activity or a `geo`; its name is the implementer's, residue R7-01), or both; `where` never makes a reminder location-gated; one reminder-time rule on every layer (GLOSSARY "Reminder"; DESIGN-v25 §14.1).
 - **Reminder layer**: in-app, calendar alarms from an export, the content-free daily digest, or the sealed queue (DESIGN §14.1).
 
 **Gear** [GLOSSARY "Gear"; DESIGN §3]
@@ -46,7 +47,7 @@ vocabulary (BUILD's, which GLOSSARY doesn't cover) and the words used in more th
 **Data and sync** [GLOSSARY "Data and sync"; DESIGN §2, §10–§13]
 
 - **Collection**, **Manifest** (`travel.json`), **Catalog**, **Overlay**, **User**, **Bundle** (the built, validated snapshot), **Source**, **Parser**, **Transport**, **Doorbell**, **Deployment config** (`config.json`; infra defaults, never settings), **Push sender** (`trip reminders serve`; reads no data), **Backend**.
-- **Op** (one edit; the only way editable data changes), **Tick**, **Fold watermark**, **folded_through**, **Delivered / retired op**, **Quarantined op** (not a machine-made op on an already-set field, which is skipped and counted, DESIGN §13.3), **Outbox**, **Device ID**, **Annotation**, **Join code** (`trip1:`; never carries a PAT), **HLC**, **ULID**, **Host allowlist**.
+- **Op** (one edit; the only way editable data changes), **Tick**, **Fold watermark** (bundles order by a rebase generation first, then the watermark; DESIGN-v25 §10, §12.3; residue R7-11), **folded_through**, **Delivered / retired op**, **Quarantined op** (not a machine-made op on an already-set field, which is skipped and counted, DESIGN §13.3), **Outbox**, **Device ID**, **Annotation**, **Join code** (`trip1:`; never carries a PAT), **HLC**, **ULID**, **Host allowlist**.
 - Not in GLOSSARY: the **PAT QR payload**, a separate versioned prefix, never mixed with the join code (DESIGN §11.4).
 
 **Expressions, views, UI** [GLOSSARY "Expressions and views", "UI"; DESIGN §7, §15]
@@ -73,7 +74,13 @@ vocabulary (BUILD's, which GLOSSARY doesn't cover) and the words used in more th
 - **Canary**: the action `/next-unit` runs first, which the allow rules permit but the guard denies, proving the guards loaded (BUILD §3.1 step 5).
 - **Sandbox**: the `travel-data-e2e` repo's main checkout and its `.claude/worktrees/`, where `spike/*` branches are pushed (BUILD §7.2, §8 stage 2).
 - **`trip-main`**: the persistent emulator profile signed into the dedicated test account; **throwaway AVDs** for wipe tests (BUILD §5.4, §11 item 10).
-- **Interactive pre-tag unit**: the one owner sitting before each tag (BUILD §8 stage 6).
+- **Interactive pre-tag unit**: the owner sitting before a tag: one stop at v0.1 (BUILD §8 stage 6); from v0.2 the phone run is legs, each owner-present leg its own interactive unit (below; BUILD-v55 §3.1 step 2).
+- **Pre-sitting check**: the driver unit before any sitting where the owner opens the app: `trip-drive walk` on the real data, the agent's E7 rehearsal against the deployed app, the UX lens on the walk output; by text, screenshots last (BUILD-v55 §5.4 "Before any owner sitting").
+- **Phone run legs** (v0.2): the overnight E4 set-up → the morning E4 read → the E6 walk → `trip pull` and evidence capture → the tag; observations, not bars (BUILD-v55 §5.4, §9).
+- **Push sender's deployment unit**: v0.2's early interactive unit that deploys `trip reminders serve` to the deployment's host, at a pinned travel-app sha that follows the release candidate (BUILD-v55 §9; DEPLOY-v14; residue R7-13). The **sender host** is that server; headless units don't reach it (BUILD-v55 §9).
+- **Test place / test trip**: an agent-authored test Activity and Location placed by coordinates, hand-edited into the deployment's data (never `travel-app`), on a short test trip added for the E6 walk and removed after it (BUILD-v55 §9; residue R7-12).
+- **Targeted checks**: what an L2 worker runs for its change (the affected package's tests, typecheck, lint; a touched page's e2e and visual specs); the full `ci-checks` is L0's (BUILD-v55 §4.2).
+- **Mutation floor tolerance**: from v0.2 the tag blocks only below `floor − 1.0`; the floor becomes max(floor, the tag's score) (BUILD-v55 §5.6; `.ai/mutation-floor.json`).
 
 ## Words used in more than one sense
 

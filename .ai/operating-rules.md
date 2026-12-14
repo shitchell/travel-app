@@ -181,6 +181,15 @@ except one that removes or weakens a check enforcing a stated requirement, which
 (BUILD §6 "The v0 approval scope"; `travel-app:H23`).
 _Caught by:_ none named for gates in general (no path is protected in v0, BUILD §6).
 
+**I need to check my change before handing it on (an L2 worker).**
+Run the targeted checks for your change: the affected package's tests, typecheck and lint; if it
+touches a page, that page's e2e and visual specs, creating or updating their baselines and
+committing them with the change. Never run the full `scripts/gates/ci-checks`, the full
+`test:e2e`, or a Stryker run: those are L0's, in its session before the merge (a `core` chunk's
+record-only `--mutate` once, not again after a rebase) (BUILD-v55 §4.2, §5.6, §10).
+_Caught by:_ none named; L0's full `ci-checks` before the merge catches what the targeted checks
+missed (BUILD §6 merge step 2).
+
 **A check cannot run.**
 Report `skipped-<reason>` with a distinct exit code. Never a pass, never a fail, never a
 silently substituted alternative. A run that asserted nothing is a failure. Tiers count
@@ -255,6 +264,17 @@ existing broker user, local mosquitto), and nothing needs the owner or a server 
 (BUILD §7.2).
 _Caught by:_ `guard-git` (sandbox `main` push denied with `TRIP_DRIVER=1`; gist forms
 main-session only and limited to those files) (BUILD §7.2).
+
+**My work needs the push sender's host, the relay broker, or the deployment's settings.**
+Not from a headless unit or a chunk. The push sender's deployment (its server unit, web server,
+DNS, VAPID keys, the broker side), moving its pinned sha, the CSP-reaching repository variables
+(`RELAY_URL`, `RELAY_TOPIC_ROOT`, `PUSH_SENDER_URL`, `VAPID_PUBLIC_KEY`, owner steps) and the test
+places in the deployment's data belong to v0.2's interactive units (BUILD-v55 §9, §3.1 step 2;
+§7.2). Test against the real sender in test mode or the local mosquitto with toxiproxy
+(`.ai/testing-strategy.md` §5); report anything that needs the host to L0. Host names and paths
+stay out of `travel-app` (DEPLOY-v14 lives in `travel-data`).
+_Caught by:_ `guard-git` for the variables (BUILD §7.2). Reaching the host itself: none named
+(flag S7S-01).
 
 **I am running headless and hit a guard denial.**
 Since build:D21 the driver runs L0 with `--permission-mode bypassPermissions`: there are no

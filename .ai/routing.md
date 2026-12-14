@@ -1,6 +1,6 @@
 # Routing: tiers mapped onto this project's work
 
-A lookup, not a judgement. Transcribed from BUILD §4.2 (v51), the tier column of BUILD §8's v0.1
+A lookup, not a judgement. Transcribed from BUILD §4.2 (BUILD-v55), the tier column of BUILD §8's v0.1
 table, BUILD §2 and §8's stage headings, and ai-infra's `phases/06-build.md` step 1 (BUILD §4.2:
 "L1 asks ai-infra's routing question verbatim"). Flags: `.ai/prepare/s4-flags-w2.md`.
 
@@ -20,8 +20,12 @@ table, BUILD §2 and §8's stage headings, and ai-infra's `phases/06-build.md` s
 | 2    | open (many readings)                       | spec gate → test-first → implement → one lens (severity ceilings) → one fix round → ready, or escalate (owner label); high-risk: two lenses, fix loop cap 2 (build:D19) |
 | 3    | novel (nobody knows what right looks like) | spike first; nothing else until it answers                                                                                                                              |
 
-- **Gates** = `scripts/gates/ci-checks` + the chunk's acceptance command (+ the emulator suite when
-  the criterion needs a device), all run in the worktree; **ready** = the report is written and
+- **Gates** = the targeted checks for the change (the affected package's tests, typecheck, lint;
+  for a change that touches a page, that page's e2e and visual specs, baselines committed with the
+  change) + the chunk's acceptance command (+ the emulator suite when the criterion needs a
+  device), all run in the worktree; L2 workers never run the full `scripts/gates/ci-checks`, which
+  runs only in L0's session before the merge, with a `core` chunk's record-only Stryker `--mutate`
+  run (BUILD-v55 §4.2, §5.6); **ready** = the report is written and
   L0's merge queue can pick the chunk up (BUILD §4.2).
 - **Tools go up a tier.** The CLI, the bridge, `trip-drive` and the mocks are tier 2 at minimum
   (BUILD §4.2). Mocks are tools (BUILD §8 C2: "mocks are tools, §4.2").
@@ -76,6 +80,10 @@ table, BUILD §2 and §8's stage headings, and ai-infra's `phases/06-build.md` s
 | App features that add a CLI command                                            | 2 ("tools go up a tier")                                                                        | C15 (diagnostics, PAT QR pairing, and `trip pair --github`): 2, not BUILD §8's 1 (plan deviation D-21, L0's (Claude's) reasoning on lens finding P2: the rule of D-01, "the CLI … tier 2 at minimum", BUILD §4.2)                                                                          |
 | Deploy and build output                                                        | 1                                                                                               | C16 (Pages deploy, CSP, manifest, `version.json`, outside-sends check)                                                                                                                                                                                                                     |
 | Data-repo chunks (two-repo, `repo:both`)                                       | 2 ("tools go up a tier")                                                                        | C9 (import seam + adapter + pin file and pinned-CLI build): 2, not BUILD §8's 1 (plan deviation D-01; S4-F03 closed by L0: BUILD §4.2 "the CLI … tier 2 at minimum", and C9 adds a CLI command and the pin every later data check runs on); C10 (`trip build`, data-repo CI, race test): 2 |
+| Integration suites on a sandbox branch                                         | C10: 2; v0.2's broker suite: the v0.2 plan's (BUILD-v55 names only its route; flag S7S-04)      | C10's race test; v0.2's broker integration suite, run by an L2 `spike-runner` on its chunk's `spike/<n>-<slug>` sandbox branch, a green run on the final tree being its acceptance (BUILD-v55 §4.5, §9)                                                                                    |
+| Test-writing remedy chunk (mutation floor)                                     | not stated in BUILD (flag S7S-05)                                                               | the one test-writing chunk allowed when the v0.2 tag's full mutation pass is below `floor − 1.0` (BUILD-v55 §5.6 (d))                                                                                                                                                                      |
+| Units that are not chunks (driver)                                             | not routed by tier: an L0 unit                                                                  | the pre-tag driver unit (pin bump, emulator suite, full mutation pass), the pre-sitting check (BUILD-v55 §5.4 "Before any owner sitting", §8 stage 6)                                                                                                                                      |
+| Interactive units (owner present)                                              | not routed by tier: an interactive L0 unit, the driver stopped                                  | v0.2's push sender deployment (server unit, nginx vhost, DNS, VAPID keys, the test places; the owner runs the CSP-reaching `gh variable set` commands); the phone run's legs: E4 set-up, E4 read, E6 walk, then the tag (BUILD-v55 §3.1 step 2, §9)                                        |
 | Docs and design (DESIGN, BUILD, GLOSSARY)                                      | not routed: design changes only in stage 3, never in a chunk                                    | BUILD §2 "Rules"; BUILD §8, the paragraph overriding the cairn skill's step 6                                                                                                                                                                                                              |
 | GVP library work                                                               | not routed by tier: Decisions are free agent outputs; guiding elements go to the owner's review | BUILD §6 "The v0 approval scope"; `build:D7`                                                                                                                                                                                                                                               |
 
