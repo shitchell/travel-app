@@ -90,7 +90,13 @@ export function diagnosticsOf(input: DiagnosticsInput): Diagnostics {
  * while the warning shows.
  */
 export function diagnosticsRows(d: Diagnostics, nowMs: number): [string, string][] {
-  const persisted = d.persisted === null ? 'Unknown' : d.persisted ? 'Yes' : 'No';
+  // Plain words (chunk 31 B2): what the browser's persistent-storage answer means for the user.
+  const persisted =
+    d.persisted === null
+      ? 'Unknown'
+      : d.persisted
+        ? "Yes: the browser won't clear your unsynced changes"
+        : 'No: the browser may clear unsynced changes when space runs low';
   const expires =
     d.tokenExpires === null
       ? 'Unknown'
@@ -100,13 +106,13 @@ export function diagnosticsRows(d: Diagnostics, nowMs: number): [string, string]
           ? `${d.tokenExpires} (expires soon)`
           : d.tokenExpires;
   return [
-    ['Persistent storage', persisted],
-    ['Unsynced ops', String(d.unsynced)],
-    ['Quarantined ops', String(d.quarantined)],
-    ['Last sync', d.lastSync ?? 'Never'],
-    ['Token expires', expires],
+    ['Saved on this device for good', persisted],
+    ['Changes waiting to sync', String(d.unsynced)],
+    ["Changes set aside (couldn't apply)", String(d.quarantined)],
+    ['Last synced', d.lastSync ?? 'Never'],
+    ['Access token expires', expires],
     // No live transport in v0.1 (residue R4-12), so the count always says so.
-    ['Dropped messages', `${String(d.droppedMessages)} (no live transport is configured)`],
-    ['Skipped machine ops', String(d.skippedMachineOps)],
+    ['Dropped live messages', `${String(d.droppedMessages)} (no live transport is configured)`],
+    ['Skipped system changes', String(d.skippedMachineOps)],
   ];
 }

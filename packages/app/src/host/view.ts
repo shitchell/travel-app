@@ -5,15 +5,16 @@
  * layout's entries, then the built-in Diagnostics, the current page marked; chunk 26 A1, A2), the
  * host's banners (an invalid stored layout, safe mode) and the current route's page, each widget
  * instance planned by `planInstance` and drawn inside an error boundary. Once a source exists the
- * diagnostics page carries the "Export outbox" button (chunk 26 A3).
+ * diagnostics page carries the export button, "Save unsynced changes to a file" (chunk 26 A3, chunk 31 B2).
  */
 import type { ResolvedLayout, WidgetEntry } from '@trip/core';
 import { Component, h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { tokenLink } from '../first-run.js';
 import { collectionLabel, displayName } from '../names.js';
+import { inline, plain } from '../inline.js';
 import { HOST_TEXT, failureText, planInstance, unknownWidgetText } from './boundary.js';
-import { routeHref } from './route.js';
+import { HOME_PAGE, pageDrawsTitle, routeHref } from './route.js';
 import type { Route } from './route.js';
 import type { HostContext, InstanceRef, WidgetProps } from './types.js';
 
@@ -47,7 +48,7 @@ const TRIP_PAGE = 'trip';
 
 /**
  * The diagnostics page: a heading and a table, one row (row header, cell) per field; then the
- * "Export outbox" button and what it is for (chunk 26 A3).
+ * export button ("Save unsynced changes to a file") and what it is for (chunk 26 A3, chunk 31 B2).
  */
 function diagnosticsPage(
   rows: readonly (readonly [string, string])[],
@@ -64,8 +65,12 @@ function diagnosticsPage(
         ),
       ),
     ]),
-    h('p', null, "Saves changes not yet sent to GitHub to a file, in case they can't be sent."),
-    h('button', { type: 'button', onClick: onExport }, 'Export outbox'),
+    h(
+      'p',
+      null,
+      "Saves the changes this device hasn't sent to GitHub yet to a file, in case they can't be sent.",
+    ),
+    h('button', { type: 'button', onClick: onExport }, 'Save unsynced changes to a file'),
   ]);
 }
 
@@ -118,7 +123,7 @@ function instances(
 /** The page the start route shows: `home` when the layout has it, else its first tab or page. */
 export function startPage(layout: Obj): string | undefined {
   const pages = isObj(layout['pages']) ? layout['pages'] : {};
-  if ('home' in pages) return 'home';
+  if (HOME_PAGE in pages) return HOME_PAGE;
   const tabs = Array.isArray(layout['tabs']) ? layout['tabs'] : [];
   const first = tabs.find((t): t is string => typeof t === 'string' && t in pages);
   return first ?? Object.keys(pages)[0];
@@ -200,8 +205,9 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
     label = title ?? page,
     under: ComponentChildren = null,
   ): ComponentChildren =>
-    h('section', { key: `${page}:${routeHref(route)}`, 'aria-label': label }, [
-      title === null ? null : h('h2', null, title),
+    // Names render inline emphasis; the region's name drops the markers (chunk 31 A5).
+    h('section', { key: `${page}:${routeHref(route)}`, 'aria-label': plain(label) }, [
+      title === null ? null : h('h2', null, inline(title)),
       under,
       instances(page, items, widgets, ctx),
     ]);
@@ -213,7 +219,8 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
       const page = id === undefined ? undefined : pageOf(layout.layout, id);
       if (id === undefined || page === undefined) return missing();
       if (route.kind === 'page' && id === TRIP_PAGE) return noTrip(route.safe);
-      return draw(id, page.title, page.widgets);
+      // Home draws no title h2 (chunk 31 B4): its region keeps the title as its name.
+      return draw(id, pageDrawsTitle(id) ? page.title : null, page.widgets, page.title);
     }
     case 'collection':
       return draw(`c/${route.collection}`, collectionLabel(route.collection), [
@@ -260,7 +267,7 @@ function firstRunGuide(repo?: { owner: string; repo: string }): ComponentChildre
     h(
       'p',
       null,
-      'This app keeps your trips in a GitHub repository. To connect this device, create a GitHub token that can read and write that repository, then paste it here.',
+      'This app keeps your trips in a GitHub repository. To connect this device, create a GitHub token that can read and write that repository, then tap Pair this device and paste it there.',
     ),
     h('ol', null, [
       h('li', null, [

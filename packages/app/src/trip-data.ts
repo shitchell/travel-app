@@ -27,6 +27,8 @@ export interface Stepper {
   dimension: string;
   /** The dimension's short label (its `abbr`, else its id). */
   abbr: string;
+  /** What it rates, shown by the stepper: the dimension's `name`, else its id capitalised (chunk 31 A4). */
+  label: string;
   min: number;
   max: number;
   /** The rating's `v`, or undefined when unrated. */
@@ -62,10 +64,14 @@ export interface TripPage {
   /** A View (by name) evaluated over this trip's row sources. */
   view(name: string): ViewResult;
   tasks: TripTask[];
+  /** Whether the data's own Task templates (`tasks`) hold one this trip's `tasks` doesn't list (chunk 31 A6). */
+  unlistedTemplates: boolean;
   /** The steppers for a loadout row: one per gear dimension, none when the row has no model. */
   steppers(row: ViewRow): Stepper[];
   /** A record's display name (its `name`, else its id). */
   label(collection: string, id: string): string;
+  /** A record's own `name`, or undefined when it has none (chunk 31 A1). */
+  ownName(collection: string, id: string): string | undefined;
 }
 
 /** The ratings files of `user` (dimension → file), `dimensions.json` excluded. */
@@ -81,8 +87,10 @@ export function ratingFiles(files: Obj, user: string): Record<string, unknown> {
   return out;
 }
 
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** The gear dimensions `user` declares, with their scales, in file order. */
-type Dimension = { id: string; abbr: string; min: number; max: number };
+type Dimension = { id: string; abbr: string; label: string; min: number; max: number };
 
 function gearDimensions(files: Obj, user: string): Dimension[] {
   const doc = files[`${user}/ratings/dimensions.json`];
@@ -95,7 +103,9 @@ function gearDimensions(files: Obj, user: string): Dimension[] {
       continue;
     }
     const abbr = typeof d['abbr'] === 'string' && d['abbr'] !== '' ? d['abbr'] : id;
-    out.push({ id, abbr, min: scale[0], max: scale[1] });
+    const name = d['name'];
+    const label = typeof name === 'string' && name !== '' ? name : capital(id);
+    out.push({ id, abbr, label, min: scale[0], max: scale[1] });
   }
   return out;
 }
@@ -174,11 +184,19 @@ export function tripPage(input: {
   const trips = loaded.collections['trips'] ?? {};
   if (!Object.hasOwn(trips, id)) return undefined;
   const resolved = resolveTrip({ load: loaded, nowMs, deviceZone, builtinTasks: meta.tasks }, id);
-  const label = (collection: string, rid: string): string => {
-    const name = child(loaded.collections[collection], rid);
-    const n = child(name, 'name');
-    return typeof n === 'string' && n !== '' ? n : rid;
+  const ownName = (collection: string, rid: string): string | undefined => {
+    const n = child(child(loaded.collections[collection], rid), 'name');
+    return typeof n === 'string' && n !== '' ? n : undefined;
   };
+  const label = (collection: string, rid: string): string => ownName(collection, rid) ?? rid;
+  // The templates the trip's `tasks` entries name (`{template: <id>}`), against the data's own.
+  const entries = child(trips[id], 'tasks');
+  const listed = new Set(
+    (Array.isArray(entries) ? entries : []).map((e: unknown) => child(e, 'template')),
+  );
+  const unlistedTemplates = Object.keys(loaded.collections['tasks'] ?? {}).some(
+    (t) => !listed.has(t),
+  );
   const ticks = child(files[`${user}/state/ticks.json`], id);
   const tasks = resolved.derived.tasks.map((t) => ({
     id: t.id,
@@ -193,10 +211,12 @@ export function tripPage(input: {
     name: label('trips', id),
     ratings: ratedItems(files, user, id),
     tasks,
+    unlistedTemplates,
     label,
-    view(name) {
+    ownName,
+    view(viewName) {
       const sources = viewSources(loaded, resolved);
-      return evaluateView(views[name], {
+      return evaluateView(views[viewName], {
         sources,
         evaluator: tripEvaluator(loaded, meta.tasks),
         scope: { ctx: tripTimeContext(loaded, id, deviceZone), nowMs },
@@ -213,6 +233,7 @@ export function tripPage(input: {
         return {
           dimension: d.id,
           abbr: d.abbr,
+          label: d.label,
           min: d.min,
           max: d.max,
           value: typeof v === 'number' ? v : undefined,

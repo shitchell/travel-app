@@ -129,13 +129,18 @@ test.describe('app shell', () => {
       await pair(s, empty);
       await expect(s.page.getByText('No data yet')).toBeVisible();
       await expect(s.page.getByRole('list', { name: 'Trips' })).toHaveCount(0);
-      const button = s.page.getByRole('button', { name: 'Export outbox', exact: true });
+      const button = s.page.getByRole('button', {
+        name: 'Save unsynced changes to a file',
+        exact: true,
+      });
       await expect(button).toHaveCount(0);
       await s.page.evaluate(() => {
         location.hash = '#/p/diagnostics';
       });
       await expect(
-        s.page.getByRole('main').getByRole('button', { name: 'Export outbox', exact: true }),
+        s.page
+          .getByRole('main')
+          .getByRole('button', { name: 'Save unsynced changes to a file', exact: true }),
       ).toBeVisible();
     } finally {
       await s.close();
@@ -156,9 +161,9 @@ test.describe('app shell', () => {
       await expect(items.first()).toContainText(TRIP_NAME);
       await expect(items.first()).toContainText(TRIP_DATES);
       // Chunk 26 A3: the export button is on the diagnostics page, not the home page.
-      await expect(s.page.getByRole('button', { name: 'Export outbox', exact: true })).toHaveCount(
-        0,
-      );
+      await expect(
+        s.page.getByRole('button', { name: 'Save unsynced changes to a file', exact: true }),
+      ).toHaveCount(0);
 
       await s.kill();
       await ready(s.page);
@@ -340,7 +345,7 @@ test.describe('app shell', () => {
     });
   });
 
-  test('export: a click on "Export outbox" on the diagnostics page saves every unsynced op, read back as JSON', async ({
+  test('export: a click on "Save unsynced changes to a file" on the diagnostics page saves every unsynced op, read back as JSON', async ({
     browser,
   }) => {
     const a = started();
@@ -360,7 +365,7 @@ test.describe('app shell', () => {
       const download = s.page.waitForEvent('download');
       await s.page
         .getByRole('main')
-        .getByRole('button', { name: 'Export outbox', exact: true })
+        .getByRole('button', { name: 'Save unsynced changes to a file', exact: true })
         .click({ timeout: 5_000 });
       const file = await download;
       expect(file.suggestedFilename()).toMatch(new RegExp(`^trip-outbox-${self}-\\d+\\.json$`));

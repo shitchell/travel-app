@@ -813,6 +813,31 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
     }
   });
 
+  test('chunk 31 UX31-3: the Advanced summary takes one line of layout but is a 44 px tap target', async ({
+    browser,
+  }) => {
+    const a = sole();
+    const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
+    try {
+      const summary = s.page.locator('summary', { hasText: TEXT.advanced });
+      const box = await summary.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        const line = parseFloat(cs.lineHeight);
+        const layout = r.height + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom);
+        // The middle of the box's top padding hits the summary itself, not a neighbour.
+        const hit = document.elementFromPoint(r.left + 4, r.top + 2);
+        return { height: r.height, line, layout, hitsSelf: hit === el || el.contains(hit) };
+      });
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.layout).toBeLessThanOrEqual(box.line + 1);
+      expect(box.hitsSelf).toBe(true);
+    } finally {
+      auth.stop();
+      await s.close();
+    }
+  });
+
   test('the Advanced section is closed when config.json prefills both repo and branch', async ({
     browser,
   }) => {

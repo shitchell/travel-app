@@ -345,6 +345,29 @@ describe('detectRawIds', () => {
     );
   });
 
+  it('does not flag the id shown as an id: the definition after a term reading "ID" (chunk 31 UX31-2)', () => {
+    const snap = page(
+      '      - region "Main bag":',
+      '        - article "Main bag":',
+      '          - heading "Main bag" [level=2]',
+      '          - term: ID',
+      '          - definition: kit.bag.main',
+      '          - term: name',
+      '          - definition: Main bag',
+    );
+    expect(detectRawIds('#/c/kits/kit.bag.main', snap, records)).toEqual([]);
+  });
+
+  it('still flags an id in a definition under any other term', () => {
+    const snap = page(
+      '      - region "Trip":',
+      '        - article "Trip":',
+      '          - term: kit',
+      '          - definition: kit.bag.main',
+    );
+    expect(rules(detectRawIds('#/c/trips/t1', snap, records))).toEqual(['raw-id']);
+  });
+
   it('flags a one-word id that is the whole text of a block or link', () => {
     const snap = page(
       '      - region "Kits":',
@@ -516,5 +539,45 @@ describe('isEmptyCollectionIndex (review F3)', () => {
     expect(isEmptyCollectionIndex('#/c/unknown', counts)).toBe(false);
     expect(isEmptyCollectionIndex('#/c/activities/one', counts)).toBe(false);
     expect(isEmptyCollectionIndex('#/p/activities', counts)).toBe(false);
+  });
+});
+
+/**
+ * Chunk 31 B6 (issue item 12; spec `.ai/reports/31-post-v01-polish/spec.md` B6): the machine
+ * collections the app writes itself (`ops`, `quarantine`, `watermark`, `clock`, the B3 list) are
+ * exempt from `raw-id`: their keys are machine keys, not names. A user collection showing the same
+ * text is still flagged.
+ */
+describe('B6: detectRawIds exempts the machine collections', () => {
+  const records = { '2026-09-coast-walk': { name: 'Coast walk' } };
+  /** A record page whose keys carry the trip id, as a fold clock's do. */
+  const KEYED = page(
+    '      - region "fields":',
+    '        - heading "fields" [level=2]',
+    '        - term: 2026-09-coast-walk/models/m1/_/usage',
+    '        - definition: 0001-0',
+  );
+
+  it('the clock record page (#/c/clock/fields) showing a trip id in its keys: no raw-id', () => {
+    expect(detectRawIds('#/c/clock/fields', KEYED, records)).toEqual([]);
+  });
+
+  it.each(['#/c/clock', '#/c/ops', '#/c/ops/d1', '#/c/quarantine', '#/c/watermark/files'])(
+    'a machine collection route %j: no raw-id',
+    (route) => {
+      expect(detectRawIds(route, KEYED, records)).toEqual([]);
+    },
+  );
+
+  it('in safe mode too (#/safe/c/clock/fields): no raw-id', () => {
+    expect(detectRawIds('#/safe/c/clock/fields', KEYED, records)).toEqual([]);
+  });
+
+  it('the same text on a user collection page (#/c/kits/k1) is still flagged', () => {
+    expect(rules(detectRawIds('#/c/kits/k1', KEYED, records))).toEqual(['raw-id']);
+  });
+
+  it('a collection whose id only starts with a machine id (#/c/clockwork) is still flagged', () => {
+    expect(rules(detectRawIds('#/c/clockwork', KEYED, records))).toEqual(['raw-id']);
   });
 });

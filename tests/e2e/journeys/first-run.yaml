@@ -29,7 +29,7 @@ steps:
       visible: { role: link, name: Harbor visit }
       within: 15000
   - expect:
-      visible: { role: heading, name: Home }
+      visible: { role: region, name: Home }
   - checkpoint: home
   - tap: { role: link, name: Harbor visit }
   - expect:
@@ -47,7 +47,7 @@ steps:
   - checkpoint: settings
   - tap: { role: link, name: Home }
   - expect:
-      visible: { role: heading, name: Home }
+      visible: { role: region, name: Home }
   - back
   - expect:
       visible: { role: heading, name: Settings }

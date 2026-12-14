@@ -12,6 +12,7 @@ import {
   EXPIRY_WARNING_DAYS,
   diagnosticsOf,
   diagnosticsRows,
+  type DiagnosticsInput,
   expiryWarning,
 } from './diagnostics.js';
 
@@ -169,7 +170,8 @@ describe('diagnosticsRows: the token expires row', () => {
   const row = (tokenExpires: string | null, now: string): string | undefined => {
     const nowMs = at(now);
     const rows = diagnosticsRows(diagnosticsOf({ ...BASE, tokenExpires, nowMs }), nowMs);
-    return rows.find(([label]) => label === 'Token expires')?.[1];
+    // Chunk 31 B2 renames the label ("Access token expires"); the row is the token expiry one.
+    return rows.find(([label]) => /token expires/i.test(label))?.[1];
   };
 
   it('E7-1: a null expiry (not known, e.g. a raw github_pat_ token) reads "Unknown", not "No expiry"', () => {
@@ -188,5 +190,89 @@ describe('diagnosticsRows: the token expires row', () => {
   it('once the expiry date has passed: "(expired)", not "(expires soon)"', () => {
     expect(row('2026-06-30', '2026-07-01T00:00:00.000Z')).toBe('2026-06-30 (expired)');
     expect(row('2026-06-30', '2027-01-01T00:00:00.000Z')).toBe('2026-06-30 (expired)');
+  });
+});
+
+/**
+ * Chunk 31 B2 (issue item 8; spec `.ai/reports/31-post-v01-polish/spec.md` B2): every row reads
+ * in plain words. None of "ops", "outbox", "quarantine" or "machine" shows, in any case, in any
+ * label or value; the persistent-storage answer says what it means. Exact words are the
+ * implementer's.
+ */
+describe('B2: diagnosticsRows read in plain words', () => {
+  const JARGON = [/\bops?\b/i, /outbox/i, /quarantin/i, /machine/i];
+  const nowMs = at('2026-06-16T00:00:00.000Z');
+  const STATES = {
+    'persisted, all counts non-zero, expiry soon': {
+      ...BASE,
+      persisted: true,
+      outbox: [rec('a', false), rec('q', true)],
+      quarantine: ['q'],
+      skippedMachineOps: 2,
+      lastSync: '2026-06-15T08:00:00.000Z',
+      tokenExpires: '2026-06-30',
+      nowMs,
+    },
+    'not persisted, expired token': {
+      ...BASE,
+      persisted: false,
+      tokenExpires: '2026-06-01',
+      nowMs,
+    },
+    'no persist answer yet, nothing synced, no expiry': { ...BASE, persisted: null, nowMs },
+  };
+  const rowsFor = (input: DiagnosticsInput): [string, string][] =>
+    diagnosticsRows(diagnosticsOf(input), input.nowMs);
+  const persistRow = (persisted: boolean | null): string => {
+    const rows = rowsFor({ ...BASE, persisted, nowMs });
+    // The first row is the persistent-storage one, as today.
+    return rows[0]?.[1] ?? '';
+  };
+
+  it.each(Object.entries(STATES))(
+    'no label or value says ops, outbox, quarantine or machine (%s)',
+    (_, input) => {
+      for (const [label, value] of rowsFor(input)) {
+        for (const word of JARGON) {
+          expect(label, `label ${label}`).not.toMatch(word);
+          expect(value, `value of ${label}`).not.toMatch(word);
+        }
+      }
+    },
+  );
+
+  it('still seven rows, one per field', () => {
+    expect(rowsFor(STATES['persisted, all counts non-zero, expiry soon'])).toHaveLength(7);
+  });
+
+  it('persisted: the value starts "Yes" and goes on to say what that means', () => {
+    const v = persistRow(true);
+    expect(v).toMatch(/^Yes\b/);
+    expect(v.replace(/^Yes\W*/, '').split(/\s+/).length).toBeGreaterThan(2);
+  });
+
+  it('not persisted: the value starts "No" and goes on to say what that means', () => {
+    const v = persistRow(false);
+    expect(v).toMatch(/^No\b/);
+    expect(v.replace(/^No\W*/, '').split(/\s+/).length).toBeGreaterThan(2);
+  });
+
+  it('the Yes and No explanations differ', () => {
+    expect(persistRow(true).replace(/^Yes/, '')).not.toBe(persistRow(false).replace(/^No/, ''));
+  });
+
+  it('no persist answer yet: the value stays "Unknown"', () => {
+    expect(persistRow(null)).toBe('Unknown');
+  });
+
+  it('the dropped-messages row keeps its no-live-transport note', () => {
+    const values = rowsFor(STATES['persisted, all counts non-zero, expiry soon']).map(([, v]) => v);
+    expect(values.some((v) => /^0\b/.test(v) && /transport/i.test(v))).toBe(true);
+  });
+
+  it('the counts still show: changes waiting 1, set aside 1, skipped 2', () => {
+    const values = rowsFor(STATES['persisted, all counts non-zero, expiry soon']).map(([, v]) => v);
+    expect(values.slice(1, 3)).toEqual(['1', '1']);
+    expect(values[6]).toBe('2');
   });
 });

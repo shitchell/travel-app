@@ -306,9 +306,26 @@ export function idTokens(text: string): string[] {
 }
 
 /**
+ * The collections the app and the fold write themselves: their keys are machine keys, not names,
+ * so `raw-id` skips their pages (chunk 31 B6). The same list as the app's `MACHINE_COLLECTIONS`
+ * (`packages/app/src/names.ts`); trip-drive doesn't depend on the app or core.
+ */
+export const MACHINE_COLLECTIONS: readonly string[] = ['ops', 'quarantine', 'watermark', 'clock'];
+
+/** Whether `route` is a machine collection's page or one of its records' (`#/[safe/]c/<c>[/…]`). */
+export function isMachineCollectionRoute(route: string): boolean {
+  const m = /^#\/(?:safe\/)?c\/([^/]+)(?:\/|$)/.exec(route);
+  return m !== null && MACHINE_COLLECTIONS.includes(m[1] ?? '');
+}
+
+/** Whether `n` is a term reading exactly "ID". */
+const isIdTerm = (n: SnapNode | undefined): boolean =>
+  n !== undefined && n.role === 'term' && (n.text.trim() || n.name.trim()) === 'ID';
+
+/**
  * `raw-id`: visible text in the page's main that is the id of a record with a name or title, or
  * a link whose whole text is a collection id with a `-` or `.` in it ("phrase-categories": a raw
- * name in place of a label). `collections` is the folded data's collection names.
+ * name in place of a label). A definition after an "ID" term is the id shown as an id, not raw. `collections` is the folded data's collection names.
  */
 export function detectRawIds(
   route: string,
@@ -316,13 +333,20 @@ export function detectRawIds(
   records: Record<string, Record<string, unknown>>,
   collections: readonly string[] = [],
 ): Finding[] {
+  if (isMachineCollectionRoute(route)) return [];
   const main = innermostMain(snapshot);
   if (main === undefined) return [];
   const found = new Set<string>();
   const rawCollections = new Set<string>();
   const visit = (nodes: SnapNode[]): void => {
+    let prev: SnapNode | undefined;
     for (const n of nodes) {
       if (isProp(n)) continue;
+      const after = prev;
+      prev = n;
+      // The id shown as the id, labelled so (a record page's "ID" term, chunk 31 UX31-2), is not
+      // an id in place of a name.
+      if (n.role === 'definition' && isIdTerm(after)) continue;
       if (n.role === 'link' && /[-.]/.test(n.name) && collections.includes(n.name.trim())) {
         rawCollections.add(n.name.trim());
       }
