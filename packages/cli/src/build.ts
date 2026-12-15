@@ -12,10 +12,20 @@
  * `assembleBundle`, checks the budget and writes `--out` (default `bundle.json` in the working
  * directory). Nothing is written on a refusal, and an existing `--out` is left as it was: the
  * bundle goes to a sibling temp file renamed over it. It never folds and never runs git.
+ *
+ * The 8 MiB budget is checked on the padded wire size (core's `paddedSize`), so a bundle it
+ * accepts fits on the relay as well as in git (plan v0.2 C19, D2-22; DESIGN §10 "Padding steps";
+ * residue R7-02); the 2 MiB warning stays on the unpadded size (spec H4).
  */
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
-import { assembleBundle, bundleBudget, newerSchemaRefusal } from '@trip/core';
+import {
+  BUNDLE_FAIL_BYTES,
+  assembleBundle,
+  bundleBudget,
+  newerSchemaRefusal,
+  paddedSize,
+} from '@trip/core';
 import type { Finding, Refusal } from '@trip/core';
 import { readTree } from './files.js';
 import { dataDirTarget, parseAt, parseFlags } from './options.js';
@@ -37,6 +47,8 @@ export interface BuildError {
   message: string;
   bytes?: number;
   limit?: number;
+  /** `bundle-too-large`: the bundle's padded wire size, which the limit is checked against. */
+  paddedBytes?: number;
 }
 
 export type BuildOutput =
@@ -44,6 +56,8 @@ export type BuildOutput =
       ok: true;
       out: string;
       bytes: number;
+      /** The bundle's padded wire size on the relay (core's `paddedSize`). */
+      paddedBytes: number;
       version: string;
       built: string;
       schema: number;
@@ -161,8 +175,9 @@ export async function build(opts: BuildOptions): Promise<BuildOutput> {
     ...(skippedMachineOps === undefined ? {} : { skippedMachineOps }),
   });
   const budget = bundleBudget(built.bytes);
-  if (budget.status === 'fail') {
-    const limit = budget.limit ?? 0;
+  const paddedBytes = paddedSize(built.bytes);
+  if (paddedBytes > BUNDLE_FAIL_BYTES) {
+    const limit = BUNDLE_FAIL_BYTES;
     return {
       ok: false,
       errors: [
@@ -170,7 +185,10 @@ export async function build(opts: BuildOptions): Promise<BuildOutput> {
           code: 'bundle-too-large',
           bytes: built.bytes,
           limit,
-          message: `the bundle is ${String(built.bytes)} bytes, over the ${String(limit)}-byte limit`,
+          paddedBytes,
+          message:
+            `the bundle is ${String(built.bytes)} bytes, ${String(paddedBytes)} padded for the ` +
+            `relay, over the ${String(limit)}-byte limit`,
         },
       ],
     };
@@ -198,6 +216,7 @@ export async function build(opts: BuildOptions): Promise<BuildOutput> {
     ok: true,
     out: opts.out,
     bytes: built.bytes,
+    paddedBytes,
     version: built.version,
     built: built.bundle.built,
     schema,

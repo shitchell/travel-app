@@ -61,6 +61,7 @@ const USAGE =
   '                         [--level user|catalog|trip|device] <key> <json value> <data dir>\n' +
   '       trip settings reset [--json] [--user ~name] [--at <iso date-time>] [--config-dir <dir>]\n' +
   '                           [--level user|catalog|trip|device] <key> <data dir>\n' +
+  '       trip pair [--config-dir <dir>] [--json]   (makes a join code)\n' +
   '       trip pair --github [--app <url>] [--json]   (reads the PAT from stdin)\n';
 
 interface DemoOptions {

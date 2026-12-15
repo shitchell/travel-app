@@ -513,3 +513,94 @@ describe('trip build: the bundle budget (C10-04)', () => {
     expect(res.out.warnings).toEqual([{ code: 'bundle-large', bytes, limit: WARN }]);
   }, 60_000);
 });
+
+// ---------- the budget on the padded size (plan v0.2 C19; DESIGN §10 "Padding steps"; R7-02) ----------
+//
+// `trip build` checks the 8 MiB budget on the padded wire size (core's `paddedSize`: powers of two
+// from OP_STEP, so a bundle over 8 MiB - 32 bytes pads to 16 MiB), so a bundle it accepts fits on
+// MQTT as well as in git: the git half of R7-02's "git and MQTT agree on the verdict" (plan
+// D2-22; the MQTT half is C20's `trip push`). The 2 MiB warning stays on the unpadded size (H4).
+
+const paddedSize = (bytes: number): number => {
+  const fn = (core as unknown as { paddedSize?: (n: number) => number }).paddedSize;
+  if (typeof fn !== 'function') throw new Error('@trip/core does not export paddedSize yet');
+  return fn(bytes);
+};
+
+/** `count` op lines whose `done` values carry `pads[i]` x's: each x is one more bundle byte. */
+function paddedOps(pads: readonly number[]): Record<string, string> {
+  return {
+    [PHONE_FILE]: pads
+      .map((p, i) => opLine(i + 1, 'state/ticks', TICK_KEY, 'done', 'x'.repeat(p)))
+      .join(''),
+  };
+}
+
+/**
+ * A data dir whose unpadded bundle is exactly `target` bytes: a probe build with one x per line
+ * measures the rest of the bundle, then the x's are spread over `count` lines so the total lands
+ * on `target` (an x inside a JSON string is one byte in the bundle's tail).
+ */
+async function dataDirOfBundleSize(target: number, count: number): Promise<string> {
+  const probe = await build(
+    '--out',
+    outPath(),
+    '--at',
+    AT,
+    dataDir(paddedOps(Array(count).fill(1))),
+  );
+  if (probe.code !== 0 || typeof probe.out.bytes !== 'number') {
+    throw new Error(`the probe build failed: ${JSON.stringify(probe.out).slice(0, 300)}`);
+  }
+  const extra = target - probe.out.bytes;
+  if (extra < 0)
+    throw new Error(`the probe bundle (${String(probe.out.bytes)}) is over ${String(target)}`);
+  const each = Math.floor(extra / count);
+  const pads = Array.from(
+    { length: count },
+    (_, i) => 1 + each + (i === count - 1 ? extra - each * count : 0),
+  );
+  return dataDir(paddedOps(pads));
+}
+
+describe('trip build: the budget on the padded size (C19, H4; R7-02 git half)', () => {
+  it('an unpadded bundle in (8388576, 8388608] fails bundle-too-large with bytes, limit 8388608 and paddedBytes', async () => {
+    const target = FAIL - 8; // within the old unpadded limit, over 8 MiB - 32: pads to 16 MiB
+    const dir = await dataDirOfBundleSize(target, 4000);
+    const out = outPath();
+    const res = await build('--out', out, '--at', AT, dir);
+    expect(res.code, JSON.stringify(res.out).slice(0, 500)).toBe(1);
+    expect(res.out.ok).toBe(false);
+    const error = res.out.errors?.[0] as
+      { code?: unknown; bytes?: number; limit?: number; paddedBytes?: number } | undefined;
+    expect(error?.code).toBe('bundle-too-large');
+    // The construction hit the window the old check let through.
+    expect(error?.bytes).toBe(target);
+    expect(error?.bytes).toBeGreaterThan(FAIL - 32);
+    expect(error?.bytes).toBeLessThanOrEqual(FAIL);
+    expect(error?.limit).toBe(FAIL);
+    expect(error?.paddedBytes).toBe(paddedSize(target));
+    expect(error?.paddedBytes).toBe(2 * FAIL);
+    expect(existsSync(out)).toBe(false);
+  }, 120_000);
+
+  it('a normal build reports paddedBytes equal to core paddedSize(bytes)', async () => {
+    const out = outPath();
+    const res = await build('--out', out, '--at', AT, dataDir());
+    expect(res.code, JSON.stringify(res.out).slice(0, 500)).toBe(0);
+    const bytes = statSync(out).size;
+    expect(res.out.bytes).toBe(bytes);
+    expect((res.out as { paddedBytes?: unknown }).paddedBytes).toBe(paddedSize(bytes));
+  });
+
+  it('the 2 MiB warning keys on the unpadded size: unpadded in (2097120, 2097152] pads to 4 MiB and does not warn', async () => {
+    const target = WARN - 8; // padded 4194304, over 2 MiB; unpadded under it
+    const dir = await dataDirOfBundleSize(target, 1500);
+    const out = outPath();
+    const res = await build('--out', out, '--at', AT, dir);
+    expect(res.code, JSON.stringify(res.out).slice(0, 500)).toBe(0);
+    expect(res.out.bytes).toBe(target);
+    expect((res.out as { paddedBytes?: unknown }).paddedBytes).toBe(2 * WARN);
+    expect(res.out.warnings).toEqual([]);
+  }, 60_000);
+});
