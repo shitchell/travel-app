@@ -92,17 +92,53 @@ function relayOf(value: unknown): JoinCodeRelay {
   onlyKeys(value, ['url', 'topicRoot', 'user', 'pass'], 'relay');
   const url = text(value, 'url', 'relay');
   if (!RELAY_URL_RE.test(url)) refuse('relay.url must be a ws(s) or http(s) URL');
-  const relay: JoinCodeRelay = { url, user: '', pass: '' };
+  let topicRoot: string | undefined;
   if (Object.hasOwn(value, 'topicRoot')) {
-    const topicRoot = text(value, 'topicRoot', 'relay');
+    topicRoot = text(value, 'topicRoot', 'relay');
     if (!isTopicRoot(topicRoot)) {
       refuse('relay.topicRoot must be MQTT topic levels with no wildcard');
     }
-    relay.topicRoot = topicRoot;
   }
-  relay.user = text(value, 'user', 'relay');
-  relay.pass = text(value, 'pass', 'relay');
-  return relay;
+  const user = text(value, 'user', 'relay');
+  const pass = text(value, 'pass', 'relay');
+  return canonicalRelay({ url, ...(topicRoot === undefined ? {} : { topicRoot }), user, pass });
+}
+
+/** A relay block in DESIGN §12.4's key order: url, topicRoot?, user, pass. */
+function canonicalRelay(r: JoinCodeRelay): JoinCodeRelay {
+  return {
+    url: r.url,
+    ...(r.topicRoot === undefined ? {} : { topicRoot: r.topicRoot }),
+    user: r.user,
+    pass: r.pass,
+  };
+}
+
+/**
+ * A code in DESIGN §12.4's key order at every level (v, relay?, room, key, source?, push?), so
+ * the encoding is canonical: `encodeJoinCode(decodeJoinCode(x).code) === x` for any `x` the
+ * encoder made, whatever key order the object it was handed had.
+ */
+function canonicalCode(code: JoinCode): JoinCode {
+  const { relay, source, push } = code;
+  return {
+    v: code.v,
+    ...(relay === undefined ? {} : { relay: canonicalRelay(relay) }),
+    room: code.room,
+    key: code.key,
+    ...(source === undefined
+      ? {}
+      : { source: { kind: source.kind, repo: source.repo, branch: source.branch } }),
+    ...(push === undefined
+      ? {}
+      : {
+          push: {
+            senderUrl: push.senderUrl,
+            vapidPublicKey: push.vapidPublicKey,
+            token: push.token,
+          },
+        }),
+  };
 }
 
 function sourceOf(value: unknown): JoinCodeSource {
@@ -136,23 +172,25 @@ function codeOf(body: unknown): JoinCode {
   if (typeof key !== 'string' || !KEY_RE.test(key)) {
     refuse('key must be 32 bytes in base64url (43 characters)');
   }
-  // Key order as DESIGN §12.4 writes it, so encode(decode(x)) is stable.
   const relay = Object.hasOwn(body, 'relay') ? relayOf(body['relay']) : undefined;
   const source = Object.hasOwn(body, 'source') ? sourceOf(body['source']) : undefined;
   const push = Object.hasOwn(body, 'push') ? pushOf(body['push']) : undefined;
-  return {
+  return canonicalCode({
     v: 1,
     ...(relay === undefined ? {} : { relay }),
     room: room as string,
     key: key as string,
     ...(source === undefined ? {} : { source }),
     ...(push === undefined ? {} : { push }),
-  };
+  });
 }
 
-/** The QR text for a join code: the prefix and the raw JSON (DESIGN §12.4). */
+/**
+ * The QR text for a join code: the prefix and the raw JSON (DESIGN §12.4), keys in §12.4's
+ * order at every level whatever order `code` has, so decode then encode is byte-identical.
+ */
 export function encodeJoinCode(code: JoinCode): string {
-  return `${JOIN_CODE_PREFIX}${JSON.stringify(code)}`;
+  return `${JOIN_CODE_PREFIX}${JSON.stringify(canonicalCode(code))}`;
 }
 
 /**
@@ -190,22 +228,28 @@ export function decodeJoinCode(
 /**
  * Whether the allowlist admits the code's relay URL and push sender URL, matched as the CSP
  * would (DESIGN §10, §12.4; R7-10). The first host it doesn't admit is named in §10's message,
- * as `host[:port]`.
+ * as `host[:port]`. A URL that doesn't parse, or carries userinfo (`user:pass@`), is refused
+ * naming the field (`relay.url`, `push.senderUrl`), never its value: the CLI reaches this with
+ * an unchecked URL from a credentials file (H1: a reason never carries a pass).
  */
 export function checkJoinCodeHosts(
   code: Pick<JoinCode, 'relay' | 'push'>,
   allowlist: readonly AllowlistEntry[],
 ): JoinCodeHostCheck {
-  for (const raw of [code.relay?.url, code.push?.senderUrl]) {
+  const fields: [string, string | undefined][] = [
+    ['relay.url', code.relay?.url],
+    ['push.senderUrl', code.push?.senderUrl],
+  ];
+  for (const [field, raw] of fields) {
     if (raw === undefined) continue;
     let url: URL;
     try {
       url = new URL(raw);
     } catch {
-      return {
-        ok: false,
-        reason: `this deployment doesn't allow ${JSON.stringify(raw)}: not a URL`,
-      };
+      return { ok: false, reason: `${field} is not a URL` };
+    }
+    if (url.username !== '' || url.password !== '') {
+      return { ok: false, reason: `${field} must not carry a user or password (user:pass@)` };
     }
     if (!allowlistAdmits(allowlist, url)) return { ok: false, reason: hostNotAllowed(url.host) };
   }

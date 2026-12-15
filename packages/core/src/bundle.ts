@@ -69,10 +69,16 @@ export interface Bundle {
   schema: number;
   version: string;
   built: string;
-  /** The op log's rebase generation: the max over users' `state/watermark.json` (C19, R7-11). */
-  generation: number;
-  /** Every user's watermark counts, keyed by data-dir path (C19; DESIGN §10). */
-  watermark: Record<string, number>;
+  /**
+   * The op log's rebase generation: the max over users' `state/watermark.json` (C19, R7-11).
+   * Absent in a bundle built before C19: read it through `bundleOrderKey`, never directly.
+   */
+  generation?: number;
+  /**
+   * Every user's watermark counts, keyed by data-dir path (C19; DESIGN §10). Absent in a bundle
+   * built before C19: read it through `bundleOrderKey`, never directly.
+   */
+  watermark?: Record<string, number>;
   files: Record<string, unknown>;
   overlays: Record<string, BundleOverlay>;
 }
@@ -319,12 +325,36 @@ export interface BundleCandidate {
   files?: Record<string, unknown>;
 }
 
+/** What a bundle orders by: its rebase generation and its watermark counts (C19; H9). */
+export interface BundleOrderKey {
+  generation: number;
+  watermark: Record<string, number>;
+}
+
+/**
+ * A bundle's ordering key (C19; H9): its top-level `generation` and `watermark` when present,
+ * each derived from its `files` when absent (a bundle built before C19; 0 and `{}` without
+ * files). The one reader of those fields: `compareBundles` uses it, and so should any other.
+ */
+export function bundleOrderKey(bundle: unknown): BundleOrderKey {
+  const b = isObject(bundle) ? bundle : {};
+  const derived = orderingOf(isObject(b['files']) ? b['files'] : {});
+  const g = b['generation'];
+  const w = b['watermark'];
+  const watermark: Record<string, number> = {};
+  if (isObject(w)) {
+    for (const [path, n] of Object.entries(w)) if (typeof n === 'number') watermark[path] = n;
+  }
+  return {
+    generation: typeof g === 'number' ? g : derived.generation,
+    watermark: isObject(w) ? watermark : derived.watermark,
+  };
+}
+
 function candidateOrder(c: BundleCandidate): { generation: number; sum: number } {
-  const derived = orderingOf(isObject(c.files) ? c.files : {});
-  const generation = typeof c.generation === 'number' ? c.generation : derived.generation;
-  const watermark = isObject(c.watermark) ? c.watermark : derived.watermark;
+  const { generation, watermark } = bundleOrderKey(c);
   let sum = 0;
-  for (const n of Object.values(watermark)) if (typeof n === 'number') sum += n;
+  for (const n of Object.values(watermark)) sum += n;
   return { generation, sum };
 }
 

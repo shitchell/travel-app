@@ -341,6 +341,90 @@ describe('checkJoinCodeHosts: overrides only name allowlisted hosts (H6; DESIGN 
   });
 });
 
+describe('checkJoinCodeHosts: a reason names the field, never the URL (C19 fix SEC-1; H1)', () => {
+  const SECRET = 'userinfo-pass-SYNTHETIC-3b8e';
+  const admitsRelay = (): AllowlistEntry[] =>
+    buildAllowlist(config({ extraHosts: ['relay.example.org', 'push.example.org'] }));
+
+  it('an unparseable relay url: the reason names relay.url and carries no part of the url', () => {
+    const code = { ...MIN, relay: { ...RELAY, url: `wss://example.org:${SECRET}@[bad` } };
+    const r = checkJoinCodeHosts(code, admitsRelay());
+    expect(r.ok).toBe(false);
+    const reason = r.ok ? '' : r.reason;
+    expect(reason).toContain('relay.url');
+    expect(reason).not.toContain(SECRET);
+    expect(reason).not.toContain('[bad');
+  });
+
+  it('an unparseable push senderUrl: the reason names push.senderUrl, no url', () => {
+    const code = { ...MIN, push: { ...PUSH, senderUrl: `https://example.org:${SECRET}@[bad` } };
+    const r = checkJoinCodeHosts(code, admitsRelay());
+    expect(r.ok).toBe(false);
+    const reason = r.ok ? '' : r.reason;
+    expect(reason).toContain('push.senderUrl');
+    expect(reason).not.toContain(SECRET);
+  });
+
+  it('a relay url with userinfo on an allowlisted host is refused outright, naming relay.url', () => {
+    const code = { ...MIN, relay: { ...RELAY, url: `wss://u:${SECRET}@relay.example.org/mqtt` } };
+    const r = checkJoinCodeHosts(code, admitsRelay());
+    expect(r.ok).toBe(false);
+    const reason = r.ok ? '' : r.reason;
+    expect(reason).toContain('relay.url');
+    expect(reason).not.toContain(SECRET);
+  });
+
+  it('a push senderUrl with a bare username on an allowlisted host is refused too', () => {
+    const code = { ...MIN, push: { ...PUSH, senderUrl: 'https://someone@push.example.org/v1' } };
+    const r = checkJoinCodeHosts(code, admitsRelay());
+    expect(r.ok).toBe(false);
+    expect(r.ok ? '' : r.reason).toContain('push.senderUrl');
+  });
+
+  it('the decoder refuses userinfo in a relay or push url, the secret not in the reason', () => {
+    for (const code of [
+      { ...MIN, relay: { ...RELAY, url: `wss://u:${SECRET}@relay.example.org/mqtt` } },
+      { ...MIN, push: { ...PUSH, senderUrl: `https://u:${SECRET}@push.example.org/v1` } },
+    ]) {
+      expect(refused(decodeJoinCode(raw(code)))).not.toContain(SECRET);
+    }
+  });
+});
+
+describe('encodeJoinCode: canonical key order, so decode then encode is byte-identical (C19 fix)', () => {
+  it('encode(decode(encode(FULL))) is the same string, topicRoot included', () => {
+    const text = encodeJoinCode(FULL);
+    const r = decodeJoinCode(text);
+    if (!r.ok) throw new Error(r.reason);
+    expect(encodeJoinCode(r.code)).toBe(text);
+  });
+
+  it('the same code with its keys in another order encodes to the same string', () => {
+    const shuffled: Obj = {
+      push: { token: TOKEN, vapidPublicKey: PUSH.vapidPublicKey, senderUrl: PUSH.senderUrl },
+      key: KEY,
+      source: { branch: 'main', repo: 'example-owner/example-data', kind: 'github' },
+      room: ROOM,
+      relay: { pass: PASS, user: RELAY.user, topicRoot: RELAY.topicRoot, url: RELAY.url },
+      v: 1,
+    };
+    expect(encodeJoinCode(shuffled)).toBe(encodeJoinCode(FULL));
+  });
+
+  it('a raw code with relay keys out of order decodes and re-encodes in canonical order', () => {
+    const text = raw({
+      v: 1,
+      relay: { url: RELAY.url, user: RELAY.user, pass: PASS, topicRoot: RELAY.topicRoot },
+      room: ROOM,
+      key: KEY,
+    });
+    const r = decodeJoinCode(text);
+    if (!r.ok) throw new Error(r.reason);
+    expect(encodeJoinCode(r.code)).toBe(encodeJoinCode({ ...MIN, relay: RELAY }));
+    expect(Object.keys(r.code['relay'] as Obj)).toEqual(['url', 'topicRoot', 'user', 'pass']);
+  });
+});
+
 describe('decodeJoinCode with an allowlist: parse, then check hosts (H6)', () => {
   it("refuses a well-formed code whose relay host is not allowlisted, with §10's message", () => {
     const r = decodeJoinCode(encodeJoinCode({ ...MIN, relay: RELAY }), {

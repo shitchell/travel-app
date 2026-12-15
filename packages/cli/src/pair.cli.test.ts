@@ -20,6 +20,7 @@
 import { spawnSync } from 'node:child_process';
 import type { SpawnSyncReturns } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -941,6 +942,58 @@ describe('trip pair: secrets never reach error text (C19, H7)', () => {
     expect(out.stdout).toContain(CREDS);
     expect(`${out.stdout}${out.stderr}`).not.toContain(RELAY_PASS);
     expect(existsSync(join(dir, PAIRING))).toBe(false);
+  });
+});
+
+describe('trip pair: the pairing files are created 0600, never rewritten in place (C19 fix SEC-2)', () => {
+  it('over a pre-existing 0644 pairing.json: a new file (another inode) holds the new key, 0600', async () => {
+    const dir = configDir();
+    const path = join(dir, PAIRING);
+    writeFileSync(path, '{"old":true}\n');
+    chmodSync(path, 0o644);
+    const before = statSync(path).ino;
+    const { code } = await pairedCode(dir);
+    const after = statSync(path);
+    expect(after.ino).not.toBe(before);
+    expect(after.mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(code);
+  });
+
+  it('over a pre-existing 0644 join-code.svg: the new SVG is 0600 and no temp file is left', async () => {
+    const dir = configDir();
+    const svg = join(dir, SVG);
+    writeFileSync(svg, '<svg old/>');
+    chmodSync(svg, 0o644);
+    const out = await runJoin(['pair', '--config-dir', dir], offline(40).io);
+    expect(out.code, out.stderr).toBe(0);
+    expect(mode(svg)).toBe(0o600);
+    expect(readFileSync(svg, 'utf8')).not.toContain('<svg old/>');
+    expect(readdirSync(dir).sort()).toEqual([PAIRING, SVG].sort());
+  });
+});
+
+describe('trip pair: a credentials file readable by others is refused (C19 fix SEC-3)', () => {
+  for (const perm of [0o644, 0o640, 0o604]) {
+    it(`mode ${perm.toString(8)}: exit 1, bad-config naming the file and chmod 600, its content not printed`, async () => {
+      const dir = configDir({ relay: { url: RELAY_URL } }, { user: RELAY_USER, pass: RELAY_PASS });
+      chmodSync(join(dir, CREDS), perm);
+      const { out, doc } = await pairJson(dir);
+      expect(out.code).toBe(1);
+      const error = doc.error as { code?: unknown; message?: unknown };
+      expect(error.code).toBe('bad-config');
+      expect(String(error.message)).toContain(join(dir, CREDS));
+      expect(String(error.message)).toContain('chmod 600');
+      expect(`${out.stdout}${out.stderr}`).not.toContain(RELAY_PASS);
+      expect(`${out.stdout}${out.stderr}`).not.toContain(RELAY_USER);
+      expect(existsSync(join(dir, PAIRING))).toBe(false);
+    });
+  }
+
+  it('mode 0400 (owner read only) is accepted', async () => {
+    const dir = configDir({ relay: { url: RELAY_URL } }, { user: RELAY_USER, pass: RELAY_PASS });
+    chmodSync(join(dir, CREDS), 0o400);
+    const { code } = await pairedCode(dir);
+    expect(code['relay']).toEqual({ url: RELAY_URL, user: RELAY_USER, pass: RELAY_PASS });
   });
 });
 

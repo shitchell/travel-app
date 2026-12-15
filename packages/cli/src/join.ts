@@ -17,8 +17,20 @@
  * checked against the allowlist before anything is written or printed. No message carries the
  * relay pass or the key.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
 import {
   AllowlistError,
   buildAllowlist,
@@ -123,9 +135,18 @@ interface Credentials {
   url?: string;
 }
 
-/** `<dir>/relay-credentials.json`, absent = `{}`; a bad one names the file and the key only. */
+/**
+ * `<dir>/relay-credentials.json`, absent = `{}`; a bad one names the file and the key only. One
+ * readable by group or others is refused unread, as ssh refuses such a key: it holds the relay
+ * pass (H10: a 0600 file).
+ */
 function readCredentials(dir: string): { ok: true; creds: Credentials } | JoinFailure {
   const path = join(dir, CREDENTIALS_FILE);
+  if (existsSync(path) && process.platform !== 'win32' && (statSync(path).mode & 0o077) !== 0) {
+    return bad(
+      `${path} is readable by other users: it holds the relay pass; run chmod 600 ${path} and retry`,
+    );
+  }
   const read = readJson(path);
   if (!read.ok) return read;
   if (read.doc === undefined) return { ok: true, creds: {} };
@@ -197,11 +218,35 @@ export function makeJoinCode(dir: string): JoinOutcome {
   return { ok: true, code: checked.code };
 }
 
-/** Writes `<dir>/pairing.json`, mode 0600 (the dir 0700 when created), even over an older file. */
+/**
+ * Writes `text` to `path` as a new file created 0600: an exclusive temp file in the same dir,
+ * then renamed over `path`. An older file at `path`, whatever its mode, never holds the new
+ * content (Node's `mode` applies only when a file is created).
+ */
+export function writePrivateFile(path: string, text: string): void {
+  const temp = join(dirname(path), `.${randomBytes(8).toString('hex')}.tmp`);
+  const fd = openSync(temp, 'wx', 0o600);
+  try {
+    writeSync(fd, text);
+    fsyncSync(fd);
+  } catch (err) {
+    closeSync(fd);
+    rmSync(temp, { force: true });
+    throw err;
+  }
+  closeSync(fd);
+  try {
+    renameSync(temp, path);
+  } catch (err) {
+    rmSync(temp, { force: true });
+    throw err;
+  }
+}
+
+/** Writes `<dir>/pairing.json`, created 0600 (the dir 0700 when created), even over an older file. */
 export function writePairing(dir: string, code: JoinCode): string {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const path = join(dir, PAIRING_FILE);
-  writeFileSync(path, `${JSON.stringify(code)}\n`, { mode: 0o600 });
-  chmodSync(path, 0o600);
+  writePrivateFile(path, `${JSON.stringify(code)}\n`);
   return path;
 }

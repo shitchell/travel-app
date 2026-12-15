@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import * as core from './index.js';
 import { foldedThrough } from './fold.js';
+import type { Bundle as CoreBundle } from './bundle.js';
 
 // ---------- the module under test, looked up so each test fails on its own ----------
 
@@ -712,6 +713,48 @@ describe('compareBundles: which bundle wins (C19; DESIGN §12.3)', () => {
     const a = { ...gen(1, 5, 'git'), version: 'sha256-ffff' };
     const b = { ...gen(1, 6, 'mqtt'), version: 'sha256-0000' };
     expect(compareBundles(a, b)).toBe(b);
+  });
+});
+
+describe('bundleOrderKey: the one reader of the ordering fields (C19 fix COR-1; H9)', () => {
+  type Key = { generation: number; watermark: Record<string, number> };
+  const bundleOrderKey = (b: unknown): Key =>
+    (exported('bundleOrderKey') as (x: unknown) => Key)(b);
+  const preC19 = (b: Ordered): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'generation' && k !== 'watermark'));
+
+  it("an old-shape bundle's key equals the one derived from its files", () => {
+    const full = ordered(dirFiles({ ...withGeneration(2), ...withGeneration(5, '~user') }));
+    expect(bundleOrderKey(preC19(full))).toEqual({
+      generation: full.generation,
+      watermark: full.watermark,
+    });
+    expect(bundleOrderKey(preC19(full)).generation).toBe(5);
+  });
+
+  it('a bundle carrying both fields keys on them as they are', () => {
+    const full = ordered(dirFiles(withGeneration(3)));
+    expect(bundleOrderKey(full)).toEqual({ generation: 3, watermark: full.watermark });
+  });
+
+  it('a bundle with neither fields nor files keys as generation 0, no watermark', () => {
+    expect(bundleOrderKey({ format: 1 })).toEqual({ generation: 0, watermark: {} });
+  });
+
+  it('the Bundle type makes both fields optional, so readers go through the key', () => {
+    const full = ordered();
+    const old: CoreBundle = {
+      format: 1,
+      schema: full.schema,
+      version: full.version,
+      built: full.built,
+      files: full.files,
+      overlays: full.overlays as CoreBundle['overlays'],
+    };
+    // @ts-expect-error -- generation is optional: a bundle built before C19 has none.
+    const direct: number = old.generation;
+    expect(direct).toBeUndefined();
+    expect(bundleOrderKey(old).generation).toBe(0);
   });
 });
 

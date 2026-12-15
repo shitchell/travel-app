@@ -16,7 +16,7 @@
  * pairing link to that app instead, which the phone's camera opens (issue #25). `--json` prints
  * `{v, expires}` and never the token or the link. No message carries the token.
  */
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
 import {
@@ -30,7 +30,7 @@ import {
   pairLink,
 } from '@trip/core';
 import { configDirFor } from './device.js';
-import { makeJoinCode, writePairing } from './join.js';
+import { makeJoinCode, writePairing, writePrivateFile } from './join.js';
 import { UsageError } from './options.js';
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -258,8 +258,7 @@ async function pairJoinCode(json: boolean, io: PairIo, opts: PairOptions): Promi
       margin: QUIET,
     });
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(svg, text, { mode: 0o600 });
-    chmodSync(svg, 0o600);
+    writePrivateFile(svg, text);
     return {
       code: 0,
       stdout:
