@@ -237,6 +237,34 @@ describe('occurrences(): DTSTART is the first rule occurrence on or after max(tr
   });
 });
 
+describe('occurrences(): a window.from with seconds (C18-COR-3)', () => {
+  const ctx = harbor('2026-11-01', '2026-11-03', 'UTC');
+
+  it('10:30:20Z keeps the first day: DTSTART is 11-01 10:31, the next whole minute', () => {
+    const out = occurrences(
+      { id: 'd', repeat: 'FREQ=DAILY', window: { from: '2026-11-01T10:30:20Z' } },
+      ctx,
+    );
+    expect(keys(out)).toEqual(['2026-11-01T10:31', '2026-11-02T10:31', '2026-11-03T10:31']);
+  });
+
+  it('10:30:40Z gives the same series: 10:31 each day from 11-01', () => {
+    const out = occurrences(
+      { id: 'd', repeat: 'FREQ=DAILY', window: { from: '2026-11-01T10:30:40Z' } },
+      ctx,
+    );
+    expect(keys(out)).toEqual(['2026-11-01T10:31', '2026-11-02T10:31', '2026-11-03T10:31']);
+  });
+
+  it('a whole-minute 10:30:00Z stays at 10:30', () => {
+    const out = occurrences(
+      { id: 'd', repeat: 'FREQ=DAILY', window: { from: '2026-11-01T10:30:00Z' } },
+      ctx,
+    );
+    expect(keys(out)).toEqual(['2026-11-01T10:30', '2026-11-02T10:30', '2026-11-03T10:30']);
+  });
+});
+
 describe('occurrences(): the UNTIL bound, min(trip.end, window.to), and an authored UNTIL', () => {
   it('a date-only window.to compares as 23:59:59: its 21:00 is kept', () => {
     const out = occurrences(
@@ -366,6 +394,67 @@ describe('occurrences(): floating vs TZID across a zone change (DESIGN §5.5)', 
     expect(b).toEqual(a);
     expect(new Set(a.map((o) => o.zone))).toEqual(new Set(['America/New_York']));
     expect(a.at(-1)?.instant).toBe('2026-11-11T02:00:00.000Z');
+  });
+});
+
+describe('occurrences(): data it cannot read is ignored (the validator rejects it, C18-COR-1/2)', () => {
+  const base = { id: 'w', text: 'Water', repeat: 'FREQ=DAILY;BYHOUR=21' };
+  const ctx = harbor('2026-11-06', '2026-11-08', 'UTC');
+
+  it.each([
+    ['a bare-date at', { at: '2026-11-20' }],
+    ['an at with a space for T', { at: '2026-11-08 22:30' }],
+    ['an unknown zone', { zone: 'Mars/Olympus' }],
+  ])('%s leaves the occurrence at its original time, not overridden', (_name, ov) => {
+    const out = occurrences({ ...base, overrides: { '2026-11-07T21:00': ov } }, ctx);
+    expect(out).toEqual(occurrences(base, ctx));
+  });
+
+  it('an unreadable window.from leaves the bound at trip.start', () => {
+    const out = occurrences({ ...base, window: { from: '2026-11-7' } }, ctx);
+    expect(keys(out)).toEqual(['2026-11-06T21:00', '2026-11-07T21:00', '2026-11-08T21:00']);
+  });
+});
+
+describe('checkSeries(): unreadable window bounds and override at/zone (C18-COR-1/2)', () => {
+  interface Check {
+    badWindow?: string[];
+    badAt?: string[];
+    badZone?: string[];
+    outside: string[];
+  }
+  const check = (task: Obj): Check =>
+    (core as unknown as { checkSeries: (t: Obj, c: TimeContext) => Check }).checkSeries(
+      task,
+      harbor('2026-11-06', '2026-11-10', 'UTC'),
+    );
+  const base = { id: 'w', repeat: 'FREQ=DAILY;BYHOUR=21' };
+
+  it('lists a bare-date or unparsable at, and an unknown zone, by key', () => {
+    const out = check({
+      ...base,
+      overrides: {
+        '2026-11-06T21:00': { at: '2026-11-20' },
+        '2026-11-07T21:00': { at: '2026-11-07 22:30' },
+        '2026-11-08T21:00': { zone: 'Mars/Olympus' },
+        '2026-11-09T21:00': { at: '2026-11-09T22:00', zone: 'Asia/Tokyo' },
+      },
+    });
+    expect(out.badAt).toEqual(['2026-11-06T21:00', '2026-11-07T21:00']);
+    expect(out.badZone).toEqual(['2026-11-08T21:00']);
+    expect(out.outside).toEqual([]);
+  });
+
+  it('lists an unreadable window bound, and not a readable one', () => {
+    expect(check({ ...base, window: { from: '2026-11-7', to: '2026-11-09' } }).badWindow).toEqual([
+      'from',
+    ]);
+    expect(check({ ...base, window: { from: '2026-11-07', to: 'soon' } }).badWindow).toEqual([
+      'to',
+    ]);
+    expect(check({ ...base, window: { from: '2026-11-07', to: '2026-11-09' } }).badWindow).toEqual(
+      [],
+    );
   });
 });
 

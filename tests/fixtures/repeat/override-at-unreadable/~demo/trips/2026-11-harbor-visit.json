@@ -1,0 +1,27 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-11-harbor-visit": {
+    "name": "Harbor visit",
+    "start": "2026-11-06",
+    "end": "2026-11-12",
+    "legs": [
+      {
+        "location": "example.harbor",
+        "from": "2026-11-06",
+        "to": "2026-11-12"
+      }
+    ],
+    "tasks": [
+      {
+        "id": "water-plants",
+        "text": "Water the plants",
+        "repeat": "FREQ=DAILY;BYHOUR=21",
+        "overrides": {
+          "2026-11-08T21:00": {
+            "at": "2026-11-08 22:30"
+          }
+        }
+      }
+    ]
+  }
+}

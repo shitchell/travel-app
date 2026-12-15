@@ -132,6 +132,46 @@ const BITES: Bite[] = [
     },
   },
   {
+    name: 'C18 fix round: an override at of the bare date 2026-11-20 is override-at-unreadable at its at',
+    dir: join(FIXTURES, 'repeat', 'override-at-date-only'),
+    error: {
+      check: 'repeat',
+      code: 'override-at-unreadable',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/overrides/2026-11-08T21:00/at',
+    },
+  },
+  {
+    name: 'C18 fix round: an override at of "2026-11-08 22:30" (no T) is override-at-unreadable at its at',
+    dir: join(FIXTURES, 'repeat', 'override-at-unreadable'),
+    error: {
+      check: 'repeat',
+      code: 'override-at-unreadable',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/overrides/2026-11-08T21:00/at',
+    },
+  },
+  {
+    name: 'C18 fix round: an override zone of Mars/Olympus is override-unknown-zone at its zone',
+    dir: join(FIXTURES, 'repeat', 'override-unknown-zone'),
+    error: {
+      check: 'repeat',
+      code: 'override-unknown-zone',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/overrides/2026-11-08T21:00/zone',
+    },
+  },
+  {
+    name: 'C18 fix round: a window.from of 2026-11-7 is window-unreadable at window/from',
+    dir: join(FIXTURES, 'repeat', 'window-unreadable'),
+    error: {
+      check: 'repeat',
+      code: 'window-unreadable',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/window/from',
+    },
+  },
+  {
     name: 'a calendar entry at 2026-02-30T10:00 is time impossible-date at its at',
     dir: join(FIXTURES, 'time', 'impossible-day'),
     error: {

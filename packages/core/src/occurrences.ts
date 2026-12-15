@@ -22,6 +22,11 @@
  * another zone, `text` rewords it. An occurrence an override moves outside the bound is dropped
  * (L0's H7), so no reminder layer gets an unbounded path; the validator rejects such an override.
  * A key matching no generated occurrence (an orphan) changes nothing.
+ *
+ * Data `occurrences()` can't read is ignored there and rejected by the validator (`checkSeries`,
+ * C18 fix round): an override `at` that is a bare date or doesn't parse leaves the occurrence at
+ * its original time, an override `zone` this platform doesn't know leaves it in the series zone,
+ * and a `window.from` / `window.to` that doesn't parse leaves that bound at the trip's edge.
  */
 import { readRule } from './repeat.js';
 import type { Rule } from './repeat.js';
@@ -125,9 +130,13 @@ function timesOn(rule: Rule, day: number, minuteOfDay: number): number[] {
   return minutes.map((m) => day + m * MS_PER_MINUTE);
 }
 
-/** DTSTART: the first wall time on or after `lo`, and no later than `hi`, the rule allows. */
+/**
+ * DTSTART: the first wall time on or after `lo`, and no later than `hi`, the rule allows. With no
+ * BYHOUR that is `lo` itself raised to the next whole minute (occurrences are minute-precise), so a
+ * `window.from` with seconds keeps its own day (C18-COR-3).
+ */
 function dtstart(rule: Rule, lo: number, hi: number): number | undefined {
-  const minuteOfDay = Math.round((lo - dayOf(lo)) / MS_PER_MINUTE);
+  const minuteOfDay = Math.ceil((lo - dayOf(lo)) / MS_PER_MINUTE);
   for (let day = dayOf(lo); day <= hi; day += MS_PER_DAY) {
     if (rule.byday !== undefined && !rule.byday.includes(weekday(day))) continue;
     for (const t of timesOn(rule, day, minuteOfDay)) {
@@ -255,6 +264,12 @@ export function occurrences(
 
 /** What the validator says about a series (C18): whether it occurs, orphan and outside keys. */
 export interface SeriesCheck {
+  /** `window` bounds present but unreadable (`occurrences()` ignores them). */
+  badWindow: ('from' | 'to')[];
+  /** Override keys whose `at` is present but a bare date or unreadable (ignored there). */
+  badAt: string[];
+  /** Override keys whose `zone` is present but not a zone this platform knows (ignored there). */
+  badZone: string[];
   /** Whether the rule, bounded, generates any occurrence (before skips). */
   occurs: boolean;
   /** Override keys matching no generated occurrence. */
@@ -269,17 +284,28 @@ export function checkSeries(task: Obj, ctx: TimeContext): SeriesCheck | undefine
   if (series === undefined) return undefined;
   const keys = new Set(series.originals.map((o) => o.key));
   const overrides = own(task, 'overrides');
+  const window = own(task, 'window');
+  const badWindow = (['from', 'to'] as const).filter((b) => {
+    const v = own(window, b);
+    return v !== undefined && wallOf(v, series.zone, b === 'to') === undefined;
+  });
   const orphans: string[] = [];
   const outside: string[] = [];
+  const badAt: string[] = [];
+  const badZone: string[] = [];
   for (const key of isObj(overrides) ? Object.keys(overrides) : []) {
     if (!keys.has(key)) orphans.push(key);
     const ov = own(overrides, key);
     const z = own(ov, 'zone');
-    const zone = typeof z === 'string' && knownZone(z) ? z : series.zone;
-    const at = movedAt(own(ov, 'at'), zone);
+    const zoneOk = typeof z === 'string' && knownZone(z);
+    if (z !== undefined && !zoneOk) badZone.push(key);
+    const zone = zoneOk ? z : series.zone;
+    const rawAt = own(ov, 'at');
+    const at = movedAt(rawAt, zone);
+    if (rawAt !== undefined && at === undefined) badAt.push(key);
     if (at !== undefined && (at < series.lo || at > series.bound)) outside.push(key);
   }
-  return { occurs: series.originals.length > 0, orphans, outside };
+  return { occurs: series.originals.length > 0, orphans, outside, badWindow, badAt, badZone };
 }
 
 /**
