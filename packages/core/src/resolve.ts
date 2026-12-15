@@ -422,6 +422,7 @@ function resolveOne(env: Env, id: string): ResolvedTrip {
     relationTypes: env.relationTypes,
     locations: locationIds,
     activities: activitiesOf(trip, ctx, events),
+    ticks: collection(load, 'ticks')[id],
     errors,
     warnings,
   };

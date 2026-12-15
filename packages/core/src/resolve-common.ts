@@ -107,6 +107,8 @@ export interface Scope {
   locations: readonly string[];
   /** Activities in `optional_activities` or named by an event in range. */
   activities: ReadonlySet<string>;
+  /** The trip's subtree of `state/ticks.json` (C18), if any. */
+  ticks?: unknown;
   errors: Finding[];
   warnings: Finding[];
 }

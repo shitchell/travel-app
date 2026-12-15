@@ -5,7 +5,13 @@
  */
 import { statSync } from 'node:fs';
 
-export type ErrorCode = 'bad-option' | 'bad-input' | 'missing-target' | 'unknown-command';
+export type ErrorCode =
+  | 'bad-option'
+  | 'bad-input'
+  | 'missing-target'
+  | 'unknown-command'
+  | 'unknown-trip'
+  | 'unknown-task';
 
 /** A problem with the command's arguments or inputs: exit 2 with `{error: {code, message}}`. */
 export class UsageError extends Error {

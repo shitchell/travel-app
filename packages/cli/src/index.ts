@@ -18,6 +18,7 @@ import { build, buildText, parseBuildOptions } from './build.js';
 import { fmt, fmtText, parseFmtOptions } from './fmt.js';
 import { importData, importText, parseImportOptions } from './import.js';
 import { now, nowText, parseNowOptions } from './now.js';
+import { occurrencesCommand, occurrencesText, parseOccurrencesOptions } from './occurrences.js';
 import { UsageError, isZone, parseIsoDateTime } from './options.js';
 import type { ErrorCode } from './options.js';
 import { noIo, pair, parsePairOptions } from './pair.js';
@@ -43,6 +44,8 @@ const USAGE =
   '                    [--tz <zone>] <demo | data dir>\n' +
   '       trip now [--json] [--at <iso date-time>] [--tz <zone>] [--seed N] [--user ~name]\n' +
   '                [--trip <id>] [--cel <expr>] [<demo | data dir>]\n' +
+  '       trip occurrences [--json] [--user ~name] [--seed N] [--at <iso date-time>]\n' +
+  '                        [--tz <zone>] <trip> <task> <demo | data dir>\n' +
   '       trip fmt [--json] [--write] <data dir>\n' +
   '       trip set [--json] [--user ~name] [--at <iso date-time>] [--config-dir <dir>]\n' +
   '                --collection <name> --key <json object> --field <name>\n' +
@@ -243,6 +246,7 @@ const COMMANDS = [
   'validate',
   'resolve',
   'now',
+  'occurrences',
   'fmt',
   'set',
   'apply-ops',
@@ -270,6 +274,12 @@ async function runCommand(
       return runResolve(json, rest);
     case 'now':
       return printed(json, await now(parseNowOptions(rest)), nowText);
+    case 'occurrences':
+      return printed(
+        json,
+        await occurrencesCommand(parseOccurrencesOptions(rest)),
+        occurrencesText,
+      );
     case 'fmt':
       return printed(json, await fmt(parseFmtOptions(rest)), fmtText);
     case 'set':

@@ -4,7 +4,7 @@
  * timeout), checks it, swaps it in with the outbox retirements it allows, and renders again. The
  * view is core's fold of the bundle, its tail and the outbox (`combine.ts`).
  */
-import { loadPlugins, resolveSetting } from '@trip/core';
+import { loadPlugins, resolveSetting, staleTicks } from '@trip/core';
 import type {
   LayoutInstance,
   LoadOk,
@@ -12,6 +12,7 @@ import type {
   PluginHost,
   ResolvedLayout,
   ResolvedSetting,
+  StaleTick,
 } from '@trip/core';
 import { register as corePlugins } from '@trip/core-plugins';
 import { render } from 'preact';
@@ -139,16 +140,33 @@ function tripRows(collections: Record<string, Record<string, unknown>>): TripRow
  * answer, the outbox, the current bundle's quarantine list and skipped count for this user, the
  * last flush, the token's expiry and a refused token, on the (bridge-patchable) clock.
  */
+/**
+ * The ticks without an occurrence on recurring Tasks, every trip of the current view resolved
+ * (plan-v0.2 C18; SQ7-08). None when there is no view or it doesn't load.
+ */
+async function readStaleTicks(): Promise<StaleTick[]> {
+  const v = await currentView();
+  if (v.kind !== 'view' || !v.loaded.ok) return [];
+  const loaded = v.loaded;
+  const ticks = loaded.collections['ticks'] ?? {};
+  const nowMs = Date.now();
+  return Object.keys(loaded.collections['trips'] ?? {})
+    .sort()
+    .flatMap((id) => staleTicks(id, resolveOne(loaded, id, nowMs).derived.tasks, ticks[id]));
+}
+
 async function readDiagnostics(): Promise<Diagnostics> {
-  const [persisted, records, stored, src, lastSync, tokenExpires, authFailed] = await Promise.all([
-    getKv('persisted'),
-    outboxRecords(),
-    getStoredBundle(),
-    getKv('source').then(toSource),
-    getKv('lastSync'),
-    getKv('tokenExpires'),
-    getKv('authFailed'),
-  ]);
+  const [persisted, records, stored, src, lastSync, tokenExpires, authFailed, stale] =
+    await Promise.all([
+      getKv('persisted'),
+      outboxRecords(),
+      getStoredBundle(),
+      getKv('source').then(toSource),
+      getKv('lastSync'),
+      getKv('tokenExpires'),
+      getKv('authFailed'),
+      readStaleTicks(),
+    ]);
   const overlay = src === null ? undefined : stored?.bundle.overlays[src.user];
   return diagnosticsOf({
     persisted: typeof persisted === 'boolean' ? persisted : null,
@@ -159,6 +177,7 @@ async function readDiagnostics(): Promise<Diagnostics> {
     tokenExpires: typeof tokenExpires === 'string' ? tokenExpires : null,
     authFailed: authFailed === true,
     nowMs: Date.now(),
+    staleTicks: stale,
   });
 }
 

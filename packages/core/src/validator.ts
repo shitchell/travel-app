@@ -25,7 +25,8 @@ import { X_KEYWORD_RULES } from './keywords.js';
  * CEL-types check's (residue C5-10); `resolve`, `repeat` and `time` are the resolver's (residue
  * C6-08, C6-09, C6-14).
  */
-export type Check = 'dialect' | 'data' | 'load' | 'refs' | 'cel' | 'resolve' | 'repeat' | 'time';
+export type Check =
+  'dialect' | 'data' | 'load' | 'refs' | 'cel' | 'resolve' | 'repeat' | 'time' | 'ticks';
 
 export interface Finding {
   check: Check;

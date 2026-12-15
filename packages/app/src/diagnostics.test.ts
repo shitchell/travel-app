@@ -162,7 +162,20 @@ describe('diagnosticsOf: the seven fields', () => {
       transport: null,
       skippedMachineOps: 1,
       authFailed: true,
+      staleTicks: [],
     });
+  });
+
+  it('stale ticks (plan-v0.2 C18; SQ7-08): passed through, none when omitted', () => {
+    const tick = {
+      trip: 't',
+      type: 'task' as const,
+      id: 'x',
+      instance: '_',
+      occurrence: '_' as const,
+    };
+    expect(diagnosticsOf({ ...BASE, staleTicks: [tick] }).staleTicks).toEqual([tick]);
+    expect(diagnosticsOf(BASE).staleTicks).toEqual([]);
   });
 });
 

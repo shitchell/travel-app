@@ -1,0 +1,13 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-12-tide-watch": {
+    "name": "Tide watch",
+    "start": "2026-12-14",
+    "end": "2026-12-16",
+    "legs": [{ "location": "example.harbor", "from": "2026-12-14", "to": "2026-12-16" }],
+    "tasks": [
+      { "id": "log-tide", "text": "Log the tide", "repeat": "FREQ=DAILY;BYHOUR=21" },
+      { "id": "pack-bag", "text": "Pack the bag" }
+    ]
+  }
+}

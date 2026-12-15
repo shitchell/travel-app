@@ -1,0 +1,6 @@
+{
+  "$schema": "urn:trip:schema:ticks",
+  "2026-11-two-shores": {
+    "task": { "water-plants": { "_": { "2026-11-08T21:00": { "done": true } } } }
+  }
+}
