@@ -158,6 +158,8 @@ export { checkTokenUse, generateTokensCss, tokenDeclarations } from './tokens.js
 export type { TokenDeclaration, TokenProblem } from './tokens.js';
 export { isUlid, nextUlid, ulidTime } from './ulid.js';
 export { checkRepeat, untilAfterEnd } from './repeat.js';
+export { checkSeries, occurrences, staleTicks } from './occurrences.js';
+export type { Occurrence, SeriesCheck, StaleTick } from './occurrences.js';
 export {
   BUILTIN_RELATION_TYPES,
   findResolveFindings,

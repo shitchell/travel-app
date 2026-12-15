@@ -1,0 +1,249 @@
+{
+  "description": "C18 (plan-v0.2; DESIGN-v25 \u00a75.2 'Recurrence is bounded by the trip', \u00a75.5): a daily BYHOUR=21 Task series across a two-zone trip, 2026-11-06..2026-11-10, Leg 1 example.harbor (America/New_York, -05:00) through 11-08, Leg 2 example.isle (Pacific/Honolulu, -10:00) from 11-09. The device zone is Europe/Berlin (+01:00). water-plants has no where: floating, every occurrence at 21:00 in the device's zone (20:00Z); its override keys skip 11-07 (absent), move 11-09 to 22:30 (21:30Z) and reword 11-10; the 11-08 occurrence is ticked in ~demo/state/ticks.json under its occurrence key. journal (where example.isle) is a TZID series in Pacific/Honolulu (21:00 = 07:00Z the next day) on every day, Leg 1 days included; log-tide (where example.harbor) in America/New_York (21:00 = 02:00Z the next day). Every series keeps the last evening, 2026-11-10T21:00 (the date-only end compares as 23:59:59), and has nothing after it. Hand-computed, not generated.",
+  "at": "2026-11-01T00:00:00Z",
+  "tz": "Europe/Berlin",
+  "user": "~demo",
+  "expected": {
+    "2026-11-two-shores": {
+      "id": "2026-11-two-shores",
+      "trip": {
+        "name": "Two shores",
+        "start": "2026-11-06",
+        "end": "2026-11-10",
+        "legs": [
+          {
+            "location": "example.harbor",
+            "from": "2026-11-06",
+            "to": "2026-11-08"
+          },
+          {
+            "location": "example.isle",
+            "from": "2026-11-09",
+            "to": "2026-11-10"
+          }
+        ],
+        "tasks": [
+          {
+            "id": "water-plants",
+            "text": "Water the plants",
+            "repeat": "FREQ=DAILY;BYHOUR=21",
+            "overrides": {
+              "2026-11-07T21:00": {
+                "skip": true
+              },
+              "2026-11-09T21:00": {
+                "at": "2026-11-09T22:30"
+              },
+              "2026-11-10T21:00": {
+                "text": "Water the plants and empty the tray"
+              }
+            }
+          },
+          {
+            "id": "journal",
+            "text": "Write the journal",
+            "where": ["example.isle"],
+            "repeat": "FREQ=DAILY;BYHOUR=21"
+          },
+          {
+            "id": "log-tide",
+            "text": "Log the tide",
+            "where": ["example.harbor"],
+            "repeat": "FREQ=DAILY;BYHOUR=21"
+          }
+        ]
+      },
+      "derived": {
+        "nights": 4,
+        "locations": ["example.harbor", "example.isle"],
+        "countries": [],
+        "languages": [],
+        "events": [],
+        "loadout": [],
+        "tasks": [
+          {
+            "id": "water-plants",
+            "source": "one-off",
+            "text": "Water the plants",
+            "repeat": "FREQ=DAILY;BYHOUR=21",
+            "overrides": {
+              "2026-11-07T21:00": {
+                "skip": true
+              },
+              "2026-11-09T21:00": {
+                "at": "2026-11-09T22:30"
+              },
+              "2026-11-10T21:00": {
+                "text": "Water the plants and empty the tray"
+              }
+            },
+            "occurrences": [
+              {
+                "key": "2026-11-06T21:00",
+                "at": "2026-11-06T21:00",
+                "zone": "Europe/Berlin",
+                "instant": "2026-11-06T20:00:00.000Z",
+                "text": "Water the plants",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-11-08T21:00",
+                "at": "2026-11-08T21:00",
+                "zone": "Europe/Berlin",
+                "instant": "2026-11-08T20:00:00.000Z",
+                "text": "Water the plants",
+                "overridden": false,
+                "ticked": true
+              },
+              {
+                "key": "2026-11-09T21:00",
+                "at": "2026-11-09T22:30",
+                "zone": "Europe/Berlin",
+                "instant": "2026-11-09T21:30:00.000Z",
+                "text": "Water the plants",
+                "overridden": true,
+                "ticked": false
+              },
+              {
+                "key": "2026-11-10T21:00",
+                "at": "2026-11-10T21:00",
+                "zone": "Europe/Berlin",
+                "instant": "2026-11-10T20:00:00.000Z",
+                "text": "Water the plants and empty the tray",
+                "overridden": true,
+                "ticked": false
+              }
+            ]
+          },
+          {
+            "id": "journal",
+            "source": "one-off",
+            "text": "Write the journal",
+            "where": ["example.isle"],
+            "repeat": "FREQ=DAILY;BYHOUR=21",
+            "occurrences": [
+              {
+                "key": "2026-11-06T21:00",
+                "at": "2026-11-06T21:00",
+                "zone": "Pacific/Honolulu",
+                "instant": "2026-11-07T07:00:00.000Z",
+                "text": "Write the journal",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-11-07T21:00",
+                "at": "2026-11-07T21:00",
+                "zone": "Pacific/Honolulu",
+                "instant": "2026-11-08T07:00:00.000Z",
+                "text": "Write the journal",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-11-08T21:00",
+                "at": "2026-11-08T21:00",
+                "zone": "Pacific/Honolulu",
+                "instant": "2026-11-09T07:00:00.000Z",
+                "text": "Write the journal",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-11-09T21:00",
+                "at": "2026-11-09T21:00",
+                "zone": "Pacific/Honolulu",
+                "instant": "2026-11-10T07:00:00.000Z",
+                "text": "Write the journal",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-11-10T21:00",
+                "at": "2026-11-10T21:00",
+                "zone": "Pacific/Honolulu",
+                "instant": "2026-11-11T07:00:00.000Z",
+                "text": "Write the journal",
+                "overridden": false,
+                "ticked": false
+              }
+            ]
+          },
+          {
+            "id": "log-tide",
+            "source": "one-off",
+            "text": "Log the tide",
+            "where": ["example.harbor"],
+            "repeat": "FREQ=DAILY;BYHOUR=21",
+            "occurrences": [
+              {
+                "key": "2026-11-06T21:00",
+                "at": "2026-11-06T21:00",
+                "zone": "America/New_York",
+                "instant": "2026-11-07T02:00:00.000Z",
+                "text": "Log the tide",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-11-07T21:00",
+                "at": "2026-11-07T21:00",
+                "zone": "America/New_York",
+                "instant": "2026-11-08T02:00:00.000Z",
+                "text": "Log the tide",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-11-08T21:00",
+                "at": "2026-11-08T21:00",
+                "zone": "America/New_York",
+                "instant": "2026-11-09T02:00:00.000Z",
+                "text": "Log the tide",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-11-09T21:00",
+                "at": "2026-11-09T21:00",
+                "zone": "America/New_York",
+                "instant": "2026-11-10T02:00:00.000Z",
+                "text": "Log the tide",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-11-10T21:00",
+                "at": "2026-11-10T21:00",
+                "zone": "America/New_York",
+                "instant": "2026-11-11T02:00:00.000Z",
+                "text": "Log the tide",
+                "overridden": false,
+                "ticked": false
+              }
+            ]
+          }
+        ]
+      },
+      "explain": {
+        "layers": ["trip"],
+        "fields": {
+          "/end": "trip",
+          "/legs": "trip",
+          "/name": "trip",
+          "/start": "trip",
+          "/tasks": "trip"
+        },
+        "oneOf": [],
+        "requirements": [],
+        "excluded": [],
+        "tasksOff": []
+      },
+      "findings": {
+        "errors": [],
+        "warnings": []
+      }
+    }
+  }
+}

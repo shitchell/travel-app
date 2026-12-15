@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:locations",
+  "example.harbor": { "name": "Harbor", "kind": "city", "tz": "America/New_York" },
+  "example.isle": { "name": "Isle", "kind": "city", "tz": "Pacific/Honolulu" }
+}

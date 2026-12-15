@@ -98,6 +98,12 @@ function wallAt(ms: number, zone: string): Wall {
   };
 }
 
+/** The wall clock in `zone` at the instant `ms`, as `utcMs` reads a wall clock (C18). */
+export function wallMsAt(ms: number, zone: string): number {
+  const w = wallAt(ms, zone);
+  return utcMs(w.year, w.month, w.day, w.hour, w.minute, w.second);
+}
+
 /** The UTC offset of `zone` at the instant `ms`, in milliseconds (local − UTC). */
 function offsetAt(ms: number, zone: string): number {
   const w = wallAt(ms, zone);

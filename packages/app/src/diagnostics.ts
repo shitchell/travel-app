@@ -3,6 +3,7 @@
  * §11.4, §13.1, §13.3; design:D86, design:D109; residue R4-12): what face B
  * `state.diagnostics()` returns and the page `#/p/diagnostics` shows.
  */
+import type { StaleTick } from '@trip/core';
 
 /** The token expiry warning shows from this many days before the expiry date (DESIGN §11.4). */
 export const EXPIRY_WARNING_DAYS = 14;
@@ -48,6 +49,8 @@ export interface DiagnosticsInput {
   /** Whether GitHub refused the token (401) since the last pairing. */
   authFailed: boolean;
   nowMs: number;
+  /** Ticks without an occurrence on recurring Tasks (plan-v0.2 C18; SQ7-08); none if omitted. */
+  staleTicks?: readonly StaleTick[];
 }
 
 export interface Diagnostics {
@@ -62,6 +65,8 @@ export interface Diagnostics {
   transport: null;
   skippedMachineOps: number;
   authFailed: boolean;
+  /** Ticks without an occurrence on recurring Tasks: they tick nothing (SQ7-08). */
+  staleTicks: StaleTick[];
 }
 
 /**
@@ -81,6 +86,7 @@ export function diagnosticsOf(input: DiagnosticsInput): Diagnostics {
     transport: null,
     skippedMachineOps: input.skippedMachineOps,
     authFailed: input.authFailed,
+    staleTicks: [...(input.staleTicks ?? [])],
   };
 }
 

@@ -4,7 +4,8 @@
  * amend them or switch them off. Fields layer template, inserted copy, listing, each replacing
  * whole fields; `text` and `due` are evaluated. Browser-safe.
  */
-import { checkRepeat, untilAfterEnd } from './repeat.js';
+import { checkSeries, occurrences, staleTicks } from './occurrences.js';
+import { checkRepeat, readRule, untilAfterEnd } from './repeat.js';
 import {
   endpoint,
   evalCel,
@@ -224,6 +225,15 @@ function finish(s: Scope, d: Draft): ResolvedTask {
     else if (k === 'due') out.due = evalDue(s, v, where, at, vars);
     else out[k] = v;
   }
+  if (typeof d.fields['repeat'] === 'string' && readRule(d.fields['repeat']) !== undefined) {
+    try {
+      out['occurrences'] = occurrences({ ...d.fields, id: d.id, text: out.text }, s.ctx, {
+        ticks: s.ticks,
+      });
+    } catch {
+      out['occurrences'] = [];
+    }
+  }
   return out;
 }
 
@@ -266,6 +276,96 @@ function repeatFindings(s: Scope, d: Draft): void {
       code: 'repeat-until-after-trip',
       ...at,
       message: `the repeat's UNTIL is after the trip's end (${end} 23:59:59)`,
+    });
+  }
+  seriesFindings(s, d, at);
+}
+
+/**
+ * C18 (DESIGN-v25 §5.2): a series the trip and window leave without an occurrence, and override
+ * keys matching no occurrence, are warnings; an override `at` outside [trip.start, trip.end] ∩
+ * the window is an error at that `at`. Data `occurrences()` would ignore is an error too (C18 fix
+ * round): an unreadable `window.from`/`to` (`window-unreadable`), an override `at` that is a bare
+ * date or unreadable (`override-at-unreadable`), an override `zone` unknown here
+ * (`override-unknown-zone`).
+ */
+function seriesFindings(s: Scope, d: Draft, at: Where): void {
+  let check;
+  try {
+    check = checkSeries({ ...d.fields, id: d.id }, s.ctx);
+  } catch {
+    return;
+  }
+  if (check === undefined) return;
+  if (!check.occurs) {
+    s.warnings.push({
+      check: 'repeat',
+      code: 'repeat-no-occurrence',
+      ...(d.from['window'] ?? at),
+      message: `${d.id}: the trip and the window leave the series no occurrence; it is skipped`,
+    });
+  }
+  const window = d.from['window'];
+  for (const bound of check.badWindow) {
+    if (window === undefined) break;
+    s.errors.push({
+      check: 'repeat',
+      code: 'window-unreadable',
+      file: window.file,
+      path: `${window.path}/${bound}`,
+      message: `${d.id}: the window's ${bound} can't be read as a date, local date-time or instant`,
+    });
+  }
+  const overrides = d.from['overrides'];
+  if (overrides === undefined) return;
+  for (const key of check.badAt) {
+    s.errors.push({
+      check: 'repeat',
+      code: 'override-at-unreadable',
+      file: overrides.file,
+      path: `${overrides.path}/${token(key)}/at`,
+      message: `${d.id}: the override ${key}'s at is not a local date-time or instant`,
+    });
+  }
+  for (const key of check.badZone) {
+    s.errors.push({
+      check: 'repeat',
+      code: 'override-unknown-zone',
+      file: overrides.file,
+      path: `${overrides.path}/${token(key)}/zone`,
+      message: `${d.id}: the override ${key}'s zone is not a time zone this platform knows`,
+    });
+  }
+  for (const key of check.orphans) {
+    s.warnings.push({
+      check: 'repeat',
+      code: 'override-orphan',
+      file: overrides.file,
+      path: `${overrides.path}/${token(key)}`,
+      message: `${d.id}: the override ${key} matches no occurrence and changes nothing`,
+    });
+  }
+  for (const key of check.outside) {
+    s.errors.push({
+      check: 'repeat',
+      code: 'override-outside-trip',
+      file: overrides.file,
+      path: `${overrides.path}/${token(key)}/at`,
+      message: `${d.id}: the override ${key} moves it outside the trip and the window`,
+    });
+  }
+}
+
+/** SQ7-08: a `_` tick on a recurring Task ticks no occurrence; each is a `tick-stale` warning. */
+function staleTickFindings(s: Scope, tasks: readonly ResolvedTask[]): void {
+  const file = fileOf(s.load, 'ticks', s.tripId);
+  for (const t of staleTicks(s.tripId, tasks, s.ticks)) {
+    s.warnings.push({
+      check: 'ticks',
+      code: 'tick-stale',
+      file,
+      path: `/${token(t.trip)}/task/${token(t.id)}/${token(t.instance)}/_/done`,
+      message: `${t.id}: a tick with no occurrence on a recurring Task ticks nothing`,
     });
   }
 }
@@ -365,5 +465,7 @@ export function assembleTasks(s: Scope, packed: Packed, tasks: unknown, file: st
   const off = [...inserted.values()].filter((d) => offIds.has(d.id));
   const ordered = [...[...listed.values()].filter((d) => !offIds.has(d.id)), ...rest];
   for (const d of [...ordered, ...off]) repeatFindings(s, d);
-  return { tasks: ordered.map((d) => finish(s, d)), tasksOff };
+  const done = ordered.map((d) => finish(s, d));
+  staleTickFindings(s, done);
+  return { tasks: done, tasksOff };
 }

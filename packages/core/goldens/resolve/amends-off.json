@@ -75,6 +75,53 @@
           },
           {
             "id": "refill.rinse",
+            "occurrences": [
+              {
+                "key": "2026-10-10T21:00",
+                "at": "2026-10-10T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-10-11T04:00:00.000Z",
+                "text": "Refill the rinse bottle at the sink",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-10-11T21:00",
+                "at": "2026-10-11T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-10-12T04:00:00.000Z",
+                "text": "Refill the rinse bottle at the sink",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-10-12T21:00",
+                "at": "2026-10-12T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-10-13T04:00:00.000Z",
+                "text": "Refill the rinse bottle at the sink",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-10-13T21:00",
+                "at": "2026-10-13T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-10-14T04:00:00.000Z",
+                "text": "Refill the rinse bottle at the sink",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-10-14T21:00",
+                "at": "2026-10-14T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-10-15T04:00:00.000Z",
+                "text": "Refill the rinse bottle at the sink",
+                "overridden": false,
+                "ticked": false
+              }
+            ],
             "template": "refill.rinse",
             "source": "triggered",
             "amended": true,

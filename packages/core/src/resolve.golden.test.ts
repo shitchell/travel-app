@@ -29,6 +29,8 @@ const REQUIRED = [
   'amends-off.json',
   'kits-presets.json',
   'one-of.json',
+  // C18: a daily BYHOUR=21 series across a two-zone trip, last evening kept (plan-v0.2 C18).
+  'recurring-two-zone.json',
   'requires.json',
   'restock.json',
   'tasks.json',

@@ -15,7 +15,7 @@
 # (Plain-word labels: chunk 31 B2.)
 # Face B `state.diagnostics()` returns the same fields: {persisted, unsynced, quarantined,
 # lastSync, tokenExpires, tokenExpiryWarning, droppedMessages, transport, skippedMachineOps,
-# authFailed}.
+# authFailed, staleTicks} (staleTicks: plan-v0.2 C18; none here, no recurring Task is ticked).
 #
 # The data overlay adds one op file with a person's tick and a later machine-made (seeded_from)
 # tick on the same field, which the first fold skips: the skipped count is 1.
@@ -62,6 +62,7 @@ steps:
         transport: null
         skippedMachineOps: 1
         authFailed: false
+        staleTicks: []
       within: 10000
   - expect:
       screen: 'row "Saved on this device for good No: the browser may clear unsynced changes when space runs low"'

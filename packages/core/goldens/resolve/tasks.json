@@ -114,6 +114,53 @@
           { "id": "restock", "template": "restock", "source": "listed", "text": "Restock by hand" },
           {
             "id": "water-plants",
+            "occurrences": [
+              {
+                "key": "2026-07-10T20:00",
+                "at": "2026-07-10T20:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-11T03:00:00.000Z",
+                "text": "Water the plants",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-11T20:00",
+                "at": "2026-07-11T20:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-12T03:00:00.000Z",
+                "text": "Water the plants",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-12T20:00",
+                "at": "2026-07-12T20:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-13T03:00:00.000Z",
+                "text": "Water the plants",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-13T20:00",
+                "at": "2026-07-13T20:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-14T03:00:00.000Z",
+                "text": "Water the plants",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-14T20:00",
+                "at": "2026-07-14T20:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-15T03:00:00.000Z",
+                "text": "Water the plants",
+                "overridden": false,
+                "ticked": false
+              }
+            ],
             "source": "one-off",
             "text": "Water the plants",
             "repeat": "FREQ=DAILY;BYHOUR=20"
@@ -126,24 +173,203 @@
           },
           {
             "id": "stretch",
+            "occurrences": [
+              {
+                "key": "2026-07-10T07:00",
+                "at": "2026-07-10T07:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-10T14:00:00.000Z",
+                "text": "Stretch",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-11T07:00",
+                "at": "2026-07-11T07:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-11T14:00:00.000Z",
+                "text": "Stretch",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-12T07:00",
+                "at": "2026-07-12T07:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-12T14:00:00.000Z",
+                "text": "Stretch",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-13T07:00",
+                "at": "2026-07-13T07:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-13T14:00:00.000Z",
+                "text": "Stretch",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-14T07:00",
+                "at": "2026-07-14T07:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-14T14:00:00.000Z",
+                "text": "Stretch",
+                "overridden": false,
+                "ticked": false
+              }
+            ],
             "source": "one-off",
             "text": "Stretch",
             "repeat": "FREQ=DAILY;BYHOUR=7;UNTIL=20260715"
           },
           {
             "id": "journal",
+            "occurrences": [
+              {
+                "key": "2026-07-10T21:00",
+                "at": "2026-07-10T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-11T04:00:00.000Z",
+                "text": "Write the journal",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-11T21:00",
+                "at": "2026-07-11T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-12T04:00:00.000Z",
+                "text": "Write the journal",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-12T21:00",
+                "at": "2026-07-12T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-13T04:00:00.000Z",
+                "text": "Write the journal",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-13T21:00",
+                "at": "2026-07-13T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-14T04:00:00.000Z",
+                "text": "Write the journal",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-14T21:00",
+                "at": "2026-07-14T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-15T04:00:00.000Z",
+                "text": "Write the journal",
+                "overridden": false,
+                "ticked": false
+              }
+            ],
             "source": "one-off",
             "text": "Write the journal",
             "repeat": "FREQ=DAILY;BYHOUR=21;UNTIL=20260714"
           },
           {
             "id": "stretch-utc",
+            "occurrences": [
+              {
+                "key": "2026-07-10T07:00",
+                "at": "2026-07-10T07:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-10T14:00:00.000Z",
+                "text": "Stretch again",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-11T07:00",
+                "at": "2026-07-11T07:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-11T14:00:00.000Z",
+                "text": "Stretch again",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-12T07:00",
+                "at": "2026-07-12T07:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-12T14:00:00.000Z",
+                "text": "Stretch again",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-13T07:00",
+                "at": "2026-07-13T07:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-13T14:00:00.000Z",
+                "text": "Stretch again",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-14T07:00",
+                "at": "2026-07-14T07:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-14T14:00:00.000Z",
+                "text": "Stretch again",
+                "overridden": false,
+                "ticked": false
+              }
+            ],
             "source": "one-off",
             "text": "Stretch again",
             "repeat": "FREQ=DAILY;BYHOUR=7;UNTIL=20260714T150000Z"
           },
           {
             "id": "journal-utc",
+            "occurrences": [
+              {
+                "key": "2026-07-10T21:00",
+                "at": "2026-07-10T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-11T04:00:00.000Z",
+                "text": "Write the journal again",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-11T21:00",
+                "at": "2026-07-11T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-12T04:00:00.000Z",
+                "text": "Write the journal again",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-12T21:00",
+                "at": "2026-07-12T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-13T04:00:00.000Z",
+                "text": "Write the journal again",
+                "overridden": false,
+                "ticked": false
+              },
+              {
+                "key": "2026-07-13T21:00",
+                "at": "2026-07-13T21:00",
+                "zone": "America/Los_Angeles",
+                "instant": "2026-07-14T04:00:00.000Z",
+                "text": "Write the journal again",
+                "overridden": false,
+                "ticked": false
+              }
+            ],
             "source": "one-off",
             "text": "Write the journal again",
             "repeat": "FREQ=DAILY;BYHOUR=21;UNTIL=20260714T145959Z"

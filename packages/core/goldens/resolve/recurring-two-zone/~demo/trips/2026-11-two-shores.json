@@ -1,0 +1,36 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-11-two-shores": {
+    "name": "Two shores",
+    "start": "2026-11-06",
+    "end": "2026-11-10",
+    "legs": [
+      { "location": "example.harbor", "from": "2026-11-06", "to": "2026-11-08" },
+      { "location": "example.isle", "from": "2026-11-09", "to": "2026-11-10" }
+    ],
+    "tasks": [
+      {
+        "id": "water-plants",
+        "text": "Water the plants",
+        "repeat": "FREQ=DAILY;BYHOUR=21",
+        "overrides": {
+          "2026-11-07T21:00": { "skip": true },
+          "2026-11-09T21:00": { "at": "2026-11-09T22:30" },
+          "2026-11-10T21:00": { "text": "Water the plants and empty the tray" }
+        }
+      },
+      {
+        "id": "journal",
+        "text": "Write the journal",
+        "where": ["example.isle"],
+        "repeat": "FREQ=DAILY;BYHOUR=21"
+      },
+      {
+        "id": "log-tide",
+        "text": "Log the tide",
+        "where": ["example.harbor"],
+        "repeat": "FREQ=DAILY;BYHOUR=21"
+      }
+    ]
+  }
+}

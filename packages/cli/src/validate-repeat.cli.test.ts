@@ -102,6 +102,76 @@ const BITES: Bite[] = [
     },
   },
   {
+    name: 'C18: an override at 2026-11-13T09:00, the day after trip.end, is override-outside-trip at its at',
+    dir: join(FIXTURES, 'repeat', 'override-outside-trip'),
+    error: {
+      check: 'repeat',
+      code: 'override-outside-trip',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/overrides/2026-11-12T21:00/at',
+    },
+  },
+  {
+    name: 'C18: an override at 2026-11-05T21:00, the day before trip.start, is override-outside-trip at its at',
+    dir: join(FIXTURES, 'repeat', 'override-before-trip'),
+    error: {
+      check: 'repeat',
+      code: 'override-outside-trip',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/overrides/2026-11-06T21:00/at',
+    },
+  },
+  {
+    name: "C18: an override at 2026-11-11T08:00, inside the trip but after the Task's window.to, is override-outside-trip at its at",
+    dir: join(FIXTURES, 'repeat', 'override-outside-window'),
+    error: {
+      check: 'repeat',
+      code: 'override-outside-trip',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/overrides/2026-11-09T21:00/at',
+    },
+  },
+  {
+    name: 'C18 fix round: an override at of the bare date 2026-11-20 is override-at-unreadable at its at',
+    dir: join(FIXTURES, 'repeat', 'override-at-date-only'),
+    error: {
+      check: 'repeat',
+      code: 'override-at-unreadable',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/overrides/2026-11-08T21:00/at',
+    },
+  },
+  {
+    name: 'C18 fix round: an override at of "2026-11-08 22:30" (no T) is override-at-unreadable at its at',
+    dir: join(FIXTURES, 'repeat', 'override-at-unreadable'),
+    error: {
+      check: 'repeat',
+      code: 'override-at-unreadable',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/overrides/2026-11-08T21:00/at',
+    },
+  },
+  {
+    name: 'C18 fix round: an override zone of Mars/Olympus is override-unknown-zone at its zone',
+    dir: join(FIXTURES, 'repeat', 'override-unknown-zone'),
+    error: {
+      check: 'repeat',
+      code: 'override-unknown-zone',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/overrides/2026-11-08T21:00/zone',
+    },
+  },
+  {
+    name: 'C18 fix round: a window.from of 2026-11-7 is window-unreadable at window/from',
+    dir: join(FIXTURES, 'repeat', 'window-unreadable'),
+    error: {
+      check: 'repeat',
+      code: 'window-unreadable',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/window/from',
+    },
+  },
+  {
     name: 'a calendar entry at 2026-02-30T10:00 is time impossible-date at its at',
     dir: join(FIXTURES, 'time', 'impossible-day'),
     error: {
@@ -164,4 +234,73 @@ describe('tests/fixtures/valid/repeat-subset: every CH1 part validates', () => {
     const { report } = await validate(dir);
     expect(report.warnings.filter((w) => w.check === 'repeat' || w.check === 'time')).toEqual([]);
   });
+});
+
+interface WarningBite {
+  name: string;
+  dir: string;
+  warning: Key;
+}
+
+/**
+ * C18 (DESIGN-v25 §5.2): an override key matching no generated occurrence is a warning; a window
+ * leaving no occurrence inside the trip skips the series, with a warning. Neither fails validate.
+ */
+const WARNING_BITES: WarningBite[] = [
+  {
+    name: 'an override keyed 2026-11-09T09:00 on a BYHOUR=21 series is an orphan: repeat override-orphan at its key',
+    dir: join(FIXTURES, 'repeat', 'override-orphan'),
+    warning: {
+      check: 'repeat',
+      code: 'override-orphan',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/overrides/2026-11-09T09:00',
+    },
+  },
+  {
+    name: 'a window.from of 2026-12-01 on a trip ending 2026-11-12 leaves no occurrence: repeat repeat-no-occurrence at its window',
+    dir: join(FIXTURES, 'repeat', 'window-no-occurrence'),
+    warning: {
+      check: 'repeat',
+      code: 'repeat-no-occurrence',
+      file: HARBOR_FILE,
+      path: '/2026-11-harbor-visit/tasks/0/window',
+    },
+  },
+];
+
+describe('trip validate <dir> --json: the C18 warning fixtures', () => {
+  describe.each(WARNING_BITES.map((b) => ({ ...b, fixture: relative(FIXTURES, b.dir) })))(
+    'tests/fixtures/$fixture',
+    ({ name, dir, warning }) => {
+      it(`${name}: exactly that one repeat warning`, async () => {
+        const { report } = await validate(dir);
+        expect(
+          keys(report.warnings.filter((w) => w.check === 'repeat')),
+          JSON.stringify(report.warnings),
+        ).toEqual([warning]);
+      });
+
+      it(`${name}: a warning only: no error, ok true, exit 0`, async () => {
+        const { code, report } = await validate(dir);
+        expect(report.errors, JSON.stringify(report.errors)).toEqual([]);
+        expect(report.ok).toBe(true);
+        expect(code).toBe(0);
+      });
+
+      it(`${name}: the warning carries a message`, async () => {
+        const { report } = await validate(dir);
+        const found = report.warnings.find((w) => w.code === warning.code);
+        expect(found, JSON.stringify(report.warnings)).toBeDefined();
+        expect(found?.message.length ?? 0).toBeGreaterThan(0);
+      });
+
+      it(`${name}: the -fixed twin yields no repeat warning and no error`, async () => {
+        const { code, report } = await validate(`${dir}-fixed`);
+        expect(report.warnings.filter((w) => w.check === 'repeat')).toEqual([]);
+        expect(report.errors, JSON.stringify(report.errors)).toEqual([]);
+        expect(code).toBe(0);
+      });
+    },
+  );
 });
