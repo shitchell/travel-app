@@ -9,6 +9,11 @@
     "files": {
       "type": "object",
       "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "generation": {
+      "description": "The op log's rebase generation: the op-log rebase (DESIGN §13.2) increments it and resets the line counts; absent reads as 0. The bundle carries the max over users as its top-level generation, and bundles order by it before the watermark (DESIGN §10, §12.3; residue R7-11).",
+      "type": "integer",
+      "minimum": 0
     }
   },
   "required": ["$schema", "files"],

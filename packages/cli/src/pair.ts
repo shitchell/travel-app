@@ -1,4 +1,11 @@
 /**
+ * `trip pair [--config-dir <dir>] [--json]`: makes a join code (plan v0.2 C19; DESIGN §12.4;
+ * design:D116; spec H7, H10; `join.ts`): a fresh room and key, the relay from the config dir,
+ * checked against the allowlist, kept in `<config dir>/pairing.json` (0600). Text prints it as a
+ * terminal QR; when the terminal is known to be narrower than the QR (modules + 8 columns), the
+ * QR goes to `<config dir>/join-code.svg` (0600) and its path is printed. `--json` prints
+ * `{v: 1, joinCode}`.
+ *
  * `trip pair --github [--app <url>] [--json]`: the CLI end of PAT QR pairing (plan v0.1 C15,
  * deviation D-17; DESIGN §11.4 "PAT handoff"; design:D102, design:D109).
  *
@@ -9,6 +16,8 @@
  * pairing link to that app instead, which the phone's camera opens (issue #25). `--json` prints
  * `{v, expires}` and never the token or the link. No message carries the token.
  */
+import { mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import QRCode from 'qrcode';
 import {
   PAIR_LINK_APP_RULE,
@@ -17,16 +26,21 @@ import {
   isPairLinkAppUrl,
   isPatExpiryDate,
   isPatToken,
+  encodeJoinCode,
   pairLink,
 } from '@trip/core';
+import { configDirFor } from './device.js';
+import { makeJoinCode, writePairing, writePrivateFile } from './join.js';
 import { UsageError } from './options.js';
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-/** What `trip pair` reads from the outside: all of stdin, and GitHub. */
+/** What `trip pair` reads from the outside: all of stdin, GitHub, and the terminal's width. */
 export interface PairIo {
   stdin: () => Promise<string>;
   fetch: Fetch;
+  /** The terminal's width in columns; absent when unknown (stdout isn't a TTY). */
+  columns?: number;
 }
 
 /** The io `main.ts` passes: the process's stdin and the global `fetch`. */
@@ -51,8 +65,12 @@ const USER_URL = 'https://api.github.com/user';
 const EXPIRY_HEADER = 'github-authentication-token-expiration';
 
 export interface PairOptions {
+  /** `--github`: the PAT QR; otherwise the join code. */
+  github?: boolean;
   /** The app URL the QR's pairing link opens; absent for the bare `trippat1:` QR. */
   appUrl?: string;
+  /** `--config-dir` (join code only); else `configDirFor`'s default. */
+  configDir?: string;
 }
 
 /** Checks `trip pair`'s arguments; any argument that isn't a known flag could be the token. */
@@ -64,6 +82,14 @@ export function parsePairOptions(args: readonly string[]): PairOptions {
     if (arg === '--json') continue;
     if (arg === '--github') {
       github = true;
+      continue;
+    }
+    if (arg === '--config-dir') {
+      // Never echo the value either.
+      const value = args[i + 1];
+      if (value === undefined) throw new UsageError('bad-option', '--config-dir needs a value');
+      opts.configDir = value;
+      i++;
       continue;
     }
     if (arg === '--app') {
@@ -83,10 +109,16 @@ export function parsePairOptions(args: readonly string[]): PairOptions {
     if (/^--[a-z][a-z-]*$/.test(arg)) throw new UsageError('bad-option', `unknown option ${arg}`);
     throw new UsageError(
       'bad-option',
-      'pair takes no arguments besides its flags; pipe the PAT on stdin',
+      'pair takes no arguments besides its flags; pipe the PAT on stdin (pair --github)',
     );
   }
-  if (!github) throw new UsageError('bad-option', 'pair needs --github (the only pairing source)');
+  if (!github && opts.appUrl !== undefined) {
+    throw new UsageError('bad-option', '--app goes with --github');
+  }
+  if (github && opts.configDir !== undefined) {
+    throw new UsageError('bad-option', '--config-dir goes with the join code, not --github');
+  }
+  if (github) opts.github = true;
   return opts;
 }
 
@@ -148,19 +180,30 @@ async function askGithub(token: string, fetchFn: Fetch): Promise<PairOutcome> {
   return { ok: true, token, expires };
 }
 
+/** `text` as QR segments: byte mode (DESIGN §12.4). */
+const qrSegments = (text: string): QRCode.QRCodeSegment[] => [
+  { data: new TextEncoder().encode(text), mode: 'byte' },
+];
+
+/** The quiet zone, in modules: the standard 4, so a terminal QR is modules + 8 columns. */
+const QUIET = 4;
+
+/** The module count (one side) of `text`'s QR, byte mode, ECC L. */
+export function qrModules(text: string): number {
+  return QRCode.create(qrSegments(text), { errorCorrectionLevel: 'L' }).modules.size;
+}
+
 /**
  * `text` as a QR (byte mode, ECC L) in Unicode block characters, two modules per character cell
- * (`▀` top dark, `▄` bottom dark, `█` both), dark modules as block, with a two-module quiet zone.
+ * (`▀` top dark, `▄` bottom dark, `█` both), dark modules as block, with a four-module quiet zone
+ * (so modules + 8 columns, DESIGN §12.4).
  */
 export function terminalQr(text: string): string {
-  const { modules } = QRCode.create([{ data: new TextEncoder().encode(text), mode: 'byte' }], {
-    errorCorrectionLevel: 'L',
-  });
-  const quiet = 2;
-  const span = modules.size + 2 * quiet;
+  const { modules } = QRCode.create(qrSegments(text), { errorCorrectionLevel: 'L' });
+  const span = modules.size + 2 * QUIET;
   const dark = (row: number, col: number): boolean => {
-    const r = row - quiet;
-    const c = col - quiet;
+    const r = row - QUIET;
+    const c = col - QUIET;
     return r >= 0 && c >= 0 && r < modules.size && c < modules.size && modules.get(r, c) === 1;
   };
   const lines: string[] = [];
@@ -182,8 +225,54 @@ export interface PairResult {
   stderr: string;
 }
 
-/** Runs `trip pair --github` with `args` already checked by {@link parsePairOptions}. */
+/** The join code's QR, when the terminal is too narrow for it (spec H10). */
+export const JOIN_CODE_SVG = 'join-code.svg';
+
+/** Bare `trip pair`: makes, keeps and prints a join code (see the header; spec H7, H10). */
+async function pairJoinCode(json: boolean, io: PairIo, opts: PairOptions): Promise<PairResult> {
+  const dir = configDirFor(opts.configDir);
+  const made = makeJoinCode(dir);
+  if (!made.ok) {
+    if (json) {
+      const error = { code: made.code, message: made.message };
+      return { code: 1, stdout: `${JSON.stringify({ error })}\n`, stderr: '' };
+    }
+    return { code: 1, stdout: '', stderr: `trip: ${made.message}\n` };
+  }
+  writePairing(dir, made.code);
+  const joinCode = encodeJoinCode(made.code);
+  const svg = join(dir, JOIN_CODE_SVG);
+  // An SVG left by an earlier pairing shows a rotated room and key: never keep it.
+  rmSync(svg, { force: true });
+  if (json) {
+    return { code: 0, stdout: `${JSON.stringify({ v: 1, joinCode })}\n`, stderr: '' };
+  }
+  const needed = qrModules(joinCode) + 2 * QUIET;
+  const scan =
+    "Scan it with the app's pairing screen on your own device: the code holds the room key.\n" +
+    'trip pair --json prints the code to paste instead.\n';
+  if (io.columns !== undefined && io.columns < needed) {
+    const text = await QRCode.toString(qrSegments(joinCode), {
+      type: 'svg',
+      errorCorrectionLevel: 'L',
+      margin: QUIET,
+    });
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writePrivateFile(svg, text);
+    return {
+      code: 0,
+      stdout:
+        `The terminal is ${String(io.columns)} columns, too narrow for the QR ` +
+        `(${String(needed)}); it is in ${svg}\n${scan}`,
+      stderr: '',
+    };
+  }
+  return { code: 0, stdout: `${terminalQr(joinCode)}\n${scan}`, stderr: '' };
+}
+
+/** Runs `trip pair` with `args` already checked by {@link parsePairOptions}. */
 export async function pair(json: boolean, io: PairIo, opts: PairOptions = {}): Promise<PairResult> {
+  if (opts.github !== true) return pairJoinCode(json, io, opts);
   const token = (await io.stdin()).trim();
   if (token === '') {
     throw new UsageError('bad-input', 'no PAT on stdin: pipe the token in (trip pair --github)');

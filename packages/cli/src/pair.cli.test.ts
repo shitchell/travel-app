@@ -19,7 +19,16 @@
  */
 import { spawnSync } from 'node:child_process';
 import type { SpawnSyncReturns } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -96,11 +105,18 @@ describe('trip pair --github: registration and usage', () => {
     expect(out.stderr).toMatch(/trip pair --github \[--app <url>\] \[--json\]/);
   });
 
-  it('`trip pair` without --github is a usage error (exit 2) and calls nothing', async () => {
+  // C19 (H7): bare `trip pair` is no longer a usage error; it makes a join code (tests below).
+  it('`trip pair` without --github makes a join code (exit 0) and calls GitHub not at all', async () => {
     const gh = github(200);
-    const out = await run(['pair', '--json'], { stdin: stdin(TOKEN), fetch: gh.fetch });
-    expect(out.code).toBe(2);
-    expect(JSON.parse(out.stdout)).toMatchObject({ error: { code: 'bad-option' } });
+    const dir = mkdtempSync(join(tmpdir(), 'trip-c19-bare-'));
+    dirs.push(dir);
+    const out = await run(['pair', '--config-dir', dir, '--json'], {
+      stdin: stdin(TOKEN),
+      fetch: gh.fetch,
+    });
+    expect(out.code, out.stdout + out.stderr).toBe(0);
+    expect(JSON.parse(out.stdout)).toMatchObject({ v: 1 });
+    expect(out.stdout).not.toContain(TOKEN);
     expect(gh.calls).toHaveLength(0);
   });
 
@@ -630,5 +646,469 @@ describe('trip pair --github as a process (main.ts wiring)', () => {
     expect(out.code).not.toBe(0);
     expect(out.stderr).toMatch(/stdin/i);
     expect(existsSync(callLog)).toBe(false);
+  });
+});
+
+// ---------- bare `trip pair`: the join code (plan v0.2 C19; DESIGN §12.4, §10; H7, H9) ----------
+//
+//   trip pair [--config-dir <dir>] [--json]
+//
+// Makes a join code (`trip1:` + raw JSON, core's `encodeJoinCode`) with a fresh room and key each
+// run. The config dir (`configDirFor`: --config-dir, else $XDG_CONFIG_HOME/trip, else
+// ~/.config/trip) holds what it reads and writes:
+//
+// - `config.json`: the deployment config (same schema as the app's); `relay.url` and the optional
+//   `relay.topicRoot` go into the code's relay block, and the allowlist is computed from it.
+// - `relay-credentials.json` (0600): `{user, pass}` and optionally `url`, a per-user relay that
+//   overrides config's `relay.url` (DESIGN §10.1 "Runtime precedence ... within the host
+//   allowlist"); never argv. No relay block without a url and both credentials.
+// - `pairing.json` (0600, written): the pairing as the join code's object `{v: 1, relay?, room,
+//   key}`, which C20's `trip push`/`trip pull` read.
+// - `join-code.svg` (0600, written only when the terminal is too narrow for the QR).
+//
+// The seam: `io.columns`, the terminal width (`process.stdout.columns` on a TTY, else undefined).
+// `--json` prints `{v: 1, joinCode}`. A relay host outside the allowlist is refused with §10's
+// message (H9), exit 1, `error.code` `host-not-allowed`, nothing written.
+
+interface JoinIo {
+  stdin: () => Promise<string>;
+  fetch: Fetch;
+  columns?: number;
+}
+const runJoin = (argv: string[], io: JoinIo): Promise<Result> =>
+  (run as unknown as (a: string[], i: JoinIo) => Promise<Result>)(argv, io);
+
+interface JoinApi {
+  JOIN_CODE_PREFIX: string;
+  encodeJoinCode: (code: Record<string, unknown>) => string;
+  decodeJoinCode: (
+    text: string,
+  ) => { ok: true; code: Record<string, unknown> } | { ok: false; reason: string };
+}
+function joinApi(): JoinApi {
+  const c = core as unknown as Partial<JoinApi>;
+  if (typeof c.encodeJoinCode !== 'function' || typeof c.decodeJoinCode !== 'function') {
+    throw new Error('@trip/core does not export encodeJoinCode, decodeJoinCode yet');
+  }
+  return c as JoinApi;
+}
+
+const RELAY_URL = 'wss://relay.example.org/mqtt';
+const OTHER_RELAY = 'wss://relay.example.net/mqtt';
+const RELAY_USER = 'example-user-c19';
+const RELAY_PASS = 'not-a-real-relay-pass-c19';
+const CREDS = 'relay-credentials.json';
+const PAIRING = 'pairing.json';
+const SVG = 'join-code.svg';
+
+/** No GitHub and no stdin: bare `trip pair` needs neither. */
+function offline(columns?: number): { io: JoinIo; calls: string[] } {
+  const calls: string[] = [];
+  const io: JoinIo = {
+    stdin: () => {
+      calls.push('stdin');
+      return Promise.resolve('');
+    },
+    fetch: (url) => {
+      calls.push(url);
+      return Promise.reject(new Error('no network in this test'));
+    },
+    ...(columns === undefined ? {} : { columns }),
+  };
+  return { io, calls };
+}
+
+/** A fresh config dir holding `config.json` and the credentials file, when given. */
+function configDir(config?: Record<string, unknown>, creds?: Record<string, unknown>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'trip-c19-pair-'));
+  dirs.push(dir);
+  if (config !== undefined) writeFileSync(join(dir, 'config.json'), JSON.stringify(config));
+  if (creds !== undefined) {
+    writeFileSync(join(dir, CREDS), JSON.stringify(creds), { mode: 0o600 });
+  }
+  return dir;
+}
+
+const mode = (path: string): number => statSync(path).mode & 0o777;
+
+async function pairJson(
+  dir: string,
+): Promise<{ out: Result; doc: { v?: unknown; joinCode?: unknown; error?: unknown } }> {
+  const out = await runJoin(['pair', '--config-dir', dir, '--json'], offline().io);
+  let doc: { v?: unknown; joinCode?: unknown; error?: unknown };
+  try {
+    doc = JSON.parse(out.stdout) as typeof doc;
+  } catch {
+    throw new Error(`stdout is not JSON (exit ${String(out.code)}): ${out.stdout}${out.stderr}`);
+  }
+  return { out, doc };
+}
+
+/** The decoded join code of a successful `--json` run. */
+async function pairedCode(
+  dir: string,
+): Promise<{ joinCode: string; code: Record<string, unknown> }> {
+  const { out, doc } = await pairJson(dir);
+  expect(out.code, out.stdout + out.stderr).toBe(0);
+  expect(typeof doc.joinCode).toBe('string');
+  const decoded = joinApi().decodeJoinCode(String(doc.joinCode));
+  if (!decoded.ok) throw new Error(`the printed join code does not decode: ${decoded.reason}`);
+  return { joinCode: String(doc.joinCode), code: decoded.code };
+}
+
+describe('trip pair (no --github) --json: the join code (C19, H7)', () => {
+  it('prints exactly {v: 1, joinCode} with a trip1: code', async () => {
+    const { out, doc } = await pairJson(configDir());
+    expect(out.code, out.stdout + out.stderr).toBe(0);
+    expect(Object.keys(doc).sort()).toEqual(['joinCode', 'v']);
+    expect(doc.v).toBe(1);
+    expect(String(doc.joinCode).startsWith('trip1:')).toBe(true);
+  });
+
+  it('the printed code decodes, and re-encoding the decoded code gives the same string (the plan acceptance)', async () => {
+    const { joinCode, code } = await pairedCode(configDir());
+    expect(joinApi().encodeJoinCode(code)).toBe(joinCode);
+  });
+
+  it('two runs give a different room and a different key (re-pairing rotates both)', async () => {
+    const dir = configDir();
+    const a = (await pairedCode(dir)).code;
+    const b = (await pairedCode(dir)).code;
+    expect(a['room']).not.toBe(b['room']);
+    expect(a['key']).not.toBe(b['key']);
+  });
+
+  it('reads neither stdin nor the network', async () => {
+    const { io, calls } = offline();
+    const out = await runJoin(['pair', '--config-dir', configDir(), '--json'], io);
+    expect(out.code, out.stdout + out.stderr).toBe(0);
+    expect(calls).toEqual([]);
+  });
+
+  it('with config.json relay.url and topicRoot plus the credentials file, the code carries the relay block', async () => {
+    const dir = configDir(
+      { relay: { url: RELAY_URL, topicRoot: 'example-root' } },
+      { user: RELAY_USER, pass: RELAY_PASS },
+    );
+    const { code } = await pairedCode(dir);
+    expect(code['relay']).toEqual({
+      url: RELAY_URL,
+      topicRoot: 'example-root',
+      user: RELAY_USER,
+      pass: RELAY_PASS,
+    });
+  });
+
+  it('with config.json relay.url (no topicRoot) and the credentials file, the relay block has no topicRoot', async () => {
+    const dir = configDir({ relay: { url: RELAY_URL } }, { user: RELAY_USER, pass: RELAY_PASS });
+    const { code } = await pairedCode(dir);
+    expect(code['relay']).toEqual({ url: RELAY_URL, user: RELAY_USER, pass: RELAY_PASS });
+  });
+
+  it('with config.json relay.url but no credentials file: no relay block', async () => {
+    const { code } = await pairedCode(configDir({ relay: { url: RELAY_URL } }));
+    expect(code).not.toHaveProperty('relay');
+  });
+
+  it('with the credentials file but no relay url anywhere (no config.json): no relay block', async () => {
+    const { code } = await pairedCode(configDir(undefined, { user: RELAY_USER, pass: RELAY_PASS }));
+    expect(code).not.toHaveProperty('relay');
+  });
+
+  it('with a credentials file missing pass: no relay block', async () => {
+    const dir = configDir({ relay: { url: RELAY_URL } }, { user: RELAY_USER });
+    const { code } = await pairedCode(dir);
+    expect(code).not.toHaveProperty('relay');
+  });
+
+  it('never carries a push block (C22b adds it), even with config.json push set', async () => {
+    const dir = configDir(
+      {
+        relay: { url: RELAY_URL },
+        push: { senderUrl: 'https://push.example.org', vapidPublicKey: 'BExampleKey_-' },
+      },
+      { user: RELAY_USER, pass: RELAY_PASS },
+    );
+    const { code } = await pairedCode(dir);
+    expect(code).not.toHaveProperty('push');
+  });
+
+  it('writes the pairing 0600 to <config dir>/pairing.json: the join code object (room, key, relay)', async () => {
+    const dir = configDir({ relay: { url: RELAY_URL } }, { user: RELAY_USER, pass: RELAY_PASS });
+    const { joinCode, code } = await pairedCode(dir);
+    const path = join(dir, PAIRING);
+    expect(existsSync(path)).toBe(true);
+    expect(mode(path)).toBe(0o600);
+    const pairing = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    expect(pairing).toEqual(code);
+    expect(joinApi().encodeJoinCode(pairing)).toBe(joinCode);
+  });
+
+  it('a re-pair overwrites pairing.json with the new room and key, still 0600', async () => {
+    const dir = configDir();
+    await pairedCode(dir);
+    const second = (await pairedCode(dir)).code;
+    const path = join(dir, PAIRING);
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(second);
+    expect(mode(path)).toBe(0o600);
+  });
+});
+
+describe('trip pair: a relay host outside the allowlist is refused (C19, H7, H9; R7-10)', () => {
+  // config.json's own relay.url feeds the allowlist, so it can't be refused; the check is reached
+  // through the credentials file's per-user relay url, which must be on the allowlist computed
+  // from config.json (relay.url, extraHosts, the public defaults).
+  const MESSAGE =
+    "this deployment doesn't allow host relay.example.net; ask its operator to add it to extraHosts";
+
+  it('a credentials relay url on a host the allowlist lacks: exit 1, host-not-allowed with §10 message', async () => {
+    const dir = configDir(
+      { relay: { url: RELAY_URL } },
+      { url: OTHER_RELAY, user: RELAY_USER, pass: RELAY_PASS },
+    );
+    const { out, doc } = await pairJson(dir);
+    expect(out.code).toBe(1);
+    expect(doc.error).toEqual({ code: 'host-not-allowed', message: MESSAGE });
+    expect(doc).not.toHaveProperty('joinCode');
+  });
+
+  it('text mode: exit 1, the message on stderr, no QR on stdout', async () => {
+    const dir = configDir(
+      { relay: { url: RELAY_URL } },
+      { url: OTHER_RELAY, user: RELAY_USER, pass: RELAY_PASS },
+    );
+    const out = await runJoin(['pair', '--config-dir', dir], offline().io);
+    expect(out.code).toBe(1);
+    expect(out.stderr).toContain(MESSAGE);
+    expect(out.stdout).not.toMatch(/[█▀▄]/);
+  });
+
+  it('the refusal writes no pairing.json and no SVG, and never prints the relay pass', async () => {
+    const dir = configDir(
+      { relay: { url: RELAY_URL } },
+      { url: OTHER_RELAY, user: RELAY_USER, pass: RELAY_PASS },
+    );
+    const json = await pairJson(dir);
+    const text = await runJoin(['pair', '--config-dir', dir], offline(10).io);
+    expect(json.out.code).toBe(1);
+    expect(text.code).toBe(1);
+    expect(existsSync(join(dir, PAIRING))).toBe(false);
+    expect(existsSync(join(dir, SVG))).toBe(false);
+    for (const o of [json.out, text]) expect(`${o.stdout}${o.stderr}`).not.toContain(RELAY_PASS);
+  });
+
+  it('the same host named in config.json extraHosts is admitted: the code carries that relay', async () => {
+    const dir = configDir(
+      { relay: { url: RELAY_URL }, extraHosts: ['relay.example.net'] },
+      { url: OTHER_RELAY, user: RELAY_USER, pass: RELAY_PASS },
+    );
+    const { code } = await pairedCode(dir);
+    expect(code['relay']).toEqual({ url: OTHER_RELAY, user: RELAY_USER, pass: RELAY_PASS });
+  });
+
+  it('a ws:// relay on a host allowlisted only as wss is refused (CSP scheme matching, H9)', async () => {
+    const dir = configDir(
+      { relay: { url: RELAY_URL } },
+      { url: 'ws://relay.example.org/mqtt', user: RELAY_USER, pass: RELAY_PASS },
+    );
+    const { out, doc } = await pairJson(dir);
+    expect(out.code).toBe(1);
+    expect(doc.error).toEqual({
+      code: 'host-not-allowed',
+      message:
+        "this deployment doesn't allow host relay.example.org; ask its operator to add it to extraHosts",
+    });
+  });
+});
+
+describe('trip pair: secrets never reach error text (C19, H7)', () => {
+  it('a stray argument (perhaps a pass) is a usage error that never echoes it', async () => {
+    const dir = configDir();
+    for (const argv of [
+      ['pair', '--config-dir', dir, RELAY_PASS, '--json'],
+      ['pair', '--config-dir', dir, RELAY_PASS],
+    ]) {
+      const out = await runJoin(argv, offline().io);
+      expect(out.code).toBe(2);
+      expect(`${out.stdout}${out.stderr}`).not.toContain(RELAY_PASS);
+    }
+  });
+
+  it('a credentials file that is not JSON: exit 1 naming the file, its content not printed, nothing written', async () => {
+    const dir = configDir({ relay: { url: RELAY_URL } });
+    writeFileSync(join(dir, CREDS), `user=${RELAY_USER} pass=${RELAY_PASS}`, { mode: 0o600 });
+    const out = await runJoin(['pair', '--config-dir', dir, '--json'], offline().io);
+    expect(out.code).toBe(1);
+    expect(out.stdout).toContain(CREDS);
+    expect(`${out.stdout}${out.stderr}`).not.toContain(RELAY_PASS);
+    expect(existsSync(join(dir, PAIRING))).toBe(false);
+  });
+});
+
+describe('trip pair: the pairing files are created 0600, never rewritten in place (C19 fix SEC-2)', () => {
+  it('over a pre-existing 0644 pairing.json: a new file (another inode) holds the new key, 0600', async () => {
+    const dir = configDir();
+    const path = join(dir, PAIRING);
+    writeFileSync(path, '{"old":true}\n');
+    chmodSync(path, 0o644);
+    const before = statSync(path).ino;
+    const { code } = await pairedCode(dir);
+    const after = statSync(path);
+    expect(after.ino).not.toBe(before);
+    expect(after.mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(code);
+  });
+
+  it('over a pre-existing 0644 join-code.svg: the new SVG is 0600 and no temp file is left', async () => {
+    const dir = configDir();
+    const svg = join(dir, SVG);
+    writeFileSync(svg, '<svg old/>');
+    chmodSync(svg, 0o644);
+    const out = await runJoin(['pair', '--config-dir', dir], offline(40).io);
+    expect(out.code, out.stderr).toBe(0);
+    expect(mode(svg)).toBe(0o600);
+    expect(readFileSync(svg, 'utf8')).not.toContain('<svg old/>');
+    expect(readdirSync(dir).sort()).toEqual([PAIRING, SVG].sort());
+  });
+});
+
+describe('trip pair: a credentials file readable by others is refused (C19 fix SEC-3)', () => {
+  for (const perm of [0o644, 0o640, 0o604]) {
+    it(`mode ${perm.toString(8)}: exit 1, bad-config naming the file and chmod 600, its content not printed`, async () => {
+      const dir = configDir({ relay: { url: RELAY_URL } }, { user: RELAY_USER, pass: RELAY_PASS });
+      chmodSync(join(dir, CREDS), perm);
+      const { out, doc } = await pairJson(dir);
+      expect(out.code).toBe(1);
+      const error = doc.error as { code?: unknown; message?: unknown };
+      expect(error.code).toBe('bad-config');
+      expect(String(error.message)).toContain(join(dir, CREDS));
+      expect(String(error.message)).toContain('chmod 600');
+      expect(`${out.stdout}${out.stderr}`).not.toContain(RELAY_PASS);
+      expect(`${out.stdout}${out.stderr}`).not.toContain(RELAY_USER);
+      expect(existsSync(join(dir, PAIRING))).toBe(false);
+    });
+  }
+
+  it('mode 0400 (owner read only) is accepted', async () => {
+    const dir = configDir({ relay: { url: RELAY_URL } }, { user: RELAY_USER, pass: RELAY_PASS });
+    chmodSync(join(dir, CREDS), 0o400);
+    const { code } = await pairedCode(dir);
+    expect(code['relay']).toEqual({ url: RELAY_URL, user: RELAY_USER, pass: RELAY_PASS });
+  });
+});
+
+// ---------- the QR and its fallback (C19, H7; DESIGN §12.4: modules + 8 columns) ----------
+
+/** The module count of a code of this shape's QR (byte mode, ECC L): length decides it. */
+function modulesFor(relay?: Record<string, unknown>): number {
+  const sample = joinApi().encodeJoinCode({
+    v: 1,
+    ...(relay === undefined ? {} : { relay }),
+    room: 'A'.repeat(22),
+    key: 'A'.repeat(43),
+  });
+  return QRCode.create([{ data: new TextEncoder().encode(sample), mode: 'byte' }], {
+    errorCorrectionLevel: 'L',
+  }).modules.size;
+}
+
+/** The join code `trip pair` wrote last, from pairing.json. */
+const writtenCode = (dir: string): string =>
+  joinApi().encodeJoinCode(
+    JSON.parse(readFileSync(join(dir, PAIRING), 'utf8')) as Record<string, unknown>,
+  );
+
+/** The QR's character rows: the run of lines `span` wide holding only blocks and spaces. */
+function qrRows(stdout: string, span: number): string[] {
+  const lines = stdout.split('\n');
+  const isRow = (l: string): boolean => Array.from(l).length === span && /^[ █▀▄]+$/.test(l);
+  const start = lines.findIndex(isRow);
+  if (start < 0) return [];
+  const rows: string[] = [];
+  for (let i = start; i < lines.length && isRow(lines[i] ?? ''); i++) rows.push(lines[i] ?? '');
+  return rows;
+}
+
+describe('trip pair (text): the terminal QR (C19, H7)', () => {
+  it('unknown columns: the QR is printed and decodes back to the join code', async () => {
+    const dir = configDir({ relay: { url: RELAY_URL } }, { user: RELAY_USER, pass: RELAY_PASS });
+    const out = await runJoin(['pair', '--config-dir', dir], offline().io);
+    expect(out.code, out.stderr).toBe(0);
+    const code = writtenCode(dir);
+    expect(qrText(out.stdout, [code])).toBe(code);
+    expect(existsSync(join(dir, SVG))).toBe(false);
+  });
+
+  it('the QR has a 4-module quiet zone: modules + 8 columns, blank 4 modules on every side', async () => {
+    const dir = configDir();
+    const out = await runJoin(['pair', '--config-dir', dir], offline().io);
+    expect(out.code, out.stderr).toBe(0);
+    const size = modulesFor();
+    const span = size + 8;
+    const rows = qrRows(out.stdout, span);
+    expect(rows.length, 'no QR rows modules + 8 wide').toBe(Math.ceil(span / 2));
+    // Module grid from the character rows: `▀` top, `▄` bottom, `█` both.
+    const grid: boolean[][] = [];
+    for (const row of rows) {
+      const cells = Array.from(row);
+      grid.push(cells.map((ch) => ch === '█' || ch === '▀'));
+      grid.push(cells.map((ch) => ch === '█' || ch === '▄'));
+    }
+    const dark = (r: number, c: number): boolean => grid[r]?.[c] === true;
+    for (let r = 0; r < span; r++) {
+      for (let c = 0; c < span; c++) {
+        const inQuiet = r < 4 || c < 4 || r >= span - 4 || c >= span - 4;
+        if (inQuiet) expect(dark(r, c), `module (${String(r)}, ${String(c)})`).toBe(false);
+      }
+    }
+    // The finder pattern's corner sits right inside the zone.
+    expect(dark(4, 4)).toBe(true);
+    expect(dark(span - 5, 4)).toBe(true);
+    expect(dark(4, span - 5)).toBe(true);
+  });
+
+  it('columns exactly modules + 8: the QR is printed, no SVG', async () => {
+    const dir = configDir();
+    const out = await runJoin(['pair', '--config-dir', dir], offline(modulesFor() + 8).io);
+    expect(out.code, out.stderr).toBe(0);
+    const code = writtenCode(dir);
+    expect(qrText(out.stdout, [code])).toBe(code);
+    expect(existsSync(join(dir, SVG))).toBe(false);
+  });
+
+  it('columns known and under modules + 8: an SVG written 0600 to the config dir, its path printed, no terminal QR', async () => {
+    const relay = { url: RELAY_URL, user: RELAY_USER, pass: RELAY_PASS };
+    const dir = configDir({ relay: { url: RELAY_URL } }, { user: RELAY_USER, pass: RELAY_PASS });
+    const out = await runJoin(['pair', '--config-dir', dir], offline(modulesFor(relay) + 7).io);
+    expect(out.code, out.stderr).toBe(0);
+    const path = join(dir, SVG);
+    expect(existsSync(path)).toBe(true);
+    expect(mode(path)).toBe(0o600);
+    expect(readFileSync(path, 'utf8')).toMatch(/<svg[\s>]/);
+    expect(out.stdout).toContain(path);
+    expect(out.stdout).not.toMatch(/[█▀▄]/);
+    expect(readdirSync(dir)).toContain(PAIRING);
+  });
+
+  it('a narrow terminal (40 columns) also falls back to the SVG', async () => {
+    const dir = configDir();
+    const out = await runJoin(['pair', '--config-dir', dir], offline(40).io);
+    expect(out.code, out.stderr).toBe(0);
+    expect(modulesFor() + 8).toBeGreaterThan(40);
+    expect(existsSync(join(dir, SVG))).toBe(true);
+    expect(out.stdout).not.toMatch(/[█▀▄]/);
+  });
+});
+
+describe('trip pair --github keeps the 4-module quiet zone too (C19, H7)', () => {
+  it('its QR is the payload QR modules + 8 wide', async () => {
+    const gh = github(200, { [HEADER]: '2027-03-01 00:00:00 UTC' });
+    const out = await runJoin(['pair', '--github'], { stdin: stdin(TOKEN), fetch: gh.fetch });
+    expect(out.code, out.stderr).toBe(0);
+    const payload = linkApi().encodePatPayload({ token: TOKEN, expires: '2027-03-01' });
+    const size = QRCode.create([{ data: new TextEncoder().encode(payload), mode: 'byte' }], {
+      errorCorrectionLevel: 'L',
+    }).modules.size;
+    expect(qrRows(out.stdout, size + 8).length).toBe(Math.ceil((size + 8) / 2));
   });
 });

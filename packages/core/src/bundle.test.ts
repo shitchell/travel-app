@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import * as core from './index.js';
 import { foldedThrough } from './fold.js';
+import type { Bundle as CoreBundle } from './bundle.js';
 
 // ---------- the module under test, looked up so each test fails on its own ----------
 
@@ -225,13 +226,15 @@ describe('bundleBudget and its constants (C10-04)', () => {
 });
 
 describe('assembleBundle: the shape (C10-02)', () => {
-  it('the bundle has exactly format, schema, version, built, files, overlays, in that order', () => {
+  it('the bundle has exactly format, schema, version, built, generation, watermark, files, overlays, in that order (C19, R7-11)', () => {
     const { bundle } = assemble();
     expect(Object.keys(bundle)).toEqual([
       'format',
       'schema',
       'version',
       'built',
+      'generation',
+      'watermark',
       'files',
       'overlays',
     ]);
@@ -509,5 +512,315 @@ describe('assembleBundle: bytes (C10-04)', () => {
     expect(text).toContain('\u{1F6A2}');
     expect(bytes).toBe(Buffer.byteLength(text, 'utf8'));
     expect(bytes).toBeGreaterThan(text.length);
+  });
+});
+
+// ---------- C19: generation, watermark and bundle ordering (DESIGN §10, §12.3, §13.2; R7-11) ----------
+//
+//   bundle.generation: max over users of `~<name>/state/watermark.json`'s optional `generation` (absent 0)
+//   bundle.watermark: every user's watermark `files`, keyed by data-dir path (as `tail` keys)
+//   checkBundleOrdering(bundle) -> {ok: true} | {ok: false, reason}: both fields agree with `files`
+//   compareBundles(a, b) over {source: 'git' | 'mqtt', generation?, watermark?, files?} -> the winner
+//     (absent generation = 0; absent watermark = the one derived from files)
+//   rebaseWatermark(watermarkFile) -> {$schema, files: {}, generation: old + 1}
+
+type Ordered = Bundle & { generation: number; watermark: Record<string, number> };
+type Source = 'git' | 'mqtt';
+type Candidate = Partial<Ordered> & { source: Source };
+type OrderCheck = { ok: true } | { ok: false; reason: string };
+interface WatermarkDoc {
+  $schema: 'urn:trip:schema:watermark';
+  files: Record<string, number>;
+  generation?: number;
+}
+
+const ordered = (files: Record<string, string> = dirFiles()): Ordered =>
+  assemble(files).bundle as Ordered;
+const checkBundleOrdering = (b: unknown): OrderCheck =>
+  (exported('checkBundleOrdering') as (x: unknown) => OrderCheck)(b);
+const compareBundles = (a: Candidate, b: Candidate): Candidate =>
+  (exported('compareBundles') as (x: Candidate, y: Candidate) => Candidate)(a, b);
+const rebaseWatermark = (w: WatermarkDoc): WatermarkDoc =>
+  (exported('rebaseWatermark') as (x: WatermarkDoc) => WatermarkDoc)(w);
+
+const withGeneration = (generation: number, user = '~demo'): Record<string, string> =>
+  user === '~demo'
+    ? { '~demo/state/watermark.json': json({ ...WATERMARK, generation }) }
+    : { [`${user}/state/watermark.json`]: json({ ...WATERMARK, files: {}, generation }) };
+
+describe('assembleBundle: top-level generation (C19, R7-11)', () => {
+  it('is 0 when no watermark.json carries a generation', () => {
+    expect(ordered().generation).toBe(0);
+  });
+
+  it("is the user's watermark.json generation when one carries it (watermarkOf keeps it)", () => {
+    expect(ordered(dirFiles(withGeneration(3))).generation).toBe(3);
+  });
+
+  it('is the max over users', () => {
+    const files = dirFiles({ ...withGeneration(2), ...withGeneration(5, '~user') });
+    expect(ordered(files).generation).toBe(5);
+  });
+
+  it("keeps the overlay's tail and foldedThrough unchanged by a generation key", () => {
+    const plain = ordered();
+    const generated = ordered(dirFiles(withGeneration(4)));
+    expect(generated.overlays['~demo']?.tail).toEqual(plain.overlays['~demo']?.tail);
+    expect(generated.overlays['~demo']?.foldedThrough).toEqual(
+      plain.overlays['~demo']?.foldedThrough,
+    );
+  });
+});
+
+describe('assembleBundle: top-level watermark (C19; DESIGN §10, §13.1)', () => {
+  it("is every user's watermark files keyed by data-dir path, as tail keys are", () => {
+    expect(ordered().watermark).toEqual({ [`~demo/${FILE_A}`]: 1, [`~demo/${FILE_C}`]: 2 });
+  });
+
+  it('merges several users, each under its own ~name', () => {
+    const files = dirFiles({
+      '~user/state/watermark.json': json({ ...WATERMARK, files: { [FILE_B]: 4 } }),
+    });
+    expect(ordered(files).watermark).toEqual({
+      [`~demo/${FILE_A}`]: 1,
+      [`~demo/${FILE_C}`]: 2,
+      [`~user/${FILE_B}`]: 4,
+    });
+  });
+
+  it('is {} when no user has a watermark.json', () => {
+    expect(
+      ordered(dirFiles({ '~demo/state/watermark.json': json({ ...WATERMARK, files: {} }) }))
+        .watermark,
+    ).toEqual({});
+  });
+});
+
+describe('assembleBundle: version covers the generation (C19; DESIGN §12.3)', () => {
+  it('changes when only the generation changes', () => {
+    const a = assemble(dirFiles(withGeneration(0)));
+    const b = assemble(dirFiles(withGeneration(1)));
+    expect(b.version).not.toBe(a.version);
+  });
+
+  it('is still the hash of {format, schema, files, overlays}: generation and watermark derive from files', () => {
+    const b = ordered(dirFiles(withGeneration(2)));
+    const { format, schema, files } = b;
+    const overlays = Object.fromEntries(
+      Object.entries(b.overlays).map(([n, o]) => [
+        n,
+        Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'skippedMachineOps')),
+      ]),
+    );
+    const hash = createHash('sha256')
+      .update(canonical({ format, schema, files, overlays }), 'utf8')
+      .digest('hex');
+    expect(b.version).toBe(`sha256-${hash}`);
+  });
+});
+
+describe('checkBundleOrdering: the top-level fields agree with files (C19)', () => {
+  it('admits an assembled bundle', () => {
+    expect(checkBundleOrdering(ordered(dirFiles(withGeneration(2))))).toEqual({ ok: true });
+  });
+
+  it('rejects a generation that disagrees with the watermark files', () => {
+    const b = { ...ordered(dirFiles(withGeneration(2))), generation: 3 };
+    const r = checkBundleOrdering(b);
+    expect(r.ok).toBe(false);
+    expect(r.ok ? '' : r.reason).toMatch(/generation/);
+  });
+
+  it('rejects a watermark count that disagrees with the watermark files', () => {
+    const b = ordered();
+    const r = checkBundleOrdering({ ...b, watermark: { ...b.watermark, [`~demo/${FILE_A}`]: 9 } });
+    expect(r.ok).toBe(false);
+    expect(r.ok ? '' : r.reason).toMatch(/watermark/);
+  });
+
+  it('rejects a watermark naming a file the watermark files do not', () => {
+    const b = ordered();
+    const r = checkBundleOrdering({ ...b, watermark: { ...b.watermark, [`~demo/${FILE_B}`]: 1 } });
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe('compareBundles: which bundle wins (C19; DESIGN §12.3)', () => {
+  const gen = (generation: number, lines: number, source: Source): Candidate => ({
+    source,
+    generation,
+    watermark: { [`~demo/${FILE_A}`]: lines },
+  });
+
+  it('a higher generation wins over a higher watermark sum, whichever side it is on', () => {
+    const newer = gen(2, 1, 'mqtt');
+    const older = gen(1, 500, 'git');
+    expect(compareBundles(newer, older)).toBe(newer);
+    expect(compareBundles(older, newer)).toBe(newer);
+  });
+
+  it('within a generation the higher watermark sum wins, whichever side it is on', () => {
+    const more: Candidate = {
+      source: 'mqtt',
+      generation: 1,
+      watermark: { [`~demo/${FILE_A}`]: 2, [`~demo/${FILE_C}`]: 2 },
+    };
+    const fewer: Candidate = {
+      source: 'git',
+      generation: 1,
+      watermark: { [`~demo/${FILE_A}`]: 3 },
+    };
+    expect(compareBundles(more, fewer)).toBe(more);
+    expect(compareBundles(fewer, more)).toBe(more);
+  });
+
+  it('on a full tie the git bundle wins, whichever side it is on', () => {
+    const git = gen(1, 7, 'git');
+    const mqtt = gen(1, 7, 'mqtt');
+    expect(compareBundles(git, mqtt)).toBe(git);
+    expect(compareBundles(mqtt, git)).toBe(git);
+  });
+
+  it('a tie on the sum alone is a full tie: different files, same total, git wins', () => {
+    const git: Candidate = { source: 'git', generation: 0, watermark: { [`~demo/${FILE_A}`]: 4 } };
+    const mqtt: Candidate = {
+      source: 'mqtt',
+      generation: 0,
+      watermark: { [`~demo/${FILE_A}`]: 1, [`~demo/${FILE_C}`]: 3 },
+    };
+    expect(compareBundles(mqtt, git)).toBe(git);
+  });
+
+  it('an absent generation counts as 0', () => {
+    const none: Candidate = { source: 'git', watermark: { [`~demo/${FILE_A}`]: 9 } };
+    const one = gen(1, 1, 'mqtt');
+    expect(compareBundles(none, one)).toBe(one);
+  });
+
+  it('an absent watermark is derived from the files (a bundle built before C19)', () => {
+    const full = ordered();
+    const preC19 = Object.fromEntries(
+      Object.entries(full).filter(([k]) => k !== 'generation' && k !== 'watermark'),
+    );
+    const old = { ...preC19, source: 'git' } as Candidate; // watermark sum 3, from files
+    const lower = gen(0, 2, 'mqtt');
+    const higher = gen(0, 4, 'mqtt');
+    expect(compareBundles(old, lower)).toBe(old);
+    expect(compareBundles(old, higher)).toBe(higher);
+  });
+
+  it('version orders nothing: a different version does not change the winner', () => {
+    const a = { ...gen(1, 5, 'git'), version: 'sha256-ffff' };
+    const b = { ...gen(1, 6, 'mqtt'), version: 'sha256-0000' };
+    expect(compareBundles(a, b)).toBe(b);
+  });
+});
+
+describe('bundleOrderKey: the one reader of the ordering fields (C19 fix COR-1; H9)', () => {
+  type Key = { generation: number; watermark: Record<string, number> };
+  const bundleOrderKey = (b: unknown): Key =>
+    (exported('bundleOrderKey') as (x: unknown) => Key)(b);
+  const preC19 = (b: Ordered): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(b).filter(([k]) => k !== 'generation' && k !== 'watermark'));
+
+  it("an old-shape bundle's key equals the one derived from its files", () => {
+    const full = ordered(dirFiles({ ...withGeneration(2), ...withGeneration(5, '~user') }));
+    expect(bundleOrderKey(preC19(full))).toEqual({
+      generation: full.generation,
+      watermark: full.watermark,
+    });
+    expect(bundleOrderKey(preC19(full)).generation).toBe(5);
+  });
+
+  it('a bundle carrying both fields keys on them as they are', () => {
+    const full = ordered(dirFiles(withGeneration(3)));
+    expect(bundleOrderKey(full)).toEqual({ generation: 3, watermark: full.watermark });
+  });
+
+  it('a bundle with neither fields nor files keys as generation 0, no watermark', () => {
+    expect(bundleOrderKey({ format: 1 })).toEqual({ generation: 0, watermark: {} });
+  });
+
+  it('the Bundle type makes both fields optional, so readers go through the key', () => {
+    const full = ordered();
+    const old: CoreBundle = {
+      format: 1,
+      schema: full.schema,
+      version: full.version,
+      built: full.built,
+      files: full.files,
+      overlays: full.overlays as CoreBundle['overlays'],
+    };
+    // @ts-expect-error -- generation is optional: a bundle built before C19 has none.
+    const direct: number = old.generation;
+    expect(direct).toBeUndefined();
+    expect(bundleOrderKey(old).generation).toBe(0);
+  });
+});
+
+describe('rebaseWatermark: the op-log rebase helper (C19; DESIGN §13.2; R7-11)', () => {
+  it('resets the line counts and sets generation 1 from an absent generation', () => {
+    expect(rebaseWatermark({ ...WATERMARK })).toEqual({
+      $schema: 'urn:trip:schema:watermark',
+      files: {},
+      generation: 1,
+    });
+  });
+
+  it('increments a present generation', () => {
+    expect(rebaseWatermark({ ...WATERMARK, generation: 3 }).generation).toBe(4);
+  });
+
+  it('does not change its input', () => {
+    const input: WatermarkDoc = { ...WATERMARK, files: { ...WATERMARK.files }, generation: 2 };
+    const before = structuredClone(input);
+    rebaseWatermark(input);
+    expect(input).toEqual(before);
+  });
+});
+
+describe('a simulated op-log rebase: the post-rebase bundle wins with a lower watermark (R7-11)', () => {
+  it('fold, rebase (generation + 1, counts reset), fold the new log: the new bundle outranks the old from either source', () => {
+    const FOLD_MS = Date.parse('2026-10-31T13:00:00Z');
+    const userRel = overlayFiles(dirFiles(), '~demo');
+
+    // Before: the fold reads every terminated line (A: 3, B: 2, C: 2; sum 7), generation absent.
+    const before = core.foldFiles({ user: '~demo', nowMs: FOLD_MS, files: userRel });
+    const beforeWm = before.files['state/watermark.json'] as WatermarkDoc;
+    const preDir = dirFiles({ '~demo/state/watermark.json': json(beforeWm) });
+    const pre = ordered(preDir);
+    expect(pre.generation).toBe(0);
+
+    // The rebase: the tables stay, the old op files go, the watermark resets with generation + 1.
+    const rebased = rebaseWatermark(beforeWm);
+    const postDir: Record<string, string> = {};
+    for (const [p, text] of Object.entries(preDir)) {
+      if (!p.startsWith('~demo/ops/')) postDir[p] = text;
+    }
+    const NEW_FILE = `ops/${DEV_A}/2026-11.jsonl`;
+    postDir[`~demo/${NEW_FILE}`] = `${op(20, DEV_A)}\n`;
+    postDir['~demo/state/watermark.json'] = json(rebased);
+
+    // One op after the rebase, folded: the fold keeps the generation.
+    const after = core.foldFiles({
+      user: '~demo',
+      nowMs: FOLD_MS,
+      files: overlayFiles(postDir, '~demo'),
+    });
+    const afterWm = after.files['state/watermark.json'] as WatermarkDoc;
+    expect(afterWm.generation).toBe(1);
+    const post = ordered({ ...postDir, '~demo/state/watermark.json': json(afterWm) });
+
+    const sum = (w: Record<string, number>): number => Object.values(w).reduce((s, n) => s + n, 0);
+    expect(post.generation).toBe(1);
+    expect(sum(post.watermark)).toBeLessThan(sum(pre.watermark));
+
+    const preGit: Candidate = { ...pre, source: 'git' };
+    const postMqtt: Candidate = { ...post, source: 'mqtt' };
+    expect(compareBundles(preGit, postMqtt)).toBe(postMqtt);
+    expect(compareBundles(postMqtt, preGit)).toBe(postMqtt);
+    const preMqtt: Candidate = { ...pre, source: 'mqtt' };
+    const postGit: Candidate = { ...post, source: 'git' };
+    expect(compareBundles(preMqtt, postGit)).toBe(postGit);
   });
 });
