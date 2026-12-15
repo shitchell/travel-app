@@ -35,6 +35,11 @@ export interface WatermarkFile {
   $schema: 'urn:trip:schema:watermark';
   /** Op file path to the count of lines folded. */
   files: Record<string, number>;
+  /**
+   * The op log's rebase generation (C19; R7-11): the epoch the line counts belong to, which the
+   * op-log rebase increments (DESIGN §10, §13.2). Absent reads as 0; the fold keeps it.
+   */
+  generation?: number;
 }
 export interface QuarantineFile {
   $schema: 'urn:trip:schema:quarantine';
@@ -533,6 +538,12 @@ function readWatermark(text: string | undefined): Record<string, number> {
   return out;
 }
 
+/** `watermark.json`'s rebase generation, or `undefined` when absent or not an integer >= 0 (C19). */
+export function readGeneration(doc: unknown): number | undefined {
+  const g = isObject(doc) ? doc['generation'] : undefined;
+  return typeof g === 'number' && Number.isInteger(g) && g >= 0 ? g : undefined;
+}
+
 function readQuarantine(text: string | undefined): Omit<QuarantineFile, '$schema'> {
   const doc = parseJson(text);
   const ops = isObject(doc) && isObject(doc['ops']) ? doc['ops'] : {};
@@ -566,6 +577,7 @@ export function foldFiles(input: FoldFilesInput): FoldFilesResult {
   }
   const machineDevices = importerDevices(paths);
   const oldWatermark = readWatermark(files[WATERMARK_FILE]);
+  const generation = readGeneration(parseJson(files[WATERMARK_FILE]));
   const oldQuarantine = readQuarantine(files[QUARANTINE_FILE]);
   const clock = readClock(files[CLOCK_FILE]);
 
@@ -675,6 +687,8 @@ export function foldFiles(input: FoldFilesInput): FoldFilesResult {
   const watermarkFiles: Record<string, number> = { ...oldWatermark };
   for (const [path, f] of opFiles) watermarkFiles[path] = f.lines.length;
   const watermark: WatermarkFile = { $schema: WATERMARK_SCHEMA, files: watermarkFiles };
+  // C19 (R7-11): the rebase generation is carried, never set, by the fold.
+  if (generation !== undefined) watermark.generation = generation;
   // C7-13: an id any copy folded this run is not held under `ops`.
   const heldOps = Object.entries({ ...keptOps, ...newOps }).filter(([id]) => !folded.has(id));
   const quarantine: QuarantineFile = {

@@ -2,11 +2,23 @@
 export const packageName = '@trip/core';
 
 export {
+  AllowlistError,
+  GITHUB_API_ORIGIN,
+  allowlistAdmits,
+  buildAllowlist,
+  hostNotAllowed,
+  toOrigin,
+} from './allowlist.js';
+export type { AllowlistConfig, AllowlistEntry, PluginDescriptor } from './allowlist.js';
+export {
   BUNDLE_FAIL_BYTES,
   BUNDLE_WARN_BYTES,
   assembleBundle,
   bundleBudget,
   bundleVersion,
+  checkBundleOrdering,
+  compareBundles,
+  rebaseWatermark,
   sha256Hex,
 } from './bundle.js';
 export type {
@@ -14,9 +26,29 @@ export type {
   AssembledBundle,
   Bundle,
   BundleBudget,
+  BundleCandidate,
+  BundleOrderingCheck,
   BundleOverlay,
   BundleTail,
 } from './bundle.js';
+export {
+  DEFAULT_TOPIC_ROOT,
+  JOIN_CODE_PREFIX,
+  checkJoinCodeHosts,
+  decodeJoinCode,
+  encodeJoinCode,
+  roomTopics,
+} from './join-code.js';
+export type {
+  JoinCode,
+  JoinCodeDecoded,
+  JoinCodeHostCheck,
+  JoinCodePush,
+  JoinCodeRelay,
+  JoinCodeSource,
+} from './join-code.js';
+export { OP_STEP, WIRE_OVERHEAD, padPayload, paddedSize, unpadPayload } from './padding.js';
+export { decryptPayload, encryptPayload, openPayload, sealPayload } from './room-crypto.js';
 export { CEL_TABLE, CelTrip, createEvaluator } from './cel.js';
 export type { CelHost, CelScope, CheckResult, Evaluator } from './cel.js';
 export { findCelFindings } from './cel-check.js';
@@ -66,7 +98,14 @@ export type {
   MergeOpContext,
   MergeOptions,
 } from './merge.js';
-export { foldFiles, foldOps, foldedThrough, importerDevices, isRetired } from './fold.js';
+export {
+  foldFiles,
+  foldOps,
+  foldedThrough,
+  importerDevices,
+  isRetired,
+  readGeneration,
+} from './fold.js';
 export type {
   BundleView,
   ClockEntry,

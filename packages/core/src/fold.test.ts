@@ -5,6 +5,9 @@
  * Fixtures: user `~demo`, devices `01J…A` / `01J…B` (people's phones), `01J…C` (the CLI, which
  * holds `relayed-*` files), `01J…D` (a synthetic importer); trip `2026-11-demo-trip`.
  */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type {
   ClockFile,
@@ -20,6 +23,7 @@ import type {
 import {
   CLOCK_SKEW_BOUND_MS,
   EDITABLE_FIELDS,
+  createAjv,
   foldFiles,
   foldOps,
   foldedThrough,
@@ -1476,5 +1480,64 @@ describe('review round 2 (C7-14)', () => {
       const r2 = run(files1);
       expect(carry(files1, r2)).toEqual(files1);
     });
+  });
+});
+
+// ---------- the rebase generation in watermark.json (C19; DESIGN §10, §13.2; R7-11) ----------
+
+describe('foldFiles: the watermark carries an optional rebase generation (C19, R7-11)', () => {
+  const WM = 'state/watermark.json';
+  const withWatermark = (doc: Obj): Record<string, string> => ({
+    [opFile(DEV_A)]: jsonl(tick(1)),
+    [WM]: `${JSON.stringify(doc)}\n`,
+  });
+
+  it('a generation present in watermark.json is kept by the fold', () => {
+    const r = run(
+      withWatermark({ $schema: 'urn:trip:schema:watermark', files: {}, generation: 2 }),
+    );
+    expect(watermarkOf(r)).toEqual({
+      $schema: 'urn:trip:schema:watermark',
+      files: { [opFile(DEV_A)]: 1 },
+      generation: 2,
+    });
+  });
+
+  it('an absent generation reads as 0: the fold writes none', () => {
+    const r = run(withWatermark({ $schema: 'urn:trip:schema:watermark', files: {} }));
+    const wm = watermarkOf(r) as WatermarkFile & { generation?: number };
+    expect(wm.generation ?? 0).toBe(0);
+    expect(wm.files).toEqual({ [opFile(DEV_A)]: 1 });
+  });
+
+  it('a second fold keeps the generation the first one kept', () => {
+    const files = withWatermark({ $schema: 'urn:trip:schema:watermark', files: {}, generation: 5 });
+    const once = carry(files, run(files));
+    const twice = run({ ...once, [opFile(DEV_B)]: jsonl(tick(2, by(DEV_B, T0))) });
+    expect((watermarkOf(twice) as WatermarkFile & { generation?: number }).generation).toBe(5);
+  });
+});
+
+describe('schema/watermark.json admits the generation (C19, R7-11)', () => {
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const validate = (doc: unknown): boolean => {
+    const ajv = createAjv();
+    const schema = JSON.parse(
+      readFileSync(join(ROOT, 'schema', 'watermark.json'), 'utf8'),
+    ) as object;
+    return ajv.validate(schema, doc);
+  };
+  const base = { $schema: 'urn:trip:schema:watermark', files: { 'ops/x/2026-11.jsonl': 3 } };
+
+  it('a non-negative integer generation is valid, and so is none', () => {
+    expect(validate({ ...base, generation: 0 })).toBe(true);
+    expect(validate({ ...base, generation: 7 })).toBe(true);
+    expect(validate(base)).toBe(true);
+  });
+
+  it('a negative, fractional or string generation is invalid', () => {
+    expect(validate({ ...base, generation: -1 })).toBe(false);
+    expect(validate({ ...base, generation: 1.5 })).toBe(false);
+    expect(validate({ ...base, generation: '1' })).toBe(false);
   });
 });

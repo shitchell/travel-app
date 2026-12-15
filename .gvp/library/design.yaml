@@ -8752,3 +8752,61 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D227
+    name: Relay payloads pad to power-of-two wire steps from OP_STEP 1024 with a length prefix
+    status: active
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:V11
+      - travel-app:P51
+      - travel-app:C21
+    summary: 'Every relay payload (the retained bundle and each op) is padded before AES-GCM to a step in wire bytes: the smallest power of two >= OP_STEP (1024, the one stated op constant) holding 4 + payload + 28 bytes. Encoding: a 4-byte big-endian payload length, the payload, then zeros to step - 28, so the ciphertext is exactly the step; the receiver reads the length and slices, refusing a length past the buffer. paddedSize(bytes) is the one function trip build and trip push check the bundle budget on (fail when the padded wire exceeds 8 MiB). Refines design:D113, design:D117; residue R7-02.'
+    rationale: 'Claude''s call (chunk 35-join-code-crypto, residue R7-02, spec H3): coarse power-of-two steps leak the least about content size (V11, P51''s named limit) at a cost only in relay bandwidth and bundle headroom; 1024 covers today''s ops (321-368 bytes) with room for longer authored ops, so every op is one size on the wire. A length prefix makes stripping O(1) and unambiguous for binary or JSON payloads, unlike a terminator scheme. Cost if wrong: a bundle between 4 MiB - 32 and 8 MiB pads to 8 MiB, and one over 8 MiB - 32 fails the budget; changing the steps is a Decision update.'
+    refs:
+      - file: packages/core/src/padding.ts
+        identifier: OP_STEP
+        role: defines
+      - file: packages/core/src/padding.ts
+        identifier: paddedSize
+        role: implements
+      - file: packages/core/src/padding.ts
+        identifier: padPayload
+        role: implements
+    origin:
+      - id: 9587032b-73a5-4d18-9579-948090e46fdb
+        date: '2026-12-15T02:31:00.140Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D228
+    name: The bundle's rebase generation lives in each user's state/watermark.json as generation
+    status: active
+    tags:
+      - claude-call
+      - sync
+    maps_to:
+      - travel-app:C13
+      - travel-app:R6
+    summary: 'The op log''s rebase generation is an optional integer generation (>= 0, absent = 0) in each user''s state/watermark.json, its source of truth: schema/watermark.json admits it, the fold carries it unchanged, and the op-log rebase helper (rebaseWatermark) resets the line counts and writes generation + 1. The bundle carries top-level generation (the max over users) and watermark (every user''s counts keyed by data-dir path), both derived from files, so version already covers them; checkBundleOrdering rejects a bundle whose fields disagree with its files, and compareBundles orders by generation, then the watermark sum, then git on a full tie. format stays 1. Refines design:D121, design:D80; residue R7-11.'
+    rationale: 'Claude''s call (chunk 35-join-code-crypto, residue R7-11, spec H5): the generation is the epoch of the watermark''s line counts, which the rebase resets together, so it lives beside them in the file the fold already owns; it sits inside the bundle''s files already, so the data repo needs no new file or script change at merge (travel-data''s data view copies only ~*/, not a root state/), and an absent key reads as 0 until the first rebase. A separate generation file or a travel.json key would need a schema or data-view change for no gain. Cost if wrong: a rebase that doesn''t bump it leaves devices rejecting every post-rebase bundle as older until their cache is cleared.'
+    refs:
+      - file: schema/watermark.json
+        identifier: generation
+        role: defines
+      - file: packages/core/src/bundle.ts
+        identifier: compareBundles
+        role: implements
+      - file: packages/core/src/bundle.ts
+        identifier: rebaseWatermark
+        role: implements
+      - file: packages/core/src/fold.ts
+        identifier: readGeneration
+        role: implements
+    origin:
+      - id: 7bc4ab15-53d9-40f5-bbca-0b5a70c0071f
+        date: '2026-12-15T02:31:19.558Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
