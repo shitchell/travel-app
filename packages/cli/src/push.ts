@@ -1,5 +1,5 @@
 /**
- * `trip push [--json] [--config-dir <dir>] <data dir>` (plan v0.2 C20; DESIGN §12.3 "trip push",
+ * `trip push [--json] [--config-dir <dir>] [--schema-dir <dir>] <data dir>` (plan v0.2 C20; DESIGN §12.3 "trip push",
  * §10 bundle size; residue R7-02's MQTT half, deviation D2-22; spec H3, H10).
  *
  * Publishes the latest `bundle`-branch commit (CI's build, never a local `trip build`) as the
@@ -29,19 +29,23 @@ import {
 
 export interface PushOptions {
   configDir: string;
+  /** `--schema-dir`: where the deploy-config schema is read from; absent: `DEFAULT_SCHEMA_DIR`. */
+  schemaDir?: string;
   dataDir: string;
 }
 
 export function parsePushOptions(args: readonly string[]): PushOptions {
   let configDir: string | undefined;
+  let schemaDir: string | undefined;
   let dataDir: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
     if (arg === '--json') continue;
-    if (arg === '--config-dir') {
+    if (arg === '--config-dir' || arg === '--schema-dir') {
       const value = args[i + 1];
-      if (value === undefined) throw new UsageError('bad-option', '--config-dir needs a value');
-      configDir = value;
+      if (value === undefined) throw new UsageError('bad-option', `${arg} needs a value`);
+      if (arg === '--config-dir') configDir = value;
+      else schemaDir = value;
       i++;
       continue;
     }
@@ -52,11 +56,15 @@ export function parsePushOptions(args: readonly string[]): PushOptions {
   if (dataDir === undefined) {
     throw new UsageError('missing-target', 'push needs a data dir (a checkout of the data repo)');
   }
-  return { configDir: configDirFor(configDir), dataDir: resolve(dataDir) };
+  return {
+    configDir: configDirFor(configDir),
+    ...(schemaDir === undefined ? {} : { schemaDir: resolve(schemaDir) }),
+    dataDir: resolve(dataDir),
+  };
 }
 
 export async function push(json: boolean, io: PairIo, opts: PushOptions): Promise<RelayRunResult> {
-  const session = relaySession(json, opts.configDir, Date.now());
+  const session = relaySession(json, opts.configDir, Date.now(), opts.schemaDir);
   if (!('device' in session)) return session;
   const git = io.git;
   if (git === undefined) return relayFailure(json, 'no-git', 'no git in this run');

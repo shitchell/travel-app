@@ -1,10 +1,11 @@
 /**
- * `trip pair [--config-dir <dir>] [--json]`: makes a join code (plan v0.2 C19; DESIGN §12.4;
+ * `trip pair [--config-dir <dir>] [--schema-dir <dir>] [--json]`: makes a join code (plan v0.2 C19; DESIGN §12.4;
  * design:D116; spec H7, H10; `join.ts`): a fresh room and key, the relay from the config dir,
  * checked against the allowlist, kept in `<config dir>/pairing.json` (0600). Text prints it as a
  * terminal QR; when the terminal is known to be narrower than the QR (modules + 8 columns), the
  * QR goes to `<config dir>/join-code.svg` (0600) and its path is printed. `--json` prints
- * `{v: 1, joinCode}`.
+ * `{v: 1, joinCode}`. `--schema-dir` is where the deploy-config schema is read from (as
+ * `trip validate`'s: a bundled `trip.mjs` away from the repo can't find `schema/` beside itself).
  *
  * `trip pair --github [--app <url>] [--json]`: the CLI end of PAT QR pairing (plan v0.1 C15,
  * deviation D-17; DESIGN §11.4 "PAT handoff"; design:D102, design:D109).
@@ -85,6 +86,8 @@ export interface PairOptions {
   appUrl?: string;
   /** `--config-dir` (join code only); else `configDirFor`'s default. */
   configDir?: string;
+  /** `--schema-dir` (join code only); else `DEFAULT_SCHEMA_DIR`. */
+  schemaDir?: string;
 }
 
 /** Checks `trip pair`'s arguments; any argument that isn't a known flag could be the token. */
@@ -98,11 +101,12 @@ export function parsePairOptions(args: readonly string[]): PairOptions {
       github = true;
       continue;
     }
-    if (arg === '--config-dir') {
+    if (arg === '--config-dir' || arg === '--schema-dir') {
       // Never echo the value either.
       const value = args[i + 1];
-      if (value === undefined) throw new UsageError('bad-option', '--config-dir needs a value');
-      opts.configDir = value;
+      if (value === undefined) throw new UsageError('bad-option', `${arg} needs a value`);
+      if (arg === '--config-dir') opts.configDir = value;
+      else opts.schemaDir = value;
       i++;
       continue;
     }
@@ -131,6 +135,9 @@ export function parsePairOptions(args: readonly string[]): PairOptions {
   }
   if (github && opts.configDir !== undefined) {
     throw new UsageError('bad-option', '--config-dir goes with the join code, not --github');
+  }
+  if (github && opts.schemaDir !== undefined) {
+    throw new UsageError('bad-option', '--schema-dir goes with the join code, not --github');
   }
   if (github) opts.github = true;
   return opts;
@@ -245,7 +252,7 @@ export const JOIN_CODE_SVG = 'join-code.svg';
 /** Bare `trip pair`: makes, keeps and prints a join code (see the header; spec H7, H10). */
 async function pairJoinCode(json: boolean, io: PairIo, opts: PairOptions): Promise<PairResult> {
   const dir = configDirFor(opts.configDir);
-  const made = makeJoinCode(dir);
+  const made = makeJoinCode(dir, opts.schemaDir);
   if (!made.ok) {
     if (json) {
       const error = { code: made.code, message: made.message };

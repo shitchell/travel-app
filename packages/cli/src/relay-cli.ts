@@ -37,13 +37,17 @@ export interface RelaySession {
   device: string;
 }
 
-/** The pairing (H10) and the CLI's device, or the failure to print. */
+/**
+ * The pairing (H10) and the CLI's device, or the failure to print. `schemaDir` is `--schema-dir`
+ * (absent: the schema beside the CLI's source).
+ */
 export function relaySession(
   json: boolean,
   configDir: string,
   nowMs: number,
+  schemaDir?: string,
 ): RelaySession | RelayRunResult {
-  const pairing = loadPairing(configDir);
+  const pairing = loadPairing(configDir, schemaDir);
   if (!pairing.ok) return relayFailure(json, pairing.code, pairing.message);
   let device: string;
   try {

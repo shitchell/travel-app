@@ -63,11 +63,11 @@ const USAGE =
   '                         [--level user|catalog|trip|device] <key> <json value> <data dir>\n' +
   '       trip settings reset [--json] [--user ~name] [--at <iso date-time>] [--config-dir <dir>]\n' +
   '                           [--level user|catalog|trip|device] <key> <data dir>\n' +
-  '       trip pair [--config-dir <dir>] [--json]   (makes a join code)\n' +
+  '       trip pair [--config-dir <dir>] [--schema-dir <dir>] [--json]   (makes a join code)\n' +
   '       trip pair --github [--app <url>] [--json]   (reads the PAT from stdin)\n' +
-  '       trip push [--json] [--config-dir <dir>] <data dir>\n' +
-  '       trip pull [--json] [--config-dir <dir>] [--at <iso date-time>] [--idle-ms <n>]\n' +
-  '                 <data dir>\n';
+  '       trip push [--json] [--config-dir <dir>] [--schema-dir <dir>] <data dir>\n' +
+  '       trip pull [--json] [--config-dir <dir>] [--schema-dir <dir>] [--at <iso date-time>]\n' +
+  '                 [--idle-ms <n>] <data dir>\n';
 
 interface DemoOptions {
   seed: number;
