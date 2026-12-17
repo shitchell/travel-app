@@ -9,6 +9,13 @@
  *   transport.publish(channel, msg, { retain? }) / on(channel, cb) -> off / disconnect()
  *   transport.dropped                           messages that failed to open or parse (H3)
  *   SESSION_EXPIRY_SECONDS = 2592000            (H6)
+ *   MAX_PACKET_BYTES                            the advertised MQTT 5 maximumPacketSize (H6;
+ *                                               C20-SEC-4)
+ *   new MqttTransport({ ..., session: 'ephemeral' })   a throwaway session for `trip push`
+ *                                               (C20-COR-1)
+ *   transport.onConnect(cb) -> off              each mqtt.js reconnect (C20-COR-4)
+ *   PUBACK (H8; C20-COR-3)                      only once a handler took the message, or it was
+ *                                               dropped as undecryptable; never after disconnect()
  *
  * mqtt.js is replaced here by a fake `connect` returning an EventEmitter client that records the
  * options, subscriptions, publishes and `end`. The fake broker delivers a persistent session's
@@ -27,11 +34,15 @@ type Channel = 'bundle' | 'ops' | 'ack';
 interface TransportLike {
   connect(room: string, opts: { key: string; creds?: unknown }): Promise<void>;
   publish(channel: Channel, msg: unknown, opts?: { retain?: boolean }): Promise<void>;
-  on(channel: Channel, cb: (msg: unknown) => void): () => void;
+  on(channel: Channel, cb: (msg: unknown) => unknown): () => void;
   disconnect(): void;
   readonly dropped: number;
 }
-type MqttTransportCtor = new (opts: { connect: unknown; device: string }) => TransportLike;
+type MqttTransportCtor = new (opts: {
+  connect: unknown;
+  device: string;
+  session?: 'persistent' | 'ephemeral';
+}) => TransportLike & { onConnect(cb: () => void): () => void };
 
 const exported = (name: string): unknown => {
   const value = (core as Record<string, unknown>)[name];
@@ -96,6 +107,8 @@ interface FakeConn {
   subscribed: Subscribed[];
   published: Published[];
   ended: boolean;
+  /** `end()`'s force argument, the last time it was called. */
+  endForced: boolean | undefined;
 }
 
 type Cb = ((err: Error | null, result?: unknown) => void) | undefined;
@@ -131,6 +144,21 @@ class FakeClient extends EventEmitter {
 
   deliver(topic: string, payload: Buffer): void {
     this.emit('message', topic, payload, { topic, payload, qos: 1, cmd: 'publish' });
+  }
+
+  /**
+   * mqtt.js's QoS 1 path: `message`, then `handleMessage(packet, cb)`, whose callback sends the
+   * PUBACK. Returns what the callback saw so far.
+   */
+  deliverQos1(topic: string, payload: Buffer): { acks: (Error | null | undefined)[] } {
+    const packet = { topic, payload, qos: 1, cmd: 'publish' };
+    const seen: { acks: (Error | null | undefined)[] } = { acks: [] };
+    this.emit('message', topic, payload, packet);
+    const hm = (this as { handleMessage?: (p: unknown, cb: (e?: Error | null) => void) => void })
+      .handleMessage;
+    if (hm === undefined) throw new Error('fake mqtt: the transport set no handleMessage');
+    hm(packet, (err) => seen.acks.push(err));
+    return seen;
   }
 
   private record(spec: unknown, opts: unknown): { topic: string; qos: number }[] {
@@ -188,6 +216,7 @@ class FakeClient extends EventEmitter {
 
   end(...args: unknown[]): this {
     this.conn().ended = true;
+    this.conn().endForced = typeof args[0] === 'boolean' ? args[0] : undefined;
     this.connected = false;
     const cb = lastCb(args);
     setTimeout(() => cb?.(null), 0);
@@ -221,6 +250,7 @@ function fakeMqtt(queued: { topic: string; payload: Buffer }[] = []): {
       subscribed: [],
       published: [],
       ended: false,
+      endForced: undefined,
     };
     holder.conn = conn;
     conns.push(conn);
@@ -471,5 +501,167 @@ describe('MqttTransport: disconnect', () => {
     t.disconnect();
     await tick(10);
     expect(conn.ended).toBe(true);
+  });
+});
+
+describe('MqttTransport: maximumPacketSize (H6; C20-SEC-4)', () => {
+  it('advertises MAX_PACKET_BYTES as MQTT 5 maximumPacketSize: room for the biggest bundle the budget lets through, not much more', async () => {
+    const { conn } = await connected();
+    const max = exported('MAX_PACKET_BYTES') as number;
+    const fail = exported('BUNDLE_FAIL_BYTES') as number;
+    const overhead = exported('WIRE_OVERHEAD') as number;
+    const props = conn.opts['properties'] as { maximumPacketSize?: number } | undefined;
+    expect(props?.maximumPacketSize).toBe(max);
+    expect(max).toBeGreaterThan(fail + overhead);
+    expect(max).toBeLessThan(fail + 65536);
+    // The largest padded bundle `trip push` lets through is BUNDLE_FAIL_BYTES on the wire.
+    expect(paddedSize(fail - 32)).toBeLessThanOrEqual(max);
+  });
+});
+
+describe('MqttTransport: session modes (H5, H6; C20-COR-1)', () => {
+  it("session: 'persistent' (the default) keeps clean: false, the 30-day expiry and the plain clientId", async () => {
+    const fake = fakeMqtt();
+    await new (MqttTransport())({
+      connect: fake.connect,
+      device: DEVICE,
+      session: 'persistent',
+    }).connect(ROOM, { key: KEY, creds: CREDS });
+    const conn = only(fake.conns);
+    expect(conn.opts['clientId']).toBe(`trip-${DEVICE}-${sha8(ROOM)}`);
+    expect(conn.opts['clean']).toBe(false);
+    const props = conn.opts['properties'] as { sessionExpiryInterval?: number } | undefined;
+    expect(props?.sessionExpiryInterval).toBe(2592000);
+  });
+
+  it("session: 'ephemeral' connects as <clientId>-push with clean: true and sessionExpiryInterval 0", async () => {
+    const fake = fakeMqtt();
+    await new (MqttTransport())({
+      connect: fake.connect,
+      device: DEVICE,
+      session: 'ephemeral',
+    }).connect(ROOM, { key: KEY, creds: CREDS });
+    const conn = only(fake.conns);
+    expect(conn.opts['clientId']).toBe(`trip-${DEVICE}-${sha8(ROOM)}-push`);
+    expect(conn.opts['clean']).toBe(true);
+    expect(conn.opts['protocolVersion']).toBe(5);
+    const props = conn.opts['properties'] as
+      { sessionExpiryInterval?: number; maximumPacketSize?: number } | undefined;
+    expect(props?.sessionExpiryInterval).toBe(0);
+    expect(props?.maximumPacketSize).toBe(exported('MAX_PACKET_BYTES'));
+  });
+});
+
+describe('MqttTransport: onConnect, each reconnect (C20-COR-4)', () => {
+  it("calls the callback on each mqtt.js 'connect' after the one that resolved connect(), until off()", async () => {
+    const fake = fakeMqtt();
+    const t = new (MqttTransport())({ connect: fake.connect, device: DEVICE });
+    await t.connect(ROOM, { key: KEY, creds: CREDS });
+    const conn = only(fake.conns);
+    let calls = 0;
+    const off = t.onConnect(() => {
+      calls++;
+    });
+    expect(calls).toBe(0);
+    conn.client.emit('connect', { cmd: 'connack', sessionPresent: true, returnCode: 0 });
+    expect(calls).toBe(1);
+    conn.client.emit('connect', { cmd: 'connack', sessionPresent: true, returnCode: 0 });
+    expect(calls).toBe(2);
+    off();
+    conn.client.emit('connect', { cmd: 'connack', sessionPresent: true, returnCode: 0 });
+    expect(calls).toBe(2);
+  });
+
+  it('a callback registered before connect() is not called for the first connect', async () => {
+    const fake = fakeMqtt();
+    const t = new (MqttTransport())({ connect: fake.connect, device: DEVICE });
+    let calls = 0;
+    t.onConnect(() => {
+      calls++;
+    });
+    await t.connect(ROOM, { key: KEY, creds: CREDS });
+    await tick(10);
+    expect(calls).toBe(0);
+    only(fake.conns).client.emit('connect', { cmd: 'connack', returnCode: 0 });
+    expect(calls).toBe(1);
+  });
+});
+
+describe('MqttTransport: the PUBACK goes only for a message a handler took (H8; C20-COR-3)', () => {
+  it('a message a handler took is acknowledged once the handler settles', async () => {
+    const { t, conn } = await connected();
+    let release: () => void = () => undefined;
+    t.on('ops', () => new Promise<void>((resolve) => (release = resolve)));
+    const seen = conn.client.deliverQos1(TOPICS.ops, await sealed(TOPICS.ops, op(1)));
+    await tick(20);
+    expect(seen.acks).toEqual([]);
+    release();
+    await tick(10);
+    expect(seen.acks).toEqual([undefined]);
+  });
+
+  it('an undecryptable or unparseable message is acknowledged and counted (H3)', async () => {
+    const { t, conn } = await connected();
+    t.on('ops', () => undefined);
+    const garbage = conn.client.deliverQos1(TOPICS.ops, Buffer.from('just bytes'));
+    const notJson = conn.client.deliverQos1(
+      TOPICS.ops,
+      Buffer.from(await sealPayload(KEY, TOPICS.ops, utf8('{not json'))),
+    );
+    await tick(30);
+    expect(garbage.acks).toEqual([undefined]);
+    expect(notJson.acks).toEqual([undefined]);
+    expect(t.dropped).toBe(2);
+  });
+
+  it('disconnect() force-closes the client (end(true)), so nothing in flight is acknowledged', async () => {
+    const { t, conn } = await connected();
+    t.disconnect();
+    expect(conn.ended).toBe(true);
+    expect(conn.endForced).toBe(true);
+  });
+
+  it('a message still being opened at disconnect() reaches no handler and is never acknowledged', async () => {
+    const { t, conn } = await connected();
+    const got: unknown[] = [];
+    t.on('ops', (m) => got.push(m));
+    const seen = conn.client.deliverQos1(TOPICS.ops, await sealed(TOPICS.ops, op(1)));
+    t.disconnect();
+    await tick(30);
+    expect(got).toEqual([]);
+    expect(seen.acks).toEqual([]);
+  });
+
+  it('a message arriving after disconnect() reaches no handler and is never acknowledged', async () => {
+    const { t, conn } = await connected();
+    const got: unknown[] = [];
+    t.on('ops', (m) => got.push(m));
+    t.disconnect();
+    const seen = conn.client.deliverQos1(TOPICS.ops, await sealed(TOPICS.ops, op(1)));
+    await tick(30);
+    expect(got).toEqual([]);
+    expect(seen.acks).toEqual([]);
+  });
+
+  it('a message on a channel whose handlers were all removed (off()) is never acknowledged', async () => {
+    const { t, conn } = await connected();
+    const off = t.on('ops', () => undefined);
+    const first = conn.client.deliverQos1(TOPICS.ops, await sealed(TOPICS.ops, op(1)));
+    await tick(20);
+    expect(first.acks).toEqual([undefined]);
+    off();
+    const second = conn.client.deliverQos1(TOPICS.ops, await sealed(TOPICS.ops, op(2)));
+    await tick(30);
+    expect(second.acks).toEqual([]);
+  });
+
+  it('a buffered message (no on() yet) is acknowledged only once its channel gets a handler', async () => {
+    const { t, conn } = await connected();
+    const seen = conn.client.deliverQos1(TOPICS.ack, await sealed(TOPICS.ack, { ids: ['x'] }));
+    await tick(20);
+    expect(seen.acks).toEqual([]);
+    t.on('ack', () => undefined);
+    await tick(20);
+    expect(seen.acks).toEqual([undefined]);
   });
 });

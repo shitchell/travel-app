@@ -53,7 +53,14 @@ export { OP_STEP, WIRE_OVERHEAD, padPayload, paddedSize, unpadPayload } from './
 export { decryptPayload, encryptPayload, openPayload, sealPayload } from './room-crypto.js';
 export { ChannelInbox, FakeBroker, FakeTransport, TRANSPORT_CHANNELS } from './transport.js';
 export type { Transport, TransportChannel, TransportHandler } from './transport.js';
-export { MqttTransport, SESSION_EXPIRY_SECONDS, mqttClientId } from './mqtt-transport.js';
+export {
+  EPHEMERAL_CLIENT_ID_SUFFIX,
+  MAX_PACKET_BYTES,
+  MQTT_HEADER_SLACK_BYTES,
+  MqttTransport,
+  SESSION_EXPIRY_SECONDS,
+  mqttClientId,
+} from './mqtt-transport.js';
 export type { MqttClientLike, MqttConnect, MqttTransportOptions } from './mqtt-transport.js';
 export { CEL_TABLE, CelTrip, createEvaluator } from './cel.js';
 export type { CelHost, CelScope, CheckResult, Evaluator } from './cel.js';

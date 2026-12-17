@@ -39,13 +39,14 @@ export interface Transport {
 /**
  * Per-channel delivery shared by both transports: buffers until the first `on()` for a channel,
  * then replays in order; after that a message goes to the channel's handlers as it arrives (none
- * left after an `off()`: it is discarded).
+ * left after an `off()`: it is discarded, and `deliver` resolves `false`, so `MqttTransport`
+ * withholds its PUBACK and the broker re-sends it; C20-COR-3).
  */
 export class ChannelInbox {
   private readonly handlers = new Map<TransportChannel, Set<TransportHandler>>();
   private readonly buffered = new Map<
     TransportChannel,
-    { msg: unknown; settle: (err?: Error) => void }[]
+    { msg: unknown; settle: (err?: Error, reached?: boolean) => void }[]
   >();
   private readonly opened = new Set<TransportChannel>();
   /** Per channel, the delivery in progress: deliveries run one at a time, in arrival order. */
@@ -53,16 +54,17 @@ export class ChannelInbox {
 
   /**
    * Delivers `msg` (or buffers it until the channel's first `on()`); resolves once every handler
-   * that got it has settled, rejects when one threw.
+   * that got it has settled, to whether any handler got it (`false`: none left after an `off()`),
+   * and rejects when one threw.
    */
-  deliver(channel: TransportChannel, msg: unknown): Promise<void> {
+  deliver(channel: TransportChannel, msg: unknown): Promise<boolean> {
     if (!this.opened.has(channel)) {
       return new Promise((resolve, reject) => {
         const list = this.buffered.get(channel) ?? [];
         list.push({
           msg,
-          settle: (err) => {
-            if (err === undefined) resolve();
+          settle: (err, reached = false) => {
+            if (err === undefined) resolve(reached);
             else reject(err);
           },
         });
@@ -72,16 +74,21 @@ export class ChannelInbox {
     return this.enqueue(channel, msg);
   }
 
-  private enqueue(channel: TransportChannel, msg: unknown): Promise<void> {
+  private enqueue(channel: TransportChannel, msg: unknown): Promise<boolean> {
     const run = (this.chains.get(channel) ?? Promise.resolve()).then(async () => {
-      for (const h of [...(this.handlers.get(channel) ?? [])]) {
+      const handlers = [...(this.handlers.get(channel) ?? [])];
+      for (const h of handlers) {
         const result = h(msg);
         if (result instanceof Promise) await result;
       }
+      return handlers.length > 0;
     });
     this.chains.set(
       channel,
-      run.catch(() => undefined),
+      run.then(
+        () => undefined,
+        () => undefined,
+      ),
     );
     return run;
   }
@@ -97,8 +104,8 @@ export class ChannelInbox {
       this.buffered.delete(channel);
       for (const item of list) {
         this.enqueue(channel, item.msg).then(
-          () => {
-            item.settle();
+          (reached) => {
+            item.settle(undefined, reached);
           },
           (err: unknown) => {
             item.settle(err instanceof Error ? err : new Error('a handler failed'));

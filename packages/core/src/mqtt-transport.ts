@@ -8,7 +8,13 @@
  *   of one pairing, rotated by re-pairing), MQTT 5, `clean: false`, a non-zero
  *   `sessionExpiryInterval` ({@link SESSION_EXPIRY_SECONDS}; the broker's
  *   `persistent_client_expiration` caps it), QoS 1 subscriptions and publishes. Drop any one and
- *   the broker queues nothing.
+ *   the broker queues nothing. The client advertises MQTT 5 `maximumPacketSize`
+ *   ({@link MAX_PACKET_BYTES}: the bundle budget's padded wire size plus header room), so the broker
+ *   never sends it anything larger (C20-SEC-4).
+ * - Ephemeral session (C20-COR-1): `session: 'ephemeral'` connects as the persistent clientId plus
+ *   {@link EPHEMERAL_CLIENT_ID_SUFFIX} (`-push`), `clean: true`, `sessionExpiryInterval: 0`: a
+ *   one-shot publisher (`trip push`) that neither takes over the subscriber's session (the broker
+ *   would kick it, or hand the publisher its queue) nor leaves a session behind.
  * - Order (H7): the message handler is attached before the client connects (`manualConnect`), so
  *   a persistent session's queue, which the broker sends with CONNACK and before any SUBACK, is
  *   caught; what arrives is buffered per channel until the first `on()` for it, then replayed in
@@ -21,17 +27,37 @@
  *   settled (mqtt.js's `handleMessage` hook, which holds the PUBACK until its callback), so a
  *   handler that writes the message to disk before resolving never lets the broker forget a
  *   message it hasn't stored. A buffered message holds its PUBACK until its channel's first `on()`;
- *   a handler that throws withholds it.
+ *   a handler that throws withholds it. A message that reaches no handler is never PUBACKed, so the
+ *   broker re-sends it to the persistent session (C20-COR-3): one still being opened, or arriving,
+ *   after `disconnect()` (which force-closes the client, `end(true)`), and one on a channel whose
+ *   handlers were all removed by `off()`. Only a dropped one (H3: undecryptable or unparseable) is
+ *   PUBACKed, since re-sending can't fix it.
+ * - Reconnects (C20-COR-4): {@link MqttTransport.onConnect} observes each mqtt.js `connect` after the
+ *   one that resolved `connect()`, i.e. every automatic reconnect, for re-publishing un-acked ops.
  */
-import { sha256Hex } from './bundle.js';
+import { BUNDLE_FAIL_BYTES, sha256Hex } from './bundle.js';
 import { roomTopics } from './join-code.js';
 import type { JoinCodeRelay } from './join-code.js';
+import { WIRE_OVERHEAD } from './padding.js';
 import { openPayload, sealPayload } from './room-crypto.js';
 import { ChannelInbox, TRANSPORT_CHANNELS } from './transport.js';
 import type { Transport, TransportChannel, TransportHandler } from './transport.js';
 
 /** The MQTT 5 session expiry the client asks for: 30 days (H6). */
 export const SESSION_EXPIRY_SECONDS = 2592000;
+
+/** Room for an MQTT PUBLISH's fixed header, topic, packet id and properties around the payload. */
+export const MQTT_HEADER_SLACK_BYTES = 4096;
+
+/**
+ * The MQTT 5 `maximumPacketSize` the client advertises (C20-SEC-4): the largest payload the bundle
+ * budget lets onto the relay (`BUNDLE_FAIL_BYTES` padded wire bytes, `trip push`), plus the seal's
+ * overhead and the header slack.
+ */
+export const MAX_PACKET_BYTES = BUNDLE_FAIL_BYTES + WIRE_OVERHEAD + MQTT_HEADER_SLACK_BYTES;
+
+/** Appended to the persistent clientId for an ephemeral session (C20-COR-1). */
+export const EPHEMERAL_CLIENT_ID_SUFFIX = '-push';
 
 type Callback = (err?: Error | null) => void;
 
@@ -63,9 +89,18 @@ export interface MqttTransportOptions {
   device: string;
   /** mqtt.js's `reconnectPeriod` (ms); 0 turns reconnecting off (H13). Default: mqtt.js's. */
   reconnectPeriod?: number;
+  /**
+   * `'persistent'` (the default): the subscriber's session, {@link mqttClientId}, `clean: false`,
+   * the 30-day expiry. `'ephemeral'`: a publisher's throwaway session, the same clientId plus
+   * {@link EPHEMERAL_CLIENT_ID_SUFFIX}, `clean: true`, `sessionExpiryInterval: 0` (C20-COR-1).
+   */
+  session?: 'persistent' | 'ephemeral';
 }
 
 const DROP = Symbol('drop');
+
+/** What a received message's handling ended in: PUBACK it, or withhold the PUBACK. */
+type Outcome = 'ack' | 'hold';
 
 function isRelay(value: unknown): value is JoinCodeRelay {
   if (typeof value !== 'object' || value === null) return false;
@@ -84,6 +119,8 @@ export class MqttTransport implements Transport {
   private readonly connectFn: MqttConnect;
   private readonly device: string;
   private readonly reconnectPeriod: number | undefined;
+  private readonly ephemeral: boolean;
+  private readonly reconnectListeners = new Set<() => void>();
   private readonly inbox = new ChannelInbox();
   private client: MqttClientLike | undefined;
   private key = '';
@@ -93,13 +130,14 @@ export class MqttTransport implements Transport {
   /** Opens run one at a time, so messages reach the inbox in arrival order. */
   private opening: Promise<unknown> = Promise.resolve();
   /** Each received packet's handling, which its PUBACK waits for. */
-  private readonly pending = new Map<unknown, Promise<void>>();
+  private readonly pending = new Map<unknown, Promise<Outcome>>();
   private readonly subscriptions = new Map<TransportChannel, Promise<void>>();
 
   constructor(opts: MqttTransportOptions) {
     this.connectFn = opts.connect;
     this.device = opts.device;
     this.reconnectPeriod = opts.reconnectPeriod;
+    this.ephemeral = opts.session === 'ephemeral';
   }
 
   /** Messages on the room's topics that failed to open or parse (H3; the app's diagnostics). */
@@ -123,10 +161,14 @@ export class MqttTransport implements Transport {
     this.topics = roomTopics({ relay: creds, room });
     this.closed = false;
     const options = {
-      clientId: mqttClientId(this.device, room),
-      clean: false,
+      clientId:
+        mqttClientId(this.device, room) + (this.ephemeral ? EPHEMERAL_CLIENT_ID_SUFFIX : ''),
+      clean: this.ephemeral,
       protocolVersion: 5,
-      properties: { sessionExpiryInterval: SESSION_EXPIRY_SECONDS },
+      properties: {
+        sessionExpiryInterval: this.ephemeral ? 0 : SESSION_EXPIRY_SECONDS,
+        maximumPacketSize: MAX_PACKET_BYTES,
+      },
       username: creds.user,
       password: creds.pass,
       manualConnect: true,
@@ -149,8 +191,9 @@ export class MqttTransport implements Transport {
         return;
       }
       done.then(
-        () => {
-          cb();
+        (outcome) => {
+          // 'hold': never PUBACKed, so the broker re-sends it (C20-COR-3).
+          if (outcome === 'ack') cb();
         },
         (err: unknown) => {
           cb(err instanceof Error ? err : new Error(String(err)));
@@ -166,7 +209,12 @@ export class MqttTransport implements Transport {
         reject(err instanceof Error ? err : new Error(`MqttTransport: ${why}`));
       };
       client.on('connect', () => {
-        if (settled) return;
+        if (settled) {
+          // A reconnect (C20-COR-4); not for a client replaced by a later connect().
+          if (this.client !== client || this.closed) return;
+          for (const cb of [...this.reconnectListeners]) cb();
+          return;
+        }
         settled = true;
         resolve();
       });
@@ -191,9 +239,11 @@ export class MqttTransport implements Transport {
       }
     });
     this.opening = opened;
-    const done = opened.then((msg) =>
-      msg === DROP || this.closed ? undefined : this.inbox.deliver(channel, msg),
-    );
+    const done = opened.then(async (msg): Promise<Outcome> => {
+      if (msg === DROP) return 'ack';
+      if (this.closed) return 'hold';
+      return (await this.inbox.deliver(channel, msg)) ? 'ack' : 'hold';
+    });
     // Never an unhandled rejection: handleMessage (or nothing, for a fake client) takes it.
     done.catch(() => undefined);
     this.pending.set(packet, done);
@@ -236,6 +286,17 @@ export class MqttTransport implements Transport {
     return off;
   }
 
+  /**
+   * Calls `cb` on each mqtt.js `connect` after the one that resolved `connect()`, i.e. each automatic
+   * reconnect (C20-COR-4); not after `disconnect()`. Returns the unregister function.
+   */
+  onConnect(cb: () => void): () => void {
+    this.reconnectListeners.add(cb);
+    return () => {
+      this.reconnectListeners.delete(cb);
+    };
+  }
+
   /** Resolves once the broker has acknowledged every subscription `on()` asked for so far. */
   async subscribed(): Promise<void> {
     await Promise.all(this.subscriptions.values());
@@ -243,6 +304,7 @@ export class MqttTransport implements Transport {
 
   disconnect(): void {
     this.closed = true;
-    this.client?.end();
+    // Forced (C20-COR-3): a graceful end() keeps reading, and what it read would reach no handler.
+    this.client?.end(true);
   }
 }
