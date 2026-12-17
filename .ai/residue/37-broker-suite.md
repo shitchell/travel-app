@@ -223,3 +223,22 @@ Constants: `STEP_OPS = 5`, `OVERFLOW_EXTRA = 5`, `LATENCY_MS = 200`, `JITTER_MS 
   main`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_PASSTHROUGH=true`. **Rationale:** on this machine the owner's
   git wrapper would otherwise set authorship and signing; `tests/support/relay.ts` does the same.
 
+
+## C21-12 · The suite broker's `max_inflight_messages` — medium
+- **Decision:** the harness's `mosquitto.conf` sets `max_inflight_messages` to half of
+  `QUEUE_LIMIT` (10; `inflightLimit` in `harness.ts`), below `max_queued_messages`. The overflow
+  bite stays exact (`published − QUEUE_LIMIT` dropped on an empty queue); `trip pull` is unchanged.
+- **Finding:** the bite failed with 6 dropped of 25: one `trip pull` drained 19 and the 20th came
+  on the next pull. A trace of the CLI's transport showed the broker sent only 19 PUBLISHes after
+  the reconnect (message ids 1-19; id 20 arrived as the first packet of the next connection), so
+  the drain's idle window was not the cause. A bare mqtt.js client against Mosquitto 2.0.22
+  reproduces it with no toxiproxy and no `trip`: over the websockets listener, when the offline
+  queue holds `max_queued_messages` messages and that equals `max_inflight_messages` (default 20,
+  the suite's `QUEUE_LIMIT`), the reconnect delivers one fewer (q20/i20: 19 of 20; q40/i40: 39 of
+  40); over the TCP listener, or with the two unequal (q20/i10, q40/i20, q40/i30), every queued
+  message arrives. A PINGREQ from the client didn't release it.
+- **Rationale (Claude's):** a broker quirk the product can't reasonably control, and one the
+  deployment never meets (`max_queued_messages 10000`, `max_inflight_messages` at its default 20).
+  It came from the suite's own conf coinciding with the default, so the harness fixes it, rather
+  than loosening the bite or teaching `trip pull` a workaround for a case only the test broker has.
+  Keeping in flight below queued also matches the deployment's ratio.

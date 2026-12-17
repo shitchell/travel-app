@@ -4,7 +4,7 @@
  *
  * - **Broker:** a copy of the Mosquitto binary in a fresh temp dir (AppArmor confines the packaged
  *   one to /etc/mosquitto, H11a), on `tests/support`'s conf plus the suite's
- *   `max_queued_messages` and `autosave_interval`; killed and started again on the same conf,
+ *   `max_queued_messages`, a `max_inflight_messages` below it (C21-12) and `autosave_interval`; killed and started again on the same conf,
  *   persistence dir and ports.
  * - **Proxies** (`proxy: true`): a `toxiproxy-server` of its own with two proxies, `phone` and
  *   `cli`, both upstream to the broker's websockets listener; toxics through its HTTP API.
@@ -147,6 +147,11 @@ class Broker {
         `persistence_location ${dir}/`,
         `autosave_interval ${String(autosaveS)}`,
         `max_queued_messages ${String(queueLimit)}`,
+        // Below the queue limit (C21-12): Mosquitto 2.0.22's websockets listener, given a full
+        // offline queue as large as max_inflight_messages (default 20, the suite's QUEUE_LIMIT),
+        // leaves the last queued message unsent on reconnect until the next connection. The
+        // deployment's ratio (20 in flight, 10000 queued) never meets that case.
+        `max_inflight_messages ${String(inflightLimit(queueLimit))}`,
         'persistent_client_expiration 14d',
         '',
       ].join('\n'),
@@ -181,6 +186,14 @@ class Broker {
   async kill(signal: NodeJS.Signals): Promise<void> {
     if (this.child !== undefined) await killChild(this.child, signal);
   }
+}
+
+/**
+ * The suite broker's `max_inflight_messages`: half the queue limit, at least 1, so below
+ * `max_queued_messages` for any limit above 1 (C21-12).
+ */
+export function inflightLimit(queueLimit: number): number {
+  return Math.max(1, Math.floor(queueLimit / 2));
 }
 
 /** A `toxiproxy-server` of the harness's own, with the `phone` and `cli` proxies. */
