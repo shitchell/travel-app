@@ -4,7 +4,7 @@
  * timeout), checks it, swaps it in with the outbox retirements it allows, and renders again. The
  * view is core's fold of the bundle, its tail and the outbox (`combine.ts`).
  */
-import { loadPlugins, resolveSetting, staleTicks } from '@trip/core';
+import { MqttTransport, bundleOrderKey, loadPlugins, resolveSetting, staleTicks } from '@trip/core';
 import type {
   LayoutInstance,
   LoadOk,
@@ -18,7 +18,7 @@ import { register as corePlugins } from '@trip/core-plugins';
 import { render } from 'preact';
 import { checkBundle } from './bundle-check.js';
 import { combineView, outboxOps } from './combine.js';
-import { getKv, getStoredBundle, outboxRecords, setKv, storeJoinCode } from './db.js';
+import { getKv, getStoredBundle, outboxRecords, readJoinCode, setKv, storeJoinCode } from './db.js';
 import { diagnosticsOf, diagnosticsRows } from './diagnostics.js';
 import type { Diagnostics } from './diagnostics.js';
 import { exportOutbox } from './export.js';
@@ -31,7 +31,17 @@ import { buildNameIndex } from './names.js';
 import type { NameIndex } from './names.js';
 import { PAIR_HASH, isFramed, pairingVNode, parseRepo, splitPairLink } from './pairing.js';
 import type { PairingHooks } from './pairing.js';
-import { FLUSHED_MESSAGE, SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
+import { Live } from './live.js';
+import {
+  FLUSHED_MESSAGE,
+  SYNC_TAG,
+  enqueue,
+  ensureDevice,
+  flush,
+  recordAcked,
+  swapBundle,
+  unackedOps,
+} from './outbox.js';
 import { background, storage } from './platform.js';
 import { loadConfig, prefillOf } from './runtime-config.js';
 import { planRawEdit } from './settings-raw.js';
@@ -67,6 +77,15 @@ export interface Shell {
     device(): Promise<string | null>;
     outbox(): Promise<{ op: Op; delivered: boolean }[]>;
     diagnostics(): Promise<Diagnostics>;
+    /** The live layer's Web Lock and connection (C20 H14). */
+    transport(): Promise<{ lock: 'held' | 'waiting' | 'none'; connected: boolean }>;
+    /** The held bundle and where it came from (C20 H14). */
+    bundle(): Promise<{
+      source: 'git' | 'mqtt';
+      version: string;
+      generation: number;
+      watermark: Record<string, number>;
+    } | null>;
     resolvedTrip(
       id: string,
     ): Promise<{ id: string; resolved: unknown; ticks: unknown; ratings: Record<string, unknown> }>;
@@ -155,8 +174,9 @@ async function readStaleTicks(): Promise<StaleTick[]> {
     .flatMap((id) => staleTicks(id, resolveOne(loaded, id, nowMs).derived.tasks, ticks[id]));
 }
 
-async function readDiagnostics(): Promise<Diagnostics> {
-  const [persisted, records, stored, src, lastSync, tokenExpires, authFailed, stale] =
+/** The diagnostics; with a relay join code stored, the live transport's dropped count (B-6). */
+async function readDiagnostics(live: Live): Promise<Diagnostics> {
+  const [persisted, records, stored, src, lastSync, tokenExpires, authFailed, stale, code] =
     await Promise.all([
       getKv('persisted'),
       outboxRecords(),
@@ -166,6 +186,7 @@ async function readDiagnostics(): Promise<Diagnostics> {
       getKv('tokenExpires'),
       getKv('authFailed'),
       readStaleTicks(),
+      readJoinCode(),
     ]);
   const overlay = src === null ? undefined : stored?.bundle.overlays[src.user];
   return diagnosticsOf({
@@ -178,6 +199,7 @@ async function readDiagnostics(): Promise<Diagnostics> {
     authFailed: authFailed === true,
     nowMs: Date.now(),
     staleTicks: stale,
+    transport: code?.relay === undefined ? null : { droppedMessages: live.dropped() },
   });
 }
 
@@ -258,7 +280,7 @@ async function refreshBundle(device: string, fresh = false): Promise<void> {
   // A bad bundle leaves the old one and its ETag in place.
   if (!checked.ok) return;
   // Compare-and-swap against the ETag read above: a tab that swapped first wins.
-  await swapBundle(checked.bundle, res.etag, src.user, device, sentEtag);
+  await swapBundle(checked.bundle, res.etag, src.user, device, sentEtag, { fresh });
 }
 
 function download(fileName: string, text: string): void {
@@ -406,7 +428,7 @@ export function startShell(root: HTMLElement): Shell {
     const route = parseRoute(location.hash);
     if (route.kind !== 'page' || route.page !== DIAGNOSTICS_PAGE) return;
     const mine = ++reads;
-    const next = await readDiagnostics();
+    const next = await readDiagnostics(live);
     if (mine !== reads) return;
     diagnostics = next;
     draw();
@@ -475,12 +497,42 @@ export function startShell(root: HTMLElement): Shell {
    */
   /** One fetch of `config.json` (C16-R10; C20 B-5): the runtime config and the allowlist. */
   const loadedConfig = loadConfig();
+
+  /** A message on the relay's `bundle` topic: validated, then the held-bundle decision (H14). */
+  const offerRelayBundle = async (msg: unknown): Promise<void> => {
+    const checked = await checkBundle(msg);
+    if (!checked.ok) return;
+    const src = toSource(await getKv('source'));
+    const device = await ensureDevice();
+    const swapped = await swapBundle(checked.bundle, null, src?.user ?? '', device, null, {
+      source: 'mqtt',
+    });
+    if (swapped) await paint();
+  };
+  /** The live layer (C20 part B): mqtt.js loads only once a relay join code is stored (H15). */
+  const live = new Live({
+    locks: (navigator as Partial<Navigator>).locks,
+    visibility: document,
+    joinCode: readJoinCode,
+    topicRoot: async () => (await loadedConfig).topicRoot,
+    device: ensureDevice,
+    makeTransport: async (device) => {
+      // mqtt.js's browser ESM build has a default export only: `connect` is on it.
+      const { connect } = (await import('mqtt')).default;
+      return new MqttTransport({ connect, device });
+    },
+    onBundle: offerRelayBundle,
+    unacked: unackedOps,
+    acked: recordAcked,
+  });
   const pairingHooks: PairingHooks = {
     joinCode: {
       allowlist: async () => (await loadedConfig).allowlist,
       async store(code) {
         await ready;
         await storeJoinCode(code);
+        // Re-pairing replaces the code: the transport starts again from it (H15).
+        void live.restart().catch(() => undefined);
       },
     },
     async finish({ src, token, expires }) {
@@ -521,6 +573,8 @@ export function startShell(root: HTMLElement): Shell {
         () => true,
         () => false,
       );
+      // After the first render (H15): the live layer, when a relay join code is stored.
+      void live.start().catch(() => undefined);
       await refreshBundle(device, !painted);
       await paint();
     } finally {
@@ -535,6 +589,7 @@ export function startShell(root: HTMLElement): Shell {
     const op = await enqueue(intent);
     // One-off Background Sync; where it is absent, a flush now or on the next `online`.
     await requestFlush();
+    void live.pump();
     await paint();
     return op;
   }
@@ -555,6 +610,7 @@ export function startShell(root: HTMLElement): Shell {
     for (const intent of plan.intents) await enqueue(intent);
     if (plan.intents.length > 0) {
       await requestFlush();
+      void live.pump();
       await paint();
     }
     return [];
@@ -597,7 +653,19 @@ export function startShell(root: HTMLElement): Shell {
       async outbox() {
         return (await outboxRecords()).map((r) => ({ op: r.op, delivered: r.delivered }));
       },
-      diagnostics: () => readDiagnostics(),
+      diagnostics: () => readDiagnostics(live),
+      transport: () => Promise.resolve(live.state()),
+      async bundle() {
+        const stored = await getStoredBundle();
+        if (stored === undefined) return null;
+        const key = bundleOrderKey(stored.bundle);
+        return {
+          source: stored.source ?? 'git',
+          version: stored.version,
+          generation: key.generation,
+          watermark: key.watermark,
+        };
+      },
       settings: {
         async resolve(key: string): Promise<ResolvedSetting | null> {
           return resolveSetting(resolvedNow(await settled()).stack, key) ?? null;

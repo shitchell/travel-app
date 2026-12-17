@@ -64,3 +64,50 @@ headless (H18), so the Decisions below are recorded here for L0 to add to `.gvp/
   travel-data's `main`: CI's fold picks it up like any other commit; `trip pull` doesn't fold.
 - **R7-02 (MQTT half; D2-22).** `trip push` refuses `bundle-too-large` on the padded size before
   connecting, with `trip build`'s error object.
+
+## Part B: planned choices (Claude's reasoning; agent 1 hit the context ceiling before coding)
+
+- **B-1 · C20-I1 resolved: a fresh `MqttTransport` per lock grant, handlers registered right after
+  `connect()` resolves** (`on('bundle')`, `on('ack')`; the app never subscribes to `ops`, so it
+  doesn't get its own ops back). Messages buffer until then (H7).
+- **B-2 · Lock** (`packages/app/src/live.ts`, `TRANSPORT_LOCK='trip-mqtt'` beside `FLUSH_LOCK`):
+  start = `locks.request(name, {signal}, holder)` (state `waiting`); `visibilitychange`→visible and
+  not already holding = abort own pending request, then `request(name, {steal:true}, holder)`. A
+  rejection with AbortError for the request we HOLD = lost: `disconnect()`, then queue a new
+  non-steal request (state `waiting`); an abort of our own pending request is ignored. The holder
+  returns a promise resolved only on stop. No `navigator.locks` → connect, lock `none`.
+- **B-3 · Bundle decision inside the swap transaction** (`swapBundle(..., source)`; `StoredBundle`
+  gains `source?: 'git'|'mqtt'`, absent = git): validate (`checkBundle` + `checkBundleOrdering`);
+  same `version` as held = no-op; else `compareBundles(candidate, current)` and swap only if the
+  candidate wins (cross-source tie → git; same-source tie → the candidate, so an authored-only git
+  rebuild, which keeps the watermark, still swaps in). Git keeps its ETag CAS; an MQTT swap keeps
+  the stored etag. A `fresh` refresh (held bundle won't paint) skips ordering.
+- **B-4 · Ops**: `pump()` publishes every outbox op not in kv `relayAcked` and not yet published
+  this session; run on connect and after each enqueue/settings save. `ack {ids}` adds to
+  `relayAcked` (pruned to ids still in the outbox).
+- **B-5 · Storage/config**: kv `joinCode` = the decoded code object. `runtime-config.ts` gains a
+  raw-config loader plus `runtimeAllowlist(raw)` (hand check, `buildAllowlist` with
+  `@trip/core-plugins` meta; any problem → the empty config's list); `parseRuntimeConfig`'s
+  output stays as is (existing tests pin it). Topic root: `code.relay.topicRoot ??
+config.relay.topicRoot`.
+- **B-6 · Diagnostics**: transport present iff a stored join code has a relay; count = the live
+  transport's `dropped` (0 before it starts), so the row never flashes "no live transport".
+
+## Part B: as built (slice 2)
+
+- **B-1, B-2 as planned** (`packages/app/src/live.ts`, class `Live`). A connect that fails while
+  holding the lock is tried again after 5 s with a fresh transport. mqtt.js's own reconnect (its
+  default `reconnectPeriod`) stays on while the lock is held; losing the lock calls
+  `disconnect()` (mqtt.js `end()`), so nothing reconnects until the next grant.
+- **B-3 as planned**, as the pure `candidateWins(candidate, source, held, fresh)` in `outbox.ts`,
+  called inside `swapBundle`'s transaction (`swapBundle(..., {source, fresh})`); `compareBundles`
+  gets the candidate first, so a cross-source tie goes to git and a same-source tie to the
+  candidate. `checkBundle` (async) runs before the transaction; `checkBundleOrdering` inside.
+- **B-4 as planned** (`unackedOps`, `recordAcked` in `outbox.ts`; kv `relayAcked`). The
+  published-this-session set belongs to one transport, so every new grant and every reload
+  publishes the un-acked ops again. Not covered: a reconnect by mqtt.js itself inside one grant
+  relies on its own QoS 1 resend of in-flight publishes, not a re-publish of every un-acked op.
+- **B-6**: the dropped count is cumulative over this page's transports (`Live.dropped()`).
+- **mqtt.js import**: its browser ESM build has a default export only, so the app takes
+  `(await import('mqtt')).default.connect`. Vite 8's minifier writes the chunk's dynamic import
+  with a backtick specifier; `tests/e2e/mqtt-chunk.spec.ts`'s importer regex now accepts any quote.

@@ -3,7 +3,7 @@
  * flush, and retirement after a bundle swap. The page and the service worker run this same module
  * (one code path); a Web Lock keeps their flushes in serial order.
  */
-import { nextUlid } from '@trip/core';
+import { bundleOrderKey, checkBundleOrdering, compareBundles, nextUlid } from '@trip/core';
 import type { Bundle, Op } from '@trip/core';
 import { getKv, inTx, outboxRecords, request, setKv, storedFiles } from './db.js';
 import type { StoredBundle } from './db.js';
@@ -159,11 +159,37 @@ async function flushNow(): Promise<FlushResult> {
   return { sent: pending.length, path };
 }
 
+/** Where a held bundle came from (H14; absent on a stored record = git). */
+export type BundleSource = 'git' | 'mqtt';
+
+/**
+ * The held-bundle decision (H14; residue 36 B-3), pure: whether `candidate` from `source` replaces
+ * `held`. A candidate whose ordering fields disagree with its files is refused; the held `version`
+ * again is a no-op; otherwise core's `compareBundles` with the candidate first, so a cross-source
+ * full tie goes to git and a same-source one to the candidate (an authored-only git rebuild keeps
+ * the watermark). With `fresh` (the held bundle won't paint) only the ordering check applies.
+ */
+export function candidateWins(
+  candidate: Bundle,
+  source: BundleSource,
+  held: StoredBundle | undefined,
+  fresh = false,
+): boolean {
+  if (!checkBundleOrdering(candidate).ok) return false;
+  if (held === undefined || fresh) return true;
+  if (held.version === candidate.version) return false;
+  const cand = { source, ...bundleOrderKey(candidate) };
+  const current = { source: held.source ?? 'git', ...bundleOrderKey(held.bundle) };
+  return compareBundles(cand, current) === cand;
+}
+
 /**
  * Swaps a checked bundle in and retires the outbox ops it allows, in one transaction over
- * `bundle` and `outbox` (residue C11-04, C7-09). A compare-and-swap: when the stored bundle's
- * ETag is no longer `sentEtag` (the one the fetch was sent with), another tab swapped first and
- * nothing is written or retired; resolves whether it swapped.
+ * `bundle` and `outbox` (residue C11-04, C7-09), when it wins the held-bundle decision
+ * (`candidateWins`, inside the same transaction). From git it is also a compare-and-swap: when
+ * the stored bundle's ETag is no longer `sentEtag` (the one the fetch was sent with), another tab
+ * swapped first and nothing is written or retired. An MQTT swap keeps the stored ETag. Resolves
+ * whether it swapped.
  */
 export async function swapBundle(
   bundle: Bundle,
@@ -171,27 +197,58 @@ export async function swapBundle(
   user: string,
   device: string,
   sentEtag: string | null,
+  opts: { source?: BundleSource; fresh?: boolean } = {},
 ): Promise<boolean> {
+  const source = opts.source ?? 'git';
   const overlay = bundle.overlays[user];
   const view = {
     foldedThrough: overlay?.foldedThrough ?? {},
     quarantine: Object.keys(overlay?.quarantine.ops ?? {}),
   };
-  const stored: StoredBundle = {
-    bundle,
-    etag,
-    version: bundle.version,
-    fetchedAt: new Date().toISOString(),
-  };
   return inTx(['bundle', 'outbox'], 'readwrite', async (tx) => {
     const store = tx.objectStore('bundle');
     const current = (await request(store.get('current'))) as StoredBundle | undefined;
-    if (!swapAllowed(current, sentEtag)) return false;
+    if (source === 'git' && !swapAllowed(current, sentEtag)) return false;
+    if (!candidateWins(bundle, source, current, opts.fresh === true)) return false;
+    const stored: StoredBundle = {
+      bundle,
+      etag: source === 'git' ? etag : (current?.etag ?? null),
+      version: bundle.version,
+      fetchedAt: new Date().toISOString(),
+      source,
+    };
     await request(store.put(stored, 'current'));
     const records = await outboxRecords(tx);
     const keep = new Set(retire(records, view, device).map((r) => r.op.id));
     const outbox = tx.objectStore('outbox');
     for (const r of records) if (!keep.has(r.op.id)) await request(outbox.delete(r.op.id));
     return true;
+  });
+}
+
+/** The `kv` key of the op ids the relay acked (C20 B-4; H4). */
+export const RELAY_ACKED_KEY = 'relayAcked';
+
+function idList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+/** The outbox ops the relay hasn't acked, in id order (the live layer's re-publish set). */
+export async function unackedOps(): Promise<Op[]> {
+  const acked = new Set(idList(await getKv(RELAY_ACKED_KEY)));
+  return (await outboxRecords()).filter((r) => !acked.has(r.op.id)).map((r) => r.op);
+}
+
+/**
+ * Adds acked ids to `kv.relayAcked`, pruned to ids still in the outbox. Only the re-publish set
+ * changes: outbox retirement is the bundle's (H4; DESIGN §13.1).
+ */
+export async function recordAcked(ids: readonly string[]): Promise<void> {
+  await inTx(['kv', 'outbox'], 'readwrite', async (tx) => {
+    const kv = tx.objectStore('kv');
+    const inOutbox = new Set((await outboxRecords(tx)).map((r) => r.op.id));
+    const next = new Set(idList(await request(kv.get(RELAY_ACKED_KEY))));
+    for (const id of ids) next.add(id);
+    await request(kv.put([...next].filter((id) => inOutbox.has(id)).sort(), RELAY_ACKED_KEY));
   });
 }

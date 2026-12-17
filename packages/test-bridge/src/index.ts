@@ -79,6 +79,18 @@ export interface AppHooks {
     outbox(): Promise<unknown[]>;
     /** The diagnostics page's fields (plan v0.1 C15; DESIGN §21 phase 1). */
     diagnostics(): Promise<unknown>;
+    /** The live layer: `{lock: 'held' | 'waiting' | 'none', connected}` (plan v0.2 C20 H14). */
+    transport(): Promise<{ lock: 'held' | 'waiting' | 'none'; connected: boolean }>;
+    /**
+     * The held bundle: `{source: 'git' | 'mqtt', version, generation, watermark}`, the watermark
+     * being core `bundleOrderKey`'s, or null with none (C20 H14).
+     */
+    bundle(): Promise<{
+      source: 'git' | 'mqtt';
+      version: string;
+      generation: number;
+      watermark: Record<string, number>;
+    } | null>;
     /** `{id, resolved, ticks}`. */
     resolvedTrip(id: string): Promise<unknown>;
     /** The app's own setting resolution: `{key, value, layer}` (spec-gate digest S3). */

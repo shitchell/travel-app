@@ -4,8 +4,9 @@
  *
  * - `kv` (out-of-line keys): `device`, `lastUlid`, `lastHlc`, `source`, `token`, `persisted`,
  *   `authFailed`, `tokenExpires` (the paired payload's `expires`), `lastSync` (the last flush that
- *   delivered ops, C15), `joinCode` (the decoded join code taken at pairing, C20 B-5);
- * - `bundle` (key `current`): `{bundle, etag, version, fetchedAt}`, the last good bundle;
+ *   delivered ops, C15), `joinCode` (the decoded join code taken at pairing, C20 B-5),
+ *   `relayAcked` (op ids the relay acked, C20 B-4);
+ * - `bundle` (key `current`): `{bundle, etag, version, fetchedAt, source?}`, the held bundle;
  * - `outbox` (key path `op.id`): `{op, delivered, deliveredAt?}`;
  * - `files` (key path `path`): `{path, content, sha}`, this device's op files as the last PUT
  *   left them.
@@ -28,6 +29,8 @@ export interface StoredBundle {
   etag: string | null;
   version: string;
   fetchedAt: string;
+  /** Where it came from (C20 H14); absent = git (stored before C20). */
+  source?: 'git' | 'mqtt';
 }
 
 /** This device's op file as the last PUT left it (`files` store). */

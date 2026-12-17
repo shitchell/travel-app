@@ -32,6 +32,8 @@ function hooks(): AppHooks {
       device: () => Promise.resolve(null),
       outbox: () => Promise.resolve([]),
       diagnostics: () => Promise.resolve(null),
+      transport: () => Promise.resolve({ lock: 'none' as const, connected: false }),
+      bundle: () => Promise.resolve(null),
       resolvedTrip: () => Promise.resolve(null),
       settings: { resolve },
     },
