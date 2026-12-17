@@ -12,10 +12,15 @@
  *   (R4-29's reasoning); `url` is a per-user relay overriding `config.relay.url`, allowed only on
  *   the allowlist. No relay block without a url and both credentials.
  * - `pairing.json` (0600, written): the join code's object, which C20's `trip push`/`pull` read.
+ * - `push-operator.json` (0600, C22a): the push sender's operator credential, read when
+ *   `config.json` has `push.senderUrl` (C22b).
  *
- * Each run makes a fresh room and key (re-pairing rotates both, §12.4). The code's hosts are
- * checked against the allowlist before anything is written or printed. No message carries the
- * relay pass or the key.
+ * Each run makes a fresh room and key (re-pairing rotates both, §12.4). With `push.senderUrl` and
+ * `push.vapidPublicKey` set it also mints a push sender token and registers it with the sender
+ * (slot `default`, so a re-pair rotates it) before the code is returned; a failed registration
+ * returns a failure and nothing is written (residue C22b-07..09). The code's hosts are checked
+ * against the allowlist before anything is sent, written or printed. No message carries the relay
+ * pass, the key, the push sender token or the operator credential (C22b-22).
  */
 import { randomBytes } from 'node:crypto';
 import {
@@ -41,8 +46,17 @@ import {
   encodeJoinCode,
   roomTopics,
 } from '@trip/core';
-import type { AllowlistConfig, JoinCode, JoinCodeRelay, PluginDescriptor } from '@trip/core';
+import type {
+  AllowlistConfig,
+  JoinCode,
+  JoinCodePush,
+  JoinCodeRelay,
+  PluginDescriptor,
+  PushFetch,
+} from '@trip/core';
 import { meta as corePluginsMeta } from '@trip/core-plugins';
+import { pushFailureText, registerPushToken } from './push-client.js';
+import { readPushOperator } from './push-operator.js';
 import { DEFAULT_SCHEMA_DIR } from './validate.js';
 
 export const CONFIG_FILE = 'config.json';
@@ -54,11 +68,25 @@ const BUILTIN_PLUGINS: readonly PluginDescriptor[] = [
   { package: '@trip/core-plugins', meta: corePluginsMeta },
 ];
 
-export interface JoinFailure {
+/** A config or host failure, shared with `loadPairing`. */
+export interface ConfigFailure {
   ok: false;
   code: 'host-not-allowed' | 'bad-config';
   message: string;
 }
+/** What `makeJoinCode` can fail with: a config or host failure, or a push one (C22b-07). */
+export type JoinFailure =
+  | ConfigFailure
+  | {
+      ok: false;
+      /**
+       * `push-config`: `push.senderUrl` without `push.vapidPublicKey`; `push-operator`:
+       * `push-operator.json` missing or unusable; `push-register`: the sender refused or couldn't
+       * be reached for the token registration.
+       */
+      code: 'push-config' | 'push-operator' | 'push-register';
+      message: string;
+    };
 export type JoinOutcome = { ok: true; code: JoinCode } | JoinFailure;
 
 interface SchemaNode {
@@ -66,7 +94,7 @@ interface SchemaNode {
   properties?: Record<string, SchemaNode>;
 }
 
-const bad = (message: string): JoinFailure => ({ ok: false, code: 'bad-config', message });
+const bad = (message: string): ConfigFailure => ({ ok: false, code: 'bad-config', message });
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -82,7 +110,7 @@ function defaultsOf(node: SchemaNode | undefined): Record<string, unknown> {
 }
 
 /** A file's JSON, `undefined` when it doesn't exist; a failure names the file, never its content. */
-function readJson(path: string): { ok: true; doc: unknown } | JoinFailure {
+function readJson(path: string): { ok: true; doc: unknown } | ConfigFailure {
   if (!existsSync(path)) return { ok: true, doc: undefined };
   let text: string;
   try {
@@ -104,7 +132,7 @@ function readJson(path: string): { ok: true; doc: unknown } | JoinFailure {
 function readConfig(
   dir: string,
   schemaDir: string,
-): { ok: true; config: AllowlistConfig } | JoinFailure {
+): { ok: true; config: AllowlistConfig } | ConfigFailure {
   const path = join(dir, CONFIG_FILE);
   const read = readJson(path);
   if (!read.ok) return read;
@@ -143,7 +171,7 @@ interface Credentials {
  * readable by group or others is refused unread, as ssh refuses such a key: it holds the relay
  * pass (H10: a 0600 file).
  */
-function readCredentials(dir: string): { ok: true; creds: Credentials } | JoinFailure {
+function readCredentials(dir: string): { ok: true; creds: Credentials } | ConfigFailure {
   const path = join(dir, CREDENTIALS_FILE);
   if (existsSync(path) && process.platform !== 'win32' && (statSync(path).mode & 0o077) !== 0) {
     return bad(
@@ -173,12 +201,28 @@ function randomBase64url(n: number): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(n))).toString('base64url');
 }
 
+/** The deployment's `push` block from `<dir>/config.json` (checked as `makeJoinCode` reads it). */
+export function readPushConfig(
+  dir: string,
+  schemaDir = DEFAULT_SCHEMA_DIR,
+): { ok: true; push: { senderUrl?: string; vapidPublicKey?: string } | undefined } | ConfigFailure {
+  const config = readConfig(dir, schemaDir);
+  if (!config.ok) return config;
+  return { ok: true, push: config.config.push };
+}
+
 /**
  * A fresh join code from the config dir: a new room (16 bytes) and key (32 bytes), the relay
- * block when a url and both credentials exist, no push block (C22b's). Refused with §10's message
- * when the relay host isn't on the allowlist built from `config.json`.
+ * block when a url and both credentials exist, and, when `config.json` has `push.senderUrl` and
+ * `push.vapidPublicKey`, a push block whose freshly minted token (32 bytes) the sender has
+ * accepted from `fetch` (C22b-07). Refused with §10's message when the relay or sender host isn't
+ * on the allowlist built from `config.json`.
  */
-export function makeJoinCode(dir: string, schemaDir = DEFAULT_SCHEMA_DIR): JoinOutcome {
+export async function makeJoinCode(
+  dir: string,
+  fetch: PushFetch,
+  schemaDir = DEFAULT_SCHEMA_DIR,
+): Promise<JoinOutcome> {
   const config = readConfig(dir, schemaDir);
   if (!config.ok) return config;
   const creds = readCredentials(dir);
@@ -203,8 +247,31 @@ export function makeJoinCode(dir: string, schemaDir = DEFAULT_SCHEMA_DIR): JoinO
     if (err instanceof AllowlistError) return bad(`${join(dir, CONFIG_FILE)}: ${err.message}`);
     throw err;
   }
-  if (relay !== undefined) {
-    const hosts = checkJoinCodeHosts({ relay }, allowlist);
+  let push: JoinCodePush | undefined;
+  let operator: string | undefined;
+  const pushConfig = config.config.push;
+  if (pushConfig?.senderUrl !== undefined) {
+    if (pushConfig.vapidPublicKey === undefined) {
+      return {
+        ok: false,
+        code: 'push-config',
+        message: `${join(dir, CONFIG_FILE)} has push.senderUrl but no push.vapidPublicKey: a device can't subscribe without it`,
+      };
+    }
+    const op = readPushOperator(dir);
+    if (!op.ok) return { ok: false, code: 'push-operator', message: op.reason };
+    operator = op.token;
+    push = {
+      senderUrl: pushConfig.senderUrl,
+      vapidPublicKey: pushConfig.vapidPublicKey,
+      token: randomBase64url(32),
+    };
+  }
+  if (relay !== undefined || push !== undefined) {
+    const hosts = checkJoinCodeHosts(
+      { ...(relay === undefined ? {} : { relay }), ...(push === undefined ? {} : { push }) },
+      allowlist,
+    );
     if (!hosts.ok) return { ok: false, code: 'host-not-allowed', message: hosts.reason };
   }
 
@@ -213,11 +280,30 @@ export function makeJoinCode(dir: string, schemaDir = DEFAULT_SCHEMA_DIR): JoinO
     ...(relay === undefined ? {} : { relay }),
     room: randomBase64url(16),
     key: randomBase64url(32),
+    ...(push === undefined ? {} : { push }),
   };
-  // The core decoder is the shape's one judge: a relay url or topic root it would refuse on the
-  // phone is refused here. Its reasons never carry the pass or the key.
+  // The core decoder is the shape's one judge: a relay url, topic root or push block it would
+  // refuse on the phone is refused here, before the token is registered. Its reasons never carry
+  // the pass, the key or the token.
   const checked = decodeJoinCode(encodeJoinCode(code), { allowlist });
   if (!checked.ok) return bad(`the join code made from ${dir} is refused: ${checked.reason}`);
+
+  if (push !== undefined && operator !== undefined) {
+    // Registered before anything is written: a code whose token the sender doesn't know gives a
+    // device that can't subscribe (C22b-07). Slot `default`: a re-pair rotates it (C22b-09).
+    const registered = await registerPushToken(fetch, {
+      senderUrl: push.senderUrl,
+      credential: operator,
+      token: push.token,
+    });
+    if (!registered.ok) {
+      return {
+        ok: false,
+        code: 'push-register',
+        message: `the push sender token was not registered, so nothing was written: ${pushFailureText(registered)}`,
+      };
+    }
+  }
   return { ok: true, code: checked.code };
 }
 

@@ -26,6 +26,7 @@ import {
   decodeQueueReplaceRequest,
   decodeSubscribeRequest,
   decodeTokenRequest,
+  encodePushMessage,
   encryptPushMessage,
   isPushPublicKey,
   matchPushRoute,
@@ -363,7 +364,7 @@ export async function startSender(opts: SenderOptions): Promise<RunningSender> {
     rec: SubscriptionRecord,
   ): Promise<Uint8Array | undefined> {
     try {
-      return await encryptPushMessage(rec.keys, JSON.stringify({ kind }));
+      return await encryptPushMessage(rec.keys, encodePushMessage({ kind }));
     } catch {
       log({ kind, sub, status: 'encrypt-error' });
       return undefined;

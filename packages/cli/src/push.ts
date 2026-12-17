@@ -8,7 +8,16 @@
  * BUNDLE_FAIL_BYTES`) it refuses with `bundle-too-large` (the same error object as `trip build`)
  * before connecting, so git and MQTT agree on the verdict. Otherwise the parsed bundle is the
  * `msg`, published retained at QoS 1 on the bundle topic; the output is `{ok, version, bytes,
- * paddedBytes, topic}`. The "data updated" notify is C22b's.
+ * paddedBytes, topic, notify}`.
+ *
+ * Then the "data updated" notify (C22b; DESIGN-v25 §14.1; residue C22b-04..06): with
+ * `config.json`'s `push.senderUrl` set, every successful publish POSTs `v1/notify` with the
+ * operator credential from `push-operator.json` (no "changed?" check: the sender coalesces), and
+ * `notify` is the sender's `{sent, coalesced}`; the text form adds one line. Without
+ * `push.senderUrl`, `notify` is null and nothing more is said. A notify that fails exits 1 after
+ * the publish (`push-operator` for the file, `notify-error` for the sender), saying the bundle was
+ * published; `--json` prints `{ok: false, error, published: {version, bytes, paddedBytes, topic}}`.
+ * No output carries the operator credential (C22b-22).
  *
  * It connects with the ephemeral publisher session, never `trip pull`'s persistent one
  * (C20-COR-1): ops queued for that session would reach no handler here, hold their PUBACKs, and
@@ -17,6 +26,9 @@
 import { resolve } from 'node:path';
 import { BUNDLE_FAIL_BYTES, paddedSize } from '@trip/core';
 import { configDirFor } from './device.js';
+import { readPushConfig } from './join.js';
+import { notifySender, pushFailureText } from './push-client.js';
+import { readPushOperator } from './push-operator.js';
 import { UsageError } from './options.js';
 import type { PairIo } from './pair.js';
 import {
@@ -112,6 +124,11 @@ export async function push(json: boolean, io: PairIo, opts: PushOptions): Promis
     return relayFailure(json, 'bad-bundle', "origin's bundle.json has no version");
   }
 
+  // Read before publishing (loadPairing has already checked config.json), used after.
+  const pushConfig = readPushConfig(opts.configDir, opts.schemaDir);
+  if (!pushConfig.ok) return relayFailure(json, pushConfig.code, pushConfig.message);
+  const senderUrl = pushConfig.push?.senderUrl;
+
   try {
     const transport = await connectRelay(io, session, 'ephemeral');
     try {
@@ -123,11 +140,34 @@ export async function push(json: boolean, io: PairIo, opts: PushOptions): Promis
     return relayFailure(json, 'relay-error', `the relay refused: ${safeMessage(err, session)}`);
   }
 
-  const out = { ok: true, version, bytes, paddedBytes, topic: session.topics.bundle };
-  if (json) return { code: 0, stdout: `${JSON.stringify(out, null, 2)}\n`, stderr: '' };
-  return {
-    code: 0,
-    stdout: `published bundle ${version} (${String(bytes)} bytes, ${String(paddedBytes)} padded) retained on ${out.topic}\n`,
-    stderr: '',
+  const published = { version, bytes, paddedBytes, topic: session.topics.bundle };
+  const publishedLine = `published bundle ${version} (${String(bytes)} bytes, ${String(paddedBytes)} padded) retained on ${published.topic}\n`;
+  /** The notify failed after the publish: exit 1, saying the bundle went out. */
+  const notifyFailure = (code: string, cause: string): RelayRunResult => {
+    const message = `the bundle ${version} was published, but the push sender was not notified: ${cause}`;
+    if (json) {
+      const doc = { ok: false, error: { code, message }, published };
+      return { code: 1, stdout: `${JSON.stringify(doc, null, 2)}\n`, stderr: '' };
+    }
+    return { code: 1, stdout: publishedLine, stderr: `trip: ${message}\n` };
   };
+
+  let notify: { sent: number; coalesced: boolean } | null = null;
+  if (senderUrl !== undefined) {
+    const operator = readPushOperator(opts.configDir);
+    if (!operator.ok) return notifyFailure('push-operator', operator.reason);
+    const res = await notifySender(io.fetch, { senderUrl, credential: operator.token });
+    if (!res.ok) return notifyFailure('notify-error', pushFailureText(res));
+    notify = res.value;
+  }
+
+  const out = { ok: true, ...published, notify };
+  if (json) return { code: 0, stdout: `${JSON.stringify(out, null, 2)}\n`, stderr: '' };
+  const notifyLine =
+    notify === null
+      ? ''
+      : notify.coalesced
+        ? 'notified the push sender: coalesced with a recent notify\n'
+        : `notified the push sender: sent to ${String(notify.sent)} device(s)\n`;
+  return { code: 0, stdout: publishedLine + notifyLine, stderr: '' };
 }

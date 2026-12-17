@@ -7,6 +7,9 @@
  *   `matchPushRoute` maps a request to a route, or to 404 / 405.
  * - A strict decoder per request and response body: no unknown key at any level, and a refusal
  *   reason never echoes a value (no token, ciphertext or endpoint; CR1).
+ * - The one client (C22b-01..03, C22b-24): `pushRouteUrl` joins `senderUrl` and a route,
+ *   `callPushSender` checks, sends and decodes one call, and `encodePushMessage` /
+ *   `decodePushMessage` are a push's plaintext for the sender and the service worker.
  * - RFC 8291 (aes128gcm) encryption to a subscription's keys, and a VAPID (RFC 8292, ES256 JWT)
  *   header, ported from spike 3's `lib/push.mjs` (proven against FCM) to Web Crypto.
  *
@@ -397,6 +400,206 @@ export function decodeVersionResponse(v: unknown): PushDecoded<PushVersionRespon
     return refuse('sha is not 40 lowercase hex characters or null');
   }
   return { ok: true, value: { sha } };
+}
+
+// ---------- push messages (C22b-03) ----------
+
+/** The kinds of push the sender sends today; C28 adds the sealed kind. */
+export const PUSH_KINDS = Object.freeze(['data-updated', 'digest'] as const);
+export type PushKind = (typeof PUSH_KINDS)[number];
+/** A push's plaintext, as the sender encrypts it and the service worker decodes it. */
+export type PushMessage = { kind: 'data-updated' } | { kind: 'digest' };
+
+/** The exact bytes the sender encrypts: `{"kind":"…"}`. */
+export function encodePushMessage(message: PushMessage): string {
+  return JSON.stringify({ kind: message.kind });
+}
+
+/** A push's plaintext as a `PushMessage`, or null for anything else (strict: one key, a known kind). */
+export function decodePushMessage(text: string): PushMessage | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObj(v)) return null;
+  const keys = Object.keys(v);
+  if (keys.length !== 1 || keys[0] !== 'kind') return null;
+  const kind = v['kind'];
+  if (kind === 'data-updated') return { kind: 'data-updated' };
+  if (kind === 'digest') return { kind: 'digest' };
+  return null;
+}
+
+// ---------- the client (C22b-01, C22b-02, C22b-24) ----------
+
+/** The `fetch` the client is given (the CLI's `io.fetch`, the app's or the worker's global). */
+export type PushFetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** What each route's reply decodes to; `null` for the routes answering 204. */
+export interface PushRouteReply {
+  subscribe: PushSubscribeResponse;
+  queuePut: null;
+  queueDelete: null;
+  queueReplace: null;
+  notify: PushNotifyResponse;
+  tokens: null;
+  version: PushVersionResponse;
+  testClock: { nowMs: number };
+}
+
+export type PushCallFailureKind = 'unauthorized' | 'refused' | 'unreachable' | 'bad-reply';
+/**
+ * A call's outcome. `unauthorized`: 401. `refused`: any other 4xx/5xx (with its status), or the
+ * request refused by the client before any call (no status: the route, a parameter, the
+ * credential or the body failed its check, so nothing was sent). `unreachable`: the fetch threw
+ * (no status). `bad-reply`: a success status whose body the route's response decoder refuses.
+ * Never carries the credential, the body or the reply's text.
+ */
+export type PushCallResult<T = unknown> =
+  { ok: true; value: T } | { ok: false; kind: PushCallFailureKind; status?: number };
+
+export interface PushCallOptions<N extends PushRouteName = PushRouteName> {
+  senderUrl: string;
+  /** The push sender token or the operator credential, as the route's kind needs. */
+  credential: string;
+  route: N;
+  /** `:sub` / `:occurrenceId` values; extra keys are ignored. */
+  params?: Record<string, string>;
+  /** The request body, checked with the route's request decoder; absent for GET / DELETE. */
+  body?: unknown;
+}
+
+type AnyDecoder = (v: unknown) => PushDecoded<unknown>;
+
+function decodeClockResponse(v: unknown): PushDecoded<{ nowMs: number }> {
+  const err = shapeError(v, 'the clock response', ['nowMs']);
+  if (err !== null) return refuse(err);
+  const nowMs = (v as Obj)['nowMs'];
+  if (!isCount(nowMs)) return refuse('nowMs is not a non-negative integer');
+  return { ok: true, value: { nowMs } };
+}
+
+/** Per route: its request decoder (none: it takes no body) and response decoder (none: 204). */
+const CODECS: Readonly<Record<PushRouteName, { request?: AnyDecoder; response?: AnyDecoder }>> =
+  Object.freeze({
+    subscribe: { request: decodeSubscribeRequest, response: decodeSubscribeResponse },
+    queuePut: { request: decodeQueueItemRequest },
+    queueDelete: {},
+    queueReplace: { request: decodeQueueReplaceRequest },
+    notify: { request: decodeNotifyRequest, response: decodeNotifyResponse },
+    tokens: { request: decodeTokenRequest },
+    version: { response: decodeVersionResponse },
+    testClock: { request: decodeClockRequest, response: decodeClockResponse },
+  });
+
+const routeNamed = (name: string): PushRoute | undefined =>
+  PUSH_SENDER_ROUTES.find((r) => r.name === name);
+
+/**
+ * The URL of route `name` under `senderUrl`: the route's path, its `:sub` / `:occurrenceId`
+ * filled, resolved against `senderUrl` with a trailing `/` added when it has none (C22b-02; the
+ * sender strips no base path, so a `senderUrl` with a path needs a proxy that strips it). Throws,
+ * without echoing a value, on a `senderUrl` that is not http(s), an unknown route, or a missing or
+ * ill-formed parameter (never percent-encoded into another path).
+ */
+export function pushRouteUrl(
+  senderUrl: string,
+  name: string,
+  params: Record<string, string> = {},
+): string {
+  const route = routeNamed(name);
+  if (route === undefined) throw new Error('push sender: no such route');
+  let base: URL;
+  try {
+    base = new URL(senderUrl);
+  } catch {
+    throw new Error('push sender: the sender URL is not a URL');
+  }
+  if (base.protocol !== 'https:' && base.protocol !== 'http:') {
+    throw new Error('push sender: the sender URL is not http(s)');
+  }
+  base.search = '';
+  base.hash = '';
+  const href = base.href.endsWith('/') ? base.href : `${base.href}/`;
+  const path = route.path
+    .split('/')
+    .map((segment) => {
+      if (!segment.startsWith(':')) return segment;
+      const key = segment.slice(1);
+      const value = params[key];
+      const ok =
+        value !== undefined &&
+        (key === 'occurrenceId' ? isOccurrenceId(value) : PARAM_RE.test(value));
+      if (!ok) throw new Error(`push sender: the ${key} parameter is missing or ill-formed`);
+      return value;
+    })
+    .join('/');
+  return new URL(path, href).href;
+}
+
+/** Visible ASCII only: what a `Bearer` header can carry. */
+const CREDENTIAL_RE = /^[\x21-\x7e]+$/;
+
+/**
+ * Calls one route of the push sender (C22b-01): the request body checked with the route's request
+ * decoder before anything is sent, `Authorization: Bearer <credential>`, a JSON body, and the
+ * reply decoded with the route's response decoder (`value: null` for a 204 route). Never rejects;
+ * see `PushCallResult` for the failure kinds. The one client the CLI and the app share.
+ */
+export async function callPushSender<N extends PushRouteName>(
+  fetch: PushFetch,
+  opts: PushCallOptions<N>,
+): Promise<PushCallResult<PushRouteReply[N]>> {
+  // Refused before any call (C22b-24): no status, nothing sent.
+  const notSent: PushCallResult<never> = { ok: false, kind: 'refused' };
+  const route = routeNamed(opts.route);
+  if (route === undefined) return notSent;
+  const codec = CODECS[route.name];
+  let url: string;
+  try {
+    url = pushRouteUrl(opts.senderUrl, route.name, opts.params);
+  } catch {
+    return notSent;
+  }
+  if (typeof opts.credential !== 'string' || !CREDENTIAL_RE.test(opts.credential)) return notSent;
+  let payload: string | undefined;
+  if (codec.request === undefined) {
+    if (opts.body !== undefined) return notSent;
+  } else {
+    const checked = codec.request(opts.body);
+    if (!checked.ok) return notSent;
+    payload = JSON.stringify(checked.value);
+  }
+  const headers: Record<string, string> = { authorization: `Bearer ${opts.credential}` };
+  if (payload !== undefined) headers['content-type'] = 'application/json';
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: route.method,
+      headers,
+      ...(payload === undefined ? {} : { body: payload }),
+      // A redirect would carry the credential elsewhere; the sender never redirects.
+      redirect: 'error',
+    });
+  } catch {
+    return { ok: false, kind: 'unreachable' };
+  }
+  const status = res.status;
+  if (status === 401) return { ok: false, kind: 'unauthorized', status };
+  if (status < 200 || status > 299) return { ok: false, kind: 'refused', status };
+  if (codec.response === undefined) return { ok: true, value: null as PushRouteReply[N] };
+  let doc: unknown;
+  try {
+    doc = JSON.parse(await res.text());
+  } catch {
+    return { ok: false, kind: 'bad-reply', status };
+  }
+  const decoded = codec.response(doc);
+  if (!decoded.ok) return { ok: false, kind: 'bad-reply', status };
+  return { ok: true, value: decoded.value as PushRouteReply[N] };
 }
 
 // ---------- Web Crypto helpers ----------

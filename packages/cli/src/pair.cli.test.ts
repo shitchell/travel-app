@@ -18,6 +18,7 @@
  * wiring through a real process's stdin. Tokens are synthetic (residue R4-11).
  */
 import { spawnSync } from 'node:child_process';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import type { SpawnSyncReturns } from 'node:child_process';
 import {
   chmodSync,
@@ -821,16 +822,51 @@ describe('trip pair (no --github) --json: the join code (C19, H7)', () => {
     expect(code).not.toHaveProperty('relay');
   });
 
-  it('never carries a push block (C22b adds it), even with config.json push set', async () => {
+  // C22b replaced "never carries a push block" with its opposite (residue C22b-07, C22b-21).
+  it('with config.json push set, the code carries push {senderUrl, vapidPublicKey, token}, the token registered first with the operator credential', async () => {
+    const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const vapidPublicKey = publicKey
+      .export({ format: 'der', type: 'spki' })
+      .subarray(-65)
+      .toString('base64url');
+    const operator = randomBytes(32).toString('base64url');
     const dir = configDir(
       {
         relay: { url: RELAY_URL },
-        push: { senderUrl: 'https://push.example.org', vapidPublicKey: 'BExampleKey_-' },
+        push: { senderUrl: 'https://push.example.org', vapidPublicKey },
       },
       { user: RELAY_USER, pass: RELAY_PASS },
     );
-    const { code } = await pairedCode(dir);
-    expect(code).not.toHaveProperty('push');
+    writeFileSync(join(dir, 'push-operator.json'), JSON.stringify({ token: operator }), {
+      mode: 0o600,
+    });
+    const calls: { url: string; init: RequestInit | undefined }[] = [];
+    const io: JoinIo = {
+      stdin: () => Promise.resolve(''),
+      fetch: (url, init) => {
+        calls.push({ url, init });
+        return Promise.resolve(new Response(null, { status: 204 }));
+      },
+    };
+    const out = await runJoin(['pair', '--config-dir', dir, '--json'], io);
+    expect(out.code, out.stdout + out.stderr).toBe(0);
+    const decoded = joinApi().decodeJoinCode(
+      String((JSON.parse(out.stdout) as { joinCode?: unknown }).joinCode),
+    );
+    if (!decoded.ok) throw new Error(decoded.reason);
+    const push = decoded.code['push'] as Record<string, unknown> | undefined;
+    expect(push?.['senderUrl']).toBe('https://push.example.org');
+    expect(push?.['vapidPublicKey']).toBe(vapidPublicKey);
+    expect(String(push?.['token'])).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe('https://push.example.org/v1/tokens');
+    expect((calls[0]?.init?.method ?? 'GET').toUpperCase()).toBe('POST');
+    expect(new Headers(calls[0]?.init?.headers).get('authorization')).toBe(`Bearer ${operator}`);
+    const sent = calls[0]?.init?.body;
+    expect(JSON.parse(typeof sent === 'string' ? sent : 'null')).toEqual({
+      token: push?.['token'],
+    });
+    expect(out.stdout).not.toContain(operator);
   });
 
   it('writes the pairing 0600 to <config dir>/pairing.json: the join code object (room, key, relay)', async () => {

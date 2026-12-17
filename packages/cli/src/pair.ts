@@ -252,7 +252,7 @@ export const JOIN_CODE_SVG = 'join-code.svg';
 /** Bare `trip pair`: makes, keeps and prints a join code (see the header; spec H7, H10). */
 async function pairJoinCode(json: boolean, io: PairIo, opts: PairOptions): Promise<PairResult> {
   const dir = configDirFor(opts.configDir);
-  const made = makeJoinCode(dir, opts.schemaDir);
+  const made = await makeJoinCode(dir, io.fetch, opts.schemaDir);
   if (!made.ok) {
     if (json) {
       const error = { code: made.code, message: made.message };
