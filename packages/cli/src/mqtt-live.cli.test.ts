@@ -143,3 +143,41 @@ describe('MqttTransport on a real Mosquitto (H7: DESIGN §12.5 named test)', () 
     expect(cli.dropped).toBe(1);
   }, 30_000);
 });
+
+describe('MqttTransport on a real Mosquitto: a withheld PUBACK leaves the connection reading (C20R2-COR-3)', () => {
+  it('after an op with no handler (off()), the same connection still reads its own PUBACKs and raises no error', async () => {
+    const room = randomB64(16);
+    const key = randomB64(32);
+    const { connect } = await import('mqtt');
+    const errors: unknown[] = [];
+    const watched = (url: string, opts: never): unknown => {
+      const client = connect(url, opts);
+      client.on('error', (err) => errors.push(err));
+      return client;
+    };
+    const C = (core as unknown as { MqttTransport?: Ctor }).MqttTransport;
+    if (C === undefined) throw new Error('@trip/core does not export MqttTransport yet');
+    const cli = new C({ connect: watched, device: CLI });
+    await cli.connect(room, { key, creds: relay() });
+    const got: unknown[] = [];
+    const off = cli.on('ops', (m) => got.push(m));
+    await sleep(300);
+    off();
+
+    const phone = await transport(PHONE);
+    await phone.connect(room, { key, creds: relay() });
+    await phone.publish('ops', op(1));
+    await sleep(300);
+
+    // The held op was the connection's last incoming packet; this publish's PUBACK comes after it.
+    const outcome = await Promise.race([
+      cli.publish('ack', { ids: ['x'] }).then(() => 'acked'),
+      sleep(3000).then(() => 'stalled'),
+    ]);
+    cli.disconnect();
+    phone.disconnect();
+    expect(got).toEqual([]);
+    expect(outcome).toBe('acked');
+    expect(errors).toEqual([]);
+  }, 20_000);
+});

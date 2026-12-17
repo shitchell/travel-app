@@ -40,7 +40,8 @@ export interface Transport {
  * Per-channel delivery shared by both transports: buffers until the first `on()` for a channel,
  * then replays in order; after that a message goes to the channel's handlers as it arrives (none
  * left after an `off()`: it is discarded, and `deliver` resolves `false`, so `MqttTransport`
- * withholds its PUBACK and the broker re-sends it; C20-COR-3).
+ * withholds its PUBACK and the broker re-sends it only to the session's next connection, after a
+ * reconnect or the next run; C20-COR-3).
  */
 export class ChannelInbox {
   private readonly handlers = new Map<TransportChannel, Set<TransportHandler>>();

@@ -24,8 +24,8 @@ headless (H18), so the Decisions below are recorded here for L0 to add to `.gvp/
   which matters only to the subscriber. With it, ops queued for the session reached `trip push`,
   found no handler, and held their PUBACKs, and mqtt.js reads incoming packets one at a time, so the
   bundle's PUBACK was never read and `trip push` hung. `trip push` now connects with core's
-  ephemeral session (clientId + `-push`, `clean: true`, `sessionExpiryInterval: 0`, no
-  subscriptions) and `reconnectPeriod: 0`. Code: `packages/cli/src/relay-cli.ts`
+  ephemeral session (clientId + `-e<8 random hex>`, fresh per run (C20R2-COR-2, below),
+  `clean: true`, `sessionExpiryInterval: 0`, no subscriptions) and `reconnectPeriod: 0`. Code: `packages/cli/src/relay-cli.ts`
   (`connectRelay(…, 'ephemeral')`), `push.ts`.
 - **C20-COR-2 · `trip pull` closes its subscriber before it acks, and acks on the ephemeral
   session (implementer's design, Claude's reasoning).** A message the transport holds (no PUBACK)
@@ -35,9 +35,28 @@ headless (H18), so the Decisions below are recorded here for L0 to add to `.gvp/
   broker re-sends it to the next run (H8 holds: nothing is PUBACKed before it is on disk). The ack
   goes out after the commit on a second, ephemeral connection that subscribes nothing, so nothing
   incoming can block its PUBACK; with `reconnectPeriod: 0` a dropped connection fails the publish
-  (mqtt.js flushes a clean session's outgoing on close) rather than waiting. No timeout was needed.
-  Residue: `trip push` and `trip pull`'s ack share the ephemeral clientId, so running both at once
-  for one pairing can kick one; the ack is best-effort and push reports `relay-error`.
+  rather than waiting. No timeout was needed. (Corrected by C20R2-COR-1: mqtt.js does not flush a
+  QoS 1 publish on a close the broker causes; core now rejects it.)
+- **C20R2-COR-2 · The ephemeral clientId is per run (L0's ruling; a further deviation from H5).**
+  It was the fixed `<persistent id>-push`, shared by `trip push`, `trip pull`'s ack and overlapping
+  pulls, so two at once made the broker's session takeover kick one. A clean session with expiry 0
+  keeps no state, so a fixed id bought nothing: it is now `<persistent id>-e<8 random hex>`, fresh
+  per connect (`EPHEMERAL_CLIENT_ID_MARK`). The broker ACL the spec and DEPLOY describe is per user
+  topic root (`trip/#`), not per clientId, and the test Mosquitto has no clientId pattern, so any
+  id is allowed. Code: `packages/core/src/mqtt-transport.ts`.
+- **C20R2-COR-1 · A close with reconnecting off fails in-flight publishes (L0's ruling).** mqtt.js
+  5.16.1 stores a QoS 1 publish as non-volatile and on a stream close flushes only volatile ones,
+  so a broker that drops the connection between PUBLISH and PUBACK left the publish callback
+  pending forever; the CLI then exited 13 with no output, and `trip pull` skipped its `git push`.
+  With `reconnectPeriod: 0`, a close after `connect()` resolved now rejects every in-flight
+  publish and every later one, and force-ends the client. `trip pull` reports a failed ack as
+  `ackError` (JSON) or a line (text) and still pushes. Code: `mqtt-transport.ts`,
+  `packages/cli/src/pull.ts`.
+- **C20R2-COR-3 · A withheld PUBACK calls back with an error (L0's ruling).** A 'hold' outcome
+  never called mqtt.js's `handleMessage` callback, which stalls that connection's whole incoming
+  queue. It now calls it with an error: mqtt.js's QoS 1 path then sends no PUBACK, passes the error
+  to its packet-loop `done`, which ignores it (no client `error` event), and reads on. The broker
+  re-sends the message only to the session's next connection.
 - **C20-COR-5 · `trip pull` commits relayed files an earlier run left uncommitted (L0's ruling).**
   Every `relayed-*` file of the CLI's device dirs that differs from HEAD (staged, unstaged or
   untracked) is added and committed with this run's lines; the commit counts the op ids new to HEAD.

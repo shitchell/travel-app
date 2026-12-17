@@ -54,7 +54,7 @@ export { decryptPayload, encryptPayload, openPayload, sealPayload } from './room
 export { ChannelInbox, FakeBroker, FakeTransport, TRANSPORT_CHANNELS } from './transport.js';
 export type { Transport, TransportChannel, TransportHandler } from './transport.js';
 export {
-  EPHEMERAL_CLIENT_ID_SUFFIX,
+  EPHEMERAL_CLIENT_ID_MARK,
   MAX_PACKET_BYTES,
   MQTT_HEADER_SLACK_BYTES,
   MqttTransport,

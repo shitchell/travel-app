@@ -12,10 +12,15 @@
  *   MAX_PACKET_BYTES                            the advertised MQTT 5 maximumPacketSize (H6;
  *                                               C20-SEC-4)
  *   new MqttTransport({ ..., session: 'ephemeral' })   a throwaway session for `trip push`
- *                                               (C20-COR-1)
+ *                                               (C20-COR-1), clientId <persistent>-e<8 random hex>
+ *                                               per connect (C20R2-COR-2)
+ *   reconnectPeriod: 0, then a close              every in-flight and later publish rejects
+ *                                               (C20R2-COR-1)
  *   transport.onConnect(cb) -> off              each mqtt.js reconnect (C20-COR-4)
  *   PUBACK (H8; C20-COR-3)                      only once a handler took the message, or it was
- *                                               dropped as undecryptable; never after disconnect()
+ *                                               dropped as undecryptable; never after disconnect().
+ *                                               A withheld one calls handleMessage's cb with an
+ *                                               error, so mqtt.js reads on (C20R2-COR-3)
  *
  * mqtt.js is replaced here by a fake `connect` returning an EventEmitter client that records the
  * options, subscriptions, publishes and `end`. The fake broker delivers a persistent session's
@@ -42,6 +47,7 @@ type MqttTransportCtor = new (opts: {
   connect: unknown;
   device: string;
   session?: 'persistent' | 'ephemeral';
+  reconnectPeriod?: number;
 }) => TransportLike & { onConnect(cb: () => void): () => void };
 
 const exported = (name: string): unknown => {
@@ -119,6 +125,8 @@ const lastCb = (args: unknown[]): Cb => {
 
 class FakeClient extends EventEmitter {
   connected = false;
+  /** When set, a publish is recorded but never called back (no PUBACK reaches the client). */
+  withholdPuback = false;
   constructor(
     private readonly conn: () => FakeConn,
     private readonly queued: { topic: string; payload: Buffer }[],
@@ -205,7 +213,7 @@ class FakeClient extends EventEmitter {
     ) as Published['opts'];
     this.conn().published.push({ topic, payload: Buffer.from(payload as Uint8Array), opts });
     const cb = lastCb(rest);
-    setTimeout(() => cb?.(null), 0);
+    if (!this.withholdPuback) setTimeout(() => cb?.(null), 0);
     return this;
   }
 
@@ -534,7 +542,7 @@ describe('MqttTransport: session modes (H5, H6; C20-COR-1)', () => {
     expect(props?.sessionExpiryInterval).toBe(2592000);
   });
 
-  it("session: 'ephemeral' connects as <clientId>-push with clean: true and sessionExpiryInterval 0", async () => {
+  it("session: 'ephemeral' connects as <clientId>-e<8 random hex> with clean: true and sessionExpiryInterval 0", async () => {
     const fake = fakeMqtt();
     await new (MqttTransport())({
       connect: fake.connect,
@@ -542,13 +550,83 @@ describe('MqttTransport: session modes (H5, H6; C20-COR-1)', () => {
       session: 'ephemeral',
     }).connect(ROOM, { key: KEY, creds: CREDS });
     const conn = only(fake.conns);
-    expect(conn.opts['clientId']).toBe(`trip-${DEVICE}-${sha8(ROOM)}-push`);
+    expect(conn.opts['clientId']).toMatch(
+      new RegExp(`^trip-${DEVICE}-${sha8(ROOM)}-e[0-9a-f]{8}$`),
+    );
     expect(conn.opts['clean']).toBe(true);
     expect(conn.opts['protocolVersion']).toBe(5);
     const props = conn.opts['properties'] as
       { sessionExpiryInterval?: number; maximumPacketSize?: number } | undefined;
     expect(props?.sessionExpiryInterval).toBe(0);
     expect(props?.maximumPacketSize).toBe(exported('MAX_PACKET_BYTES'));
+  });
+
+  it('two ephemeral sessions of one pairing get different clientIds, so overlapping runs never take over each other (C20R2-COR-2)', async () => {
+    const fake = fakeMqtt();
+    const ids = new Set<unknown>();
+    for (let i = 0; i < 4; i++) {
+      await new (MqttTransport())({
+        connect: fake.connect,
+        device: DEVICE,
+        session: 'ephemeral',
+      }).connect(ROOM, { key: KEY, creds: CREDS });
+    }
+    for (const c of fake.conns) ids.add(c.opts['clientId']);
+    expect(ids.size).toBe(4);
+    expect(ids.has(`trip-${DEVICE}-${sha8(ROOM)}`)).toBe(false);
+  });
+});
+
+describe('MqttTransport: a close with reconnecting off fails what is in flight (C20R2-COR-1)', () => {
+  async function ephemeral(): Promise<{ t: TransportLike; conn: FakeConn }> {
+    const fake = fakeMqtt();
+    const t = new (MqttTransport())({
+      connect: fake.connect,
+      device: DEVICE,
+      session: 'ephemeral',
+      reconnectPeriod: 0,
+    });
+    await t.connect(ROOM, { key: KEY, creds: CREDS });
+    return { t, conn: only(fake.conns) };
+  }
+
+  it('a close after the PUBLISH and before its PUBACK rejects the publish and force-ends the client', async () => {
+    const { t, conn } = await ephemeral();
+    conn.client.withholdPuback = true;
+    const outcome = t.publish('bundle', { version: 'v-example' }, { retain: true }).then(
+      () => 'resolved',
+      (err: unknown) => (err instanceof Error ? err.message : String(err)),
+    );
+    await tick(10);
+    expect(conn.published).toHaveLength(1);
+    conn.client.connected = false;
+    conn.client.emit('close');
+    const result = await Promise.race([outcome, tick(200).then(() => 'still pending')]);
+    expect(result).toMatch(/closed before the broker acknowledged/);
+    expect(conn.ended).toBe(true);
+    expect(conn.endForced).toBe(true);
+  });
+
+  it('a publish after such a close rejects at once', async () => {
+    const { t, conn } = await ephemeral();
+    conn.client.emit('close');
+    await expect(t.publish('ack', { ids: ['x'] })).rejects.toThrow(/closed before the broker/);
+    expect(conn.published).toEqual([]);
+  });
+
+  it('with reconnecting on (the default), a close leaves an in-flight publish to mqtt.js', async () => {
+    const { t, conn } = await connected();
+    conn.client.withholdPuback = true;
+    let settled = false;
+    void t.publish('ops', op(1)).then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    await tick(10);
+    conn.client.emit('close');
+    await tick(50);
+    expect(settled).toBe(false);
+    expect(conn.ended).toBe(false);
   });
 });
 
@@ -586,6 +664,15 @@ describe('MqttTransport: onConnect, each reconnect (C20-COR-4)', () => {
     expect(calls).toBe(1);
   });
 });
+
+/**
+ * No PUBACK, but the callback ran (C20R2-COR-3): mqtt.js's QoS 1 path sends the PUBACK only on a
+ * callback without an error, and moves to the connection's next packet on either.
+ */
+function expectWithheld(acks: (Error | null | undefined)[]): void {
+  expect(acks).toHaveLength(1);
+  expect(acks[0]).toBeInstanceOf(Error);
+}
 
 describe('MqttTransport: the PUBACK goes only for a message a handler took (H8; C20-COR-3)', () => {
   it('a message a handler took is acknowledged once the handler settles', async () => {
@@ -629,7 +716,7 @@ describe('MqttTransport: the PUBACK goes only for a message a handler took (H8; 
     t.disconnect();
     await tick(30);
     expect(got).toEqual([]);
-    expect(seen.acks).toEqual([]);
+    expectWithheld(seen.acks);
   });
 
   it('a message arriving after disconnect() reaches no handler and is never acknowledged', async () => {
@@ -640,7 +727,7 @@ describe('MqttTransport: the PUBACK goes only for a message a handler took (H8; 
     const seen = conn.client.deliverQos1(TOPICS.ops, await sealed(TOPICS.ops, op(1)));
     await tick(30);
     expect(got).toEqual([]);
-    expect(seen.acks).toEqual([]);
+    expectWithheld(seen.acks);
   });
 
   it('a message on a channel whose handlers were all removed (off()) is never acknowledged', async () => {
@@ -652,7 +739,7 @@ describe('MqttTransport: the PUBACK goes only for a message a handler took (H8; 
     off();
     const second = conn.client.deliverQos1(TOPICS.ops, await sealed(TOPICS.ops, op(2)));
     await tick(30);
-    expect(second.acks).toEqual([]);
+    expectWithheld(second.acks);
   });
 
   it('a buffered message (no on() yet) is acknowledged only once its channel gets a handler', async () => {
