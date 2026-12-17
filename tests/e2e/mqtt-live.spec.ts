@@ -6,7 +6,7 @@
  * - face B `state.transport(): {lock: 'held' | 'waiting' | 'none', connected}` and
  *   `state.bundle(): {source: 'git' | 'mqtt', version, generation, watermark} | null` (H14), the
  *   watermark being `bundleOrderKey`'s;
- * - the pairing screen's paste field ("GitHub token", button "Connect") takes a `trip1:` join
+ * - the pairing screen's paste field ("Token or code", button "Connect") takes a `trip1:` join
  *   code (H16); the join code lives in IndexedDB `kv`, never in `localStorage` (H15);
  * - one browsing context holds the Web Lock `trip-mqtt` and the connection; a context becoming
  *   visible steals it; the loser disconnects and doesn't reconnect (H13);

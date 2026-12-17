@@ -538,6 +538,10 @@ export function startShell(root: HTMLElement): Shell {
   const pairingHooks: PairingHooks = {
     joinCode: {
       allowlist: async () => (await loadedConfig).allowlist,
+      async stored() {
+        await ready;
+        return (await readJoinCode()) !== null;
+      },
       async store(code) {
         await ready;
         await storeJoinCode(code);

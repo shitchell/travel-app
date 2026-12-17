@@ -7,11 +7,18 @@
  * (prefilled from `config.json`'s `source`, C16-R10); a token with both filled connects at once
  * (except a link on a paired device, R4); the first fetch's sole user is picked, two or more are
  * asked; that stores the source the shell reads. A `trip1:` join code pasted or scanned (C20 H16)
- * is decoded with the runtime allowlist and stored through `joinCode.store`; a refusal shows core's
- * reason. Framed (`top !== self`), the screen renders
- * nothing at all.
+ * is decoded with the runtime allowlist and stored through `joinCode.store`; a refusal shows §10's
+ * allowlist message verbatim and any other reason in the user's words (C20-UX4). A code from a
+ * pairing link, or one that would replace a stored code, waits for the user's confirmation
+ * (C20-SEC-1, R4). Framed (`top !== self`), the screen renders nothing at all.
  */
-import { JOIN_CODE_PREFIX, decodeJoinCode, decodePairingText, pairTextFromLink } from '@trip/core';
+import {
+  JOIN_CODE_PREFIX,
+  decodeJoinCode,
+  decodePairingText,
+  hostNotAllowed,
+  pairTextFromLink,
+} from '@trip/core';
 import type { AllowlistEntry, JoinCode, PatPayload } from '@trip/core';
 import jsQR from 'jsqr';
 import { h } from 'preact';
@@ -49,6 +56,8 @@ export interface PairingHooks {
   joinCode?: {
     allowlist(): Promise<readonly AllowlistEntry[]>;
     store(code: JoinCode): Promise<void>;
+    /** Whether a join code is stored already (C20-SEC-1: a new one then asks first). */
+    stored?(): Promise<boolean>;
   };
 }
 
@@ -64,6 +73,37 @@ export function takeJoinCode(
 ): { ok: true; code: JoinCode } | { ok: false; message: string } {
   const res = decodeJoinCode(text.trim(), { allowlist });
   return res.ok ? { ok: true, code: res.code } : { ok: false, message: res.reason };
+}
+
+/**
+ * The prompt shown before a decoded join code is stored, or null when it is stored at once
+ * (C20-SEC-1): a code from a pairing link is never stored on its own (R4), nor one that would
+ * replace the code this device holds.
+ */
+export function joinConfirmText(input: { viaLink: boolean; replaces: boolean }): string | null {
+  if (input.viaLink && input.replaces) return TEXT.joinLinkReplace;
+  if (input.viaLink) return TEXT.joinLink;
+  if (input.replaces) return TEXT.joinReplace;
+  return null;
+}
+
+/** The status once a join code is saved, naming the next step (C20-UX3). */
+export function joinedStatus(paired: boolean): string {
+  return paired ? TEXT.joinedPaired : TEXT.joinedUnpaired;
+}
+
+/** Core's §10 allowlist refusal, as `hostNotAllowed` words it. */
+const HOST_REFUSED = /^this deployment doesn't allow host (\S+); /;
+
+/**
+ * A join code refusal in the user's words (C20-UX4): §10's allowlist message verbatim (H16), any
+ * other reason of core's (field paths, formats) as a plain sentence.
+ */
+export function joinRefusal(reason: string): string {
+  const host = HOST_REFUSED.exec(reason)?.[1];
+  if (host !== undefined && reason === hostNotAllowed(host)) return reason;
+  if (reason.startsWith('unsupported join code version')) return TEXT.joinVersion;
+  return TEXT.joinDamaged;
 }
 
 /** The link fragment's prefix (R1): `#/pair/<encodeURIComponent(pairing text)>`. */
@@ -319,10 +359,24 @@ function field(
 
 const TEXT = {
   intro: 'Connect this device to your trip data on GitHub.',
-  joined: 'Join code saved: this device will get live updates from your trip.',
+  joinedPaired: 'Join code saved: this device will get live updates from your trip.',
+  joinedUnpaired:
+    'Join code saved. Next, paste your GitHub token and tap Connect to finish pairing this device.',
+  backToApp: 'Back to the app',
   joinNotSaved: 'The join code could not be saved on this device. Try again.',
+  // C20-SEC-1: a join code from a link, or one replacing a stored code, waits for a tap.
+  joinLink:
+    'This link holds a join code for live updates. Save it only if you trust whoever sent the link.',
+  joinLinkReplace:
+    'This link holds a join code that will replace the one this device has. Save it only if you trust whoever sent the link.',
+  joinReplace: 'This join code will replace the one this device has.',
+  // C20-UX4: refusals other than the allowlist's (shown verbatim) in the user's words.
+  joinDamaged: 'That join code is incomplete or damaged. Copy the whole code again and paste it.',
+  joinVersion: "This app can't read that join code. Update the app, then try again.",
+  tokenLabel: 'Token or code',
+  // C20-UX1: the field takes a GitHub token, a pairing code or a join code.
   tokenHelp:
-    'Paste the token you created on GitHub (it starts with github_pat_). If another device made you a pairing code, paste that instead.',
+    'Paste the token you created on GitHub (it starts with github_pat_). If another device made you a pairing code, or you have a join code for live updates (it starts with trip1:), paste that instead.',
   advanced: 'Advanced: data repo and branch',
   repoHelp: 'The GitHub repository that holds your trip data, as owner/repo.',
   branchHelp: 'The branch the app reads its data bundle from.',
@@ -361,6 +415,12 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
   const [alert, setAlert] = useState<string | null>(null);
   /** The status line once a join code is stored (C20 H16). */
   const [joined, setJoined] = useState<string | null>(null);
+  /** A decoded join code waiting for the user's confirmation (C20-SEC-1), with its prompt. */
+  const [pendingJoin, setPendingJoin] = useState<{
+    code: JoinCode;
+    prompt: string;
+    replaces: boolean;
+  } | null>(null);
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<{ src: GithubSource; users: PairUser[] } | null>(null);
@@ -452,8 +512,9 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
   const take = (text: string, link: boolean): void => {
     if (connecting.current) return;
     setJoined(null);
+    setPendingJoin(null);
     if (pairingTextKind(text) === 'join-code') {
-      void takeJoin(text);
+      void takeJoin(text, link);
       return;
     }
     const res = decodePairingText(text);
@@ -480,22 +541,44 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     }
   };
 
-  /** A join code: decoded with the runtime allowlist, then stored; a refusal is core's reason. */
-  const takeJoin = async (text: string): Promise<void> => {
+  /**
+   * A join code: decoded with the runtime allowlist, refused in the user's words (C20-UX4); from a
+   * link (`link`), or over a stored code, it waits for confirmation (C20-SEC-1), else is stored.
+   */
+  const takeJoin = async (text: string, link: boolean): Promise<void> => {
     const allowlist = (await hooks.joinCode?.allowlist()) ?? EMPTY_ALLOWLIST;
     const res = takeJoinCode(text, allowlist);
     if (!res.ok) {
-      setAlert(res.message);
+      setAlert(joinRefusal(res.message));
       return;
     }
+    // A store that can't be read asks first: never replace a code unasked.
+    const replaces = await (hooks.joinCode?.stored?.() ?? Promise.resolve(false)).catch(() => true);
+    const prompt = joinConfirmText({ viaLink: link, replaces });
+    if (prompt !== null) {
+      setAlert(null);
+      setPendingJoin({ code: res.code, prompt, replaces });
+      return;
+    }
+    await storeJoin(res.code);
+  };
+
+  /** Stores a join code taken or confirmed; the status names the next step (C20-UX3). */
+  const storeJoin = async (code: JoinCode): Promise<void> => {
     try {
-      await hooks.joinCode?.store(res.code);
+      await hooks.joinCode?.store(code);
     } catch {
       setAlert(TEXT.joinNotSaved);
       return;
     }
     setAlert(null);
-    setJoined(TEXT.joined);
+    setJoined(joinedStatus(latest.current.paired));
+  };
+
+  const confirmJoin = (): void => {
+    if (pendingJoin === null) return;
+    setPendingJoin(null);
+    void storeJoin(pendingJoin.code);
   };
 
   // A pairing link the shell took (spec Part B.1): handed over once, held only here.
@@ -571,6 +654,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     setConnectingAs(null);
     setAlert(null);
     setJoined(null);
+    setPendingJoin(null);
   };
 
   const replacing = pat !== null && viaLink && hooks.paired === true && found === null;
@@ -591,13 +675,43 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     h('h2', { id: 'pair-heading' }, 'Pair this device'),
     h('p', null, TEXT.intro),
     alert === null ? null : h('p', { role: 'alert' }, alert),
-    joined === null ? null : h('p', { role: 'status' }, joined),
+    joined === null
+      ? null
+      : h('p', { role: 'status' }, [
+          joined,
+          // C20-UX3: a paired device's way back from this standalone screen.
+          hooks.paired === true ? [' ', h('a', { href: '#/' }, TEXT.backToApp)] : null,
+        ]),
+    pendingJoin === null
+      ? null
+      : h('div', { role: 'group', 'aria-label': 'Join code' }, [
+          h('p', null, pendingJoin.prompt),
+          h('p', null, [
+            h(
+              'button',
+              { type: 'button', onClick: confirmJoin },
+              pendingJoin.replaces ? 'Replace join code' : 'Save join code',
+            ),
+            ' ',
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'secondary',
+                onClick: () => {
+                  setPendingJoin(null);
+                },
+              },
+              "Don't save",
+            ),
+          ]),
+        ]),
     pat === null
       ? [
           // SEC-2: masked, as it holds the token.
           field(
             'pair-token',
-            'GitHub token',
+            TEXT.tokenLabel,
             pasted,
             setPasted,
             { type: 'password' },

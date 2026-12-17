@@ -314,3 +314,75 @@ describe('C20 H16: join codes on the pairing screen', () => {
     });
   });
 });
+
+/**
+ * C20 fix round 1 (review C20-SEC-1, C20-UX3, C20-UX4): what the screen does with a join code
+ * once core has decoded it.
+ * - `joinConfirmText({viaLink, replaces})`: null when the code is stored at once (typed or
+ *   scanned, none stored yet); otherwise the prompt asking the user to confirm. A code from a
+ *   pairing link is never stored on its own (R4), nor one that would replace a stored code.
+ * - `joinedStatus(paired)`: the status once a code is saved, naming the next step.
+ * - `joinRefusal(reason)`: §10's allowlist message verbatim (H16); any other reason in the
+ *   user's words, never core's field paths.
+ */
+describe('C20 fix round 1: join code confirmation, next step and refusal wording', () => {
+  const { joinConfirmText, joinedStatus, joinRefusal } = pairing;
+
+  describe('joinConfirmText (C20-SEC-1)', () => {
+    it('a typed or scanned code with none stored is stored at once', () => {
+      expect(joinConfirmText({ viaLink: false, replaces: false })).toBeNull();
+    });
+    it.each([
+      ['from a link, none stored', { viaLink: true, replaces: false }],
+      ['typed over a stored code', { viaLink: false, replaces: true }],
+      ['from a link over a stored code', { viaLink: true, replaces: true }],
+    ])('a code %s asks first', (_, input) => {
+      const text = joinConfirmText(input);
+      expect(text).not.toBeNull();
+      expect(text?.length ?? 0).toBeGreaterThan(0);
+    });
+    it('a code that replaces a stored one says so', () => {
+      expect(joinConfirmText({ viaLink: false, replaces: true })).toContain('replace');
+      expect(joinConfirmText({ viaLink: true, replaces: true })).toContain('replace');
+    });
+    it('a code from a link asks the user to trust its sender', () => {
+      expect(joinConfirmText({ viaLink: true, replaces: false })).toContain('link');
+    });
+  });
+
+  describe('joinedStatus (C20-UX3)', () => {
+    it('an unpaired device is told the GitHub token comes next', () => {
+      expect(joinedStatus(false)).toContain('GitHub token');
+    });
+    it('a paired device is told it will get live updates', () => {
+      expect(joinedStatus(true)).toContain('live updates');
+      expect(joinedStatus(true)).not.toContain('GitHub token');
+    });
+  });
+
+  describe('joinRefusal (C20-UX4)', () => {
+    const allowlistMessage = core.hostNotAllowed('relay.example.org');
+    it("§10's allowlist message is shown verbatim", () => {
+      expect(joinRefusal(allowlistMessage)).toBe(allowlistMessage);
+    });
+    it.each([
+      'the code after the prefix is not JSON',
+      'relay.url must be a ws(s) or http(s) URL',
+      'source.repo must be <owner>/<name>',
+      'join code has an unknown key "extra"',
+      'room must be 16 bytes in base64url (22 characters)',
+      'unsupported join code version: v must be the number 1',
+    ])('core\'s "%s" is told in the user\'s words', (reason) => {
+      const text = joinRefusal(reason);
+      expect(text).not.toBe(reason);
+      expect(text).toMatch(/^[A-Z]/);
+      for (const dev of ['relay.', 'source.', 'base64url', 'JSON', 'prefix', 'must be'])
+        expect(text).not.toContain(dev);
+    });
+    it('a message that only looks like the allowlist one is not passed through', () => {
+      const forged =
+        "this deployment doesn't allow host a b; ask its operator to add it to extraHosts";
+      expect(joinRefusal(forged)).not.toBe(forged);
+    });
+  });
+});

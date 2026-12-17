@@ -4,12 +4,16 @@
  * screen takes a join code as it takes a PAT, through the same paste field.
  *
  * The interface these tests fix (the implementer builds to it):
- * - the existing textbox "GitHub token" and button "Connect" take a `trip1:` join code (core
- *   `encodeJoinCode`); other text goes to the PAT intake as today;
+ * - the textbox "Token or code" (C20-UX1; "GitHub token" before) and button "Connect" take a
+ *   `trip1:` join code (core `encodeJoinCode`); other text goes to the PAT intake as today;
  * - a join code is decoded with the runtime allowlist, core `buildAllowlist` over the page's
- *   `config.json` (the shared `dist-test/` build's config is empty); a refusal shows core's reason
- *   verbatim in a `role="alert"` element, so a relay host outside the allowlist shows §10's
- *   message, and nothing is stored;
+ *   `config.json` (the shared `dist-test/` build's config is empty); a refusal shows in a
+ *   `role="alert"` element, §10's message verbatim for a relay host outside the allowlist and
+ *   any other reason in the user's words (C20-UX4), and nothing is stored;
+ * - C20-SEC-1: a join code from a pairing link (`#/pair/<code>`), or one pasted over a stored
+ *   code, is not stored until the user taps "Save join code" / "Replace join code";
+ * - C20-UX3: once saved, the status names the next step: the GitHub token on an unpaired device,
+ *   a link "Back to the app" (`#/`) on a paired one;
  * - a taken join code is stored in IndexedDB `kv` (H15: never `localStorage`), as the code object
  *   or its `trip1:` text, under a key the implementer picks; no alert shows;
  * - a join code with no `relay` block starts no transport (H15: only a stored code with a relay
@@ -24,7 +28,7 @@ import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import * as core from '@trip/core';
 import { openSession, type Session } from './support/drive.js';
-import { type AppServer, type AppWindow, ready, startApp } from './support/app.js';
+import { type AppServer, type AppWindow, pair, ready, startApp } from './support/app.js';
 import { mqttChunk } from './support/mqtt-chunk.js';
 import { FIXTURES, serveDir } from './support/sw-session.js';
 
@@ -39,6 +43,8 @@ const RELAY_PASS = 'not-a-real-pass-c20';
 const RELAY_URL = 'ws://relay.example.org';
 
 const RELAYLESS = { v: 1 as const, room: ROOM, key: KEY };
+/** A second relay-less code, another room (16 bytes of 0x21). */
+const RELAYLESS_2 = { v: 1 as const, room: 'ISEhISEhISEhISEhISEhIQ', key: KEY };
 const WITH_RELAY = {
   v: 1 as const,
   relay: { url: RELAY_URL, user: 'demo-relay', pass: RELAY_PASS },
@@ -52,6 +58,12 @@ const REFUSED =
 const NOT_A_TOKEN =
   "That doesn't look like a GitHub token. Copy it from GitHub again (it starts with github_pat_).";
 const HEADING = { level: 2, name: 'Pair this device' } as const;
+/** C20-UX4: a refusal other than §10's, in the user's words. */
+const DAMAGED = 'That join code is incomplete or damaged. Copy the whole code again and paste it.';
+/** C20-UX3: the status once saved, by whether the device is paired. */
+const JOINED_UNPAIRED =
+  'Join code saved. Next, paste your GitHub token and tap Connect to finish pairing this device.';
+const JOINED_PAIRED = 'Join code saved: this device will get live updates from your trip.';
 
 interface JoinCodeCore {
   encodeJoinCode: (code: object) => string;
@@ -74,8 +86,8 @@ test.afterAll(async () => {
   await app?.close();
 });
 
-/** A fresh session at `#/pair`, with `config.json` replaced by `config` when given. */
-async function openPairing(browser: Browser, config?: object): Promise<Session> {
+/** A fresh session at `#/pair` (or `hash`), with `config.json` replaced by `config` when given. */
+async function openPairing(browser: Browser, config?: object, hash = '#/pair'): Promise<Session> {
   const a = started();
   const context = await browser.newContext();
   if (config !== undefined) {
@@ -87,7 +99,7 @@ async function openPairing(browser: Browser, config?: object): Promise<Session> 
   const s = await openSession({
     browser: via,
     baseURL: a.url,
-    path: new URL('#/pair', a.url).href,
+    path: new URL(hash, a.url).href,
   });
   await ready(s.page);
   await expect(s.page.getByRole('heading', HEADING)).toBeVisible();
@@ -95,7 +107,7 @@ async function openPairing(browser: Browser, config?: object): Promise<Session> 
 }
 
 async function paste(page: Page, text: string): Promise<void> {
-  await page.getByRole('textbox', { name: 'GitHub token' }).fill(text);
+  await page.getByRole('textbox', { name: 'Token or code' }).fill(text);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
 }
 
@@ -231,7 +243,7 @@ test.describe('H16: a join code on the pairing screen', () => {
       expect(stored).not.toContain(RELAY_PASS);
       expect(await webStorageText(page)).not.toContain(ROOM);
       // The screen stays as it was: the paste field is there for another try.
-      await expect(page.getByRole('textbox', { name: 'GitHub token' })).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Token or code' })).toBeVisible();
     } finally {
       await s.close();
     }
@@ -252,15 +264,101 @@ test.describe('H16: a join code on the pairing screen', () => {
     }
   });
 
-  test('a damaged join code is refused with core\'s reason in an alert, not as "not a GitHub token"', async ({
+  test('a damaged join code is refused in the user\'s words in an alert (C20-UX4), not as "not a GitHub token"', async ({
     browser,
   }) => {
     const s = await openPairing(browser);
     try {
       const page = s.page;
       await paste(page, 'trip1:{"v":1');
-      await expect(page.getByRole('alert')).toHaveText('the code after the prefix is not JSON');
+      await expect(page.getByRole('alert')).toHaveText(DAMAGED);
+      await expect(page.getByText('the code after the prefix is not JSON')).toHaveCount(0);
       await expect(page.getByText(NOT_A_TOKEN)).toHaveCount(0);
+      // A field path from core (relay.url) is not shown either.
+      await paste(
+        page,
+        encodeJoinCode({ ...WITH_RELAY, relay: { ...WITH_RELAY.relay, url: 'not a url' } }),
+      );
+      await expect(page.getByRole('alert')).toHaveText(DAMAGED);
+    } finally {
+      await s.close();
+    }
+  });
+});
+
+test.describe('C20 fix round 1: confirmation (SEC-1) and the next step (UX3)', () => {
+  test('a join code from a pairing link is not stored until "Save join code" is tapped', async ({
+    browser,
+  }) => {
+    const hash = `#/pair/${encodeURIComponent(encodeJoinCode(RELAYLESS))}`;
+    const s = await openPairing(browser, undefined, hash);
+    try {
+      const page = s.page;
+      const save = page.getByRole('button', { name: 'Save join code' });
+      await expect(save).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByText('This link holds a join code for live updates.')).toBeVisible();
+      expect(await storedJoinCode(page, RELAYLESS)).toBe(false);
+      await save.click();
+      await expect.poll(() => storedJoinCode(page, RELAYLESS), { timeout: 10_000 }).toBe(true);
+      await expect(page.getByRole('status')).toHaveText(JOINED_UNPAIRED);
+      await expect(save).toHaveCount(0);
+    } finally {
+      await s.close();
+    }
+  });
+
+  test('"Don\'t save" drops a linked join code: nothing is stored', async ({ browser }) => {
+    const hash = `#/pair/${encodeURIComponent(encodeJoinCode(RELAYLESS))}`;
+    const s = await openPairing(browser, undefined, hash);
+    try {
+      const page = s.page;
+      await page.getByRole('button', { name: "Don't save" }).click();
+      await expect(page.getByRole('button', { name: 'Save join code' })).toHaveCount(0);
+      expect(await storedJoinCode(page, RELAYLESS)).toBe(false);
+    } finally {
+      await s.close();
+    }
+  });
+
+  test('a join code pasted over a stored one asks first; the old code stays until "Replace join code"', async ({
+    browser,
+  }) => {
+    const s = await openPairing(browser);
+    try {
+      const page = s.page;
+      await paste(page, encodeJoinCode(RELAYLESS));
+      await expect.poll(() => storedJoinCode(page, RELAYLESS), { timeout: 10_000 }).toBe(true);
+      await paste(page, encodeJoinCode(RELAYLESS_2));
+      const replace = page.getByRole('button', { name: 'Replace join code' });
+      await expect(replace).toBeVisible();
+      await expect(
+        page.getByText('This join code will replace the one this device has.'),
+      ).toBeVisible();
+      expect(await storedJoinCode(page, RELAYLESS)).toBe(true);
+      expect(await storedJoinCode(page, RELAYLESS_2)).toBe(false);
+      await replace.click();
+      await expect.poll(() => storedJoinCode(page, RELAYLESS_2), { timeout: 10_000 }).toBe(true);
+      expect(await storedJoinCode(page, RELAYLESS)).toBe(false);
+    } finally {
+      await s.close();
+    }
+  });
+
+  test('on a paired device a saved join code says so and links back to the app (#/)', async ({
+    browser,
+  }) => {
+    const s = await openPairing(browser);
+    try {
+      const page = s.page;
+      await pair(s, started());
+      await page.goto(new URL('#/pair', started().url).href);
+      await expect(page.getByRole('heading', HEADING)).toBeVisible();
+      await paste(page, encodeJoinCode(RELAYLESS));
+      const status = page.getByRole('status').filter({ hasText: JOINED_PAIRED });
+      await expect(status).toHaveText(`${JOINED_PAIRED} Back to the app`);
+      await status.getByRole('link', { name: 'Back to the app' }).click();
+      await expect.poll(() => new URL(page.url()).hash).toBe('#/');
+      await expect(page.getByRole('heading', HEADING)).toHaveCount(0);
     } finally {
       await s.close();
     }

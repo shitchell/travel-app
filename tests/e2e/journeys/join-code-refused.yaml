@@ -13,11 +13,11 @@ steps:
       visible: { role: heading, name: Pair this device }
   - fill:
       role: textbox
-      name: GitHub token
+      name: Token or code
       value: 'trip1:{"v":1,"relay":{"url":"ws://relay.example.org","user":"demo-relay","pass":"not-a-real-pass-c20"},"room":"ICAgICAgICAgICAgICAgIA","key":"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA"}'
   - tap: { role: button, name: Connect }
   - expect:
       screen: "this deployment doesn't allow host relay.example.org; ask its operator to add it to extraHosts"
       within: 10000
   - expect:
-      visible: { role: textbox, name: GitHub token }
+      visible: { role: textbox, name: Token or code }

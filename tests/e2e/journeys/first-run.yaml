@@ -21,7 +21,7 @@ steps:
   - expect:
       visible: { role: heading, name: Pair this device }
   # One primary action (chunk 30 UXP-1): the token, repo and branch entered, then one Connect tap.
-  - fill: { role: textbox, name: GitHub token, value: github_pat_demo_first_run }
+  - fill: { role: textbox, name: Token or code, value: github_pat_demo_first_run }
   - fill: { role: textbox, name: Data repo, value: demo-owner/demo-data }
   - fill: { role: textbox, name: Bundle branch, value: bundle }
   - tap: { role: button, name: Connect }

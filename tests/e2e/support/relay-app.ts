@@ -133,10 +133,10 @@ export function makeJoinCode(broker: Mosquitto): MadeJoinCode {
   return { text: core.encodeJoinCode(code), code, topics: core.roomTopics(code) };
 }
 
-/** Pastes `text` in the pairing screen's paste field ("GitHub token") and presses "Connect". */
+/** Pastes `text` in the pairing screen's paste field ("Token or code") and presses "Connect". */
 export async function pasteJoinCode(page: Page, baseUrl: string, text: string): Promise<void> {
   await page.goto(new URL('#/pair', baseUrl).href);
-  await page.getByRole('textbox', { name: 'GitHub token' }).fill(text);
+  await page.getByRole('textbox', { name: 'Token or code' }).fill(text);
   await page.getByRole('button', { name: 'Connect' }).click();
 }
 
