@@ -148,3 +148,27 @@ EOF
     [ "${lines[0]}" = '"the sender exited 3 before listening: stub: cannot bind"' ]
     [ "${lines[1]}" = 'true' ]
 }
+
+@test "SIGTERM while startLocalSender is still starting: the exit kills the sender and removes the temp dirs (C22c-COR-07)" {
+    mkdir -p "$TMP/tmpdir"
+    TMPDIR="$TMP/tmpdir" SENDER_STUB_SERVE=hang run js <<'EOF2'
+import { existsSync, readdirSync } from 'node:fs';
+process.on('SIGTERM', () => process.exit(143));
+const pidFile = process.env.SENDER_STUB_DIR + '/serve.pid';
+s.startLocalSender({ vapid: s.vapidFromEnv(), origin: 'http://localhost:8731', port: await freePort(), trip: STUB }).catch(() => {});
+while (!existsSync(pidFile)) await new Promise((r) => setTimeout(r, 50));
+out(readdirSync(process.env.TMPDIR).filter((n) => n.startsWith('trip-device-')).length);
+process.kill(process.pid, 'SIGTERM');
+await new Promise((r) => setTimeout(r, 10_000));
+out('not exited');
+EOF2
+    [ "$status" -eq 143 ]
+    # Both dirs existed while it was starting, and none is left.
+    [ "${lines[-1]}" = 2 ]
+    run find "$TMP/tmpdir" -mindepth 1 -maxdepth 1 -name 'trip-device-*'
+    [ -z "$output" ]
+    local pid
+    pid=$(cat "$SENDER_STUB_DIR/serve.pid")
+    sleep 0.3
+    ! alive "$pid"
+}

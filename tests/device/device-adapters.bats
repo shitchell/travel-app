@@ -272,3 +272,37 @@ await a.grantNotifications(cdp, { pkg: 'org.chromium.webapk.a1b2c3d4e5_v2', time
       if (ev.params.expression !== "Notification.requestPermission()") throw new Error("default changed: " + ev.params.expression);
     ' "$ADAPTER_STUB_DIR/cdp.json"
 }
+
+# A fake CDP session whose Runtime.evaluate settles at once, with $CDP_EVAL_RESULT (JSON): the page
+# answered without a dialog (already granted), or the expression threw.
+FAKE_CDP_AT_ONCE='
+const cdp = {
+  async send(method) {
+    if (method !== "Runtime.evaluate") return {};
+    return JSON.parse(process.env.CDP_EVAL_RESULT);
+  },
+};
+'
+
+@test "grantNotifications: an evaluation that settles at once with \"granted\" returns that answer with no dialog and no tap (C22c-COR-04)" {
+    dump_queue ui-home.xml
+    cp "$FIX/package-granted.txt" "$ADAPTER_STUB_DIR/package.txt"
+    CDP_EVAL_RESULT='{"result":{"type":"string","value":"granted"}}' run js <<<"$FAKE_CDP_AT_ONCE
+try { out(await a.grantNotifications(cdp, { pkg: 'org.chromium.webapk.a1b2c3d4e5_v2', timeoutMs: 3000 })); }
+catch (e) { out('rejected: ' + e.message); }"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"permission":"granted","packageGranted":true}' ]
+    run grep -c 'input tap' "$ADAPTER_STUB_DIR/calls"
+    [ "$output" = 0 ]
+}
+
+@test "grantNotifications: an evaluation that settles with exceptionDetails rejects with the exception, tapping nothing (C22c-COR-04)" {
+    dump_queue ui-home.xml
+    CDP_EVAL_RESULT='{"result":{"type":"object"},"exceptionDetails":{"text":"Uncaught","exception":{"description":"TypeError: window.__turnOn is not a function"}}}' run js <<<"$FAKE_CDP_AT_ONCE
+try { await a.grantNotifications(cdp, { pkg: 'org.chromium.webapk.a1b2c3d4e5_v2', timeoutMs: 3000, expression: 'window.__turnOn()' }); out('resolved'); }
+catch (e) { out('rejected: ' + e.message); }"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '"rejected: the expression threw: TypeError: window.__turnOn is not a function"' ]
+    run grep -c 'input tap' "$ADAPTER_STUB_DIR/calls"
+    [ "$output" = 0 ]
+}
