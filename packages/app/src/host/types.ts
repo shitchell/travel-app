@@ -40,6 +40,8 @@ export interface HostContext {
   userSettings: Obj;
   /** Saves the raw-JSON edit: `[]` once its ops are enqueued, else every problem (none queued). */
   saveSettings(text: string): Promise<string[]>;
+  /** The stored join code has a push block (Settings' pairing link then names notifications). */
+  pushPaired?: boolean;
   /** A trip's page data (`#/t/<trip>`), or undefined when there is no such trip (C14). */
   trip(id: string): TripPage | undefined;
   /** A setting's resolved value on this route's stack (undefined when unregistered). */

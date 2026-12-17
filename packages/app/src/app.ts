@@ -42,10 +42,22 @@ import {
   swapBundle,
   unackedOps,
 } from './outbox.js';
-import { background, storage } from './platform.js';
+import {
+  PUSH_SUB_KEY,
+  askInGesture,
+  background,
+  doorbellCalls,
+  pagePermission,
+  pagePushManager,
+  storage,
+  webPushDoorbell,
+} from './platform.js';
+import type { Doorbell, DoorbellStatus } from './platform.js';
+import { BUNDLE_UPDATED_MESSAGE } from './push-worker.js';
 import { loadConfig, prefillOf } from './runtime-config.js';
+import { refreshBundle } from './refresh.js';
 import { planRawEdit } from './settings-raw.js';
-import { fetchBundle, toSource } from './source-github.js';
+import { toSource } from './source-github.js';
 import { ratingFiles, tripPage } from './trip-data.js';
 import { deviceZone, loadFiles, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
@@ -182,9 +194,18 @@ function liveDiagnostics(live: Live): DiagnosticsTransport {
     : { droppedMessages: live.dropped(), refused };
 }
 
-/** The diagnostics; with a relay join code stored, the live transport's dropped count (B-6). */
-async function readDiagnostics(live: Live): Promise<Diagnostics> {
-  const [persisted, records, stored, src, lastSync, tokenExpires, authFailed, stale, code] =
+/** The diagnostics' push input: the Doorbell's status and kv `pushSub` (C22b-15). */
+type PushDiagnostics = NonNullable<Parameters<typeof diagnosticsOf>[0]['push']>;
+
+/**
+ * The diagnostics; with a relay join code stored, the live transport's dropped count (B-6); with
+ * a push block stored, the Doorbell (C22b-15).
+ */
+async function readDiagnostics(
+  live: Live,
+  push: () => Promise<PushDiagnostics | null>,
+): Promise<Diagnostics> {
+  const [persisted, records, stored, src, lastSync, tokenExpires, authFailed, stale, code, bell] =
     await Promise.all([
       getKv('persisted'),
       outboxRecords(),
@@ -195,6 +216,7 @@ async function readDiagnostics(live: Live): Promise<Diagnostics> {
       getKv('authFailed'),
       readStaleTicks(),
       readJoinCode(),
+      push(),
     ]);
   const overlay = src === null ? undefined : stored?.bundle.overlays[src.user];
   return diagnosticsOf({
@@ -208,6 +230,7 @@ async function readDiagnostics(live: Live): Promise<Diagnostics> {
     nowMs: Date.now(),
     staleTicks: stale,
     transport: code?.relay === undefined ? null : liveDiagnostics(live),
+    push: bell,
   });
 }
 
@@ -223,6 +246,8 @@ interface Data {
   loaded?: LoadOk;
   /** GitHub refused the token (design:D109): the re-pair banner. */
   authFailed: boolean;
+  /** The stored join code has a push block: Settings' pairing link names notifications. */
+  pushPaired: boolean;
 }
 
 /** Each data read's name index, built once per folded bundle, not per draw (chunk 26 B1). */
@@ -242,12 +267,20 @@ function namesOf(data: Data, records: (c: string) => Record<string, unknown>): N
 async function readData(): Promise<Data> {
   const v = await currentView();
   const authFailed = (await getKv('authFailed')) === true;
+  const pushPaired = (await readJoinCode())?.push !== undefined;
   if (v.kind === 'not-paired') {
-    return { status: 'not-paired', user: undefined, files: {}, collections: {}, authFailed };
+    return {
+      status: 'not-paired',
+      user: undefined,
+      files: {},
+      collections: {},
+      authFailed,
+      pushPaired,
+    };
   }
   if (v.kind === 'no-data' || !v.loaded.ok) {
     const user = v.kind === 'view' ? v.user : undefined;
-    return { status: 'no-data', user, files: {}, collections: {}, authFailed };
+    return { status: 'no-data', user, files: {}, collections: {}, authFailed, pushPaired };
   }
   return {
     status: 'view',
@@ -256,39 +289,13 @@ async function readData(): Promise<Data> {
     collections: v.loaded.collections,
     loaded: v.loaded,
     authFailed,
+    pushPaired,
   };
 }
 
 /** The settings stack and layout for `data` on the current route (`#/safe`: defaults only). */
 function resolvedNow(data: Data): Resolved {
   return resolveFor(appPlugins(), data.files, data.user, parseRoute(location.hash).safe);
-}
-
-/**
- * Fetches the bundle and swaps it in when it passes the boundary check (C11-04). With `fresh` (the
- * stored bundle would not paint) the fetch sends no ETag, so a 304 can't keep the broken one.
- */
-async function refreshBundle(device: string, fresh = false): Promise<void> {
-  const src = toSource(await getKv('source'));
-  if (src === null) return;
-  const token = await getKv('token');
-  const stored = await getStoredBundle();
-  const sentEtag = stored?.etag ?? null;
-  const res = await fetchBundle(
-    src,
-    typeof token === 'string' ? token : null,
-    fresh ? null : sentEtag,
-  );
-  if (res.kind === 'unauthorized') {
-    await setKv('authFailed', true);
-    return;
-  }
-  if (res.kind !== 'ok') return;
-  const checked = await checkBundle(res.value);
-  // A bad bundle leaves the old one and its ETag in place.
-  if (!checked.ok) return;
-  // Compare-and-swap against the ETag read above: a tab that swapped first wins.
-  await swapBundle(checked.bundle, res.etag, src.user, device, sentEtag, { fresh });
 }
 
 function download(fileName: string, text: string): void {
@@ -403,6 +410,7 @@ export function startShell(root: HTMLElement): Shell {
           names,
           userSettings,
           saveSettings: (text) => saveSettings(text),
+          pushPaired: current.pushPaired,
           trip: (id) => {
             const { loaded, user } = current;
             if (loaded === undefined || user === undefined) return undefined;
@@ -436,7 +444,7 @@ export function startShell(root: HTMLElement): Shell {
     const route = parseRoute(location.hash);
     if (route.kind !== 'page' || route.page !== DIAGNOSTICS_PAGE) return;
     const mine = ++reads;
-    const next = await readDiagnostics(live);
+    const next = await readDiagnostics(live, pushDiagnostics);
     if (mine !== reads) return;
     diagnostics = next;
     draw();
@@ -462,7 +470,10 @@ export function startShell(root: HTMLElement): Shell {
     'message',
     (event: MessageEvent<unknown>) => {
       const msg = event.data as { type?: unknown } | null;
-      if (msg?.type === FLUSHED_MESSAGE) void paint().catch(() => undefined);
+      // C22b-12: a data-updated push swapped a new bundle in.
+      if (msg?.type === FLUSHED_MESSAGE || msg?.type === BUNDLE_UPDATED_MESSAGE) {
+        void paint().catch(() => undefined);
+      }
     },
   );
 
@@ -535,6 +546,32 @@ export function startShell(root: HTMLElement): Shell {
     unacked: unackedOps,
     acked: recordAcked,
   });
+  /** The Doorbell (C22b-10), built per call: the worker registration and config may arrive late. */
+  const doorbell = async (): Promise<Doorbell> =>
+    webPushDoorbell({
+      pushManager: await pagePushManager(),
+      permission: pagePermission(),
+      config: (await loadedConfig).config,
+      joinPush: async () => (await readJoinCode())?.push ?? null,
+      fetch: (url, init) => fetch(url, init),
+      kv: { get: getKv, set: setKv },
+    });
+  /**
+   * The Doorbell's calls in order, the latest one's status kept so an error's reason outlives the
+   * call (C22b-16), and a slow resync can't overwrite a later "Turn on" (C22b round 1, COR-01).
+   */
+  const bell = doorbellCalls(doorbell);
+  /** The Doorbell's status, or null when the stored join code has no push block. */
+  const pushStatusNow = async (): Promise<DoorbellStatus | null> => {
+    if ((await readJoinCode())?.push === undefined) return null;
+    return bell.status();
+  };
+  async function pushDiagnostics(): Promise<PushDiagnostics | null> {
+    const status = await pushStatusNow();
+    if (status === null) return null;
+    const sub = await getKv(PUSH_SUB_KEY);
+    return { status, sub: typeof sub === 'string' ? sub : null };
+  }
   const pairingHooks: PairingHooks = {
     joinCode: {
       allowlist: async () => (await loadedConfig).allowlist,
@@ -547,6 +584,31 @@ export function startShell(root: HTMLElement): Shell {
         await storeJoinCode(code);
         // Re-pairing replaces the code: the transport starts again from it (H15).
         void live.restart().catch(() => undefined);
+        // A new code may carry a new push sender token: re-POST under it (C22b-11), before the
+        // pairing screen reads the Notifications status again (C22b round 1, UX-04).
+        bell.forget();
+        void bell.resync();
+        // (Without a push block there is nothing to wait for: the status is 'unavailable'.) The
+        // wait is time-limited: a stalled push server must not hold back "joined" (round 2).
+        if (code.push !== undefined) await bell.settled();
+        // Data again: whether the code has a push block names Settings' link (UX-05).
+        void paint().catch(() => undefined);
+      },
+    },
+    notifications: {
+      async status() {
+        await ready;
+        return pushStatusNow();
+      },
+      async enable() {
+        // The permission prompt first, while the tap still counts as a user gesture (C22b round 1).
+        await askInGesture(pagePermission());
+        await ready;
+        return bell.enable();
+      },
+      async disable() {
+        await ready;
+        return bell.disable();
       },
     },
     async finish({ src, token, expires }) {
@@ -589,6 +651,8 @@ export function startShell(root: HTMLElement): Shell {
       );
       // After the first render (H15): the live layer, when a relay join code is stored.
       void live.start().catch(() => undefined);
+      // Beside it (C22b-11): re-POST the push subscription, healing a token a re-pair rotated.
+      void bell.resync();
       await refreshBundle(device, !painted);
       await paint();
     } finally {
@@ -667,7 +731,7 @@ export function startShell(root: HTMLElement): Shell {
       async outbox() {
         return (await outboxRecords()).map((r) => ({ op: r.op, delivered: r.delivered }));
       },
-      diagnostics: () => readDiagnostics(live),
+      diagnostics: () => readDiagnostics(live, pushDiagnostics),
       transport: () => Promise.resolve(live.state()),
       async bundle() {
         const stored = await getStoredBundle();

@@ -5,7 +5,7 @@
  *
  * Browser-side, so no Ajv: the strict CSP allows no code generation, and the build already
  * validated the file it wrote against `schema/deploy-config.json`. This is a small hand check of
- * what the browser reads (today only `source`), refusing the whole file on anything unexpected.
+ * what the browser reads (`source` and `push`), refusing the whole file on anything unexpected.
  */
 
 import { buildAllowlist } from '@trip/core';
@@ -15,6 +15,8 @@ import { meta as corePluginsMeta } from '@trip/core-plugins';
 /** What the page uses of the config: the data repo and bundle branch offered at pairing. */
 export interface RuntimeConfig {
   source?: { kind: 'github'; repo: string; branch: string };
+  /** The operator's push sender (DESIGN §14.1; residue C22b-11). */
+  push?: { senderUrl: string; vapidPublicKey?: string };
 }
 
 /** The config's top-level keys (`schema/deploy-config.json`); any other key refuses the file. */
@@ -31,6 +33,9 @@ const KEYS = new Set([
 ]);
 /** `schema/deploy-config.json`'s `source.repo` pattern. */
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+/** `schema/deploy-config.json`'s `push.senderUrl` and `push.vapidPublicKey` patterns. */
+const SENDER_URL = /^https?:\/\/[A-Za-z0-9.-]+(:[0-9]+)?(\/\S*)?$/;
+const VAPID_KEY = /^[A-Za-z0-9_=-]+$/;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -40,15 +45,41 @@ export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
   if (!isObj(raw)) return {};
   if (Object.keys(raw).some((k) => !KEYS.has(k))) return {};
   if (raw['v'] !== undefined && raw['v'] !== 1) return {};
+  const out: RuntimeConfig = {};
   const src = raw['source'];
-  if (src === undefined) return {};
-  if (!isObj(src) || Object.keys(src).some((k) => !['kind', 'repo', 'branch'].includes(k))) {
-    return {};
+  if (src !== undefined) {
+    if (!isObj(src) || Object.keys(src).some((k) => !['kind', 'repo', 'branch'].includes(k))) {
+      return {};
+    }
+    const { kind, repo, branch } = src;
+    if (kind !== 'github' || typeof repo !== 'string' || !REPO.test(repo)) return {};
+    if (typeof branch !== 'string' || branch === '') return {};
+    out.source = { kind, repo, branch };
   }
-  const { kind, repo, branch } = src;
-  if (kind !== 'github' || typeof repo !== 'string' || !REPO.test(repo)) return {};
-  if (typeof branch !== 'string' || branch === '') return {};
-  return { source: { kind, repo, branch } };
+  const push = raw['push'];
+  if (push !== undefined) {
+    if (
+      !isObj(push) ||
+      Object.keys(push).some((k) => !['senderUrl', 'vapidPublicKey'].includes(k))
+    ) {
+      return {};
+    }
+    const { senderUrl, vapidPublicKey } = push;
+    if (senderUrl !== undefined && (typeof senderUrl !== 'string' || !SENDER_URL.test(senderUrl))) {
+      return {};
+    }
+    if (
+      vapidPublicKey !== undefined &&
+      (typeof vapidPublicKey !== 'string' || !VAPID_KEY.test(vapidPublicKey))
+    ) {
+      return {};
+    }
+    // A push block naming no sender is valid config but nothing the page can call.
+    if (senderUrl !== undefined) {
+      out.push = vapidPublicKey === undefined ? { senderUrl } : { senderUrl, vapidPublicKey };
+    }
+  }
+  return out;
 }
 
 /** The plugins built into the page, as the runtime allowlist reads them (the build's list). */

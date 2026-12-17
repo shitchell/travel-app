@@ -544,3 +544,22 @@ describe('C20 fix round 2: the latest join code wins and its prompt names the re
     });
   });
 });
+
+describe('C22b round 1: the Notifications group (UX-02, UX-03)', () => {
+  const buttons = (status: Parameters<typeof pairing.notificationButtons>[0]): string[] =>
+    pairing.notificationButtons(status).map((b) => `${b.label}:${b.turn}`);
+  it("on: 'Turn off' only", () => {
+    expect(buttons({ state: 'on' })).toEqual(['Turn off:off']);
+  });
+  it.each(['unauthorized', 'unreachable', 'refused', 'subscribe-failed', undefined] as const)(
+    "an error (%s), with notifications still switched on: 'Try again' then 'Turn off'",
+    (reason) => {
+      const status =
+        reason === undefined ? { state: 'error' as const } : { state: 'error' as const, reason };
+      expect(buttons(status)).toEqual(['Try again:on', 'Turn off:off']);
+    },
+  );
+  it.each(['off', 'denied', 'unavailable', 'unsupported'] as const)("%s: 'Turn on'", (state) => {
+    expect(buttons({ state })).toEqual(['Turn on:on']);
+  });
+});

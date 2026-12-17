@@ -25,6 +25,8 @@ import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { checkBundle } from './bundle-check.js';
+import { doorbellStatusText } from './platform.js';
+import type { DoorbellStatus } from './platform.js';
 import { fetchBundle, fetchDefaultBranch } from './source-github.js';
 import type { GithubSource } from './source-github.js';
 import { EMPTY_ALLOWLIST } from './runtime-config.js';
@@ -58,6 +60,15 @@ export interface PairingHooks {
     store(code: JoinCode): Promise<void>;
     /** Whether a join code is stored already (C20-SEC-1: a new one then asks first). */
     stored?(): Promise<boolean>;
+  };
+  /**
+   * The Doorbell's switch (C22b-15): `status` is null while the stored join code has no push
+   * block (the Notifications group is then hidden); `enable` runs from the "Turn on" tap.
+   */
+  notifications?: {
+    status(): Promise<DoorbellStatus | null>;
+    enable(): Promise<DoorbellStatus>;
+    disable(): Promise<DoorbellStatus>;
   };
 }
 
@@ -464,6 +475,84 @@ const TEXT = {
   needRepo: 'Fill in the data repo and branch under Advanced, then tap Connect.',
 } as const;
 
+/**
+ * The Notifications group's buttons for `status` (C22b-15; C22b round 1, UX-03): "Turn off" when
+ * on; "Try again" and "Turn off" after an error (notifications are still switched on then); else
+ * "Turn on" (also when blocked: the status says to allow it in browser settings, then tap it).
+ */
+export function notificationButtons(
+  status: DoorbellStatus,
+): { label: 'Turn on' | 'Turn off' | 'Try again'; turn: 'on' | 'off' }[] {
+  if (status.state === 'on') return [{ label: 'Turn off', turn: 'off' }];
+  if (status.state === 'error') {
+    return [
+      { label: 'Try again', turn: 'on' },
+      { label: 'Turn off', turn: 'off' },
+    ];
+  }
+  return [{ label: 'Turn on', turn: 'on' }];
+}
+
+/**
+ * The Notifications group (C22b-15): the Doorbell's status in words and its buttons: "Turn on",
+ * "Turn off", or after an error (notifications are still switched on) "Try again" and "Turn off".
+ * Read again whenever `seq` changes (a join code stored).
+ */
+function Notifications({
+  hooks,
+  seq,
+}: {
+  hooks: NonNullable<PairingHooks['notifications']>;
+  seq: number;
+}): ComponentChildren {
+  const [status, setStatus] = useState<DoorbellStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    hooks.status().then(
+      (next) => {
+        if (live) setStatus(next);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [seq]);
+  if (status === null) return null;
+  const cannot = status.state === 'unavailable' || status.state === 'unsupported';
+  const press = async (turn: 'on' | 'off'): Promise<void> => {
+    setBusy(true);
+    try {
+      setStatus(await (turn === 'off' ? hooks.disable() : hooks.enable()));
+    } catch {
+      setStatus({ state: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const buttons = notificationButtons(status).map(({ label, turn }, i) => [
+    i === 0 ? null : ' ',
+    h(
+      'button',
+      {
+        type: 'button',
+        // The one primary action is "Turn on" / "Try again"; "Turn off" is secondary.
+        class: turn === 'off' ? 'secondary' : undefined,
+        disabled: busy || cannot,
+        onClick: () => void press(turn),
+      },
+      label,
+    ),
+  ]);
+  // Its own section after the pairing steps (C22b round 1, UX-01), still a named group.
+  return h('section', { role: 'group', 'aria-labelledby': 'pair-notifications' }, [
+    h('h3', { id: 'pair-notifications' }, 'Notifications'),
+    h('p', { role: 'status' }, doorbellStatusText(status)),
+    h('p', null, buttons),
+  ]);
+}
+
 /** Whether pasted or scanned `text` is a pairing link, readable or not (`http(s)` with `#/pair/`). */
 function looksLikeLink(text: string): boolean {
   try {
@@ -489,6 +578,8 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
   const [alert, setAlert] = useState<string | null>(null);
   /** The status line once a join code is stored (C20 H16). */
   const [joined, setJoined] = useState<string | null>(null);
+  /** Counts join codes stored here, so the Notifications group reads its status again. */
+  const [joinSeq, setJoinSeq] = useState(0);
   /** A decoded join code waiting for the user's confirmation (C20-SEC-1), with its prompt. */
   const [pendingJoin, setPendingJoin] = useState<{
     code: JoinCode;
@@ -646,6 +737,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     }
     setAlert(null);
     setJoined(joinedStatus(latest.current.paired));
+    setJoinSeq((n) => n + 1);
   };
 
   const confirmJoin = (): void => {
@@ -895,6 +987,9 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
             ),
           ),
         ]),
+    hooks.notifications === undefined
+      ? null
+      : h(Notifications, { hooks: hooks.notifications, seq: joinSeq }),
   ]);
 }
 
