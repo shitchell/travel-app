@@ -28,8 +28,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { adb, airplane, findNodes, screenshot, shell, tap, uiDump, webapks } from './adb.mjs';
+import { adb, airplane, screenshot, shell, webapks } from './adb.mjs';
 import { connect, dispatchSync, listTargets, sleep, waitTarget, watchRequests } from './cdp.mjs';
+import { installWebApk, launchWebApk, standalonePage, waitFor } from './install-pair.mjs';
 import { ROOT, TOKEN, TRIP_NAME, OWNER, REPO, USER, startServer, tickIntent } from './fixture.mjs';
 
 const PORT = 8731;
@@ -50,21 +51,6 @@ let served;
 let page;
 const before = { webapks: [] };
 
-async function waitFor(fn, timeoutMs, what) {
-  const deadline = Date.now() + timeoutMs;
-  let last;
-  while (Date.now() < deadline) {
-    try {
-      last = await fn();
-      if (last) return last;
-    } catch (err) {
-      last = err instanceof Error ? err.message : String(err);
-    }
-    await sleep(1_000);
-  }
-  throw new Error(`${what}: not within ${String(timeoutMs)} ms (last: ${JSON.stringify(last)})`);
-}
-
 /** Waits for the bridge's calls, then for the shell's start-up to settle (`state.ready()`). */
 async function bridgeReady(session) {
   await waitFor(
@@ -76,25 +62,6 @@ async function bridgeReady(session) {
 }
 
 const isOurs = (t) => t.type === 'page' && String(t.url).startsWith(`${ORIGIN}/`);
-
-/** A CDP session on our origin's page whose display mode is standalone (the WebAPK's). */
-async function standalonePage(timeoutMs) {
-  return waitFor(
-    async () => {
-      for (const t of (await listTargets(CDP_PORT)).filter(isOurs)) {
-        const s = await connect(t.webSocketDebuggerUrl);
-        const standalone = await s
-          .evaluate(`matchMedia('(display-mode: standalone)').matches`, 5_000)
-          .catch(() => false);
-        if (standalone) return s;
-        s.close();
-      }
-      return false;
-    },
-    timeoutMs,
-    'the WebAPK page',
-  );
-}
 
 async function pair(session) {
   await bridgeReady(session);
@@ -133,67 +100,6 @@ async function pair(session) {
 }
 const pairFailure = {};
 
-/** Installs the WebAPK from Chrome's menu (spike 3 §4) and returns its package. */
-async function installWebApk() {
-  const dumps = [];
-  let asked = false;
-  const deadline = Date.now() + 180_000;
-  while (Date.now() < deadline) {
-    const added = (await webapks()).filter((p) => !before.webapks.includes(p));
-    if (added.length > 0) {
-      save('install-ui.json', dumps);
-      return added[0];
-    }
-    const xml = await uiDump();
-    const confirm = asked ? findNodes(xml, /^(Install|Add)$/) : [];
-    const item = findNodes(xml, /^(Install app|Add to home screen)$/i);
-    // Chrome prefixes the menu button's label when it has news ("Update available. More options").
-    const menu = findNodes(xml, /(Customize and control Google Chrome|More options)$/);
-    // A WebAPK left by an earlier run and uninstalled leaves Chrome asking "Trip also has data
-    // in Chrome": keep it (the suite clears the origin in-tab before pairing anyway).
-    const keep = findNodes(xml, /^keep data$/i);
-    let step = 'wait';
-    if (keep.length > 0) {
-      step = `tap ${keep[0].label}`;
-      await tap(keep[0].x, keep[0].y);
-    } else if (confirm.length > 0) {
-      step = `tap ${confirm[0].label}`;
-      await tap(confirm[0].x, confirm[0].y);
-    } else if (item.length > 0) {
-      step = `tap ${item[0].label}`;
-      asked = true;
-      await tap(item[0].x, item[0].y);
-    } else if (!asked && menu.length > 0) {
-      step = `tap ${menu[0].label}`;
-      await tap(menu[0].x, menu[0].y);
-    }
-    dumps.push({
-      at: new Date().toISOString(),
-      step,
-      labels: findNodes(xml, /\S/).map((n) => n.label),
-    });
-    await sleep(step === 'wait' ? 3_000 : 1_500);
-  }
-  save('install-ui.json', dumps);
-  throw new Error('no new org.chromium.webapk.* package within 180 s');
-}
-
-async function launchWebApk(pkg) {
-  const out = await shell([
-    'cmd',
-    'package',
-    'resolve-activity',
-    '--brief',
-    '-c',
-    'android.intent.category.LAUNCHER',
-    pkg,
-  ]);
-  const component = out.split('\n').at(-1)?.trim() ?? '';
-  if (!component.includes('/')) throw new Error(`no launcher activity for ${pkg}: ${out}`);
-  await shell(['am', 'start', '-n', component]);
-  return component;
-}
-
 async function offlineRender(pkg) {
   const ev = { item: 'offline-render', startedAt: new Date().toISOString() };
   ev.airplane = await airplane(true);
@@ -210,7 +116,7 @@ async function offlineRender(pkg) {
   ev.chromeAfterForceStop =
     (await shell(['pidof', 'com.android.chrome'], { check: false })) || 'not running';
   ev.launched = await launchWebApk(pkg);
-  page = await standalonePage(60_000);
+  page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
   await bridgeReady(page);
   ev.page = await page.evaluate(`({
     url: location.href,
@@ -501,7 +407,7 @@ async function main() {
     await sleep(1_000);
     setup.paired = await pair(page);
     setup.device = await page.evaluate(`window.__trip.state.device()`);
-    pkg = await installWebApk();
+    pkg = await installWebApk(before.webapks, save);
     setup.webapk = pkg;
     note(`WebAPK installed: ${pkg}`);
     // The tab's session goes; the items use the WebAPK's page.

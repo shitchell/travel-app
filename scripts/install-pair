@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# install-pair: installs the app's WebAPK on the emulator and pairs it, in one command (plan v0.2
+# C22c; spec C22c-01..04, 14, 15).
+#
+#   install-pair [--url <url>] [--config-dir <dir>] [--pat-file <file>] [--user <id>] [--json]
+#                [--exec]
+#
+# In order, each before anything touches a device:
+#   1. Usage. The config dir is `trip`'s: --config-dir, else $XDG_CONFIG_HOME/trip, else
+#      ~/.config/trip. The URL defaults to config.json's app.baseUrl when that is an absolute
+#      https: URL; else "no app URL: pass --url" (exit 2). The PAT file defaults to
+#      <config dir>/test-pat. The join code is <config dir>/pairing.json, as `trip pair` writes it.
+#      --user picks the data's user when the pairing screen asks "Who are you?".
+#   2. File modes. The PAT file and pairing.json are refused unread when group or other can read
+#      them (as `trip` refuses push-operator.json), naming the file, never its contents (exit 1).
+#   3. Reachability, from the host: GET <url> and GET <url>config.json, 10 s each, 2xx, the
+#      latter JSON; else "install-pair: <url> is not reachable (<cause>)" (exit 1).
+#   4. The device half, tests/device-suite/install-pair.mjs, on trip-main through scripts/avd-run
+#      (`--task install-pair`), or with --exec on a device a device-tester already holds
+#      (`avd-run --exec`). INSTALL_PAIR_AVD_RUN names another avd-run (tests).
+#
+# Prints the URL, the WebAPK package, "paired" and "notifications: on" (--json: one object
+# {url, webapk, paired, notifications}); never the PAT, the join code or anything in it. Secrets
+# reach the device only over the forwarded DevTools socket, never argv.
+#
+# Exit: 0 done · 1 unreachable, a refused file, or a failed step (named) · 2 usage · 75
+# device-busy (avd-run's). Settings (environment): INSTALL_PAIR_TIMEOUT (avd-run --timeout,
+# default 900 s).
+set -uo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+avd_run=${INSTALL_PAIR_AVD_RUN:-$root/scripts/avd-run}
+timeout_s=${INSTALL_PAIR_TIMEOUT:-900}
+
+usage() {
+    echo "usage: install-pair [--url <url>] [--config-dir <dir>] [--pat-file <file>] [--user <id>] [--json] [--exec]" >&2
+}
+fail_usage() {
+    echo "install-pair: $1" >&2
+    usage
+    exit 2
+}
+
+url='' config_dir='' pat_file='' user='' json=0 exec_mode=0
+while (($# > 0)); do
+    case $1 in
+        --url | --config-dir | --pat-file | --user)
+            (($# >= 2)) || fail_usage "$1 needs a value"
+            case $1 in
+                --url) url=$2 ;;
+                --config-dir) config_dir=$2 ;;
+                --pat-file) pat_file=$2 ;;
+                --user) user=$2 ;;
+            esac
+            shift 2
+            ;;
+        --json) json=1; shift ;;
+        --exec) exec_mode=1; shift ;;
+        -h | --help) usage; exit 0 ;;
+        *) fail_usage "unknown argument: $1" ;;
+    esac
+done
+
+if [[ -z $config_dir ]]; then
+    if [[ -n ${XDG_CONFIG_HOME:-} ]]; then
+        config_dir=$XDG_CONFIG_HOME/trip
+    else
+        config_dir=$HOME/.config/trip
+    fi
+fi
+[[ -n $pat_file ]] || pat_file=$config_dir/test-pat
+pairing=$config_dir/pairing.json
+
+# The default URL: config.json's app.baseUrl, only when it is an absolute https: URL.
+if [[ -z $url ]]; then
+    url=$(node -e '
+        const fs = require("node:fs");
+        let u = "";
+        try {
+          const c = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          const b = c?.app?.baseUrl;
+          if (typeof b === "string" && new URL(b).protocol === "https:") u = b;
+        } catch {}
+        process.stdout.write(u);
+    ' "$config_dir/config.json")
+    [[ -n $url ]] || fail_usage 'no app URL: pass --url'
+fi
+if ! node -e 'const u = new URL(process.argv[1]); if (!/^https?:$/.test(u.protocol)) process.exit(1);' "$url" 2>/dev/null; then
+    fail_usage "not an http(s) URL: $url"
+fi
+# config.json is read relative to the app's directory.
+[[ $url == */ ]] || url=$url/
+
+# Secret files: present, and readable by the owner only. Never read here.
+for f in "$pat_file" "$pairing"; do
+    if [[ ! -f $f ]]; then
+        echo "install-pair: $f is missing" >&2
+        exit 1
+    fi
+    mode=$(stat -c %a -- "$f") || exit 1
+    if (((8#$mode & 8#077) != 0)); then
+        echo "install-pair: $f is readable by other users: run chmod 600 $f and retry" >&2
+        exit 1
+    fi
+done
+
+# Reachability, from the host, before any device call.
+if ! node -e '
+    const base = process.argv[1];
+    const get = async (u) => {
+      const res = await fetch(u, { signal: AbortSignal.timeout(10_000) });
+      if (res.status < 200 || res.status > 299) throw new Error(`GET ${u} answered ${res.status}`);
+      return res.text();
+    };
+    const cause = (e) => {
+      if (e?.name === "TimeoutError") return "no answer within 10 s";
+      return e?.cause?.code ?? e?.cause?.message ?? e?.message ?? String(e);
+    };
+    (async () => {
+      try {
+        await get(base);
+        const cfg = new URL("config.json", base).href;
+        const text = await get(cfg);
+        try {
+          JSON.parse(text);
+        } catch {
+          throw new Error(`${cfg} is not JSON`);
+        }
+      } catch (e) {
+        process.stderr.write(`install-pair: ${base} is not reachable (${cause(e)})\n`);
+        process.exit(1);
+      }
+    })();
+' "$url"; then
+    exit 1
+fi
+
+cmd=(node "$root/tests/device-suite/install-pair.mjs" --url "$url" --config-dir "$config_dir"
+    --pat-file "$pat_file")
+[[ -z $user ]] || cmd+=(--user "$user")
+((json == 0)) || cmd+=(--json)
+
+if ((exec_mode == 1)); then
+    "$avd_run" --exec --timeout "$timeout_s" -- "${cmd[@]}"
+else
+    "$avd_run" trip-main --task install-pair --timeout "$timeout_s" -- "${cmd[@]}"
+fi
+code=$?
+case $code in
+    0 | 75) exit "$code" ;;
+    *)
+        echo "install-pair: the device half failed (exit $code)" >&2
+        exit 1
+        ;;
+esac
