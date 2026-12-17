@@ -11,6 +11,7 @@ class FakeTransport implements LiveTransport {
   dropped = 0;
   published: unknown[] = [];
   handlers = new Map<TransportChannel, TransportHandler>();
+  reconnects: (() => void)[] = [];
   connect(): Promise<void> {
     this.connected = true;
     return Promise.resolve();
@@ -25,6 +26,19 @@ class FakeTransport implements LiveTransport {
   }
   disconnect(): void {
     this.connected = false;
+    this.reconnects = [];
+  }
+  onConnect(cb: () => void): () => void {
+    this.reconnects.push(cb);
+    return () => undefined;
+  }
+  /** mqtt.js lost the connection; it reconnects on its own later (`reconnect()`). */
+  drop(): void {
+    this.connected = false;
+  }
+  reconnect(): void {
+    this.connected = true;
+    for (const cb of this.reconnects) cb();
   }
 }
 
@@ -78,6 +92,7 @@ function deps(over: Partial<LiveDeps> = {}): LiveDeps & { transports: FakeTransp
     onBundle: () => Promise.resolve(),
     unacked: () => Promise.resolve([{ id: 'op-1' } as never]),
     acked: () => Promise.resolve(),
+    allowlist: () => Promise.resolve([{ origin: 'ws://relay.example.org', key: 'relay' }]),
     ...over,
   };
 }
@@ -117,6 +132,56 @@ describe('Live', () => {
     await tick();
     expect(other.state()).toEqual({ lock: 'held', connected: true });
     expect(live.state()).toEqual({ lock: 'waiting', connected: false });
+  });
+
+  it('re-publishes every un-acked op when mqtt.js reconnects on its own (H15)', async () => {
+    let ops = [{ id: 'op-1' }];
+    const d = deps({ unacked: () => Promise.resolve(ops as never) });
+    const live = new Live(d);
+    await live.start();
+    await tick();
+    const t = d.transports[0];
+    expect(t?.published).toEqual([{ id: 'op-1' }]);
+    t?.drop();
+    // Enqueued while the client is reconnecting: nothing can go yet.
+    ops = [{ id: 'op-1' }, { id: 'op-2' }];
+    await live.pump();
+    expect(t?.published).toEqual([{ id: 'op-1' }]);
+    t?.reconnect();
+    await live.pump();
+    // op-1 went before the drop but may not have reached the broker: it goes again.
+    expect(t?.published).toEqual([{ id: 'op-1' }, { id: 'op-1' }, { id: 'op-2' }]);
+    expect(d.transports).toHaveLength(1);
+  });
+
+  it('two quick steals end holding the lock with a connection', async () => {
+    const locks = new FakeLocks();
+    const other = new Live(deps({ locks }));
+    await other.start();
+    await tick();
+    const d = deps({ locks });
+    const live = new Live(d);
+    await live.start();
+    expect(live.state().lock).toBe('waiting');
+    // Two visibilitychange events in a row, each asking to steal.
+    const steal = live as unknown as { request(l: LiveLocks, s: boolean): void };
+    steal.request(locks, true);
+    steal.request(locks, true);
+    for (let i = 0; i < 5; i++) await tick();
+    expect(live.state()).toEqual({ lock: 'held', connected: true });
+    expect(d.transports.filter((t) => t.connected)).toHaveLength(1);
+    expect(other.state()).toEqual({ lock: 'waiting', connected: false });
+  });
+
+  it('refuses at start a stored code whose relay host the runtime allowlist lacks', async () => {
+    const d = deps({ allowlist: () => Promise.resolve([]) });
+    const live = new Live(d);
+    await live.start();
+    await tick();
+    expect(d.transports).toHaveLength(0);
+    expect(live.state()).toEqual({ lock: 'none', connected: false });
+    expect(live.refusal()).toMatch(/relay\.example\.org/);
+    expect(live.active).toBe(false);
   });
 
   it('acks pass only well-formed id lists on', () => {

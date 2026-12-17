@@ -61,6 +61,8 @@ export interface DiagnosticsInput {
 /** The live transport as diagnostics reads it (C20 H3). */
 export interface DiagnosticsTransport {
   droppedMessages: number;
+  /** Why the stored join code wasn't connected (its host off the runtime allowlist; C20-SEC-3). */
+  refused?: string;
 }
 
 export interface Diagnostics {
@@ -94,7 +96,11 @@ export function diagnosticsOf(input: DiagnosticsInput): Diagnostics {
     tokenExpiryWarning: expiryWarning(input.tokenExpires, input.nowMs),
     droppedMessages: input.transport?.droppedMessages ?? 0,
     transport:
-      input.transport == null ? null : { droppedMessages: input.transport.droppedMessages },
+      input.transport == null
+        ? null
+        : input.transport.refused === undefined
+          ? { droppedMessages: input.transport.droppedMessages }
+          : { droppedMessages: input.transport.droppedMessages, refused: input.transport.refused },
     skippedMachineOps: input.skippedMachineOps,
     authFailed: input.authFailed,
     staleTicks: [...(input.staleTicks ?? [])],
@@ -128,12 +134,15 @@ export function diagnosticsRows(d: Diagnostics, nowMs: number): [string, string]
     ["Changes set aside (couldn't apply)", String(d.quarantined)],
     ['Last synced', d.lastSync ?? 'Never'],
     ['Access token expires', expires],
-    // With no live transport (residue R4-12) the count says so; with one, the count alone (C20 H3).
+    // With no live transport (residue R4-12) the count says so; with one, the count alone (C20 H3);
+    // with a stored code refused at start, why (C20-SEC-3).
     [
       'Dropped live messages',
       d.transport === null
         ? `${String(d.droppedMessages)} (no live transport is configured)`
-        : String(d.droppedMessages),
+        : d.transport.refused === undefined
+          ? String(d.droppedMessages)
+          : `${String(d.droppedMessages)} (live transport refused: ${d.transport.refused})`,
     ],
     ['Skipped system changes', String(d.skippedMachineOps)],
   ];

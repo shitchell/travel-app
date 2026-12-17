@@ -20,7 +20,7 @@ import { checkBundle } from './bundle-check.js';
 import { combineView, outboxOps } from './combine.js';
 import { getKv, getStoredBundle, outboxRecords, readJoinCode, setKv, storeJoinCode } from './db.js';
 import { diagnosticsOf, diagnosticsRows } from './diagnostics.js';
-import type { Diagnostics } from './diagnostics.js';
+import type { Diagnostics, DiagnosticsTransport } from './diagnostics.js';
 import { exportOutbox } from './export.js';
 import { resolveFor } from './host/model.js';
 import type { Resolved } from './host/model.js';
@@ -174,6 +174,14 @@ async function readStaleTicks(): Promise<StaleTick[]> {
     .flatMap((id) => staleTicks(id, resolveOne(loaded, id, nowMs).derived.tasks, ticks[id]));
 }
 
+/** The live transport as diagnostics reads it: its dropped count, and a refusal at start. */
+function liveDiagnostics(live: Live): DiagnosticsTransport {
+  const refused = live.refusal();
+  return refused === undefined
+    ? { droppedMessages: live.dropped() }
+    : { droppedMessages: live.dropped(), refused };
+}
+
 /** The diagnostics; with a relay join code stored, the live transport's dropped count (B-6). */
 async function readDiagnostics(live: Live): Promise<Diagnostics> {
   const [persisted, records, stored, src, lastSync, tokenExpires, authFailed, stale, code] =
@@ -199,7 +207,7 @@ async function readDiagnostics(live: Live): Promise<Diagnostics> {
     authFailed: authFailed === true,
     nowMs: Date.now(),
     staleTicks: stale,
-    transport: code?.relay === undefined ? null : { droppedMessages: live.dropped() },
+    transport: code?.relay === undefined ? null : liveDiagnostics(live),
   });
 }
 
@@ -521,6 +529,8 @@ export function startShell(root: HTMLElement): Shell {
       const { connect } = (await import('mqtt')).default;
       return new MqttTransport({ connect, device });
     },
+    // The stored code's hosts are checked again at start, as pairing checks them (C20-SEC-3).
+    allowlist: async () => (await loadedConfig).allowlist,
     onBundle: offerRelayBundle,
     unacked: unackedOps,
     acked: recordAcked,

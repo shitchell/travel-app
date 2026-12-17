@@ -342,3 +342,31 @@ describe('C20 H3: the dropped-messages counter once a live transport exists', ()
     expect(diagnosticsRows(diagnosticsOf(input), input.nowMs)).toHaveLength(7);
   });
 });
+
+/**
+ * C20-SEC-3: a stored relay code whose host the runtime allowlist no longer admits isn't connected;
+ * the dropped-messages row says why instead of a bare count.
+ */
+describe('C20 SEC-3: a refused stored join code shows in diagnostics', () => {
+  const REASON = 'host relay.example.org is not on the allowlist';
+  const input: DiagnosticsInput = {
+    ...BASE,
+    transport: { droppedMessages: 0, refused: REASON },
+  };
+
+  it('diagnosticsOf keeps the refusal', () => {
+    expect(diagnosticsOf(input).transport).toEqual({ droppedMessages: 0, refused: REASON });
+  });
+
+  it('the dropped-messages row names the refusal, still seven rows', () => {
+    const rows = diagnosticsRows(diagnosticsOf(input), input.nowMs);
+    expect(rows).toHaveLength(7);
+    const row = rows.find(([label]) => /dropped/i.test(label));
+    expect(row?.[1]).toBe(`0 (live transport refused: ${REASON})`);
+  });
+
+  it('a transport without a refusal has no refused key', () => {
+    const d = diagnosticsOf({ ...BASE, transport: { droppedMessages: 1 } });
+    expect(d.transport).toEqual({ droppedMessages: 1 });
+  });
+});

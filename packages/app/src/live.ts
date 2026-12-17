@@ -4,17 +4,28 @@
  * `trip-mqtt` and the MQTT connection; it hands each retained bundle to the held-bundle decision,
  * publishes each outbox op on `ops` and drops acked ids from its re-publish set.
  *
- * - Start: only with a stored join code that has a `relay` block; a non-steal lock request
+ * - Start: only with a stored join code that has a `relay` block whose hosts the runtime allowlist
+ *   still admits (as pairing checks them; a refusal is kept for diagnostics); a non-steal lock request
  *   (`waiting`). A `visibilitychange` to visible while not holding aborts that request and asks
  *   again with `{steal: true}`. Losing a held lock to a steal disconnects at once and queues a
  *   non-steal request: no reconnect until the lock is held again. No Web Locks: connect, lock
- *   `none` (the outbox's fallback).
+ *   `none` (the outbox's fallback). Each request has a token: a replaced request's grant or
+ *   loss changes nothing (two quick steals).
  * - Each lock grant gets a fresh transport; its handlers are registered once `connect()`
  *   resolves (B-1; the transport buffers until then, H7). The app never subscribes to `ops`.
  * - Ops (B-4): every op not acked and not yet published by this transport goes out, on connect
- *   and after each enqueue; so a reconnect (a new grant, a reload) publishes the un-acked again.
+ *   and after each enqueue; so a reconnect (a new grant, a reload, or mqtt.js reconnecting on its
+ *   own) publishes every un-acked op again (H15).
  */
-import type { JoinCode, JoinCodeRelay, Op, TransportChannel, TransportHandler } from '@trip/core';
+import { checkJoinCodeHosts } from '@trip/core';
+import type {
+  AllowlistEntry,
+  JoinCode,
+  JoinCodeRelay,
+  Op,
+  TransportChannel,
+  TransportHandler,
+} from '@trip/core';
 
 /** The Web Lock the context owning the MQTT connection holds (H13), beside `FLUSH_LOCK`. */
 export const TRANSPORT_LOCK = 'trip-mqtt';
@@ -27,6 +38,8 @@ export interface LiveTransport {
   publish(channel: TransportChannel, msg: unknown, opts?: { retain?: boolean }): Promise<void>;
   on(channel: TransportChannel, cb: TransportHandler): () => void;
   disconnect(): void;
+  /** Fires on each automatic reconnect after `connect()` resolved; returns the unregister. */
+  onConnect?(cb: () => void): () => void;
   readonly dropped: number;
   readonly connected: boolean;
 }
@@ -61,6 +74,8 @@ export interface LiveDeps {
   unacked(): Promise<Op[]>;
   /** Records ids an `ack` named (they leave the re-publish set; retirement is unchanged, H4). */
   acked(ids: string[]): Promise<void>;
+  /** The runtime allowlist: the stored code's hosts are checked against it again at start. */
+  allowlist(): Promise<readonly AllowlistEntry[]>;
   /** The wait before trying a failed connect again while holding the lock (ms). */
   retryMs?: number;
 }
@@ -93,6 +108,10 @@ export class Live {
   private listening = false;
   private droppedBefore = 0;
   private pumping: Promise<void> = Promise.resolve();
+  /** The current lock request's token: an older request's grant or loss is ignored. */
+  private token = 0;
+  /** Why the stored code was refused at start (its hosts not on the allowlist), if it was. */
+  private refused: string | undefined;
 
   constructor(private readonly deps: LiveDeps) {}
 
@@ -106,6 +125,11 @@ export class Live {
     return this.code !== undefined;
   }
 
+  /** Why the stored join code was refused at start (no connection), or undefined. */
+  refusal(): string | undefined {
+    return this.refused;
+  }
+
   /** Messages dropped by this page's transports so far (H3, B-6); 0 before one starts. */
   dropped(): number {
     return this.droppedBefore + (this.transport?.dropped ?? 0);
@@ -117,6 +141,13 @@ export class Live {
     const code = await this.deps.joinCode();
     if (epoch !== this.epoch || this.code !== undefined) return;
     if (code?.relay === undefined) return;
+    const check = checkJoinCodeHosts(code, await this.deps.allowlist());
+    // A stop, or another start, while the allowlist loaded (`active`: TS keeps the narrowing above).
+    if (epoch !== this.epoch || this.active) return;
+    if (!check.ok) {
+      this.refused = check.reason;
+      return;
+    }
     this.code = { ...code, relay: code.relay };
     const { locks, visibility } = this.deps;
     if (!this.listening && visibility !== undefined) {
@@ -136,6 +167,7 @@ export class Live {
   stop(): void {
     this.epoch++;
     this.code = undefined;
+    this.refused = undefined;
     this.pendingAbort?.abort();
     this.pendingAbort = undefined;
     this.release?.();
@@ -178,6 +210,7 @@ export class Live {
 
   private request(locks: LiveLocks, steal: boolean): void {
     const epoch = this.epoch;
+    const token = ++this.token;
     // One request at a time: a steal replaces the pending one (an aborted pending one is ignored).
     this.pendingAbort?.abort();
     const ctl = steal ? undefined : new AbortController();
@@ -186,7 +219,7 @@ export class Live {
     let held = false;
     locks
       .request(TRANSPORT_LOCK, ctl === undefined ? { steal: true } : { signal: ctl.signal }, () => {
-        if (epoch !== this.epoch) return Promise.resolve();
+        if (epoch !== this.epoch || token !== this.token) return Promise.resolve();
         held = true;
         if (this.pendingAbort === ctl) this.pendingAbort = undefined;
         this.lock = 'held';
@@ -198,7 +231,8 @@ export class Live {
       })
       .catch(() => {
         // An abort of a request still pending (ours, replaced or stopped) changes nothing.
-        if (!held || epoch !== this.epoch) return;
+        // So does the loss of one a later request (a second steal) replaced.
+        if (!held || epoch !== this.epoch || token !== this.token) return;
         // The held lock was stolen: disconnect now, and wait for the lock again.
         this.release = undefined;
         this.drop();
@@ -225,6 +259,8 @@ export class Live {
   /** Connects a fresh transport, trying again after a failure while the grant lasts. */
   private async connectLoop(): Promise<void> {
     const grant = ++this.grant;
+    // A transport from an older grant goes now (a replaced request's connection).
+    this.letGo();
     const code = this.code;
     if (code === undefined) return;
     while (grant === this.grant) {
@@ -241,6 +277,13 @@ export class Live {
         t.on('ack', async (msg) => {
           const ids = ackIds(msg);
           if (ids !== null) await this.deps.acked(ids);
+        });
+        // mqtt.js reconnected on its own: every un-acked op goes again, even ones this transport
+        // published before the drop (they may not have reached the broker; H15).
+        t.onConnect?.(() => {
+          if (t !== this.transport) return;
+          this.published = new Set();
+          void this.pump();
         });
         await this.pump();
         return;
