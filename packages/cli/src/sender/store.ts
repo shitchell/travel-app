@@ -60,7 +60,7 @@ export interface LogLine {
   kind: 'sealed' | 'digest' | 'data-updated';
   sub: string;
   occurrenceId?: string;
-  status: number | 'network-error';
+  status: number | 'network-error' | 'encrypt-error';
 }
 
 export const emptyStore = (): Store => ({

@@ -18,8 +18,16 @@
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { request } from 'node:http';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +36,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { freePort } from '../../../tests/support/mosquitto.js';
 import { startPushEndpoint, type PushEndpoint } from '../../../tests/support/push-endpoint.js';
 import * as cli from './index.js';
+import { resolveAppSha } from './sender/sha.js';
 
 type Obj = Record<string, unknown>;
 interface Sender {
@@ -42,6 +51,8 @@ interface SenderOpts {
   coalesceMinutes?: number;
   testMode?: boolean;
   env: Record<string, string | undefined>;
+  /** Default: the build's sha (C22a-10); read once, at start (COR-4). */
+  appSha?: () => string | null;
 }
 type RunCli = (argv: string[]) => Promise<{ code: number; stdout: string; stderr: string }>;
 
@@ -1146,4 +1157,279 @@ describe('node trip.mjs reminders serve: the build’s sha, readiness, shutdown 
       expect(out()).not.toContain(secret);
     }
   }, 60_000);
+});
+
+// =====================================================================================
+// Review fixes, round 1 (COR-1..5, SEC-1..5)
+// =====================================================================================
+
+/** 0x04 then 64 bytes that are not a point on P-256. */
+const OFF_CURVE = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString('base64url');
+
+describe('a p256dh off the curve (COR-1, SEC-2)', () => {
+  it('subscribe refuses it with 400 and stores nothing', async () => {
+    const { r, token } = await fresh();
+    const d = device('off-curve');
+    const res = await http(r.base, 'POST', 'v1/subscribe', {
+      cred: token,
+      body: {
+        subscription: { endpoint: d.endpoint, keys: { ...d.keys, p256dh: OFF_CURVE } },
+        digest: [],
+      },
+    });
+    expect(res.status, res.text).toBe(400);
+    expect(storeText(r.stateDir)).not.toContain(sha256b64u(d.endpoint));
+  });
+
+  /** A store holding a bad-key subscription first, as one written before the check could. */
+  async function withBadSub(digestAt: string): Promise<{
+    r: Running;
+    token: string;
+    good: Device;
+    badSub: string;
+  }> {
+    const first = await fresh();
+    const good = await subscribe(first.r, first.token);
+    await first.r.sender.close();
+    open.splice(open.indexOf(first.r.sender), 1);
+    const path = join(first.r.stateDir, 'store.json');
+    const doc = JSON.parse(readFileSync(path, 'utf8')) as { subs: Obj[] };
+    const goodRec = doc.subs[0] ?? {};
+    const badEndpoint = fake.endpoint('bad-key');
+    const badSub = sha256b64u(badEndpoint);
+    doc.subs.unshift({
+      ...goodRec,
+      sub: badSub,
+      endpoint: badEndpoint,
+      keys: { p256dh: OFF_CURVE, auth: b64u(16) },
+      digest: [{ at: digestAt, attempts: 0 }],
+      queue: [],
+    });
+    writeFileSync(path, JSON.stringify(doc), { mode: 0o600 });
+    const r = await sender({ stateDir: first.r.stateDir });
+    return { r, token: first.token, good, badSub };
+  }
+
+  it('notify still reaches every other subscription and answers 200', async () => {
+    const { r, good, badSub } = await withBadSub(FAR_FUTURE);
+    const res = await notify(r);
+    expect(res.status, res.text).toBe(200);
+    expect(res.json?.['sent']).toBe(1);
+    expect(fake.to(good.name)).toHaveLength(1);
+    const bad = deliveryLog(r.stateDir).filter((l) => l.sub === badSub);
+    expect(bad).toHaveLength(1);
+    expect(bad[0]?.status).toBe('encrypt-error');
+  });
+
+  it('the delivery loop skips the bad push, delivers later ones, and re-arms', async () => {
+    const { r, token, good, badSub } = await withBadSub(inAnHour());
+    const ct = crypto.randomBytes(64);
+    const later = new Date(Date.now() + 2 * HOUR).toISOString();
+    await queuePut(r, token, good.sub, 'occ-after-bad', later, ct.toString('base64url'));
+    await advance(r, 3 * HOUR);
+    expect(fake.to(good.name).some((p) => p.body.equals(ct))).toBe(true);
+    const text = storeText(r.stateDir);
+    expect(text).not.toContain('occ-after-bad');
+    expect(JSON.stringify((JSON.parse(text) as { subs: Obj[] }).subs[0]?.['digest'])).toBe('[]');
+    expect(deliveryLog(r.stateDir).find((l) => l.sub === badSub)?.status).toBe('encrypt-error');
+    const ct2 = crypto.randomBytes(64);
+    const again = new Date(Date.now() + 5 * HOUR).toISOString();
+    await queuePut(r, token, good.sub, 'occ-next', again, ct2.toString('base64url'));
+    await advance(r, 3 * HOUR);
+    expect(fake.to(good.name).some((p) => p.body.equals(ct2))).toBe(true);
+  });
+});
+
+describe('sends never follow a redirect (SEC-1)', () => {
+  it('a 307 from the push service is logged as a failure and not followed', async () => {
+    const target = fake.endpoint('redirect-target');
+    const redirector = createServer((req, res) => {
+      req.resume();
+      res.statusCode = 307;
+      res.setHeader('Location', target);
+      res.end();
+    });
+    await new Promise<void>((resolve) => {
+      redirector.listen(0, '127.0.0.1', resolve);
+    });
+    try {
+      const addr = redirector.address();
+      const port = addr !== null && typeof addr === 'object' ? addr.port : 0;
+      const { r, token } = await fresh();
+      const d = device('redirected');
+      const endpoint = `http://127.0.0.1:${String(port)}/push/redirected`;
+      const sub = await http(r.base, 'POST', 'v1/subscribe', {
+        cred: token,
+        body: { subscription: { endpoint, keys: d.keys }, digest: [] },
+      });
+      expect(sub.status, sub.text).toBe(200);
+      const res = await notify(r);
+      expect(res.status).toBe(200);
+      expect(res.json?.['sent']).toBe(0);
+      expect(fake.to('redirect-target')).toHaveLength(0);
+      expect(deliveryLog(r.stateDir).map((l) => l.status)).toEqual([307]);
+    } finally {
+      redirector.closeAllConnections();
+      await new Promise<void>((resolve) => {
+        redirector.close(() => {
+          resolve();
+        });
+      });
+    }
+  });
+});
+
+describe('subscribe never takes over another token’s subscription (SEC-3)', () => {
+  it('the same endpoint under another token is 404, the first token’s record unchanged', async () => {
+    const r = await sender();
+    const tokenA = b64u(32);
+    const tokenB = b64u(32);
+    await registerToken(r, tokenA, 'a');
+    await registerToken(r, tokenB, 'b');
+    const d = await subscribe(r, tokenA);
+    await queuePut(r, tokenA, d.sub, 'occ-a', FAR_FUTURE, b64u(32));
+    const before = storeText(r.stateDir);
+    const other = device('takeover');
+    const res = await http(r.base, 'POST', 'v1/subscribe', {
+      cred: tokenB,
+      body: { subscription: { endpoint: d.endpoint, keys: other.keys }, digest: [] },
+    });
+    expect(res.status, res.text).toBe(404);
+    expect(storeText(r.stateDir)).toBe(before);
+    expect((await queuePut(r, tokenA, d.sub, 'occ-a2', FAR_FUTURE, b64u(32))).status).toBe(204);
+  });
+});
+
+describe('outside test mode, https: endpoints on internal literal hosts are refused (SEC-4)', () => {
+  /** An https: endpoint on `host` (a URL-style hostname, IPv6 bracketed). */
+  const httpsAt = (host: string): string =>
+    Object.assign(new URL('https://push.example.org/push/x'), { hostname: host }).href;
+  const refusedHosts = [
+    '127.0.0.1',
+    '127.8.9.10',
+    'localhost',
+    'app.localhost',
+    '10.1.2.3',
+    '172.16.0.1',
+    '172.31.255.255',
+    '192.168.0.10',
+    '169.254.169.254',
+    '0.0.0.0',
+    '[::1]',
+    '[::]',
+    '[fd00::1]',
+    '[fc00::1]',
+    '[fe80::1]',
+    '[::ffff:127.0.0.1]',
+    '[::ffff:10.1.2.3]',
+  ];
+  it('refuses loopback, private, link-local, unspecified and localhost hosts with 400', async () => {
+    const { r, token } = await fresh({ testMode: false });
+    const d = device('ssrf');
+    for (const host of refusedHosts) {
+      const res = await http(r.base, 'POST', 'v1/subscribe', {
+        cred: token,
+        body: { subscription: { endpoint: httpsAt(host), keys: d.keys }, digest: [] },
+      });
+      expect(res.status, host).toBe(400);
+    }
+  });
+  it('admits public hosts, including the neighbours of the private ranges', async () => {
+    const { r, token } = await fresh({ testMode: false });
+    for (const host of ['push.example.org', '172.32.0.1', '192.169.0.1', '[2001:db8::1]']) {
+      const d = device(`public-${host}`);
+      const res = await http(r.base, 'POST', 'v1/subscribe', {
+        cred: token,
+        body: { subscription: { endpoint: httpsAt(host), keys: d.keys }, digest: [] },
+      });
+      expect(res.status, host).toBe(200);
+    }
+  });
+});
+
+describe('a per-token subscription cap (SEC-5)', () => {
+  it('the 33rd new subscription is 413; re-subscribing an existing endpoint stays allowed', async () => {
+    const { r, token } = await fresh();
+    const cap = exportedCore('PUSH_SUBSCRIPTIONS_MAX_PER_TOKEN') as number;
+    expect(cap).toBe(32);
+    const subs: Device[] = [];
+    for (let i = 0; i < cap; i++) subs.push(await subscribe(r, token));
+    const extra = device('over-cap');
+    const over = await http(r.base, 'POST', 'v1/subscribe', {
+      cred: token,
+      body: { subscription: { endpoint: extra.endpoint, keys: extra.keys }, digest: [] },
+    });
+    expect(over.status, over.text).toBe(413);
+    expect(storeText(r.stateDir)).not.toContain(sha256b64u(extra.endpoint));
+    const first = subs[0];
+    const again = await http(r.base, 'POST', 'v1/subscribe', {
+      cred: token,
+      body: { subscription: { endpoint: first?.endpoint, keys: first?.keys }, digest: [] },
+    });
+    expect(again.status, again.text).toBe(200);
+    const tokenB = b64u(32);
+    await registerToken(r, tokenB, 'other');
+    await subscribe(r, tokenB);
+  });
+});
+
+describe('subscribe takes the browser’s PushSubscription.toJSON() (COR-3)', () => {
+  it('admits expirationTime null and drops it from the store', async () => {
+    const { r, token } = await fresh();
+    const d = device('to-json');
+    const res = await http(r.base, 'POST', 'v1/subscribe', {
+      cred: token,
+      body: {
+        subscription: { endpoint: d.endpoint, expirationTime: null, keys: d.keys },
+        digest: [],
+      },
+    });
+    expect(res.status, res.text).toBe(200);
+    expect(storeText(r.stateDir)).not.toContain('expirationTime');
+  });
+});
+
+describe('the sha is read once, at start (COR-4)', () => {
+  it('resolveAppSha: a defined sha wins; a bundle defined as null is null without git; unbundled falls back to git', () => {
+    const sha = 'a'.repeat(40);
+    let gitCalls = 0;
+    const git = (): string => {
+      gitCalls += 1;
+      return 'b'.repeat(40);
+    };
+    expect(resolveAppSha(sha, git)).toBe(sha);
+    expect(resolveAppSha(null, git)).toBeNull();
+    expect(gitCalls).toBe(0);
+    expect(resolveAppSha(undefined, git)).toBe('b'.repeat(40));
+    expect(gitCalls).toBe(1);
+  });
+
+  it('startSender reads the sha before any request, and version reports that one value', async () => {
+    let calls = 0;
+    const r = await sender({
+      appSha: () => {
+        calls += 1;
+        return calls === 1 ? 'c'.repeat(40) : 'd'.repeat(40);
+      },
+    });
+    expect(calls).toBe(1);
+    for (let i = 0; i < 2; i++) {
+      const res = await http(r.base, 'GET', 'v1/version', { cred: OPERATOR });
+      expect(res.json).toEqual({ sha: 'c'.repeat(40) });
+    }
+    expect(calls).toBe(1);
+  });
+});
+
+describe('a request far past the body cap (COR-5)', () => {
+  it('gets its 413, and the server keeps serving', async () => {
+    const r = await sender();
+    const res = await http(r.base, 'POST', 'v1/notify', {
+      cred: OPERATOR,
+      raw: `{"x":"${'a'.repeat(2 * 1024 * 1024)}"}`,
+    });
+    expect(res.status).toBe(413);
+    const after = await http(r.base, 'GET', 'v1/version', { cred: OPERATOR });
+    expect(after.status).toBe(200);
+  }, 20_000);
 });

@@ -14,10 +14,12 @@
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { isIP } from 'node:net';
 import {
   PUSH_BODY_MAX_BYTES,
   PUSH_QUEUE_MAX_ITEMS,
   PUSH_SENDER_ROUTES,
+  PUSH_SUBSCRIPTIONS_MAX_PER_TOKEN,
   decodeClockRequest,
   decodeNotifyRequest,
   decodeQueueItemRequest,
@@ -25,6 +27,7 @@ import {
   decodeSubscribeRequest,
   decodeTokenRequest,
   encryptPushMessage,
+  isPushPublicKey,
   matchPushRoute,
   pushSubscriptionId,
   vapidAuthorization,
@@ -62,6 +65,8 @@ export interface SenderOptions {
   fetch?: SenderFetch;
   /** Default: the real clock, or with `testMode` a manual one starting at the real time. */
   clock?: SenderClock;
+  /** Default: the build's sha (`sha.ts`). Read once, at start (C22a-10). */
+  appSha?: () => string | null;
 }
 
 export interface RunningSender {
@@ -83,6 +88,15 @@ const SEND_TIMEOUT_MS = 30_000;
 /** A body this far past the cap is cut off rather than drained. */
 const DRAIN_LIMIT = PUSH_BODY_MAX_BYTES * 16;
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+/** IPv4 ranges no push service lives in: [first octet, second-octet floor, ceiling]. */
+const INTERNAL_V4: readonly (readonly [number, number, number])[] = [
+  [0, 0, 255], // "this network", 0.0.0.0 among it
+  [10, 0, 255], // RFC 1918
+  [127, 0, 255], // loopback
+  [169, 254, 254], // link-local
+  [172, 16, 31], // RFC 1918
+  [192, 168, 168], // RFC 1918
+];
 const CORS_METHODS = 'GET, POST, PUT, DELETE, OPTIONS';
 const CORS_HEADERS = 'authorization, content-type';
 /** Only parses a request's path; never contacted. */
@@ -164,23 +178,83 @@ const isReply = (v: unknown): v is Reply =>
   typeof v === 'object' && v !== null && 'status' in v && typeof v.status === 'number';
 const decoded = <T>(d: PushDecoded<T>): T | Reply => (d.ok ? d.value : refused(d));
 
-/** Whether the endpoint's scheme and host are admitted: `https:`, or loopback `http:` in test mode. */
+function internalV4(host: string): boolean {
+  const [a = -1, b = -1] = host.split('.').map(Number);
+  return INTERNAL_V4.some(([first, lo, hi]) => a === first && b >= lo && b <= hi);
+}
+
+/** The 16 bytes of an IPv6 literal (no brackets), `::` expanded and a dotted tail folded in. */
+function v6Bytes(host: string): number[] {
+  let text = host;
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(text)?.[1];
+  if (dotted !== undefined) {
+    const [a = 0, b = 0, c = 0, d = 0] = dotted.split('.').map(Number);
+    text = `${text.slice(0, -dotted.length)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head = '', tail] = text.split('::');
+  const groups = (part: string): number[] =>
+    part === '' ? [] : part.split(':').map((g) => parseInt(g, 16));
+  const h = groups(head);
+  const t = tail === undefined ? [] : groups(tail);
+  const all = [...h, ...Array<number>(8 - h.length - t.length).fill(0), ...t];
+  return all.flatMap((g) => [g >> 8, g & 0xff]);
+}
+
+/**
+ * Whether `hostname` (as `URL` gives it) is a literal internal address or `localhost`: loopback,
+ * RFC 1918, fc00::/7, link-local (169.254/16, fe80::/10), unspecified, or an IPv4-mapped one of
+ * those (SEC-4). Names are not resolved: a public name pointing inward is not caught here.
+ */
+function internalHost(hostname: string): boolean {
+  const host = hostname
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '')
+    .toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  if (isIP(host) === 4) return internalV4(host);
+  if (isIP(host) !== 6) return false;
+  const b = v6Bytes(host);
+  const [b0 = 0, b1 = 0] = b;
+  if (b.slice(0, 15).every((x) => x === 0) && (b[15] === 0 || b[15] === 1)) return true;
+  if ((b0 & 0xfe) === 0xfc) return true;
+  if (b0 === 0xfe && (b1 & 0xc0) === 0x80) return true;
+  const mapped = b.slice(0, 10).every((x) => x === 0) && b[10] === 0xff && b[11] === 0xff;
+  return mapped && internalV4(b.slice(12).join('.'));
+}
+
+/**
+ * Whether the endpoint's scheme and host are admitted: `https:` to a host that is not a literal
+ * internal address (SEC-4), or loopback `http:` in test mode (C22a-07).
+ */
 function endpointAdmitted(endpoint: string, testMode: boolean): boolean {
   const url = new URL(endpoint);
-  if (url.protocol === 'https:') return true;
+  if (url.protocol === 'https:') return testMode || !internalHost(url.hostname);
   return testMode && url.protocol === 'http:' && LOOPBACK.has(url.hostname);
 }
 
-/** Reads the whole body; `tooBig` when it passed the cap (the rest is drained, then dropped). */
+/** Requests whose body was cut off unread: answered, then their connection closed (COR-5). */
+const cutOff = new WeakSet<IncomingMessage>();
+
+/**
+ * Reads the whole body; `tooBig` when it passed the cap (the rest is drained, then dropped). Past
+ * `DRAIN_LIMIT` it settles at once as too big and stops reading (`cutOff`): the caller answers 413
+ * and closes the connection (COR-5).
+ */
 function readBody(req: IncomingMessage): Promise<{ text: string; tooBig: boolean }> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
-    req.on('data', (chunk: Buffer) => {
+    const onData = (chunk: Buffer): void => {
       size += chunk.length;
       if (size <= PUSH_BODY_MAX_BYTES) chunks.push(chunk);
-      else if (size > DRAIN_LIMIT) req.destroy();
-    });
+      else if (size > DRAIN_LIMIT) {
+        req.off('data', onData);
+        req.pause();
+        cutOff.add(req);
+        resolve({ text: '', tooBig: true });
+      }
+    };
+    req.on('data', onData);
     req.on('end', () => {
       resolve({
         text: Buffer.concat(chunks).toString('utf8'),
@@ -214,6 +288,7 @@ export async function startSender(opts: SenderOptions): Promise<RunningSender> {
   const origins = new Set(opts.origins ?? []);
   const windowMs = (opts.coalesceMinutes ?? 15) * 60_000;
   const send: SenderFetch = opts.fetch ?? ((url, init) => fetch(url, init));
+  const sha = (opts.appSha ?? appSha)();
   const clock: SenderClock = opts.clock ?? (testMode ? manualClock() : realClock());
   const manual: ManualClock | undefined = 'set' in clock ? (clock as ManualClock) : undefined;
   if (testMode && manual === undefined) {
@@ -268,6 +343,8 @@ export async function startSender(opts: SenderOptions): Promise<RunningSender> {
         },
         body: Uint8Array.from(body),
         signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+        // A 3xx is the push service's answer, logged and never followed (SEC-1).
+        redirect: 'manual',
       });
       await res.arrayBuffer().catch(() => undefined);
       return res.status;
@@ -276,14 +353,30 @@ export async function startSender(opts: SenderOptions): Promise<RunningSender> {
     }
   }
 
-  const message = (kind: 'data-updated' | 'digest', rec: SubscriptionRecord): Promise<Uint8Array> =>
-    encryptPushMessage(rec.keys, JSON.stringify({ kind }));
+  /**
+   * The encrypted `{kind}` push for `rec`, or undefined when its keys can't be encrypted to: that
+   * is logged as `encrypt-error` and only this push is skipped (COR-1).
+   */
+  async function message(
+    kind: 'data-updated' | 'digest',
+    sub: string,
+    rec: SubscriptionRecord,
+  ): Promise<Uint8Array | undefined> {
+    try {
+      return await encryptPushMessage(rec.keys, JSON.stringify({ kind }));
+    } catch {
+      log({ kind, sub, status: 'encrypt-error' });
+      return undefined;
+    }
+  }
 
   /** The data-updated push to every subscription; how many push services accepted it. */
   async function sendDataUpdated(): Promise<number> {
     let accepted = 0;
     for (const [sub, rec] of [...store.subs]) {
-      const status = await push(rec, await message('data-updated', rec), TTL_DATA_UPDATED);
+      const body = await message('data-updated', sub, rec);
+      if (body === undefined) continue;
+      const status = await push(rec, body, TTL_DATA_UPDATED);
       log({ kind: 'data-updated', sub, status });
       const outcome = outcomeOf(status);
       if (outcome === 'sent') accepted += 1;
@@ -341,11 +434,17 @@ export async function startSender(opts: SenderOptions): Promise<RunningSender> {
       for (const entry of [...rec.digest]) {
         if (store.subs.get(sub) !== rec) break;
         if (dueMs(entry.at, entry) > now) continue;
-        const status = await push(rec, await message('digest', rec), TTL_DIGEST);
-        log({ kind: 'digest', sub, status });
-        settle(sub, rec, outcomeOf(status), entry, entry.at, () => {
+        const drop = (): void => {
           rec.digest = rec.digest.filter((d) => d !== entry);
-        });
+        };
+        const body = await message('digest', sub, rec);
+        if (body === undefined) {
+          drop();
+          continue;
+        }
+        const status = await push(rec, body, TTL_DIGEST);
+        log({ kind: 'digest', sub, status });
+        settle(sub, rec, outcomeOf(status), entry, entry.at, drop);
       }
     }
   }
@@ -423,8 +522,23 @@ export async function startSender(opts: SenderOptions): Promise<RunningSender> {
         if (!endpointAdmitted(endpoint, testMode)) {
           return json(400, { error: 'subscription.endpoint must be an https: URL' });
         }
+        if (!(await isPushPublicKey(keys.p256dh))) {
+          return json(400, { error: 'subscription.keys.p256dh is not a point on P-256' });
+        }
         const sub = await pushSubscriptionId(endpoint);
-        const old = ownSub(sub, tokenHash);
+        const existing = store.subs.get(sub);
+        // Another token's subscription is not this token's to replace (SEC-3; C22a-01).
+        if (existing !== undefined && !sameHash(existing.tokenHash, tokenHash)) return noSub;
+        const old = existing;
+        if (old === undefined) {
+          let mine = 0;
+          for (const rec of store.subs.values()) if (sameHash(rec.tokenHash, tokenHash)) mine += 1;
+          if (mine >= PUSH_SUBSCRIPTIONS_MAX_PER_TOKEN) {
+            return json(413, {
+              error: `a token holds at most ${String(PUSH_SUBSCRIPTIONS_MAX_PER_TOKEN)} subscriptions`,
+            });
+          }
+        }
         store.subs.set(sub, {
           tokenHash,
           endpoint,
@@ -493,7 +607,7 @@ export async function startSender(opts: SenderOptions): Promise<RunningSender> {
         return { status: 204 };
       }
       case 'version':
-        return json(200, { sha: appSha() });
+        return json(200, { sha });
       case 'testClock': {
         if (manual === undefined) return json(404, { error: 'not found' });
         const req = decoded(decodeClockRequest(body));
@@ -546,7 +660,18 @@ export async function startSender(opts: SenderOptions): Promise<RunningSender> {
     });
   }
 
-  function respond(res: ServerResponse, origin: string | undefined, reply: Reply): void {
+  function respond(
+    res: ServerResponse,
+    origin: string | undefined,
+    reply: Reply,
+    req?: IncomingMessage,
+  ): void {
+    if (req !== undefined && cutOff.has(req)) {
+      res.setHeader('Connection', 'close');
+      res.once('finish', () => {
+        req.destroy();
+      });
+    }
     if (origin !== undefined && origins.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
@@ -582,10 +707,10 @@ export async function startSender(opts: SenderOptions): Promise<RunningSender> {
     }
     handle(req).then(
       (reply) => {
-        respond(res, origin, reply);
+        respond(res, origin, reply, req);
       },
       () => {
-        respond(res, origin, json(500, { error: 'internal error' }));
+        respond(res, origin, json(500, { error: 'internal error' }), req);
       },
     );
   });
