@@ -8,6 +8,7 @@
   },
   "include": [
     "packages/*/src",
+    "packages/cli/e2e",
     "tests/e2e",
     "tests/support",
     "packages/*/*.config.ts",

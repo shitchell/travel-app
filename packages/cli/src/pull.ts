@@ -1,5 +1,6 @@
 /**
- * `trip pull [--json] [--config-dir <dir>] [--at <iso>] [--idle-ms <n>] <data dir>` (plan v0.2
+ * `trip pull [--json] [--config-dir <dir>] [--schema-dir <dir>] [--at <iso>] [--idle-ms <n>]
+ * <data dir>` (plan v0.2
  * C20; DESIGN §12.3 "trip pull", §11.4 relayed ops, §13.2 single writer; design:D108; residue
  * R7P-07; spec H4, H8, H9, H17).
  *
@@ -63,6 +64,8 @@ export const DEFAULT_IDLE_MS = 1500;
 
 export interface PullOptions {
   configDir: string;
+  /** `--schema-dir`: where the deploy-config schema is read from; absent: `DEFAULT_SCHEMA_DIR`. */
+  schemaDir?: string;
   dataDir: string;
   atMs: number;
   idleMs: number;
@@ -70,17 +73,19 @@ export interface PullOptions {
 
 export function parsePullOptions(args: readonly string[]): PullOptions {
   let configDir: string | undefined;
+  let schemaDir: string | undefined;
   let dataDir: string | undefined;
   let atMs = Date.now();
   let idleMs = DEFAULT_IDLE_MS;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
     if (arg === '--json') continue;
-    if (arg === '--config-dir' || arg === '--at' || arg === '--idle-ms') {
+    if (arg === '--config-dir' || arg === '--schema-dir' || arg === '--at' || arg === '--idle-ms') {
       const value = args[i + 1];
       if (value === undefined) throw new UsageError('bad-option', `${arg} needs a value`);
       i++;
       if (arg === '--config-dir') configDir = value;
+      else if (arg === '--schema-dir') schemaDir = value;
       else if (arg === '--at') atMs = parseAt(value);
       else {
         if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
@@ -97,7 +102,13 @@ export function parsePullOptions(args: readonly string[]): PullOptions {
   if (dataDir === undefined) {
     throw new UsageError('missing-target', 'pull needs a data dir (a checkout of the data repo)');
   }
-  return { configDir: configDirFor(configDir), dataDir: resolve(dataDir), atMs, idleMs };
+  return {
+    configDir: configDirFor(configDir),
+    ...(schemaDir === undefined ? {} : { schemaDir: resolve(schemaDir) }),
+    dataDir: resolve(dataDir),
+    atMs,
+    idleMs,
+  };
 }
 
 const sleep = (ms: number): Promise<void> =>
@@ -267,7 +278,7 @@ async function committedIds(
 }
 
 export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promise<RelayRunResult> {
-  const session = relaySession(json, opts.configDir, opts.atMs);
+  const session = relaySession(json, opts.configDir, opts.atMs, opts.schemaDir);
   if (!('device' in session)) return session;
   const git = io.git;
   if (git === undefined) return relayFailure(json, 'no-git', 'no git in this run');

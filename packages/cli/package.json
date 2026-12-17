@@ -15,7 +15,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs",
+    "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs && node scripts/bundle.mjs --entry e2e/broker/main.ts --outfile dist/broker-suite.mjs",
     "bundle": "node scripts/bundle.mjs"
   },
   "dependencies": {

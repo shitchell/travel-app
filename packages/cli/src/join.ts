@@ -101,7 +101,10 @@ function readJson(path: string): { ok: true; doc: unknown } | JoinFailure {
  * `<dir>/config.json` checked against the deploy-config schema, with its public defaults
  * (seeders, tiles) applied as the app's `parseDeployConfig` does; absent = `{}`.
  */
-function readConfig(dir: string): { ok: true; config: AllowlistConfig } | JoinFailure {
+function readConfig(
+  dir: string,
+  schemaDir: string,
+): { ok: true; config: AllowlistConfig } | JoinFailure {
   const path = join(dir, CONFIG_FILE);
   const read = readJson(path);
   if (!read.ok) return read;
@@ -109,11 +112,9 @@ function readConfig(dir: string): { ok: true; config: AllowlistConfig } | JoinFa
   if (!isObject(raw)) return bad(`${path} must be a JSON object`);
   let schema: SchemaNode;
   try {
-    schema = JSON.parse(
-      readFileSync(join(DEFAULT_SCHEMA_DIR, 'deploy-config.json'), 'utf8'),
-    ) as SchemaNode;
+    schema = JSON.parse(readFileSync(join(schemaDir, 'deploy-config.json'), 'utf8')) as SchemaNode;
   } catch {
-    return bad(`the deploy-config schema can't be read from ${DEFAULT_SCHEMA_DIR}`);
+    return bad(`the deploy-config schema can't be read from ${schemaDir}`);
   }
   const validate = createAjv().compile(schema);
   if (!validate(raw)) {
@@ -177,8 +178,8 @@ function randomBase64url(n: number): string {
  * block when a url and both credentials exist, no push block (C22b's). Refused with §10's message
  * when the relay host isn't on the allowlist built from `config.json`.
  */
-export function makeJoinCode(dir: string): JoinOutcome {
-  const config = readConfig(dir);
+export function makeJoinCode(dir: string, schemaDir = DEFAULT_SCHEMA_DIR): JoinOutcome {
+  const config = readConfig(dir, schemaDir);
   if (!config.ok) return config;
   const creds = readCredentials(dir);
   if (!creds.ok) return creds;
@@ -273,7 +274,10 @@ export interface LoadedPairing {
  * deployment no longer allows is refused with §10's message), and with a relay block. The topics
  * come from `roomTopics(code, config.relay.topicRoot)`. No message carries the key or the pass.
  */
-export function loadPairing(dir: string): LoadedPairing | PairingFailure {
+export function loadPairing(
+  dir: string,
+  schemaDir = DEFAULT_SCHEMA_DIR,
+): LoadedPairing | PairingFailure {
   const path = join(dir, PAIRING_FILE);
   if (!existsSync(path)) {
     return {
@@ -287,7 +291,7 @@ export function loadPairing(dir: string): LoadedPairing | PairingFailure {
       `${path} is readable by other users: it holds the room key and relay pass; run chmod 600 ${path} and retry`,
     );
   }
-  const config = readConfig(dir);
+  const config = readConfig(dir, schemaDir);
   if (!config.ok) return config;
   const read = readJson(path);
   if (!read.ok) return read;

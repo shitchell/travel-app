@@ -248,6 +248,23 @@ describe('trip push: refusals before anything is published (H10)', () => {
     expect(errorOf(jsonOut(res))?.['code']).toBe('no-relay');
   });
 
+  it('--schema-dir is where the deploy-config schema is read from (C21 F5): an empty dir is named', async () => {
+    const paired = await pairedConfig(run, b().wsUrl);
+    const empty = tempDir('trip-c21-schema-');
+    const bare = bareWithMain(DATA_MAIN);
+    const res = await run([
+      'push',
+      '--json',
+      '--config-dir',
+      paired.configDir,
+      '--schema-dir',
+      empty,
+      cloneOf(bare),
+    ]);
+    expect(res.code).toBe(1);
+    expect(res.stdout).toContain(`the deploy-config schema can't be read from ${empty}`);
+  });
+
   it('a pairing.json readable by group or others is refused (exit 1) without being used', async () => {
     const paired = await pairedConfig(run, b().wsUrl);
     chmodSync(join(paired.configDir, 'pairing.json'), 0o644);

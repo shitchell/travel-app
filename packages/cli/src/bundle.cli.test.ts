@@ -7,7 +7,7 @@
  * bundles `src/main.ts` with esbuild into one ESM file that needs no `node_modules` beside it.
  * Running `node <outfile> <args>` behaves exactly as the in-process `run(args)`: the same stdout
  * JSON and the same exit code. The file is built once, into a temp dir outside the repo, and every
- * test below runs that copy; `trip validate` gets `--schema-dir`, since a copy elsewhere can't
+ * test below runs that copy; `trip validate` and `trip pair` get `--schema-dir`, since a copy elsewhere can't
  * find `schema/` beside itself.
  */
 import { spawnSync } from 'node:child_process';
@@ -187,6 +187,21 @@ describe('node trip.mjs behaves as the in-process run (C10-06)', () => {
     expect(inProcess.code, inProcess.stdout).toBe(0);
     expect(bundledRun.code, bundledRun.stderr).toBe(inProcess.code);
     expect(bundledRun.stdout).toBe(inProcess.stdout);
+  });
+
+  it('pair --json --schema-dir <repo>/schema: a join code from the copy away from the repo (C21 F5)', () => {
+    requireBundle();
+    const configDir = tempDir('trip-c21-pair-');
+    const res = runBundled([
+      'pair',
+      '--json',
+      '--config-dir',
+      configDir,
+      '--schema-dir',
+      SCHEMA_DIR,
+    ]);
+    expect(res.code, res.stdout + res.stderr).toBe(0);
+    expect(Object.keys(JSON.parse(res.stdout) as object).sort()).toEqual(['joinCode', 'v']);
   });
 
   it('a usage error (build demo): the same exit 2 and stdout', async () => {

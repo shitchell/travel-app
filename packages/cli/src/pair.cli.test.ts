@@ -1112,3 +1112,43 @@ describe('trip pair --github keeps the 4-module quiet zone too (C19, H7)', () =>
     expect(qrRows(out.stdout, size + 8).length).toBe(Math.ceil((size + 8) / 2));
   });
 });
+
+// ---------- --schema-dir (C21 F5: a bundled trip.mjs away from the repo) ----------
+
+const REPO_SCHEMA = join(ROOT, 'schema');
+
+describe('trip pair --schema-dir: where the deploy-config schema is read from (C21 F5)', () => {
+  it('reads the schema from --schema-dir: a dir without deploy-config.json fails naming that dir', async () => {
+    const empty = configDir();
+    const out = await runJoin(
+      ['pair', '--config-dir', configDir(), '--schema-dir', empty, '--json'],
+      offline().io,
+    );
+    expect(out.code).toBe(1);
+    expect(out.stdout).toContain(`the deploy-config schema can't be read from ${empty}`);
+  });
+
+  it('with --schema-dir <repo>/schema: the join code as without it', async () => {
+    const out = await runJoin(
+      ['pair', '--config-dir', configDir(), '--schema-dir', REPO_SCHEMA, '--json'],
+      offline().io,
+    );
+    expect(out.code, out.stdout + out.stderr).toBe(0);
+    expect(String((JSON.parse(out.stdout) as { joinCode: unknown }).joinCode)).toMatch(/^trip1:/);
+  });
+
+  it('--schema-dir with no value, or with --github, is a usage error (exit 2)', async () => {
+    expect((await runJoin(['pair', '--json', '--schema-dir'], offline().io)).code).toBe(2);
+    expect(
+      (await runJoin(['pair', '--github', '--schema-dir', REPO_SCHEMA, '--json'], offline().io))
+        .code,
+    ).toBe(2);
+  });
+
+  it('is on the join-code pair line of the usage text', async () => {
+    const out = await runJoin(['nope'], offline().io);
+    expect(out.stdout + out.stderr).toContain(
+      'trip pair [--config-dir <dir>] [--schema-dir <dir>] [--json]',
+    );
+  });
+});
