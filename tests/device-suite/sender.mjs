@@ -13,7 +13,8 @@
  * - `startLocalSender(...)`: operator-init, `config.json` with the push block, the sender spawned
  *   and awaited (`listening`), a host-side check that `localhost` reaches it (C22c-11's IPv6 vs
  *   127.0.0.1 note), `trip pair`, and a synthetic PAT file (0600). `stop()` / `stopSync()` kill
- *   the sender and remove the config dir, the state dir and the PAT with it (C22c-17).
+ *   the sender and remove the config dir, the state dir and the PAT with it (C22c-17); a process
+ *   exit runs `stopSync` for every sender not yet stopped, one still starting included.
  * - `dataUpdatedLines(text)`, `endpointHosts(text)`: the delivery log's data-updated lines and the
  *   store's subscription endpoint hosts (hosts only: an endpoint is a capability).
  *
@@ -97,6 +98,16 @@ export function endpointHosts(text) {
   });
 }
 
+/**
+ * Every started sender's `stopSync` until it has run: a plain process exit (a signal handler's
+ * `process.exit` included) kills each sender and removes its dirs, even one still starting, whose
+ * caller has nothing to stop yet (C22c-COR-07).
+ */
+const live = new Set();
+process.on('exit', () => {
+  for (const stop of [...live]) stop();
+});
+
 /** Env for a `trip` child: the parent's, without the run's VAPID private key unless `extra` adds it. */
 function childEnv(extra = {}) {
   const env = { ...process.env };
@@ -136,6 +147,7 @@ export async function startLocalSender({
   let exited = false;
 
   const stopSync = () => {
+    live.delete(stopSync);
     if (child !== undefined && !exited) {
       try {
         child.kill('SIGKILL');
@@ -146,6 +158,7 @@ export async function startLocalSender({
     rmSync(configDir, { recursive: true, force: true });
     rmSync(stateDir, { recursive: true, force: true });
   };
+  live.add(stopSync);
   const stop = async () => {
     if (child !== undefined && !exited) {
       const gone = new Promise((resolve) => child.once('exit', resolve));

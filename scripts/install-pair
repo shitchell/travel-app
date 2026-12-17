@@ -85,9 +85,12 @@ if [[ -z $url ]]; then
     ' "$config_dir/config.json")
     [[ -n $url ]] || fail_usage 'no app URL: pass --url'
 fi
-if ! node -e 'const u = new URL(process.argv[1]); if (!/^https?:$/.test(u.protocol)) process.exit(1);' "$url" 2>/dev/null; then
+# The URL as the URL parser writes it (`href`): that, not the raw text, goes on (C22c-SEC-01; the
+# device half also quotes it for the device's shell).
+if ! href=$(node -e 'const u = new URL(process.argv[1]); if (!/^https?:$/.test(u.protocol)) process.exit(1); process.stdout.write(u.href);' "$url" 2>/dev/null); then
     fail_usage "not an http(s) URL: $url"
 fi
+url=$href
 # config.json is read relative to the app's directory.
 [[ $url == */ ]] || url=$url/
 

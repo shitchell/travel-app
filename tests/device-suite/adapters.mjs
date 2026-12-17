@@ -235,7 +235,8 @@ export async function packagePermission(pkg, perm = 'android.permission.POST_NOT
  * `Notification.requestPermission()`, evaluated over `cdp` with a user gesture, then Android's
  * dialog found by polling `uiautomator dump` and its Allow button tapped. Resolves the page's
  * answer and whether `pkg` (the WebAPK) now holds POST_NOTIFICATIONS. Throws, tapping nothing,
- * when no dialog shows within `timeoutMs`.
+ * when no dialog shows within `timeoutMs`. When the evaluation settles before any dialog shows, it
+ * resolves that answer at once, tapping nothing, or throws the evaluation's exception.
  *
  * `expression` replaces what is evaluated with the gesture (plan v0.2 C22c-06): the app's own
  * "Turn on", so the app's switch is set too; it resolves the permission the page ends with.
@@ -252,10 +253,27 @@ export async function grantNotifications(
     returnByValue: true,
   });
   let failed;
-  asked.catch((e) => (failed = e));
+  let settled;
+  asked.then(
+    (res) => (settled = { res }),
+    (e) => (failed = e),
+  );
   let allow;
   while (!allow) {
     if (failed) throw failed;
+    // Settled with no dialog (already granted or denied, or the expression threw): say so now
+    // rather than time out as "no dialog" (C22c-COR-04).
+    if (settled) {
+      const d = settled.res?.exceptionDetails;
+      if (d)
+        throw new Error(
+          `the expression threw: ${d.exception?.description ?? d.text ?? 'exception'}`,
+        );
+      return {
+        permission: settled.res?.result?.value ?? null,
+        packageGranted: await packagePermission(pkg),
+      };
+    }
     [allow] = findNodes(await uiDump(), /^Allow$/);
     if (allow) break;
     if (Date.now() >= deadline) {

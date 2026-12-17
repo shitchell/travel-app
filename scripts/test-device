@@ -42,10 +42,13 @@ if ! keys=$(node "$root/packages/cli/bin/trip.js" reminders keygen --json); then
 fi
 # The keys go through stdin, never argv.
 key_of() { node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(0, "utf8"))[process.argv[1]])' "$1"; }
-TRIP_VAPID_PRIVATE_KEY=$(key_of privateKey <<<"$keys")
+# The private key stays a shell variable, set in the environment only of the avd-run line below:
+# the builds and their children never see it (C22c-SEC-04). The suite drops it from its own
+# environment once read.
+vapid_private=$(key_of privateKey <<<"$keys")
 TRIP_VAPID_PUBLIC_KEY=$(key_of publicKey <<<"$keys")
 unset keys
-export TRIP_VAPID_PRIVATE_KEY TRIP_VAPID_PUBLIC_KEY
+export TRIP_VAPID_PUBLIC_KEY
 if ! node "$root/tests/device-suite/sender.mjs" build-config "$scratch/config.json" >&2; then
     echo "device: push config fail" >&2
     exit 1
@@ -57,9 +60,11 @@ if ! TRIP_CONFIG=$scratch/config.json TRIP_OUT_DIR=$scratch/dist \
 fi
 export TRIP_DEVICE_BUILD=$scratch/dist
 
-scripts/avd-run trip-main --task 'test:device' --wait "$wait_s" --timeout "$timeout_s" \
+TRIP_VAPID_PRIVATE_KEY=$vapid_private \
+    scripts/avd-run trip-main --task 'test:device' --wait "$wait_s" --timeout "$timeout_s" \
     -- node "$root/tests/device-suite/run.mjs"
 code=$?
+unset vapid_private
 
 if [[ $code -eq 75 ]]; then
     echo "device: skipped (device-busy)"

@@ -41,6 +41,16 @@ exit \${INSTALL_PAIR_STUB_EXIT:-0}
 EOF
         chmod +x "$BIN/$name"
     done
+    # adb also answers `forward --list` with INSTALL_PAIR_FORWARD_LIST and fails `shell am start`
+    # with INSTALL_PAIR_AM_EXIT (an in-process installAndPair then stops at its open step).
+    cat >"$BIN/adb" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "adb $*" >>"$INSTALL_PAIR_CALLS"
+if [[ "$1 $2" == 'forward --list' ]]; then printf '%s' "${INSTALL_PAIR_FORWARD_LIST:-}"; exit 0; fi
+if [[ "$1 $2 $3" == 'shell am start' ]]; then exit "${INSTALL_PAIR_AM_EXIT:-0}"; fi
+exit "${INSTALL_PAIR_STUB_EXIT:-0}"
+EOF
+    chmod +x "$BIN/adb"
     export PATH="$BIN:$PATH"
     export INSTALL_PAIR_AVD_RUN="$BIN/avd-run"
     unset ANDROID_SERIAL
@@ -299,4 +309,143 @@ EOF
     run js <<<"out([m.reversePorts('https://example.org/'), m.reversePorts('https://example.org:8443/app/'), m.reversePorts('http://example.org:8080/')]);"
     [ "$status" -eq 0 ]
     [ "${lines[-1]}" = '[[],[],[]]' ]
+}
+
+# ---------------------------------------------------------------- the device's shell (C22c-SEC-01)
+
+# device_sh <line>: parses <line> as the device's sh would (`adb shell` joins its argv into one
+# line), in $TMP/dev, with `cmd` and `am` writing their argv one per line to $TMP/dev/argv.
+device_sh() {
+    mkdir -p "$TMP/dev"
+    (cd "$TMP/dev" && sh -c "cmd() { printf '%s\n' \"\$@\" >argv; }; am() { printf '%s\n' \"\$@\" >argv; }; $1")
+}
+
+@test "webapksFor and openInChrome: a URL with ; & and \$( reaches the device's shell as one word, running nothing" {
+    export ANDROID_SERIAL=emulator-5554
+    local url
+    url='http://localhost:8731/?a=$(touch${IFS}pwned1);touch${IFS}pwned2&touch${IFS}pwned3'"'"'x'
+    URL_IN="$url" run js <<'EOF'
+await m.webapksFor(process.env.URL_IN);
+await m.openInChrome(process.env.URL_IN);
+out('ok');
+EOF
+    [ "$status" -eq 0 ]
+    local verb line
+    for verb in 'cmd package query-activities' 'am start'; do
+        line=$(grep "^adb shell $verb " "$CALLS" | sed 's/^adb shell //')
+        [ -n "$line" ]
+        device_sh "$line"
+        [ ! -e "$TMP/dev/pwned1" ]
+        [ ! -e "$TMP/dev/pwned2" ]
+        [ ! -e "$TMP/dev/pwned3" ]
+        # The URL is one argument, exactly as given.
+        grep -qxF -- "$url" "$TMP/dev/argv"
+        rm -f "$TMP/dev/argv"
+    done
+}
+
+@test "device_sh bites: the same URL unquoted runs its commands (the check above can fail)" {
+    local url='http://localhost:8731/?a=$(touch${IFS}pwned1);touch${IFS}pwned2&touch${IFS}pwned3'
+    device_sh "am start -d $url"
+    [ -e "$TMP/dev/pwned1" ]
+    [ -e "$TMP/dev/pwned2" ]
+}
+
+@test "shQuote: plain words go as they are; anything else single-quoted, an inner ' kept" {
+    run js <<'EOF'
+console.log(m.shQuote('http://localhost:8731/'));
+console.log(m.shQuote('a b'));
+console.log(m.shQuote("it's"));
+EOF
+    [ "$status" -eq 0 ]
+    [ "${lines[-3]}" = 'http://localhost:8731/' ]
+    [ "${lines[-2]}" = "'a b'" ]
+    [ "${lines[-1]}" = "'it'\\''s'" ]
+}
+
+@test "install-pair: the URL goes on as the URL parser writes it (href), not the raw text" {
+    serve '{"v":1}'
+    run --separate-stderr "$SCRIPT" --url "${URL}?x=a b" --config-dir "$CFG"
+    [ "$status" -eq 0 ]
+    grep -qF -- "--url ${URL}?x=a%20b/ " "$CALLS"
+}
+
+# ---------------------------------------------------------------- forwards are per device (C22c-SEC-02)
+
+@test "hasForward: only a forward under the given serial counts, not another device's" {
+    run js <<'EOF'
+const list = 'R5CT1234567 tcp:9731 localabstract:chrome_devtools_remote\nemulator-5554 tcp:9999 localabstract:x\n';
+out([m.hasForward(list, 'emulator-5554', 9731), m.hasForward(list, 'R5CT1234567', 9731), m.hasForward(list, 'emulator-5554', 9999), m.hasForward('', 'emulator-5554', 9731)]);
+EOF
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '[false,true,true,false]' ]
+}
+
+@test "installAndPair(): a phone's tcp:9731 forward in the host-wide list doesn't stop the emulator's own forward" {
+    export ANDROID_SERIAL=emulator-5554
+    export INSTALL_PAIR_FORWARD_LIST=$'R5CT1234567 tcp:9731 localabstract:chrome_devtools_remote\n'
+    export INSTALL_PAIR_AM_EXIT=1
+    run js <<EOF
+try {
+  await m.installAndPair({ url: 'http://localhost:8731/', configDir: '$CFG', patFile: '$CFG/test-pat' });
+  out('resolved');
+} catch (e) { out('rejected: ' + e.message); }
+EOF
+    [ "$status" -eq 0 ]
+    [[ ${lines[-1]} == '"rejected: open failed'* ]]
+    grep -qx 'adb forward tcp:9731 localabstract:chrome_devtools_remote' "$CALLS"
+    grep -qx 'adb forward --remove tcp:9731' "$CALLS"
+    no_leak
+}
+
+@test "installAndPair(): the emulator's own tcp:9731 forward is reused, neither added nor removed" {
+    export ANDROID_SERIAL=emulator-5554
+    export INSTALL_PAIR_FORWARD_LIST=$'emulator-5554 tcp:9731 localabstract:chrome_devtools_remote\n'
+    export INSTALL_PAIR_AM_EXIT=1
+    run js <<EOF
+try {
+  await m.installAndPair({ url: 'http://localhost:8731/', configDir: '$CFG', patFile: '$CFG/test-pat' });
+  out('resolved');
+} catch (e) { out('rejected: ' + e.message); }
+EOF
+    [ "$status" -eq 0 ]
+    [[ ${lines[-1]} == '"rejected: open failed'* ]]
+    run grep -c '^adb forward tcp:9731' "$CALLS"
+    [ "$output" = 0 ]
+    run grep -c '^adb forward --remove' "$CALLS"
+    [ "$output" = 0 ]
+}
+
+# ---------------------------------------------------------------- the suite's own guard (C22c-SEC-03)
+
+@test "run.mjs (the device suite): with a non-emulator ANDROID_SERIAL it refuses before any adb call, cleanup's included" {
+    ANDROID_SERIAL='192.0.2.1:5555' run --separate-stderr timeout 20 node "$ROOT/tests/device-suite/run.mjs"
+    [ "$status" -eq 1 ]
+    [[ $stderr == *ANDROID_SERIAL* ]]
+    [[ $stderr != *ERR_MODULE_NOT_FOUND* ]]
+    no_calls
+}
+
+@test "run.mjs (the device suite): with ANDROID_SERIAL unset it refuses before any adb call" {
+    run --separate-stderr timeout 20 node "$ROOT/tests/device-suite/run.mjs"
+    [ "$status" -eq 1 ]
+    [[ $stderr == *ANDROID_SERIAL* ]]
+    no_calls
+}
+
+# ---------------------------------------------------------------- the Doorbell's states (C22c-COR-01)
+
+@test "notifyStateOf: on only for a lone Turn off with the on text; the error state (Try again + Turn off) is an error, never on" {
+    run js <<'EOF'
+const g = (status, ...labels) => ({ status, buttons: labels.map((label) => ({ label, disabled: false })) });
+out([
+  m.notifyStateOf(g('On: this device gets a notification when the trip data changes', 'Turn off')),
+  m.notifyStateOf(g("Couldn't reach the push server", 'Try again', 'Turn off')),
+  m.notifyStateOf(g('Something else', 'Turn off')),
+  m.notifyStateOf(g('Off: turn on to get a notification', 'Turn on')),
+  m.notifyStateOf({ status: null, buttons: [] }),
+]);
+EOF
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '["on","error",null,"off",null]' ]
 }

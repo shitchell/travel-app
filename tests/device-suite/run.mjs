@@ -21,7 +21,7 @@
  * - push-notify (C22c-13): the app sent to the background (HOME, never force-stop); notify POSTed
  *   through core's `callPushSender` with the operator credential; the delivery log has one
  *   `data-updated` line with a 2xx status; within 60 s the notification-parsing adapter lists the
- *   WebAPK's "trip updated"; the mock saw a bundle fetch after the notify; the sender's store holds
+ *   WebAPK's "trip updated" (its tag ending `data-updated`); the mock saw a bundle fetch after the notify; the sender's store holds
  *   one subscription, on `fcm.googleapis.com` (its host only is kept).
  * Then, once and not as an item: `ServiceWorker.dispatchSyncEvent` over CDP, recorded.
  *
@@ -40,8 +40,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { adb, airplane, screenshot, shell, webapks } from './adb.mjs';
 import { notifications, packagePermission } from './adapters.mjs';
 import { connect, dispatchSync, listTargets, sleep, waitTarget, watchRequests } from './cdp.mjs';
-import { installAndPair, launchWebApk, standalonePage, waitFor } from './install-pair.mjs';
-import { ROOT, TRIP_NAME, USER, startServer, tickIntent } from './fixture.mjs';
+import {
+  assertEmulator,
+  installAndPair,
+  launchWebApk,
+  standalonePage,
+  waitFor,
+} from './install-pair.mjs';
 import {
   SENDER_PORT,
   dataUpdatedLines,
@@ -49,6 +54,17 @@ import {
   startLocalSender,
   vapidFromEnv,
 } from './sender.mjs';
+
+// The emulator guard before anything else, cleanup's adb steps included: with a phone attached
+// and no emulator up, every adb call below would go to the phone (C22c-SEC-03). The fixture's
+// imports (the packages' dist) load after it, so the guard holds even when they can't.
+try {
+  assertEmulator();
+} catch (err) {
+  process.stderr.write(`device-suite: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.exit(1);
+}
+const { ROOT, TRIP_NAME, USER, startServer, tickIntent } = await import('./fixture.mjs');
 
 const PORT = 8731;
 const CDP_PORT = 9731;
@@ -245,6 +261,11 @@ async function pushNotify(pkg) {
   const ev = { item: 'push-notify', startedAt: new Date().toISOString() };
   if (served === undefined) ({ served } = await startServer(PORT));
   ev.airplaneOff = await airplane(false);
+  // Opened first: an earlier item's force-stop stops FCM until Chrome runs again (C22c-COR-08).
+  ev.launched = await launchWebApk(pkg).catch((err) =>
+    err instanceof Error ? `failed: ${err.message}` : String(err),
+  );
+  await sleep(3_000);
   ev.packagePermission = await packagePermission(pkg);
   // The Doorbell subscribed when notifications went on; give a late subscribe a moment.
   ev.subscriptionHosts = await waitFor(
@@ -306,6 +327,7 @@ async function pushNotify(pkg) {
     notificationWithin60s: ev.notification !== null && ev.shownAfterMs <= 60_000,
     notificationFromWebApk: ev.notification?.pkg === pkg,
     titleTripUpdated: ev.notification?.title === 'trip updated',
+    tagDataUpdated: /data-updated$/.test(ev.notification?.tag ?? ''),
     bundleFetchedAfterNotify: ev.requestsAfterNotify.some(isBundleFetch),
     oneSubscription: ev.subscriptionHosts.length === 1,
     subscriptionOnFcm:
@@ -441,11 +463,19 @@ async function main() {
   const setup = { startedAt: new Date().toISOString(), serial: process.env['ANDROID_SERIAL'] };
   let pkg;
   try {
+    // The VAPID private key leaves the environment once read: no child needs it but the sender,
+    // which gets it explicitly (C22c-SEC-04).
+    let vapid;
+    try {
+      vapid = vapidFromEnv();
+    } finally {
+      delete process.env['TRIP_VAPID_PRIVATE_KEY'];
+    }
     let first;
     ({ served, firstBundle: first } = await startServer(PORT));
     setup.firstBundle = first;
     // The local sender and its pairing (C22c-11), host-side, before anything touches the device.
-    sender = await startLocalSender({ vapid: vapidFromEnv(), origin: ORIGIN });
+    sender = await startLocalSender({ vapid, origin: ORIGIN });
     setup.sender = { url: sender.url, localhost: sender.localhost };
     setup.reverse = (await adb(['reverse', `tcp:${String(PORT)}`, `tcp:${String(PORT)}`])).code;
     setup.reverseSender = (

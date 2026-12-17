@@ -59,6 +59,33 @@ export function reversePorts(url) {
   return [];
 }
 
+/**
+ * `arg` as one word for the device's shell: `adb shell` joins its arguments with spaces into one
+ * line the device's `sh` parses, so a URL's `;`, `&` or `$(` would run as commands (C22c-SEC-01).
+ * Plain words go as they are; anything else in single quotes, an inner `'` as `'\''`.
+ */
+export function shQuote(arg) {
+  const text = String(arg);
+  if (/^[A-Za-z0-9_./:=@%+,-]+$/.test(text)) return text;
+  return `'${text.replace(/'/g, `'\\''`)}'`;
+}
+
+/** Opens `url` in Chrome (step 3); the URL goes to the device's shell quoted (`shQuote`). */
+export async function openInChrome(url) {
+  await shell(['am', 'start', '-a', 'android.intent.action.VIEW', '-d', shQuote(url), CHROME]);
+}
+
+/**
+ * Whether `adb forward --list` holds a forward of `port` for `serial`: the list is host-wide, one
+ * `<serial> tcp:<port> <remote>` per line for every device, so a phone's forward doesn't count
+ * (C22c-SEC-02).
+ */
+export function hasForward(list, serial, port) {
+  return String(list)
+    .split('\n')
+    .some((line) => line.trim().startsWith(`${serial} tcp:${String(port)} `));
+}
+
 let joinCodeModule;
 /**
  * Core's join code module (packages/core/src/join-code.ts), bundled in memory with core's own
@@ -217,7 +244,7 @@ export async function webapksFor(url) {
       '-c',
       'android.intent.category.BROWSABLE',
       '-d',
-      url,
+      shQuote(url),
     ],
     { check: false },
   );
@@ -229,6 +256,11 @@ export async function webapksFor(url) {
 /** Page-side: the button labelled `label` (whole text) within `scope`, as an expression. */
 const button = (label, scope = 'document') =>
   `[...${scope}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)})`;
+
+/** The start of the pairing screen's needRepo alert (pairing.ts TEXT.needRepo). */
+const NEED_REPO = 'Fill in the data repo and branch under Advanced';
+/** The start of the Doorbell's status text when on (platform.ts doorbellStatusText 'on'). */
+const ON_TEXT = 'On:';
 
 const USERS_GROUP = `document.querySelector('[aria-labelledby="pair-users"]')`;
 const NOTIFY_GROUP = `document.querySelector('[aria-labelledby="pair-notifications"]')`;
@@ -299,7 +331,11 @@ async function pairOnScreen(session, { joinCode, pat, user }) {
   await untilOrStop(
     async (stop) => {
       const s = await session.evaluate(SCREEN);
-      if (s.alert) return stop(`the token was refused: ${s.alert}`);
+      // The app's transient "fill in the data repo" (a token taken before a late prefill): the
+      // prefill then connects by itself, so keep waiting (C22c-COR-06).
+      if (s.alert && !s.alert.startsWith(NEED_REPO)) {
+        return stop(`the token was refused: ${s.alert}`);
+      }
       if (s.users) {
         if (user === undefined) return stop('the data has more than one user: pass --user');
         const picked = await session.evaluate(
@@ -329,36 +365,97 @@ async function untilOrStop(fn, timeoutMs, what) {
   if (reason !== undefined) throw new Error(reason);
 }
 
+/**
+ * The Notifications group as the page shows it: its status text, its buttons (label and disabled)
+ * and the page's permission. Also sets the hash to `#/pair` when the page isn't on it (a page that
+ * navigated after the first set lost it), and says whether the pairing screen is up at all.
+ */
+const NOTIFY_STATE = `(() => {
+  if (location.hash !== '#/pair') location.hash = '#/pair';
+  const g = ${NOTIFY_GROUP};
+  return {
+    hash: location.hash,
+    screen: document.getElementById('pair-token') !== null,
+    group: g !== null,
+    status: g?.querySelector('[role=status]')?.textContent ?? null,
+    buttons: [...(g?.querySelectorAll('button') ?? [])].map((b) => ({
+      label: b.textContent.trim(),
+      disabled: b.disabled,
+    })),
+    permission: typeof Notification === 'undefined' ? 'none' : Notification.permission,
+  };
+})()`;
+
+/**
+ * What the group's state means: `'on'` only for the Doorbell's on state ("Turn off" its only
+ * button and the on status text); `'error'` when "Try again" shows (the error state also shows
+ * "Turn off", C22c-COR-01); `'off'` when "Turn on" shows; else null (no group yet).
+ */
+export function notifyStateOf(g) {
+  const labels = (g?.buttons ?? []).map((b) => b.label);
+  if (labels.includes('Try again')) return 'error';
+  if (labels.length === 1 && labels[0] === 'Turn off' && String(g.status).startsWith(ON_TEXT)) {
+    return 'on';
+  }
+  if (labels.includes('Turn on')) return 'off';
+  return null;
+}
+
+/** The page's notification state for a failure message: the status text, never a secret. */
+const shown = (g) =>
+  g === undefined
+    ? 'nothing read'
+    : `hash ${JSON.stringify(g.hash)}, pairing screen ${g.screen ? 'up' : 'not up'}, group ${
+        g.group ? 'shown' : 'not shown'
+      }, status ${JSON.stringify(g.status)}, buttons ${JSON.stringify(
+        g.buttons.map((b) => (b.disabled ? `${b.label} (disabled)` : b.label)),
+      )}, permission ${String(g.permission)}`;
+
+/** Polls the group until `want(state)` or the Doorbell's error; throws naming what it showed. */
+async function untilNotify(page, want, timeoutMs, what) {
+  let last;
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      last = await page.evaluate(NOTIFY_STATE, 5_000);
+      const state = notifyStateOf(last);
+      if (state === 'error') throw new Error(`the Doorbell's error: ${shown(last)}`);
+      if (state !== null && want(state)) return { state, group: last };
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("the Doorbell's error")) throw err;
+    }
+    await sleep(1_000);
+  }
+  throw new Error(`${what}: not within ${String(timeoutMs)} ms (${shown(last)})`);
+}
+
 /** Turns notifications on from the WebAPK's page (step 6); resolves `'on'`. */
 async function notificationsOn(page, pkg) {
-  await page.evaluate(`(location.hash = '#/pair', true)`);
-  const state = await waitFor(
-    async () => {
-      const labels = await page.evaluate(
-        `[...(${NOTIFY_GROUP}?.querySelectorAll('button') ?? [])].map((b) => b.textContent.trim())`,
-      );
-      if (labels.includes('Turn off')) return 'on';
-      if (labels.includes('Turn on')) return 'off';
-      return false;
-    },
-    30_000,
-    'the Notifications group',
-  );
+  await page.evaluate(`(location.hash = '#/pair', true)`).catch(() => undefined);
+  const { state, group } = await untilNotify(page, () => true, 30_000, 'the Notifications group');
   if (state === 'on') return 'on';
-  const expression = `(async () => {
-    ${button('Turn on', NOTIFY_GROUP)}.click();
-    while (Notification.permission === 'default') await new Promise((r) => setTimeout(r, 200));
-    return Notification.permission;
-  })()`;
-  const granted = await grantNotifications(page, { pkg, expression, timeoutMs: 30_000 });
-  if (granted.permission !== 'granted') {
-    throw new Error(`the page's notification permission is ${String(granted.permission)}`);
+  // A disabled "Turn on" (unavailable, unsupported) does nothing when clicked (C22c-COR-04).
+  const turnOn = group.buttons.find((b) => b.label === 'Turn on');
+  if (turnOn?.disabled) throw new Error(`"Turn on" is disabled: ${shown(group)}`);
+  const click = `(${button('Turn on', NOTIFY_GROUP)}.click(), true)`;
+  if (group.permission === 'granted') {
+    // Already granted: no dialog comes; the click alone turns it on.
+    await page.evaluate(click);
+  } else {
+    if (group.permission !== 'default') {
+      throw new Error(`the page's notification permission is ${String(group.permission)}`);
+    }
+    const expression = `(async () => {
+      ${button('Turn on', NOTIFY_GROUP)}.click();
+      while (Notification.permission === 'default') await new Promise((r) => setTimeout(r, 200));
+      return Notification.permission;
+    })()`;
+    const granted = await grantNotifications(page, { pkg, expression, timeoutMs: 30_000 });
+    if (granted.permission !== 'granted') {
+      throw new Error(`the page's notification permission is ${String(granted.permission)}`);
+    }
   }
-  await waitFor(
-    () => page.evaluate(`${button('Turn off', NOTIFY_GROUP)} !== undefined`),
-    60_000,
-    'the Doorbell on ("Turn off" shown)',
-  );
+  await untilNotify(page, (st) => st === 'on', 60_000, 'the Doorbell on');
   return 'on';
 }
 
@@ -392,7 +489,7 @@ export async function installAndPair({
   try {
     if (ports) {
       const fwd = String((await adb(['forward', '--list'])).stdout);
-      if (!fwd.includes(`tcp:${String(cdpPort)} `)) {
+      if (!hasForward(fwd, process.env['ANDROID_SERIAL'], cdpPort)) {
         await adbOk(['forward', `tcp:${String(cdpPort)}`, 'localabstract:chrome_devtools_remote']);
         added.forward.push(cdpPort);
       }
@@ -411,14 +508,26 @@ export async function installAndPair({
     const before = await webapks();
 
     step = 'open';
-    await shell(['am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, CHROME]);
+    await openInChrome(url);
     const isOurs = (t) => t.type === 'page' && String(t.url).startsWith(`${origin}/`);
     tab = await connect(
       (await waitTarget(cdpPort, isOurs, 60_000, 'the app tab')).webSocketDebuggerUrl,
     );
     await tab.send('Storage.clearDataForOrigin', { origin, storageTypes: 'all' });
-    await tab.evaluate(`(location.hash = '#/pair', location.reload(), true)`);
-    await sleep(1_000);
+    // The reload's new document, not the old one, gets the paste: a marker set on the old
+    // window is gone once the new one is up (C22c-COR-02).
+    await tab.evaluate(
+      `(window.__installPairOld = true, location.hash = '#/pair', location.reload(), true)`,
+    );
+    await waitFor(
+      () =>
+        tab.evaluate(
+          `window.__installPairOld === undefined && document.readyState === 'complete'`,
+          5_000,
+        ),
+      30_000,
+      'the pairing screen reloaded',
+    );
 
     step = 'pair';
     const paired = await pairOnScreen(tab, { joinCode, pat, user });
