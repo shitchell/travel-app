@@ -2,10 +2,16 @@
 # test-device: `pnpm test:device`, C11's device part (residue C11-11; BUILD 5.4, 5.4.1). Invoked
 # as `bash scripts/test-device` (no executable bit needed).
 #
-# Builds what the suite imports (every package's dist, through `pnpm run build`) and the app's
-# test build (`pnpm run build:test`), then runs tests/device-suite/run.mjs on trip-main through
-# the one emulator owner, scripts/avd-run (D1). The suite prints `device: <item> pass|fail` per
-# item and a summary, and keeps its evidence under .ai/reports/device/.
+# Builds what the suite imports (every package's dist, through `pnpm run build`), generates a VAPID
+# key pair for the run (`trip reminders keygen`), and builds the app's test build with a push
+# config (`push: {senderUrl: http://localhost:8732, vapidPublicKey}`, the fixture repo as `source`;
+# tests/device-suite/sender.mjs) into a temp dir, not the shared dist-test/ the e2e specs read
+# (plan v0.2 C22c; spec C22c-09). Then runs tests/device-suite/run.mjs on trip-main through the
+# one emulator owner, scripts/avd-run (D1), with TRIP_DEVICE_BUILD naming that build and the key
+# pair in TRIP_VAPID_PRIVATE_KEY / TRIP_VAPID_PUBLIC_KEY: the private key reaches the suite only
+# through the environment, never argv or a file. The temp dir goes on every exit. The suite
+# prints `device: <item> pass|fail` per item and a summary, and keeps its evidence under
+# .ai/reports/device/.
 #
 # Exit: 0 every item passed · 75 device-busy, printed as `device: skipped (device-busy)` (D4: a
 # skip, never a pass) · anything else a failure (a build failure, a failed item, avd-run's own
@@ -26,10 +32,30 @@ if ! pnpm run -s build >&2; then
     echo "device: build fail" >&2
     exit 1
 fi
-if ! pnpm run -s build:test >&2; then
+
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/trip-test-device-XXXXXX") || exit 1
+trap 'rm -rf "$scratch"' EXIT
+
+if ! keys=$(node "$root/packages/cli/bin/trip.js" reminders keygen --json); then
+    echo "device: keygen fail" >&2
+    exit 1
+fi
+# The keys go through stdin, never argv.
+key_of() { node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(0, "utf8"))[process.argv[1]])' "$1"; }
+TRIP_VAPID_PRIVATE_KEY=$(key_of privateKey <<<"$keys")
+TRIP_VAPID_PUBLIC_KEY=$(key_of publicKey <<<"$keys")
+unset keys
+export TRIP_VAPID_PRIVATE_KEY TRIP_VAPID_PUBLIC_KEY
+if ! node "$root/tests/device-suite/sender.mjs" build-config "$scratch/config.json" >&2; then
+    echo "device: push config fail" >&2
+    exit 1
+fi
+if ! TRIP_CONFIG=$scratch/config.json TRIP_OUT_DIR=$scratch/dist \
+    pnpm --filter @trip/app run -s build:test >&2; then
     echo "device: build:test fail" >&2
     exit 1
 fi
+export TRIP_DEVICE_BUILD=$scratch/dist
 
 scripts/avd-run trip-main --task 'test:device' --wait "$wait_s" --timeout "$timeout_s" \
     -- node "$root/tests/device-suite/run.mjs"

@@ -3,6 +3,9 @@
  * the test build, the journeys' synthetic fixture seeded on the mock's `main`, and a first bundle
  * built and seeded on `bundle`, as `tests/e2e/support/app.ts` and `fold-build.ts` do (mirrored
  * here in plain JS, which Node runs as is, through the packages' built `dist`).
+ *
+ * The build served is `TRIP_DEVICE_BUILD` when set (`scripts/test-device`'s push build, C22c-09),
+ * else the shared `packages/app/dist-test/`.
  */
 import {
   mkdirSync,
@@ -20,7 +23,8 @@ import { run } from '@trip/cli';
 import { serveApp } from '@trip/trip-drive';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const TEST_BUILD = join(ROOT, 'packages', 'app', 'dist-test');
+export const TEST_BUILD =
+  process.env['TRIP_DEVICE_BUILD'] || join(ROOT, 'packages', 'app', 'dist-test');
 export const FIXTURE_DIR = join(ROOT, 'tests', 'e2e', 'fixtures', 'data');
 
 export const OWNER = 'demo-owner';
