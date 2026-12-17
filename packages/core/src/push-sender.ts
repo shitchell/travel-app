@@ -19,6 +19,8 @@
 export const PUSH_CIPHERTEXT_MAX_BYTES = 4096;
 /** At most this many queue items per subscription (C22a-01). */
 export const PUSH_QUEUE_MAX_ITEMS = 1000;
+/** One token creates at most this many subscriptions; past it a new one is 413 (SEC-5). */
+export const PUSH_SUBSCRIPTIONS_MAX_PER_TOKEN = 32;
 /** A request body past this many bytes is 413 (C22a-02). */
 export const PUSH_BODY_MAX_BYTES = 65536;
 /** A push token: 32 random bytes in unpadded base64url is 43 characters (C22a-05). */
@@ -238,17 +240,21 @@ export function decodeSubscribeRequest(v: unknown): PushDecoded<PushSubscribeReq
   if (top !== null) return refuse(top);
   const body = v as Obj;
   const sub = body['subscription'];
-  const subErr = shapeError(sub, 'subscription', ['endpoint', 'keys']);
+  // The browser's `PushSubscription.toJSON()` carries `expirationTime`; admitted, then dropped.
+  const subErr = shapeError(sub, 'subscription', ['endpoint', 'keys'], ['expirationTime']);
   if (subErr !== null) return refuse(subErr);
-  const { endpoint, keys } = sub as Obj;
+  const { endpoint, keys, expirationTime } = sub as Obj;
+  if (expirationTime !== undefined && expirationTime !== null && !Number.isFinite(expirationTime)) {
+    return refuse('subscription.expirationTime is not null or a number');
+  }
   if (typeof endpoint !== 'string' || !isHttpUrl(endpoint)) {
     return refuse('subscription.endpoint is not an http(s) URL');
   }
   const keysErr = shapeError(keys, 'subscription.keys', ['p256dh', 'auth']);
   if (keysErr !== null) return refuse(keysErr);
   const { p256dh, auth } = keys as Obj;
-  if (typeof p256dh !== 'string' || b64uBytes(p256dh) !== 65) {
-    return refuse('subscription.keys.p256dh is not a 65-byte base64url point');
+  if (typeof p256dh !== 'string' || !isUncompressedPoint(p256dh)) {
+    return refuse('subscription.keys.p256dh is not a 65-byte uncompressed (0x04) base64url point');
   }
   if (typeof auth !== 'string' || b64uBytes(auth) !== 16) {
     return refuse('subscription.keys.auth is not a 16-byte base64url secret');
@@ -263,6 +269,11 @@ export function decodeSubscribeRequest(v: unknown): PushDecoded<PushSubscribeReq
     ok: true,
     value: { subscription: { endpoint, keys: { p256dh, auth } }, digest: [...digest] },
   };
+}
+
+/** 65 bytes of unpadded base64url whose first byte is 0x04 (the curve check is async). */
+function isUncompressedPoint(text: string): boolean {
+  return b64uBytes(text) === 65 && fromB64u(text, 'p256dh')[0] === 4;
 }
 
 function isHttpUrl(text: string): boolean {
@@ -439,6 +450,27 @@ export async function pushSubscriptionId(endpoint: string): Promise<string> {
   return toB64u(new Uint8Array(await subtle().digest('SHA-256', utf8(endpoint))));
 }
 
+/**
+ * Whether `p256dh` is an uncompressed point on P-256 that Web Crypto imports, as
+ * `encryptPushMessage` needs. `decodeSubscribeRequest` checks only the length and the 0x04
+ * prefix; the sender awaits this before it stores a subscription (COR-1).
+ */
+export async function isPushPublicKey(p256dh: string): Promise<boolean> {
+  if (!isUncompressedPoint(p256dh)) return false;
+  try {
+    await subtle().importKey(
+      'raw',
+      fromB64u(p256dh, 'p256dh'),
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      [],
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ---------- RFC 8291 ----------
 
 /**
@@ -480,8 +512,9 @@ export async function encryptPushMessage(
   const record = new Uint8Array(Math.max(padTo, pt.length + 1));
   record.set(pt, 0);
   record[pt.length] = 2;
-  if (record.length + 16 > PUSH_RECORD_SIZE) {
-    throw new Error('push crypto: the message does not fit one record');
+  // The whole body (header 21, key 65, record, tag 16) must pass the queue's own cap (COR-2).
+  if (21 + 65 + record.length + 16 > PUSH_CIPHERTEXT_MAX_BYTES) {
+    throw new Error('push crypto: the message does not fit one push body');
   }
   const aes = await s.importKey('raw', cek, { name: 'AES-GCM' }, false, ['encrypt']);
   const sealed = new Uint8Array(

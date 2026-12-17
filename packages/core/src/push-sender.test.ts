@@ -276,9 +276,9 @@ describe('decodeSubscribeRequest (C22a-01)', () => {
   it('refuses an extra key at the top, in subscription and in keys', () => {
     expect(dec({ ...good(), extra: 1 }).ok).toBe(false);
     const g = good();
-    expect(
-      dec({ ...g, subscription: { ...(g['subscription'] as Obj), expirationTime: null } }).ok,
-    ).toBe(false);
+    expect(dec({ ...g, subscription: { ...(g['subscription'] as Obj), other: null } }).ok).toBe(
+      false,
+    );
     expect(
       dec({ ...g, subscription: { endpoint: ENDPOINT, keys: { ...r.keys, other: 'x' } } }).ok,
     ).toBe(false);
@@ -289,6 +289,38 @@ describe('decodeSubscribeRequest (C22a-01)', () => {
       dec({ subscription: { endpoint: 'not a url', keys: { ...r.keys } }, digest: [] }).ok,
     ).toBe(false);
     expect(dec({ subscription: { endpoint: ENDPOINT }, digest: [] }).ok).toBe(false);
+  });
+  it('accepts the browser’s PushSubscription.toJSON() shape: expirationTime null or a number, dropped', () => {
+    for (const expirationTime of [null, 1_800_000_000_000]) {
+      const g = good();
+      const out = dec({ ...g, subscription: { ...(g['subscription'] as Obj), expirationTime } });
+      expect(out.ok, String(expirationTime)).toBe(true);
+      if (out.ok) {
+        expect(out.value).toEqual({
+          subscription: { endpoint: ENDPOINT, keys: { ...r.keys } },
+          digest: [UTC],
+        });
+      }
+    }
+  });
+  it('refuses an expirationTime that is neither null nor a number', () => {
+    for (const expirationTime of ['soon', true, {}]) {
+      const g = good();
+      expect(
+        dec({ ...g, subscription: { ...(g['subscription'] as Obj), expirationTime } }).ok,
+      ).toBe(false);
+    }
+  });
+  it('refuses a 65-byte p256dh that is not an uncompressed point (no 0x04 prefix)', () => {
+    const raw = Buffer.from(r.keys.p256dh, 'base64url');
+    for (const prefix of [0x03, 0x05, 0x07]) {
+      raw[0] = prefix;
+      const keys = { ...r.keys, p256dh: raw.toString('base64url') };
+      expect(
+        dec({ ...good(), subscription: { endpoint: ENDPOINT, keys } }).ok,
+        String(prefix),
+      ).toBe(false);
+    }
   });
   it('refuses a digest instant that is not ISO-8601 UTC', () => {
     for (const bad of ['2026-12-17T09:00:00+01:00', '2026-12-17T09:00:00', '09:00', 'tomorrow']) {
@@ -433,6 +465,32 @@ describe('pushSubscriptionId: base64url SHA-256 of the endpoint (C22a-01)', () =
   });
 });
 
+describe('isPushPublicKey: p256dh is an uncompressed point on P-256 (C22a-01)', () => {
+  const is = (k: string): Promise<boolean> =>
+    (exported('isPushPublicKey') as (t: string) => Promise<boolean>)(k);
+
+  it('accepts a real receiver’s key', async () => {
+    expect(await is(receiver().keys.p256dh)).toBe(true);
+  });
+  it('refuses a 0x04-prefixed 65-byte value off the curve', async () => {
+    const off = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]);
+    expect(await is(off.toString('base64url'))).toBe(false);
+  });
+  it('refuses another prefix, another length, and non-base64url', async () => {
+    const raw = Buffer.from(receiver().keys.p256dh, 'base64url');
+    raw[0] = 0x02;
+    expect(await is(raw.toString('base64url'))).toBe(false);
+    expect(await is(b64u(33))).toBe(false);
+    expect(await is('not base64url!')).toBe(false);
+  });
+});
+
+describe('PUSH_SUBSCRIPTIONS_MAX_PER_TOKEN (SEC-5)', () => {
+  it('caps one token at 32 subscriptions', () => {
+    expect(num('PUSH_SUBSCRIPTIONS_MAX_PER_TOKEN')).toBe(32);
+  });
+});
+
 // ---------- RFC 8291 ----------
 
 describe('encryptPushMessage: RFC 8291 aes128gcm (C22a-09)', () => {
@@ -463,6 +521,22 @@ describe('encryptPushMessage: RFC 8291 aes128gcm (C22a-09)', () => {
     expect(explicit[0]?.length).toBe(21 + 65 + 256 + 16);
     const byDefault = await Promise.all(texts.map((t) => encrypt(r.keys, t)));
     expect(new Set(byDefault.map((b) => b.length)).size).toBe(1);
+  });
+
+  it('the largest encryptable body is exactly 4096 bytes and passes decodeQueueItemRequest; one byte more is refused', async () => {
+    const r = receiver();
+    // header 21 + key 65 + record (plaintext + delimiter) + tag 16 = 4096
+    const most = 4096 - 21 - 65 - 16 - 1;
+    const body = await encrypt(r.keys, 'a'.repeat(most), { padTo: 0 });
+    expect(body.length).toBe(4096);
+    expect(decrypt(body, r.ua, r.auth).text).toBe('a'.repeat(most));
+    const item = decoder('decodeQueueItemRequest')({
+      deliverAt: UTC,
+      ciphertext: body.toString('base64url'),
+    });
+    expect(item.ok).toBe(true);
+    await expect(encrypt(r.keys, 'a'.repeat(most + 1), { padTo: 0 })).rejects.toThrow();
+    await expect(encrypt(r.keys, 'a', { padTo: most + 2 })).rejects.toThrow();
   });
 
   it('fails to decrypt with another receiver’s keys', async () => {
