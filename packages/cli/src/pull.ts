@@ -24,8 +24,8 @@
  *   lines and any an earlier run left uncommitted (C20-COR-5)
  *   (`chore(ops): relay <n> op(s) from the live relay`, a blank line, a body naming the files; H9).
  *   Then the ids of this run's ops that are in the committed content go out on `ack` (H4), on a
- *   separate ephemeral session that subscribes nothing (C20-COR-2), then
- *   `git push origin HEAD:main`. A remote's non-fast-forward rejection is retried after
+ *   separate ephemeral session that subscribes nothing (C20-COR-2); a failed ack is reported as
+ *   `ackError` and doesn't stop the push (C20R2-COR-1). Then `git push origin HEAD:main`. A remote's non-fast-forward rejection is retried after
  *   `git pull --rebase origin main`, at most 5 pushes; any other failure (a hook, auth) is not
  *   retried: exit 1 with git's output (R7P-07's guess). Nothing to commit: no commit, exit 0.
  */
@@ -368,6 +368,8 @@ export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promis
     commit: null as string | null,
     pushed: false,
     acked: [] as string[],
+    /** Why the ack failed, or null (C20R2-COR-1); the push still happens. */
+    ackError: null as string | null,
   };
 
   // 2. Commit every relayed file of the device dirs that differs from HEAD (C20-COR-5): this run's
@@ -401,7 +403,9 @@ export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promis
 
   // 3. Ack (H4) only ids in committed content, on a session of its own (C20-COR-2): the ephemeral
   //    publisher subscribes nothing, so no incoming op can hold back its PUBACK, and with
-  //    reconnecting off a dropped connection fails the publish instead of waiting.
+  //    reconnecting off a dropped connection fails the publish instead of waiting (core's
+  //    MqttTransport rejects it on the close; C20R2-COR-1). A failed ack is reported, and the
+  //    commit is still pushed below.
   const committedNow =
     result.files.length > 0 ? await committedIds(git, opts.dataDir, deviceDirs) : before;
   const ackIds = [...drained.written, ...drained.duplicates].filter((id) => committedNow.has(id));
@@ -414,8 +418,9 @@ export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promis
       } finally {
         acker.disconnect();
       }
-    } catch {
+    } catch (err) {
       // An ack only stops re-publishing; the next run acks the re-sent duplicates.
+      result.ackError = safeMessage(err, session);
     }
   }
 
@@ -447,6 +452,11 @@ export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promis
   }
   if (result.unplaced.length > 0) {
     lines.push(`not written (no user dir for their actor): ${result.unplaced.join(', ')}`);
+  }
+  if (result.ackError !== null) {
+    lines.push(
+      `the ack to the phone failed (${result.ackError}); the next run acks the re-sent op(s)`,
+    );
   }
   return { code: 0, stdout: `${lines.join('\n')}\n`, stderr: '' };
 }

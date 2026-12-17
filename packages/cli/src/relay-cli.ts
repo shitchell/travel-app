@@ -68,8 +68,11 @@ export function relaySession(
  * - `'ephemeral'` (`trip push`, and `trip pull`'s ack; C20-COR-1, a deviation from H5's "the same
  *   clientId for push and pull"): core's one-shot publisher session (its own clientId, clean, no
  *   expiry), which subscribes nothing, so no queued op can reach it and hold back the PUBACK of
- *   what it publishes. Reconnecting is off (`reconnectPeriod: 0`): a dropped connection fails the
- *   publish ("Connection closed") instead of waiting for a broker that may never come back.
+ *   what it publishes. Its clientId carries a per-run random suffix (C20R2-COR-2), so overlapping
+ *   runs don't take over each other's session. Reconnecting is off (`reconnectPeriod: 0`): a
+ *   connection that drops before the PUBACK fails the publish (core rejects every in-flight
+ *   publish on the close; mqtt.js alone would keep it waiting forever, C20R2-COR-1) instead of
+ *   waiting for a broker that may never come back.
  */
 export async function connectRelay(
   io: PairIo,

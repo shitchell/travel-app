@@ -534,6 +534,45 @@ describe('trip pull: an op arriving while the ack is in flight (C20-COR-2; H8)',
   }, 60_000);
 });
 
+describe('trip pull: the ack connection drops before its PUBACK (C20R2-COR-1)', () => {
+  it('the run never hangs, still pushes the commit, and reports the failed ack', async () => {
+    const { paired, bare, data } = await offlineCli();
+    await phonePublishes(paired, [op(1)]);
+    const { connect } = await import('mqtt');
+    // The ack's PUBLISH goes out, then the socket is destroyed before the broker's PUBACK is read.
+    let dropped = false;
+    const dropAfterAck = (url: string, opts: never): unknown => {
+      const client = connect(url, opts);
+      const realPublish = client.publish.bind(client) as (...a: unknown[]) => unknown;
+      (client as unknown as { publish: (...a: unknown[]) => unknown }).publish = (
+        topic: unknown,
+        ...rest: unknown[]
+      ) => {
+        const out = realPublish(topic, ...rest);
+        if (!dropped && typeof topic === 'string' && topic.endsWith('/ack')) {
+          dropped = true;
+          client.stream.destroy();
+        }
+        return out;
+      };
+      return client;
+    };
+    const io = { ...processIo, mqttConnect: dropAfterAck };
+    const runWith = cli.run as (a: string[], io: unknown) => ReturnType<RunCli>;
+    const args = ['pull', '--json', '--config-dir', paired.configDir, '--at', AT];
+    const res = await within(20_000, runWith([...args, '--idle-ms', IDLE, data], io));
+    expect(dropped, 'the ack connection was dropped').toBe(true);
+    expect(res).not.toBe('hung');
+    if (res === 'hung') return;
+    expect(res.code, res.stdout + res.stderr).toBe(0);
+    const out = jsonOut(res);
+    expect(out['pushed']).toBe(true);
+    expect(out['acked']).toEqual([]);
+    expect(out['ackError']).toMatch(/closed before the broker acknowledged/);
+    expect(git(bare, 'show', `main:${relayFile()}`)).toBe(line(op(1)).trimEnd());
+  }, 60_000);
+});
+
 describe('trip pull: relayed lines an earlier run left uncommitted (C20-COR-5; H4)', () => {
   it('with nothing queued, an uncommitted relayed line is committed and pushed in this run', async () => {
     const { paired, bare, data } = await offlineCli();
