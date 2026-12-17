@@ -193,7 +193,12 @@ test.describe("a join code whose relay isn't allowlisted, refused on the pairing
     expect(text).toMatch(/^ {2}- fill:/m);
     expect(text).toContain("value: 'trip1:{");
     expect(text).toContain('"url":"ws://relay.example.org"');
-    expect(text).toContain(`screen: '${MESSAGE.replace("'", "''")}'`);
+    // Either YAML quoting (prettier writes a string holding an apostrophe in double quotes).
+    expect(
+      [`screen: '${MESSAGE.replace("'", "''")}'`, `screen: "${MESSAGE}"`].some((l) =>
+        text.includes(l),
+      ),
+    ).toBe(true);
     const { code, report } = await replay(JOIN_REFUSED);
     expectPassed(code, report, JOIN_REFUSED);
   });
