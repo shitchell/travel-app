@@ -3,6 +3,7 @@
 Calls made in C21 where the spec (plan v0.2 C21; BUILD-v55 §4.5, §5.6 integration row; DESIGN-v25 §11.4, §12.3, §12.5) does not decide. All are Claude's calls, made at the spec gate (the full spec, with the design text quoted, is `.ai/reports/37-broker-suite-spec.md` in the main checkout). Each is a proposed Decision for an interactive unit to add to `.gvp/`.
 
 ## C21-01 · The phone is the app's `Live`, run in node over core's `MqttTransport` — high
+
 - **Decision:** the publisher is a node harness that runs `packages/app/src/live.ts`'s `Live`
   (with `locks` and `visibility` undefined, so it connects with lock `none`) over core's
   `MqttTransport` in its **persistent** session (as the app runs it; mqtt.js's default reconnect),
@@ -10,17 +11,17 @@ Calls made in C21 where the spec (plan v0.2 C21; BUILD-v55 §4.5, §5.6 integrat
   `onBundle` a no-op; `allowlist()` admits the phone proxy's origin) and a **git flush** that models
   §11.4's one PUT per flush: append the not-yet-flushed ops to
   `~demo/ops/<PHONE_DEVICE>/2026-10.jsonl` in the phone's own clone, commit, `git push origin
-  HEAD:main`, on rejection `git pull --rebase` and retry (5 attempts). `makeTransport` wraps the
+HEAD:main`, on rejection `git pull --rebase` and retry (5 attempts). `makeTransport` wraps the
   transport to time each `publish` (for the latency bite). Not the bundled CLI (it has no publisher
   of ops) and not a headless browser (Playwright isn't in the sandbox's bundled form, and the
   browser adds nothing the invariant reads; Web Locks are C20's e2e tests' job).
 - **Shipping:** the suite (phone, faults, invariant, driver) is one TS entry,
   `packages/cli/e2e/broker/main.ts`, bundled by the existing `bundle.mjs`, which gains `--entry
-  <path relative to packages/cli>` (default `src/main.ts`). It lives under `packages/cli/` so `mqtt`
+<path relative to packages/cli>` (default `src/main.ts`). It lives under `packages/cli/` so `mqtt`
   resolves from `packages/cli/node_modules` for esbuild, vitest and tsc alike; it imports
   `../../../app/src/live.ts` by relative path and `@trip/core` through the plugin. `@trip/cli`'s
   `build` script adds `node scripts/bundle.mjs --entry e2e/broker/main.ts --outfile
-  dist/broker-suite.mjs`, so `pnpm build` leaves `packages/cli/dist/broker-suite.mjs` beside
+dist/broker-suite.mjs`, so `pnpm build` leaves `packages/cli/dist/broker-suite.mjs` beside
   `trip.mjs` (C10-13's route around the headless refusal of `pnpm --filter … run bundle`).
   **Bundled form:** the sandbox carries `broker-suite.mjs`. **Release form:** `scripts/e2e/broker-suite`
   builds it from the tree after `run`'s `pnpm install` (C21-06).
@@ -28,6 +29,7 @@ Calls made in C21 where the spec (plan v0.2 C21; BUILD-v55 §4.5, §5.6 integrat
   losses on the relay path; running the app's own `Live` tests that code, not a copy of it.
 
 ## C21-02 · The git remote is a local bare repo per sequence — high
+
 - **Decision:** each sequence gets a fresh bare repo seeded with `scripts/e2e/race-fixture/` on
   `main`, a CLI clone (`trip pull`'s data dir) and a phone clone, all under the git env of
   `testGitEnv()` (the driver sets `GIT_CONFIG_GLOBAL` to its own temp config, `GIT_CONFIG_NOSYSTEM=1`,
@@ -38,25 +40,27 @@ Calls made in C21 where the spec (plan v0.2 C21; BUILD-v55 §4.5, §5.6 integrat
   costs nothing per sequence, leaves no scratch branches, and runs identically on a laptop.
 
 ## C21-03 · "The fold of git plus the relay", and how an overflow drop meets "none lost from git" — high
+
 - **Decision:** git = the bare repo's `main`; the relay = the ops held for the CLI's persistent
   session, which only a drain can read, so the relay's share is brought into git by `trip pull` and
   measured there (in `relayed-*`). The retained bundle is not an op source and is out of the
   invariant. At the end of each sequence the driver **settles**: clears toxics, then repeats {`trip
-  pull`; phone `restart()` (re-publishes every un-acked op)} until the phone has no un-acked op, at
+pull`; phone `restart()` (re-publishes every un-acked op)} until the phone has no un-acked op, at
   most `SETTLE_ROUNDS = 5`, then one more `trip pull`; the phone's last step ops are **not** flushed
   to git before checkpoint A.
   - **Checkpoint A (relay):** fold(git `main`) equals fold(published), with the phone's own file
     holding only what earlier steps flushed: the relay must have delivered the rest.
   - Then the phone flushes everything; **checkpoint B (final):** the same equality, plus every
     published id in the phone's own file.
-  An op the broker drops on overflow is never acked, so it stays in the phone's re-publish set and
-  in its git flush: it reaches git by the phone's PUT ("git still has them", §12.3) and by the relay
-  after the settle's re-publish. Ops the broker lost in a crash are covered the same way.
+    An op the broker drops on overflow is never acked, so it stays in the phone's re-publish set and
+    in its git flush: it reaches git by the phone's PUT ("git still has them", §12.3) and by the relay
+    after the settle's re-publish. Ops the broker lost in a crash are covered the same way.
 - **Rationale:** the design says the phone commits ops back and git is the durable path, so an
   invariant on git alone would pass with the relay switched off; checkpoint A makes the relay leg
   carry ops, and checkpoint B is the design's durable-path claim.
 
 ## C21-04 · How each fault is produced — high
+
 Two toxiproxy proxies on 127.0.0.1, `phone` and `cli`, both upstream to mosquitto's **websockets**
 listener; the phone's relay URL and the CLI's `config.json` relay URL are the proxies' `ws://`
 addresses. Toxics through the HTTP API (`POST /proxies/<name>/toxics`, `DELETE …/toxics/<t>`) with
@@ -64,6 +68,7 @@ node `fetch`, so only `toxiproxy-server` is needed. The suite's conf is `tests/s
 `max_queued_messages QUEUE_LIMIT` (20), `autosave_interval AUTOSAVE_S` (1). Each step ends with: clear
 toxics, phone flush to git (except the step before the settle, C21-03), `trip pull --json`.
 Constants: `STEP_OPS = 5`, `OVERFLOW_EXTRA = 5`, `LATENCY_MS = 200`, `JITTER_MS = 50`.
+
 - **restart:** CLI not pulling; phone publishes `STEP_OPS` and waits for their PUBACKs; phone
   `stop()`; wait `AUTOSAVE_S * 3` s; `SIGKILL` the broker; restart it on the same conf, dir and
   ports; `trip pull`. Bite `restart-queue-survived`: the broker pid changed and all `STEP_OPS` of
@@ -98,6 +103,7 @@ Constants: `STEP_OPS = 5`, `OVERFLOW_EXTRA = 5`, `LATENCY_MS = 200`, `JITTER_MS 
   with autosave" adds over SIGTERM (spike 4 case 3); a small queue limit makes overflow cheap.
 
 ## C21-05 · The invariant's checks, per-fault counts and the `--result` JSON — high
+
 - **Per sequence, at checkpoint A and B** (`<check>-a`, `<check>-b`), each counting one assertion
   per element compared:
   - `fold-equals-published`: `trip apply-ops --json --at <now>` on a fresh clone of `main` versus on
@@ -119,29 +125,30 @@ Constants: `STEP_OPS = 5`, `OVERFLOW_EXTRA = 5`, `LATENCY_MS = 200`, `JITTER_MS 
   assertions or 0 bites, or if fewer than 28 sequences ran (`counts-nonzero`, `sequence-count`).
 - **Result** (`--result <file>`, extending the race test's shape):
   `{suite: "broker", run, seed, randomSequences, constants: {…}, versions: {mosquitto, toxiproxy},
-  elapsedMs, budgetMs, faults: {restart|overflow|cut|latency: {steps, sequences, assertions, bites,
-  failed}}, sequences: [{name: "single:cut" | "pair:restart,cut" | "random:3", steps, published,
-  relayed, duplicatesSkipped, pulls, checks: {<check>: {result, assertions}}, result}], checks:
-  {<check>: "pass"|"fail"}, result: "pass"|"fail"}`. It also prints `broker-suite: run <id>:
-  <fault> assertions <n> bites <n>` per fault and each failing check with its sequence.
+elapsedMs, budgetMs, faults: {restart|overflow|cut|latency: {steps, sequences, assertions, bites,
+failed}}, sequences: [{name: "single:cut" | "pair:restart,cut" | "random:3", steps, published,
+relayed, duplicatesSkipped, pulls, checks: {<check>: {result, assertions}}, result}], checks:
+{<check>: "pass"|"fail"}, result: "pass"|"fail"}`. It also prints `broker-suite: run <id>:
+<fault> assertions <n> bites <n>` per fault and each failing check with its sequence.
 - On a fail the sequence's temp dirs (broker log, repos) are kept and their paths printed.
 - **Rationale:** the plan asks for non-zero per-fault counts in the report; making zero a failure in
   the suite itself means a green run can't be vacuous.
 
 ## C21-06 · `run` composes both suites; `scripts/e2e/broker-suite` wraps the broker suite — high
+
 - **Decision:** `run [--suite all|race|broker] [--cli <trip cli>] [--broker-suite <file>]
-  [--schema-dir <dir>] [--result <file>] [<e2e checkout>]`; `--suite` defaults to `all`, so
+[--schema-dir <dir>] [--result <file>] [<e2e checkout>]`; `--suite` defaults to `all`, so
   `e2e.yml`'s unchanged call runs both. The checkout is required unless `--suite broker`. Order:
   race test, then broker suite, both always run (a red race doesn't skip the broker suite). The race
   test's call is unchanged (it still gets `--result <file>` itself). The broker suite gets `--cli
-  <cli>`, `--result <file>.broker.json`, and `--suite-bundle <file>` (bundled form) or `--tree
-  <root>` (release form, `run` without `--cli`: the tree's `pnpm install` has run). `run` then
+<cli>`, `--result <file>.broker.json`, and `--suite-bundle <file>` (bundled form) or `--tree
+<root>` (release form, `run` without `--cli`: the tree's `pnpm install` has run). `run` then
   merges: the race's object plus `{suites: {race, broker}, broker: <broker result>, result: <pass
-  iff both pass>}` into `<file>` (with `--suite broker`, the broker result alone). Exit: 0 when every
+iff both pass>}` into `<file>` (with `--suite broker`, the broker result alone). Exit: 0 when every
   suite run passed, else 1; 2 on usage.
 - `scripts/e2e/broker-suite [--cli <trip>] [--suite-bundle <file> | --tree <root>] [--result
-  <file>]`: finds or installs the tools (C21-07), builds `broker-suite.mjs` with `node
-  <root>/packages/cli/scripts/bundle.mjs --entry e2e/broker/main.ts --outfile <scratch>/…` when given
+<file>]`: finds or installs the tools (C21-07), builds `broker-suite.mjs` with `node
+<root>/packages/cli/scripts/bundle.mjs --entry e2e/broker/main.ts --outfile <scratch>/…` when given
   `--tree`, then `node <bundle> --cli … --mosquitto <bin> --toxiproxy <bin> --result …`; exits with
   its status.
 - **`e2e-run.bats`:** its setup gains a recording `broker-suite` stub beside the race-test stub; no
@@ -151,9 +158,10 @@ Constants: `STEP_OPS = 5`, `OVERFLOW_EXTRA = 5`, `LATENCY_MS = 200`, `JITTER_MS 
   `main` push; `--suite` lets L0 and devs run the broker suite alone without GitHub.
 
 ## C21-07 · Installing Mosquitto and toxiproxy inside `broker-suite` — medium
+
 - **Mosquitto:** `$MOSQUITTO_BIN`, else `command -v mosquitto`, else `/usr/sbin/mosquitto` if
   executable; else `sudo -n apt-get update -q && sudo -n apt-get install -y --no-install-recommends
-  mosquitto` (ubuntu-24.04 runners have passwordless sudo), then look again; none: exit 1 naming it.
+mosquitto` (ubuntu-24.04 runners have passwordless sudo), then look again; none: exit 1 naming it.
   The driver copies the binary into each broker's temp dir (AppArmor, H11a), as `tests/support` does.
   The apt-installed system service on 1883 is left alone (the suite uses free ports).
 - **toxiproxy 2.13.0:** `$TOXIPROXY_SERVER`, else `command -v toxiproxy-server` whose `--version`
@@ -169,23 +177,24 @@ Constants: `STEP_OPS = 5`, `OVERFLOW_EXTRA = 5`, `LATENCY_MS = 200`, `JITTER_MS 
   GitHub's own asset digest; a found binary is used as is, so this machine never downloads.
 
 ## C21-08 · The sandbox branch `spike/37-broker-suite` and `spike-37.yml` — medium
+
 - **Decision:** as C10-11/C10-13, two commits, each pushed by the spike-runner and waited on with
   `wait-ci --branch spike/37-broker-suite`, from a sandbox worktree made with `git worktree add -B
-  spike/37-broker-suite … origin/main`.
+spike/37-broker-suite … origin/main`.
   - **(a) bundled form:** `trip.mjs` and `broker-suite.mjs` (from `pnpm build`'s
     `packages/cli/dist/`), `schema/`, every file under `scripts/e2e/` and `scripts/data-ci/`, copied
     file by file with `cp` and checked with `cmp`; `.github/workflows/spike-37.yml`: `on: push:
-    branches: ['spike/**']`, job `if: github.ref == 'refs/heads/spike/37-broker-suite'`,
+branches: ['spike/**']`, job `if: github.ref == 'refs/heads/spike/37-broker-suite'`,
     `runs-on: ubuntu-24.04`, `timeout-minutes: 45`, `permissions: contents: write, actions: read`,
     concurrency group `spike-37`, steps: checkout (`fetch-depth: 0`), setup-node `22.23.5`, `bash
-    scripts/e2e/run --cli trip.mjs --broker-suite broker-suite.mjs --schema-dir schema --result
-    "$RUNNER_TEMP/e2e-result.json" "$GITHUB_WORKSPACE"` with `GH_TOKEN` and `RACE_BRANCH_PREFIX:
-    spike/37-broker-suite-s`, then `actions/upload-artifact@v4` of the result `if: always()`.
+scripts/e2e/run --cli trip.mjs --broker-suite broker-suite.mjs --schema-dir schema --result
+"$RUNNER_TEMP/e2e-result.json" "$GITHUB_WORKSPACE"` with `GH_TOKEN` and `RACE_BRANCH_PREFIX:
+spike/37-broker-suite-s`, then `actions/upload-artifact@v4` of the result `if: always()`.
   - **(b) release form:** the copies removed; `travel-app.patch` (`git diff --binary --full-index`
     from git's empty tree to the chunk commit); `spike-37.yml` applies it into
     `$RUNNER_TEMP/travel-app`, sets up pnpm 11.11.0 and node 22.23.5, runs `bash
-    "$RUNNER_TEMP/travel-app/scripts/e2e/run" --result "$RUNNER_TEMP/e2e-result.json"
-    "$GITHUB_WORKSPACE"` (exactly `e2e.yml`'s call shape), same env and upload.
+"$RUNNER_TEMP/travel-app/scripts/e2e/run" --result "$RUNNER_TEMP/e2e-result.json"
+"$GITHUB_WORKSPACE"` (exactly `e2e.yml`'s call shape), same env and upload.
   - Both green on the chunk's final tree is the acceptance; the report carries both run URLs and,
     from the release-form run's log or artifact, each fault's `assertions` and `bites`.
 - **Rationale:** (b) is what `e2e.yml` will run at P1a step 5 (ubuntu-24.04, apt, the tree's own
@@ -193,6 +202,7 @@ Constants: `STEP_OPS = 5`, `OVERFLOW_EXTRA = 5`, `LATENCY_MS = 200`, `JITTER_MS 
   test too checks the composition.
 
 ## C21-09 · Where the tests live and what joins `pnpm test` / `ci-checks` — high
+
 - `packages/cli/e2e/broker/`: the suite (test-author) and the harness (implementer). The vitest
   `unit` project's include gains `packages/cli/e2e/**/*.test.ts` and the `cli` project's
   `packages/cli/e2e/**/*.cli.test.ts` (with `scripts/test-tier`'s cli pattern to match); root
@@ -204,27 +214,29 @@ Constants: `STEP_OPS = 5`, `OVERFLOW_EXTRA = 5`, `LATENCY_MS = 200`, `JITTER_MS 
   sequence through the real harness against `startMosquitto` with the proxies bypassed (the harness
   takes `proxy: false`), so harness rot shows in every `ci-checks` without toxiproxy.
 - **The faulted suite runs only under `scripts/e2e/run`.** Local and L0: `pnpm build && bash
-  scripts/e2e/run --suite broker --cli packages/cli/dist/trip.mjs --broker-suite
-  packages/cli/dist/broker-suite.mjs --result /tmp/broker.json`.
+scripts/e2e/run --suite broker --cli packages/cli/dist/trip.mjs --broker-suite
+packages/cli/dist/broker-suite.mjs --result /tmp/broker.json`.
 - **Rationale:** `ci-checks` must not download; mosquitto is already a CI apt package, toxiproxy is
   not.
 
 ## C21-10 · Wall-clock budget — medium
+
 - **Decision:** `BUDGET_MS = 30 * 60 * 1000` for the broker suite, a constant in the driver;
   `elapsedMs` recorded; over budget is a `within-budget` fail. `spike-37.yml`'s `timeout-minutes:
-  45` covers the race test as well. The spike-runner reports the measured `elapsedMs`.
+45` covers the race test as well. The spike-runner reports the measured `elapsedMs`.
 - **Rationale:** 28 sequences of 1 to 5 steps, each step a few seconds of waits (autosave, idle
   drains), plus settles; a budget catches a hang or a slow regression without making a slow runner
   red by a small margin.
 
 ## C21-11 · Test git identity and the owner's wrapper — low
+
 - The driver runs every git command (its own and the CLI's, through the env it spawns them with)
   under a temp `GIT_CONFIG_GLOBAL` with a test identity, `commit.gpgsign false`, `init.defaultBranch
-  main`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_PASSTHROUGH=true`. **Rationale:** on this machine the owner's
+main`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_PASSTHROUGH=true`. **Rationale:** on this machine the owner's
   git wrapper would otherwise set authorship and signing; `tests/support/relay.ts` does the same.
 
-
 ## C21-12 · The suite broker's `max_inflight_messages` — medium
+
 - **Decision:** the harness's `mosquitto.conf` sets `max_inflight_messages` to half of
   `QUEUE_LIMIT` (10; `inflightLimit` in `harness.ts`), below `max_queued_messages`. The overflow
   bite stays exact (`published − QUEUE_LIMIT` dropped on an empty queue); `trip pull` is unchanged.
