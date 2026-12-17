@@ -76,15 +76,86 @@ export function takeJoinCode(
 }
 
 /**
+ * The host of a join code's relay (port kept; never its user info), or null for a relay-less
+ * code (SEC-R2-1: the prompt names it, never the room, key, relay user or password).
+ */
+export function joinRelayHost(code: JoinCode): string | null {
+  if (code.relay === undefined) return null;
+  try {
+    return new URL(code.relay.url).host;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The prompt shown before a decoded join code is stored, or null when it is stored at once
  * (C20-SEC-1): a code from a pairing link is never stored on its own (R4), nor one that would
- * replace the code this device holds.
+ * replace the code this device holds. It names the code's relay host (SEC-R2-1).
  */
-export function joinConfirmText(input: { viaLink: boolean; replaces: boolean }): string | null {
-  if (input.viaLink && input.replaces) return TEXT.joinLinkReplace;
-  if (input.viaLink) return TEXT.joinLink;
-  if (input.replaces) return TEXT.joinReplace;
-  return null;
+export function joinConfirmText(input: {
+  viaLink: boolean;
+  replaces: boolean;
+  relayHost?: string | null;
+}): string | null {
+  const ask =
+    input.viaLink && input.replaces
+      ? TEXT.joinLinkReplace
+      : input.viaLink
+        ? TEXT.joinLink
+        : input.replaces
+          ? TEXT.joinReplace
+          : null;
+  if (ask === null) return null;
+  const host = input.relayHost ?? null;
+  return `${ask} ${host === null ? TEXT.joinNoRelay : TEXT.joinRelay(host)}`;
+}
+
+/** What a taken join code leads to: refused, a prompt to confirm, or stored at once. */
+export type JoinOutcome =
+  | { kind: 'refused'; message: string }
+  | { kind: 'confirm'; code: JoinCode; prompt: string; replaces: boolean }
+  | { kind: 'store'; code: JoinCode };
+
+/**
+ * A join code: decoded with the runtime allowlist, refused in the user's words (C20-UX4); from a
+ * link (`link`), or over a stored code, it waits for confirmation (C20-SEC-1), else is stored.
+ */
+export async function joinOutcome(
+  text: string,
+  link: boolean,
+  joinCode: PairingHooks['joinCode'],
+): Promise<JoinOutcome> {
+  const allowlist = (await joinCode?.allowlist()) ?? EMPTY_ALLOWLIST;
+  const res = takeJoinCode(text, allowlist);
+  if (!res.ok) return { kind: 'refused', message: joinRefusal(res.message) };
+  // A store that can't be read asks first: never replace a code unasked.
+  const replaces = await (joinCode?.stored?.() ?? Promise.resolve(false)).catch(() => true);
+  const prompt = joinConfirmText({ viaLink: link, replaces, relayHost: joinRelayHost(res.code) });
+  return prompt === null
+    ? { kind: 'store', code: res.code }
+    : { kind: 'confirm', code: res.code, prompt, replaces };
+}
+
+/**
+ * `run` calls `fn` and applies its result only while that call is still the latest one; `cancel`
+ * drops every call in flight (SEC-R2-1: a slow earlier take never overwrites a later one).
+ */
+export function latestOnly<A extends unknown[], R>(
+  fn: (...args: A) => Promise<R>,
+  apply: (result: R) => void,
+): { run(...args: A): Promise<void>; cancel(): void } {
+  let seq = 0;
+  return {
+    async run(...args: A): Promise<void> {
+      const mine = ++seq;
+      const result = await fn(...args);
+      if (mine === seq) apply(result);
+    },
+    cancel(): void {
+      seq++;
+    },
+  };
 }
 
 /** The status once a join code is saved, naming the next step (C20-UX3). */
@@ -370,6 +441,9 @@ const TEXT = {
   joinLinkReplace:
     'This link holds a join code that will replace the one this device has. Save it only if you trust whoever sent the link.',
   joinReplace: 'This join code will replace the one this device has.',
+  // SEC-R2-1: the prompt names the relay host the code would use.
+  joinRelay: (host: string): string => `Its live updates go through ${host}.`,
+  joinNoRelay: 'It names no relay server.',
   // C20-UX4: refusals other than the allowlist's (shown verbatim) in the user's words.
   joinDamaged: 'That join code is incomplete or damaged. Copy the whole code again and paste it.',
   joinVersion: "This app can't read that join code. Update the app, then try again.",
@@ -513,8 +587,9 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     if (connecting.current) return;
     setJoined(null);
     setPendingJoin(null);
+    joinTake.current.cancel();
     if (pairingTextKind(text) === 'join-code') {
-      void takeJoin(text, link);
+      void joinTake.current.run(text, link);
       return;
     }
     const res = decodePairingText(text);
@@ -541,27 +616,25 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     }
   };
 
-  /**
-   * A join code: decoded with the runtime allowlist, refused in the user's words (C20-UX4); from a
-   * link (`link`), or over a stored code, it waits for confirmation (C20-SEC-1), else is stored.
-   */
-  const takeJoin = async (text: string, link: boolean): Promise<void> => {
-    const allowlist = (await hooks.joinCode?.allowlist()) ?? EMPTY_ALLOWLIST;
-    const res = takeJoinCode(text, allowlist);
-    if (!res.ok) {
-      setAlert(joinRefusal(res.message));
-      return;
-    }
-    // A store that can't be read asks first: never replace a code unasked.
-    const replaces = await (hooks.joinCode?.stored?.() ?? Promise.resolve(false)).catch(() => true);
-    const prompt = joinConfirmText({ viaLink: link, replaces });
-    if (prompt !== null) {
+  /** The outcome of the latest join code taken; an earlier take still running is dropped. */
+  const applyJoin = useRef<(out: JoinOutcome) => void>(() => undefined);
+  applyJoin.current = (out) => {
+    if (out.kind === 'refused') setAlert(out.message);
+    else if (out.kind === 'confirm') {
       setAlert(null);
-      setPendingJoin({ code: res.code, prompt, replaces });
-      return;
-    }
-    await storeJoin(res.code);
+      setPendingJoin({ code: out.code, prompt: out.prompt, replaces: out.replaces });
+    } else void storeJoin(out.code);
   };
+  const joinHooks = useRef(hooks.joinCode);
+  joinHooks.current = hooks.joinCode;
+  const joinTake = useRef(
+    latestOnly(
+      (text: string, link: boolean) => joinOutcome(text, link, joinHooks.current),
+      (out) => {
+        applyJoin.current(out);
+      },
+    ),
+  );
 
   /** Stores a join code taken or confirmed; the status names the next step (C20-UX3). */
   const storeJoin = async (code: JoinCode): Promise<void> => {
@@ -655,6 +728,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     setAlert(null);
     setJoined(null);
     setPendingJoin(null);
+    joinTake.current.cancel();
   };
 
   const replacing = pat !== null && viaLink && hooks.paired === true && found === null;
