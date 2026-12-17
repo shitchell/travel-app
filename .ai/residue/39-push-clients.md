@@ -197,3 +197,14 @@ the app', tag: 'trip-push'})` until C28 handles digest and sealed. The handler n
   (C22a-05).
 - **Why:** removal happens without a new route, and the sender holds no data; adding an
   unsubscribe route is a C22a change better made with C28's queue work if it is wanted.
+
+## C22b-24 · The Doorbell's status carries a reason
+
+- **Call:** the `Doorbell` methods resolve a `DoorbellStatus` = `{state: DoorbellState, reason?:
+  'unauthorized' | 'unreachable' | 'refused' | 'subscribe-failed'}` (`reason` only with `state:
+  'error'`), and a pure `doorbellStatusText(status)` gives the row's and diagnostics' wording
+  ("re-pair needed" for `unauthorized`). Two test-first details are also taken as calls:
+  `callPushSender` returns `value: null` for a 204 route, and returns `ok: false` without calling
+  `fetch` when the request decoder refuses the body.
+- **Why:** C22b-16's "401 worded as re-pair" needs a cause a unit test can read; the test-author
+  found the state alone untestable.
