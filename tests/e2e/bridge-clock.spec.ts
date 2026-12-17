@@ -38,12 +38,14 @@ const SHIPPED = [
   'outbox.enqueue',
   'source.get',
   'source.set',
+  'state.bundle', // C20 (H14)
   'state.device',
   'state.diagnostics', // C15
   'state.outbox',
   'state.ready',
   'state.resolvedTrip',
   'state.settings.resolve', // C13
+  'state.transport', // C20 (H14)
   'sw.startInfo',
   'sync.flush',
   'token.get',
@@ -123,7 +125,7 @@ async function openPaired(
 }
 
 test.describe('the completed bridge', () => {
-  test('__trip exposes exactly the shipped calls: C11’s plus world.setClock, world.advance, sync.flush, world.expirePat and state.diagnostics; no dropRelay or sw.firePush', async ({
+  test('__trip exposes exactly the shipped calls: C11’s plus world.setClock, world.advance, sync.flush, world.expirePat, state.diagnostics, state.transport and state.bundle; no dropRelay or sw.firePush', async ({
     browser,
   }) => {
     const s = await openPaired(browser, started());
