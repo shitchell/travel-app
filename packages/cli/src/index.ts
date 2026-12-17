@@ -25,11 +25,18 @@ import { noIo, pair, parsePairOptions } from './pair.js';
 import type { PairIo } from './pair.js';
 import { parsePullOptions, pull } from './pull.js';
 import { parsePushOptions, push } from './push.js';
+import { processRemindersIo, reminders } from './reminders.js';
 import { parseSetOptions, setField, setText } from './set.js';
 import { parseSettingsOptions, settingsCommand, settingsText } from './settings.js';
 
 /** Package identity for `@trip/cli`. */
 export const packageName = '@trip/cli';
+export { readPushOperator, PUSH_OPERATOR_FILE } from './push-operator.js';
+export type { PushOperatorRead } from './push-operator.js';
+export { SENDER_ENV, SenderConfigError, startSender } from './sender/server.js';
+export type { RunningSender, SenderFetch, SenderOptions } from './sender/server.js';
+export { manualClock, realClock } from './sender/clock.js';
+export type { ManualClock, SenderClock } from './sender/clock.js';
 
 export interface RunResult {
   code: number;
@@ -67,7 +74,13 @@ const USAGE =
   '       trip pair --github [--app <url>] [--json]   (reads the PAT from stdin)\n' +
   '       trip push [--json] [--config-dir <dir>] [--schema-dir <dir>] <data dir>\n' +
   '       trip pull [--json] [--config-dir <dir>] [--schema-dir <dir>] [--at <iso date-time>]\n' +
-  '                 [--idle-ms <n>] <data dir>\n';
+  '                 [--idle-ms <n>] <data dir>\n' +
+  '       trip reminders serve --state-dir <dir> --port <n> [--host <addr>] [--origin <url>]...\n' +
+  '                            [--coalesce-minutes <n>] [--test-mode]\n' +
+  '                            (env: TRIP_VAPID_PRIVATE_KEY, TRIP_VAPID_SUBJECT,\n' +
+  '                             TRIP_SENDER_OPERATOR_SHA256)\n' +
+  '       trip reminders keygen [--json]\n' +
+  '       trip reminders operator-init [--json] [--config-dir <dir>]\n';
 
 interface DemoOptions {
   seed: number;
@@ -262,6 +275,7 @@ const COMMANDS = [
   'pair',
   'push',
   'pull',
+  'reminders',
 ] as const;
 type Command = (typeof COMMANDS)[number];
 const isCommand = (value: string | undefined): value is Command =>
@@ -306,6 +320,8 @@ async function runCommand(
       return push(json, io, parsePushOptions(rest));
     case 'pull':
       return pull(json, io, parsePullOptions(rest));
+    case 'reminders':
+      return reminders(json, rest, processRemindersIo(io.fetch));
   }
 }
 

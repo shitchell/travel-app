@@ -10,8 +10,11 @@
  * `tsc` build is needed. An import with a `?raw` suffix loads the file as a string (as Vite
  * does; the broker suite embeds its fixture that way). A banner gives CommonJS dependencies a
  * `require`. The default outfile is `packages/cli/dist/trip.mjs`; the outfile's path is printed.
- * Any esbuild error exits non-zero.
+ * Any esbuild error exits non-zero. `__TRIP_APP_SHA__` is defined as `git rev-parse HEAD` in this
+ * package's checkout, or null outside one (`GET v1/version` of `trip reminders serve`, residue
+ * C22a-10).
  */
+import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +41,10 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 
+const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: pkg, encoding: 'utf8' });
+const sha =
+  head.status === 0 && /^[0-9a-f]{40}$/.test(head.stdout.trim()) ? head.stdout.trim() : null;
+
 await build({
   entryPoints: [resolve(pkg, entry)],
   bundle: true,
@@ -46,6 +53,7 @@ await build({
   target: 'node22',
   outfile,
   logLevel: 'warning',
+  define: { __TRIP_APP_SHA__: JSON.stringify(sha) },
   banner: {
     js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
   },
