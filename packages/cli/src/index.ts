@@ -23,6 +23,8 @@ import { UsageError, isZone, parseIsoDateTime } from './options.js';
 import type { ErrorCode } from './options.js';
 import { noIo, pair, parsePairOptions } from './pair.js';
 import type { PairIo } from './pair.js';
+import { parsePullOptions, pull } from './pull.js';
+import { parsePushOptions, push } from './push.js';
 import { parseSetOptions, setField, setText } from './set.js';
 import { parseSettingsOptions, settingsCommand, settingsText } from './settings.js';
 
@@ -62,7 +64,10 @@ const USAGE =
   '       trip settings reset [--json] [--user ~name] [--at <iso date-time>] [--config-dir <dir>]\n' +
   '                           [--level user|catalog|trip|device] <key> <data dir>\n' +
   '       trip pair [--config-dir <dir>] [--json]   (makes a join code)\n' +
-  '       trip pair --github [--app <url>] [--json]   (reads the PAT from stdin)\n';
+  '       trip pair --github [--app <url>] [--json]   (reads the PAT from stdin)\n' +
+  '       trip push [--json] [--config-dir <dir>] <data dir>\n' +
+  '       trip pull [--json] [--config-dir <dir>] [--at <iso date-time>] [--idle-ms <n>]\n' +
+  '                 <data dir>\n';
 
 interface DemoOptions {
   seed: number;
@@ -255,6 +260,8 @@ const COMMANDS = [
   'build',
   'settings',
   'pair',
+  'push',
+  'pull',
 ] as const;
 type Command = (typeof COMMANDS)[number];
 const isCommand = (value: string | undefined): value is Command =>
@@ -295,6 +302,10 @@ async function runCommand(
       return printed(json, settingsCommand(parseSettingsOptions(rest)), settingsText);
     case 'pair':
       return pair(json, io, parsePairOptions(rest));
+    case 'push':
+      return push(json, io, parsePushOptions(rest));
+    case 'pull':
+      return pull(json, io, parsePullOptions(rest));
   }
 }
 

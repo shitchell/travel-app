@@ -18,6 +18,7 @@
  */
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { connect as mqttConnect } from 'mqtt';
 import QRCode from 'qrcode';
 import {
   PAIR_LINK_APP_RULE,
@@ -29,18 +30,29 @@ import {
   encodeJoinCode,
   pairLink,
 } from '@trip/core';
+import type { MqttConnect } from '@trip/core';
 import { configDirFor } from './device.js';
+import { processGit, type GitRunner } from './git.js';
 import { makeJoinCode, writePairing, writePrivateFile } from './join.js';
 import { UsageError } from './options.js';
 
+export { processGit, type GitResult, type GitRunner } from './git.js';
+
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
-/** What `trip pair` reads from the outside: all of stdin, GitHub, and the terminal's width. */
+/**
+ * What the CLI reads from the outside: all of stdin, GitHub, the terminal's width, and (C20's
+ * `trip push` / `trip pull`) git and the relay's MQTT `connect`.
+ */
 export interface PairIo {
   stdin: () => Promise<string>;
   fetch: Fetch;
   /** The terminal's width in columns; absent when unknown (stdout isn't a TTY). */
   columns?: number;
+  /** git; absent = no git in this run. */
+  git?: GitRunner;
+  /** mqtt.js's `connect`; absent = no relay in this run. */
+  mqttConnect?: MqttConnect;
 }
 
 /** The io `main.ts` passes: the process's stdin and the global `fetch`. */
@@ -53,6 +65,8 @@ export const processIo: PairIo = {
     return Buffer.concat(chunks).toString('utf8');
   },
   fetch: (url, init) => fetch(url, init),
+  git: processGit,
+  mqttConnect,
 };
 
 /** No stdin and no network: what `run` uses when it is given no io. */

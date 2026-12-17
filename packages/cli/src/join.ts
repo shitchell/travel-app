@@ -37,7 +37,9 @@ import {
   checkJoinCodeHosts,
   createAjv,
   decodeJoinCode,
+  JOIN_CODE_PREFIX,
   encodeJoinCode,
+  roomTopics,
 } from '@trip/core';
 import type { AllowlistConfig, JoinCode, JoinCodeRelay, PluginDescriptor } from '@trip/core';
 import { meta as corePluginsMeta } from '@trip/core-plugins';
@@ -249,4 +251,75 @@ export function writePairing(dir: string, code: JoinCode): string {
   const path = join(dir, PAIRING_FILE);
   writePrivateFile(path, `${JSON.stringify(code)}\n`);
   return path;
+}
+
+export interface PairingFailure {
+  ok: false;
+  code: 'not-paired' | 'no-relay' | 'host-not-allowed' | 'bad-config';
+  message: string;
+}
+export interface LoadedPairing {
+  ok: true;
+  code: JoinCode;
+  /** The relay block the transport connects with; its topic root falls back to the config's. */
+  relay: JoinCodeRelay;
+  topics: { bundle: string; ops: string; ack: string };
+}
+
+/**
+ * `<dir>/pairing.json`, as `trip push` and `trip pull` read it (plan v0.2 C20; spec H10): refused
+ * unread when group or others can read it (it holds the room key and relay pass), re-checked with
+ * the core decoder against the allowlist `config.json` builds now (a pairing whose relay host the
+ * deployment no longer allows is refused with §10's message), and with a relay block. The topics
+ * come from `roomTopics(code, config.relay.topicRoot)`. No message carries the key or the pass.
+ */
+export function loadPairing(dir: string): LoadedPairing | PairingFailure {
+  const path = join(dir, PAIRING_FILE);
+  if (!existsSync(path)) {
+    return {
+      ok: false,
+      code: 'not-paired',
+      message: `${path} doesn't exist: run trip pair first`,
+    };
+  }
+  if (process.platform !== 'win32' && (statSync(path).mode & 0o077) !== 0) {
+    return bad(
+      `${path} is readable by other users: it holds the room key and relay pass; run chmod 600 ${path} and retry`,
+    );
+  }
+  const config = readConfig(dir);
+  if (!config.ok) return config;
+  const read = readJson(path);
+  if (!read.ok) return read;
+  let allowlist;
+  try {
+    allowlist = buildAllowlist(config.config, BUILTIN_PLUGINS);
+  } catch (err) {
+    if (err instanceof AllowlistError) return bad(`${join(dir, CONFIG_FILE)}: ${err.message}`);
+    throw err;
+  }
+  // The core decoder is the one judge of the shape, as when trip pair made the code.
+  const checked = decodeJoinCode(`${JOIN_CODE_PREFIX}${JSON.stringify(read.doc)}`, { allowlist });
+  if (!checked.ok) {
+    const host = /doesn't allow host/.test(checked.reason);
+    return {
+      ok: false,
+      code: host ? 'host-not-allowed' : 'bad-config',
+      message: host ? checked.reason : `${path} is refused: ${checked.reason}`,
+    };
+  }
+  const code = checked.code;
+  if (code.relay === undefined) {
+    return {
+      ok: false,
+      code: 'no-relay',
+      message: `${path} has no relay: the deployment configures none; re-pair after adding one`,
+    };
+  }
+  const topicRoot = code.relay.topicRoot ?? config.config.relay?.topicRoot;
+  const relay: JoinCodeRelay = {
+    ...code.relay,
+    ...(topicRoot === undefined ? {} : { topicRoot }),
+  };
+  return { ok: true, code, relay, topics: roomTopics(code, config.config.relay?.topicRoot) };
 }

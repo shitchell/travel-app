@@ -38,7 +38,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
           echo "$RUNNER_TEMP" >>"$GITHUB_PATH"
       - name: Install GNU parallel and qrencode (parallel bats runs; the phone-check kit's tests)
-        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends parallel qrencode
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends parallel qrencode mosquitto
       - run: pnpm install --frozen-lockfile
       - name: Install Playwright's Chromium and its OS deps (ci-checks runs test:e2e)
         run: pnpm exec playwright install --with-deps chromium

@@ -9,6 +9,7 @@
   "include": [
     "packages/*/src",
     "tests/e2e",
+    "tests/support",
     "packages/*/*.config.ts",
     "*.config.ts",
     "*.config.js",

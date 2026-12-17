@@ -18,7 +18,7 @@ setup() {
     stub_body='echo "${CI_CHECKS_SKIP_FILE:-} $([[ -e ${CI_CHECKS_SKIP_FILE:-/nonexistent} ]] && echo existed || echo fresh)" >>"$STUB_SKIP_PATHS"
 [[ " $STUB_SKIP " != *" $n "* ]] || printf "skipped-x: y\\nsecond line\\n" >"$CI_CHECKS_SKIP_FILE"
 [[ " $STUB_FAIL " != *" $n "* ]]'
-    for g in genericness secrets roster-fields; do
+    for g in genericness secrets roster-fields travel-data-parity; do
         printf '#!/usr/bin/env bash\nn=%s\necho "$n" >>"$STUB_RUNS"\n%s\n' "$g" "$stub_body" >"$REPO/scripts/gates/$g"
         chmod +x "$REPO/scripts/gates/$g"
     done
@@ -37,7 +37,7 @@ setup() {
     CACHE="$(git rev-parse --path-format=absolute --git-common-dir)/ci-checks-passed"
 }
 
-@test "ci-checks --list: the twelve always-on checks run, in order, with their commands" {
+@test "ci-checks --list: the thirteen always-on checks run, in order, with their commands" {
     run scripts/gates/ci-checks --list
     echo "$output"
     [ "$status" -eq 0 ]
@@ -47,6 +47,7 @@ RUN   stylelint: pnpm run -s stylelint
 RUN   genericness: scripts/gates/genericness
 RUN   secrets: scripts/gates/secrets
 RUN   roster-fields: scripts/gates/roster-fields
+RUN   travel-data-parity: scripts/gates/travel-data-parity
 RUN   test:unit: pnpm run -s test:unit
 RUN   test:bats: pnpm run -s test:bats
 RUN   test:golden: pnpm run -s test:golden
@@ -173,7 +174,7 @@ RUN   test:e2e: pnpm run -s test:e2e'
     echo "$output"
     [ "$status" -eq 0 ]
     grep -qxF "$(git rev-parse HEAD^{tree})" "$CACHE"
-    [ "$(wc -l <"$STUB_RUNS")" -eq 12 ]
+    [ "$(wc -l <"$STUB_RUNS")" -eq 13 ]
     [[ $output == *"PASS  test:unit ("*"s): ran test:unit"* ]]
     [[ $output == *"PASS  test:bats ("*"s): ran test:bats"* ]]
     [[ $output == *"PASS  roster-fields ("* ]]
@@ -184,10 +185,10 @@ RUN   test:e2e: pnpm run -s test:e2e'
     echo "$output"
     cat "$STUB_SKIP_PATHS"
     [ "$status" -eq 0 ]
-    [ "$(wc -l <"$STUB_SKIP_PATHS")" -eq 12 ]
+    [ "$(wc -l <"$STUB_SKIP_PATHS")" -eq 13 ]
     # Every path is non-empty, didn't exist when the check started, and no two checks share one.
-    [ "$(grep -c '^/[^ ]* fresh$' "$STUB_SKIP_PATHS")" -eq 12 ]
-    [ "$(cut -d' ' -f1 "$STUB_SKIP_PATHS" | sort -u | wc -l)" -eq 12 ]
+    [ "$(grep -c '^/[^ ]* fresh$' "$STUB_SKIP_PATHS")" -eq 13 ]
+    [ "$(cut -d' ' -f1 "$STUB_SKIP_PATHS" | sort -u | wc -l)" -eq 13 ]
 }
 
 @test "ci-checks: a check that exits 0 with a skip file is SKIP (first line), the run passes and caches" {
@@ -198,7 +199,7 @@ RUN   test:e2e: pnpm run -s test:e2e'
     grep -qE '^  SKIP  test:golden \([0-9]+s\): skipped-x: y$' <<<"$output"
     [[ $output != *"PASS  test:golden"* ]]
     [[ $output != *"second line"* ]]
-    [ "$(wc -l <"$STUB_RUNS")" -eq 12 ]
+    [ "$(wc -l <"$STUB_RUNS")" -eq 13 ]
     grep -qxF "$(git rev-parse HEAD^{tree})" "$CACHE"
 }
 
@@ -216,7 +217,7 @@ RUN   test:e2e: pnpm run -s test:e2e'
     run scripts/gates/ci-checks
     echo "$output"
     [ "$status" -eq 0 ]
-    [ "${lines[${#lines[@]} - 2]}" = "ci-checks: 12 passed, 0 skipped, 0 failed, 9 gate(s) not active" ]
+    [ "${lines[${#lines[@]} - 2]}" = "ci-checks: 13 passed, 0 skipped, 0 failed, 9 gate(s) not active" ]
     [[ ${lines[${#lines[@]} - 1]} == "ci-checks: all passed; tree "*" cached" ]]
 
     rm -f "$CACHE"
@@ -224,7 +225,7 @@ RUN   test:e2e: pnpm run -s test:e2e'
     run scripts/gates/ci-checks
     echo "$output"
     [ "$status" -eq 1 ]
-    [ "${lines[${#lines[@]} - 2]}" = "ci-checks: 10 passed, 1 skipped, 1 failed, 9 gate(s) not active" ]
+    [ "${lines[${#lines[@]} - 2]}" = "ci-checks: 11 passed, 1 skipped, 1 failed, 9 gate(s) not active" ]
     [ "${lines[${#lines[@]} - 1]}" = "ci-checks: 1 check(s) failed: secrets" ]
 }
 
@@ -233,7 +234,7 @@ RUN   test:e2e: pnpm run -s test:e2e'
     run scripts/gates/ci-checks
     [ "$status" -eq 1 ]
     [[ $output == *"FAIL  secrets"* ]]
-    [ "$(wc -l <"$STUB_RUNS")" -eq 12 ]
+    [ "$(wc -l <"$STUB_RUNS")" -eq 13 ]
     [ ! -f "$CACHE" ]
 }
 
@@ -281,7 +282,7 @@ refs/heads/topic $sha refs/heads/topic 0000000000000000000000000000000000000000"
     echo "$output"
     [ "$status" -eq 0 ]
     [ "$(head -1 "$STUB_RUNS")" = approval-check ]
-    [ "$(wc -l <"$STUB_RUNS")" -eq 13 ]
+    [ "$(wc -l <"$STUB_RUNS")" -eq 14 ]
 }
 
 @test "pre-push: a push to main with no approval-check present is refused (no skip)" {
