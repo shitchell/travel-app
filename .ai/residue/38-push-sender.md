@@ -133,3 +133,15 @@ reasoning, given per row); none changes a guiding element or a requirement the o
   `GET v1/version`. No log line or message carries a token, the operator credential, the VAPID key,
   a full endpoint URL (the log uses `sub`) or ciphertext. Sends go through an injectable `fetch`.
 - **Why:** the spec's choices 23 and 25; the logging rule follows CR1.
+
+## C22a-12 · Subscription endpoints that resolve inward (review finding R2-SEC-1, minor)
+
+- **Call:** outside test mode the sender refuses `https:` endpoints whose host is a literal
+  loopback, private, link-local or unspecified address, or `localhost` (fix round 1, SEC-4); it does
+  not resolve host names, so a public name that points at an internal address is still sent to.
+  Accepted for v0 and left open here.
+- **Why:** only a push sender token holder can subscribe, and join codes (which carry the token)
+  are for a user's own devices (DESIGN-v25 §12.4); closing it properly means resolving the name at
+  send time and pinning the checked address for the connection, or admitting only known push
+  service hosts, either a larger change than this chunk's fix round. **Direction:** revisit at the
+  deployment unit (U1) or before a second user's devices pair with a sender.
