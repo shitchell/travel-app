@@ -175,7 +175,7 @@ test.describe('the not-paired first-run guide (chunk 25, spec Part C.2)', () => 
       await expect(link).toHaveAttribute('href', '#/pair');
       await link.click();
       await expect(page.getByRole('heading', { level: 2, name: 'Pair this device' })).toBeVisible();
-      await expect(page.getByRole('textbox', { name: 'GitHub token' })).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Token or code' })).toBeVisible();
       expect(new URL(page.url()).hash).toBe('#/pair');
     } finally {
       await s.close();

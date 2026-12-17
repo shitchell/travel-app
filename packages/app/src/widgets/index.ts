@@ -250,36 +250,40 @@ function SettingsRaw({ id, ctx }: WidgetProps): ComponentChildren {
       setSaved(p.length === 0);
     });
   };
-  return h(
-    'form',
-    {
-      'aria-label': 'Raw settings',
-      onSubmit: (e: Event) => {
-        e.preventDefault();
-      },
-    },
-    [
-      h('label', { for: field }, 'Settings JSON'),
-      h('textarea', {
-        id: field,
-        rows: 8,
-        spellcheck: false,
-        value: text,
-        onInput: (e: Event) => {
-          setText((e.currentTarget as HTMLTextAreaElement).value);
+  return [
+    // C20-UX2: a paired device's tap path to the pairing screen (re-pair, or add a join code).
+    h('p', null, h('a', { href: '#/pair' }, 'Pair or add live updates')),
+    h(
+      'form',
+      {
+        'aria-label': 'Raw settings',
+        onSubmit: (e: Event) => {
+          e.preventDefault();
         },
-      }),
-      h('button', { type: 'button', onClick: save }, 'Save'),
-      problems.length > 0
-        ? h(
-            'div',
-            { role: 'alert' },
-            problems.map((p) => h('p', { key: p }, p)),
-          )
-        : null,
-      saved ? h('p', { role: 'status' }, 'Saved') : null,
-    ],
-  );
+      },
+      [
+        h('label', { for: field }, 'Settings JSON'),
+        h('textarea', {
+          id: field,
+          rows: 8,
+          spellcheck: false,
+          value: text,
+          onInput: (e: Event) => {
+            setText((e.currentTarget as HTMLTextAreaElement).value);
+          },
+        }),
+        h('button', { type: 'button', onClick: save }, 'Save'),
+        problems.length > 0
+          ? h(
+              'div',
+              { role: 'alert' },
+              problems.map((p) => h('p', { key: p }, p)),
+            )
+          : null,
+        saved ? h('p', { role: 'status' }, 'Saved') : null,
+      ],
+    ),
+  ];
 }
 
 /** The trip page's trip (`#/t/<trip>`), or undefined on any other route. */

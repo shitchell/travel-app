@@ -146,7 +146,7 @@ async function openPair(page: Page): Promise<void> {
  */
 async function pasteToken(page: Page, token: string, waitReady = true): Promise<void> {
   await page
-    .getByRole('textbox', { name: 'GitHub token' })
+    .getByRole('textbox', { name: 'Token or code' })
     .fill(encodePatPayload({ token, expires: null }));
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   if (waitReady) await expect(page.getByText('Token ready')).toBeVisible();

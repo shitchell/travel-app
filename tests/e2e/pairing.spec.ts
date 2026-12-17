@@ -252,7 +252,7 @@ test.describe('pairing screen (page level)', () => {
     const s = await openPairing(browser, started());
     try {
       const page = s.page;
-      const box = page.getByRole('textbox', { name: 'GitHub token' });
+      const box = page.getByRole('textbox', { name: 'Token or code' });
       await expect(box).toHaveAttribute('type', 'password');
       await box.fill(encodePatPayload({ token: PASTE_TOKEN, expires: null }));
       await page.evaluate(() => {
@@ -263,7 +263,7 @@ test.describe('pairing screen (page level)', () => {
         location.hash = '#/pair';
       });
       await expect(page.getByRole('heading', HEADING)).toBeVisible();
-      await expect(page.getByRole('textbox', { name: 'GitHub token' })).toHaveValue('');
+      await expect(page.getByRole('textbox', { name: 'Token or code' })).toHaveValue('');
     } finally {
       await s.close();
     }
@@ -278,7 +278,7 @@ test.describe('pairing screen (page level)', () => {
     try {
       const page = s.page;
       await page
-        .getByRole('textbox', { name: 'GitHub token' })
+        .getByRole('textbox', { name: 'Token or code' })
         .fill(encodePatPayload({ token: PASTE_TOKEN, expires: null }));
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
       await expect(page.getByText('Token ready')).toBeVisible();
@@ -320,7 +320,7 @@ test.describe('pairing screen (page level)', () => {
       const auth = watchAuth(s.context);
       try {
         const page = s.page;
-        await page.getByRole('textbox', { name: 'GitHub token' }).fill(text);
+        await page.getByRole('textbox', { name: 'Token or code' }).fill(text);
         await page.getByRole('button', { name: 'Connect', exact: true }).click();
         const alert = page.getByRole('alert');
         await expect(alert).toBeVisible();
@@ -406,8 +406,15 @@ test.describe('pairing screen (page level)', () => {
       // "Pair this device" is not in the list: since chunk 25 the control frame's not-paired guide
       // links to pairing by that name. The pairing frame has no such text (checked below).
       // "GitHub token" neither: the guide says "create a GitHub token"; the pairing frame's
-      // textbox check below covers the field.
-      for (const own of ['Data repo', 'Bundle branch', 'Scan a QR code', 'Use token', 'Connect']) {
+      // textbox check below covers the field, and its label "Token or code" (C20-UX1) is here.
+      for (const own of [
+        'Token or code',
+        'Data repo',
+        'Bundle branch',
+        'Scan a QR code',
+        'Use token',
+        'Connect',
+      ]) {
         expect(tree, own).not.toContain(own);
       }
       const pairing = framed.s.page.frameLocator('iframe[name="pairing"]');
@@ -427,7 +434,7 @@ test.describe('pairing screen (page level)', () => {
  * - The link is `<app url>#/pair/<encodeURIComponent(trippat1 payload)>` (core's `pairLink`). At
  *   load (and on `hashchange`) the app takes the text and at once replaces the URL with the same
  *   path and search + `#/pair`, before any render, fetch or IndexedDB access (R1).
- * - Texts: field "GitHub token", then the one primary action "Connect" (chunk 30 UXP-1: no
+ * - Texts: field "Token or code", then the one primary action "Connect" (chunk 30 UXP-1: no
  *   separate "Use token"; Connect takes the pasted text, and connects once repo and branch are
  *   filled), then "Scan a QR code"; once a token is taken the field and the scan are gone, status "Token ready (expires …)" / "Token ready (expiry unknown)", and "Use a
  *   different token" brings them back; `<details>` "Advanced: data repo and branch", open with no
@@ -447,9 +454,9 @@ const RAW_TOKEN = 'github_pat_demo_test_2';
 const LINK_EXPIRES = '2027-01-31';
 const TEXT = {
   intro: 'Connect this device to your trip data on GitHub.',
-  // Chunk 30 UXP-2: no bare `trip pair`.
+  // Chunk 30 UXP-2: no bare `trip pair`. C20-UX1: it names the join code too.
   tokenHelp:
-    'Paste the token you created on GitHub (it starts with github_pat_). If another device made you a pairing code, paste that instead.',
+    'Paste the token you created on GitHub (it starts with github_pat_). If another device made you a pairing code, or you have a join code for live updates (it starts with trip1:), paste that instead.',
   advanced: 'Advanced: data repo and branch',
   replace: "This link will replace this device's current pairing.",
   whoAreYou: 'Who are you?',
@@ -509,7 +516,7 @@ function bearer(auth: ReturnType<typeof watchAuth>, token: string): number {
 }
 
 async function pasteRaw(page: Page, token: string): Promise<void> {
-  await page.getByRole('textbox', { name: 'GitHub token' }).fill(token);
+  await page.getByRole('textbox', { name: 'Token or code' }).fill(token);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
 }
 
@@ -659,12 +666,12 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       const page = s.page;
       await pasteRaw(page, 'github_pat_demo_test_swap');
       await expect(page.getByRole('status')).toHaveText('Token ready (expiry unknown)');
-      await expect(page.getByRole('textbox', { name: 'GitHub token' })).toHaveCount(0);
+      await expect(page.getByRole('textbox', { name: 'Token or code' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Scan a QR code' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Connect', exact: true })).toHaveCount(1);
       await page.getByRole('button', { name: 'Use a different token' }).click();
-      await expect(page.getByRole('textbox', { name: 'GitHub token' })).toBeVisible();
-      await expect(page.getByRole('textbox', { name: 'GitHub token' })).toHaveValue('');
+      await expect(page.getByRole('textbox', { name: 'Token or code' })).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Token or code' })).toHaveValue('');
       await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Scan a QR code' })).toBeVisible();
       await expect(page.getByText('Token ready')).toHaveCount(0);
@@ -685,7 +692,7 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       await expect(page.getByRole('heading', { level: 1, name: 'Trip' })).toBeVisible();
       await expect(page.getByRole('heading', HEADING)).toBeVisible();
       await expect(page.getByText(TEXT.intro, { exact: true })).toBeVisible();
-      const box = page.getByRole('textbox', { name: 'GitHub token' });
+      const box = page.getByRole('textbox', { name: 'Token or code' });
       await expect(box).toHaveAttribute('type', 'password');
       await expect(box).toHaveAccessibleDescription(TEXT.tokenHelp);
       // Paste leads, scan is the alternative (R2): "Connect" comes before "Scan a QR code".
@@ -764,7 +771,7 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
     const { s, auth } = await openAt(browser, a, new URL('#/pair', a.url).href);
     try {
       const page = s.page;
-      await page.getByRole('textbox', { name: 'GitHub token' }).fill(token);
+      await page.getByRole('textbox', { name: 'Token or code' }).fill(token);
       await page.getByRole('textbox', { name: 'Data repo' }).fill(`${OWNER}/${REPO}`);
       await page.getByRole('textbox', { name: 'Bundle branch' }).fill(BUNDLE_BRANCH);
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -787,7 +794,7 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
     });
     try {
       const page = s.page;
-      await page.getByRole('textbox', { name: 'GitHub token' }).fill(token);
+      await page.getByRole('textbox', { name: 'Token or code' }).fill(token);
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
       await expectTripList(page);
       expect(bearer(auth, token)).toBeGreaterThan(0);

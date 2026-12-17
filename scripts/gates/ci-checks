@@ -42,6 +42,7 @@ CHECKS=(
     "genericness|scripts/gates/genericness"
     "secrets|scripts/gates/secrets"
     "roster-fields|scripts/gates/roster-fields"
+    "travel-data-parity|scripts/gates/travel-data-parity"
     "test:unit|pnpm run -s test:unit"
     "test:bats|pnpm run -s test:bats"
     "test:golden|pnpm run -s test:golden"

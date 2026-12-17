@@ -33,7 +33,7 @@ steps:
   - fill:
       {
         role: textbox,
-        name: GitHub token,
+        name: Token or code,
         value: 'trippat1:{"v":1,"token":"not-a-real-token-c15-diag","expires":"2026-06-30"}',
       }
   - fill: { role: textbox, name: Data repo, value: demo-owner/demo-data }

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# commit-msg <message file> (lefthook commit-msg, BUILD 7.1): conventional commits, checked in
+# bash because travel-data has no node toolchain. The rules follow
+# @commitlint/config-conventional's errors: a known type, an optional (scope), an optional "!",
+# ": " and a non-empty subject; a header of at most 100 characters; a blank line after the
+# header; body and footer lines of at most 100 characters (a line holding a URL is exempt).
+# Like commitlint, it accepts git's own subjects unchecked: "Merge …", "Revert "…"" (the red-main
+# revert) and "Reapply "…"" (a reland's first commit, A37), and fixup!/squash!/amend! commits.
+# Exit 0 accepted · 1 refused (reasons on stderr) · 2 usage.
+set -uo pipefail
+export LC_ALL=C.UTF-8 # header lengths in characters, not bytes
+
+[[ $# -eq 1 && -r $1 ]] || {
+    echo "usage: commit-msg <commit message file>" >&2
+    exit 2
+}
+
+# The message as git will store it: comment lines and everything below the scissors line go.
+mapfile -t lines < <(sed -e '/^# -\{8,\} >8 -\{8,\}$/,$d' -e '/^#/d' "$1")
+# Drop leading blank lines.
+while ((${#lines[@]})) && [[ -z ${lines[0]//[[:space:]]/} ]]; do lines=("${lines[@]:1}"); done
+
+header=${lines[0]-}
+if [[ $header =~ ^(Merge\ |Revert\ \"|Reapply\ \"|fixup!\ |squash!\ |amend!\ |Automatic\ merge) ]]; then
+    exit 0
+fi
+
+types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+bad=0
+refuse() {
+    echo "commit-msg: $*" >&2
+    bad=1
+}
+
+if [[ -z $header ]]; then
+    refuse "the message is empty"
+elif ! [[ $header =~ ^($types)(\([^()[:space:]][^()]*\))?!?:\ [^[:space:]] ]]; then
+    refuse "header must be '<type>(<scope>)?: <subject>', type one of ${types//|/, }: $header"
+fi
+((${#header} <= 100)) || refuse "header is ${#header} characters, more than 100"
+if ((${#lines[@]} > 1)) && [[ -n ${lines[1]//[[:space:]]/} ]]; then
+    refuse "the header must be followed by a blank line"
+fi
+for ((i = 1; i < ${#lines[@]}; i++)); do
+    l=${lines[i]}
+    ((${#l} <= 100)) || [[ $l == *://* ]] ||
+        refuse "line $((i + 1)) is ${#l} characters, more than 100"
+done
+exit "$bad"

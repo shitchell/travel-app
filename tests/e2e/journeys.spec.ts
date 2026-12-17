@@ -180,6 +180,30 @@ test.describe('the first run, by taps from the not-paired guide', () => {
   });
 });
 
+test.describe("a join code whose relay isn't allowlisted, refused on the pairing screen (C20)", () => {
+  // tests/e2e/journeys/join-code-refused.yaml (plan v0.2 C20 acceptance; spec H16; DESIGN §10
+  // "Overrides may only name allowlisted hosts"; R7-10's UI half).
+  const JOIN_REFUSED = join(JOURNEYS, 'join-code-refused.yaml');
+  const MESSAGE =
+    "this deployment doesn't allow host relay.example.org; ask its operator to add it to extraHosts";
+
+  test("journey join-code-refused.yaml: fills a trip1: code with relay ws://relay.example.org and screen shows §10's message", async () => {
+    const text = readFileSync(JOIN_REFUSED, 'utf8');
+    // The journey really fills a join code with that relay, and checks the screen for the message.
+    expect(text).toMatch(/^ {2}- fill:/m);
+    expect(text).toContain("value: 'trip1:{");
+    expect(text).toContain('"url":"ws://relay.example.org"');
+    // Either YAML quoting (prettier writes a string holding an apostrophe in double quotes).
+    expect(
+      [`screen: '${MESSAGE.replace("'", "''")}'`, `screen: "${MESSAGE}"`].some((l) =>
+        text.includes(l),
+      ),
+    ).toBe(true);
+    const { code, report } = await replay(JOIN_REFUSED);
+    expectPassed(code, report, JOIN_REFUSED);
+  });
+});
+
 test.describe('the runner', () => {
   test('every verb and gesture runs as a journey step (verbs.yaml on the verb fixture page)', async () => {
     const file = join(FIXTURES, 'verbs.yaml');

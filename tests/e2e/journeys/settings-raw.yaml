@@ -107,3 +107,11 @@ steps:
       bridge: state.settings.resolve
       args: [ui.tab_cap]
       equals: { key: ui.tab_cap, value: 2, layer: user }
+  # C20-UX2: on a paired device, Settings is the tap path to the pairing screen (re-pair, or add a
+  # join code for live updates).
+  - tap: { role: link, name: Pair or add live updates }
+  - expect:
+      visible: { role: heading, name: Pair this device }
+      within: 5000
+  - expect:
+      visible: { role: textbox, name: Token or code }

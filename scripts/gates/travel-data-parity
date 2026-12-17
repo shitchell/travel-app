@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# travel-data-parity (plan v0.2 C20; deviation D2-46; spec H12): the vendored
+# tests/fixtures/travel-data/commit-msg must be byte-identical to the travel-data checkout's
+# scripts/gates/commit-msg, so the CLI test that runs the vendored hook on `trip pull`'s commit
+# message proves what travel-data's hook would say.
+#
+# The sibling is $TRAVEL_DATA_SRC, else <main checkout>/../travel-data, the main checkout found
+# through `git rev-parse --git-common-dir` so a chunk worktree finds it. Different or missing:
+# exit 1. Under GITHUB_ACTIONS=true only, it writes its skip line to $CI_CHECKS_SKIP_FILE and
+# exits 0: CI has no travel-data checkout, and test:cli runs the vendored copy there.
+set -uo pipefail
+
+if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    msg='skipped-ci: CI has no travel-data checkout; test:cli runs the vendored copy'
+    if [[ -n ${CI_CHECKS_SKIP_FILE:-} ]]; then
+        printf '%s\n' "$msg" >"$CI_CHECKS_SKIP_FILE"
+    fi
+    echo "travel-data-parity: $msg"
+    exit 0
+fi
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd) || exit 1
+vendored="$root/tests/fixtures/travel-data/commit-msg"
+
+if [[ -n ${TRAVEL_DATA_SRC:-} ]]; then
+    sibling=$TRAVEL_DATA_SRC
+else
+    common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+        echo "travel-data-parity: FAIL: $root is not in a git checkout, so ../travel-data can't be found; set TRAVEL_DATA_SRC" >&2
+        exit 1
+    }
+    sibling="$(dirname "$common")/../travel-data"
+fi
+upstream="$sibling/scripts/gates/commit-msg"
+
+if [[ ! -f $vendored ]]; then
+    echo "travel-data-parity: FAIL: the vendored copy $vendored is missing" >&2
+    exit 1
+fi
+if [[ ! -f $upstream ]]; then
+    echo "travel-data-parity: FAIL: no travel-data checkout's commit-msg at $upstream (set TRAVEL_DATA_SRC)" >&2
+    exit 1
+fi
+if ! cmp -s -- "$vendored" "$upstream"; then
+    echo "travel-data-parity: FAIL: $vendored differs from $upstream; copy it over and re-run the CLI tests" >&2
+    diff -u -- "$vendored" "$upstream" >&2
+    exit 1
+fi
+echo "travel-data-parity: the vendored commit-msg matches $upstream"
