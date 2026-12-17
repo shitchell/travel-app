@@ -302,8 +302,13 @@ export function webPushDoorbell(parts: WebPushParts): Doorbell {
  * new token) before it answers.
  */
 export interface DoorbellCalls {
-  /** The latest call's status once any resync in flight settles, else the Doorbell's `state()`. */
+  /**
+   * The latest call's status once any resync in flight settles (waiting at most
+   * `DOORBELL_WAIT_LIMIT_MS`), else the Doorbell's `state()`.
+   */
   status(): Promise<DoorbellStatus>;
+  /** Settles when the resync in flight does, or after `DOORBELL_WAIT_LIMIT_MS`; never rejects. */
+  settled(): Promise<void>;
   /** `resync()`; never rejects (undefined when building or calling the Doorbell threw). */
   resync(): Promise<DoorbellStatus | undefined>;
   enable(): Promise<DoorbellStatus>;
@@ -311,6 +316,34 @@ export interface DoorbellCalls {
   disable(): Promise<DoorbellStatus>;
   /** Drops the kept status and any older call's result (a new join code was stored). */
   forget(): void;
+}
+
+/**
+ * How long the page waits for a resync in flight before it answers without it (C22b round 2,
+ * COR-01): the resync's POST to the push server has no time limit of its own, and a stalled server
+ * must not hide the Notifications group or hold back the "joined" confirmation.
+ */
+export const DOORBELL_WAIT_LIMIT_MS = 10_000;
+
+/** Settles when `work` does (true) or after `ms` (false), whichever comes first; never rejects. */
+export async function withinLimit(work: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(false);
+    }, ms);
+  });
+  try {
+    return await Promise.race([
+      work.then(
+        () => true,
+        () => true,
+      ),
+      limit,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** `DoorbellCalls` over `make`, which builds the Doorbell for each call. */
@@ -325,8 +358,14 @@ export function doorbellCalls(make: () => Promise<Doorbell>): DoorbellCalls {
   };
   return {
     async status() {
-      await resyncing;
+      const mine = seq;
+      const done = await withinLimit(resyncing, DOORBELL_WAIT_LIMIT_MS);
+      // Past the limit the stalled resync's status is not the latest: answer `state()` now.
+      if (!done && mine === seq) return (await make()).state();
       return kept ?? (await (await make()).state());
+    },
+    async settled() {
+      await withinLimit(resyncing, DOORBELL_WAIT_LIMIT_MS);
     },
     resync() {
       const mine = ++seq;
@@ -373,7 +412,7 @@ export function doorbellStatusText(status: DoorbellStatus): string {
       return 'Blocked in browser settings: allow notifications for this site there, then tap Turn on';
     case 'error':
       if (status.reason === 'unauthorized') {
-        return 'Re-pair needed: the push server no longer knows this pairing. Paste a new join code from whoever set up the trip';
+        return 'Re-pair needed: the push server no longer knows this pairing. Paste a new join code from whoever set up the trip.';
       }
       if (status.reason === 'unreachable') {
         return "Couldn't reach the push server; it will try again next time the app opens";

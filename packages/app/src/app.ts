@@ -587,9 +587,10 @@ export function startShell(root: HTMLElement): Shell {
         // A new code may carry a new push sender token: re-POST under it (C22b-11), before the
         // pairing screen reads the Notifications status again (C22b round 1, UX-04).
         bell.forget();
-        const resynced = bell.resync();
-        // (Without a push block there is nothing to wait for: the status is 'unavailable'.)
-        if (code.push !== undefined) await resynced;
+        void bell.resync();
+        // (Without a push block there is nothing to wait for: the status is 'unavailable'.) The
+        // wait is time-limited: a stalled push server must not hold back "joined" (round 2).
+        if (code.push !== undefined) await bell.settled();
         // Data again: whether the code has a push block names Settings' link (UX-05).
         void paint().catch(() => undefined);
       },

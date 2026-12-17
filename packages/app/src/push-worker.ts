@@ -7,7 +7,13 @@
  */
 import { decodePushMessage } from '@trip/core';
 import type { PushFetch } from '@trip/core';
-import { NOTIFICATIONS_KEY, base64UrlBytes, registerSubscription, sameSender } from './platform.js';
+import {
+  NOTIFICATIONS_KEY,
+  base64UrlBytes,
+  registerSubscription,
+  sameSender,
+  withinLimit,
+} from './platform.js';
 import type { DoorbellKv, JoinPush, PushManagerLike, PushSubscriptionLike } from './platform.js';
 
 /** What the worker posts to open pages after a data-updated push refreshed the bundle. */
@@ -31,25 +37,6 @@ export interface PushDeps {
  * (C22b round 1, COR-03: a refresh that never settles, say IndexedDB blocked, must not stop it).
  */
 export const PUSH_REFRESH_LIMIT_MS = 10_000;
-
-/** Settles when `work` does or after `ms`, whichever comes first; never rejects. */
-async function withinLimit(work: Promise<unknown>, ms: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ms);
-  });
-  try {
-    await Promise.race([
-      work.then(
-        () => undefined,
-        () => undefined,
-      ),
-      limit,
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /**
  * Every push shows a notification (DESIGN-v25 §14.1). A data-updated push refreshes the bundle,

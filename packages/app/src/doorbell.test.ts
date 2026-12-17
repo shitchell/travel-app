@@ -22,7 +22,7 @@
  * Everything is injected, so no browser is needed: fakes record each call.
  */
 import crypto from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as platform from './platform.js';
 
 // ---------- the contract, read off the module (it fails at run time until it exists) ----------
@@ -592,6 +592,7 @@ interface Calls {
   enable(): Promise<DoorbellStatus>;
   disable(): Promise<DoorbellStatus>;
   forget(): void;
+  settled(): Promise<void>;
 }
 const doorbellCalls = (make: () => Promise<Doorbell>): Calls =>
   (exported('doorbellCalls') as (m: () => Promise<Doorbell>) => Calls)(make);
@@ -792,6 +793,57 @@ describe('doorbellCalls: overlapping Doorbell calls keep the latest (C22b round 
     const b = heldBell();
     b.stateAnswer.value = { state: 'off' };
     expect(await doorbellCalls(b.make).disable()).toEqual({ state: 'off' });
+  });
+});
+
+describe('a resync that never settles is waited for at most DOORBELL_WAIT_LIMIT_MS (C22b round 2, COR-01)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("status() answers the Doorbell's state() once the limit passes", async () => {
+    vi.useFakeTimers();
+    const limit = exported('DOORBELL_WAIT_LIMIT_MS') as number;
+    expect(limit).toBeGreaterThan(0);
+    expect(limit).toBeLessThanOrEqual(10_000);
+    const b = heldBell();
+    b.stateAnswer.value = { state: 'on' };
+    const calls = doorbellCalls(b.make);
+    calls.forget();
+    void calls.resync();
+    let answered: DoorbellStatus | undefined;
+    const status = calls.status().then((s) => (answered = s));
+    await vi.advanceTimersByTimeAsync(limit - 1);
+    expect(answered).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await status;
+    expect(answered).toEqual({ state: 'on' });
+  });
+
+  it('settled() (what storing a join code waits on) completes once the limit passes', async () => {
+    vi.useFakeTimers();
+    const limit = exported('DOORBELL_WAIT_LIMIT_MS') as number;
+    const b = heldBell();
+    const calls = doorbellCalls(b.make);
+    void calls.resync();
+    let done = false;
+    const settled = calls.settled().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(limit - 1);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await settled;
+    expect(done).toBe(true);
+  });
+
+  it('settled() completes as soon as the resync does', async () => {
+    const b = heldBell();
+    const calls = doorbellCalls(b.make);
+    void calls.resync();
+    const settled = calls.settled();
+    await tick();
+    b.pending[0]?.settle({ state: 'on' });
+    await settled;
+    expect(await calls.status()).toEqual({ state: 'on' });
   });
 });
 
