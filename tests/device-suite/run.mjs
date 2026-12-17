@@ -2,10 +2,13 @@
  * `pnpm test:device`'s suite (plan v0.1 C11 device part; residue C11-11; BUILD §5.4; spike 3
  * §4, §5, §7, §8), run by `scripts/test-device` under `scripts/avd-run`, on the device it booted.
  *
- * Setup: `serveApp` on a fixed port with the fixture and a first bundle, `adb reverse` for it,
- * `adb forward` to Chrome's DevTools socket, Chrome opened on `http://localhost:<p>/`, the origin's
- * data cleared, pairing through the bridge (face B) over CDP, and the WebAPK installed from
- * Chrome's menu (the native layer, uiautomator plus `input tap`).
+ * Setup: `serveApp` on a fixed port with the fixture and a first bundle; the local push sender
+ * (`sender.mjs`: the real `trip reminders serve` on 8732 with the run's VAPID pair from
+ * `scripts/test-device`, an operator credential and `trip pair` in a temp config dir, and a
+ * synthetic PAT file); `adb reverse` for both ports, `adb forward` to Chrome's DevTools socket;
+ * then the install-and-pair command's `installAndPair()` (plan v0.2 C22c; spec C22c-10): the
+ * WebAPK installed from Chrome's menu, paired through the app's pairing screen with that join code
+ * and PAT, and notifications turned on. The suite owns the ports (`ports: false`).
  *
  * Items, each `pass` or `fail` with evidence under `.ai/reports/device/`:
  * - offline-render: airplane mode on, the server stopped, Chrome force-stopped (a cold Chrome),
@@ -15,28 +18,59 @@
  *   the app sent to the background (HOME), so its page's `online` fallback isn't what flushes;
  *   airplane mode off; exactly one PUT of the op within 60 s, sent by the service worker target
  *   (CDP `Network` on a browser-level auto-attach); the outbox marks it delivered.
+ * - push-notify (C22c-13): the app sent to the background (HOME, never force-stop); notify POSTed
+ *   through core's `callPushSender` with the operator credential; the delivery log has one
+ *   `data-updated` line with a 2xx status; within 60 s the notification-parsing adapter lists the
+ *   WebAPK's "trip updated" (its tag ending `data-updated`); the mock saw a bundle fetch after the notify; the sender's store holds
+ *   one subscription, on `fcm.googleapis.com` (its host only is kept).
  * Then, once and not as an item: `ServiceWorker.dispatchSyncEvent` over CDP, recorded.
  *
- * Cleanup on every exit path: airplane mode off, the WebAPK uninstalled, the origin's data cleared
- * over CDP, `adb reverse` and `adb forward` removed (BUILD §5.4: clear, never wipe). The quick
+ * Cleanup on every exit path: airplane mode off, the sender stopped and its temp dirs (config,
+ * state, PAT) removed (also on a plain process exit, C22c-17), the WebAPK uninstalled, the origin's
+ * data cleared over CDP, `adb reverse` and `adb forward` removed (BUILD §5.4: clear, never wipe). The quick
  * steps go first, since a timeout or signal leaves only avd-run's short grace. Setup also removes
- * any WebAPK a cut-short earlier run left before taking its baseline, and clears the origin's data
- * from the app's tab before pairing.
+ * any WebAPK a cut-short earlier run left before taking its baseline; `installAndPair` clears the
+ * origin's data from the app's tab before pairing.
  *
  * Prints `device: <item> pass|fail` per item and a summary; exits 0 only if every item passed.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { adb, airplane, findNodes, screenshot, shell, tap, uiDump, webapks } from './adb.mjs';
+import { adb, airplane, screenshot, shell, webapks } from './adb.mjs';
+import { notifications, packagePermission } from './adapters.mjs';
 import { connect, dispatchSync, listTargets, sleep, waitTarget, watchRequests } from './cdp.mjs';
-import { ROOT, TOKEN, TRIP_NAME, OWNER, REPO, USER, startServer, tickIntent } from './fixture.mjs';
+import {
+  assertEmulator,
+  installAndPair,
+  launchWebApk,
+  standalonePage,
+  waitFor,
+} from './install-pair.mjs';
+import {
+  SENDER_PORT,
+  dataUpdatedLines,
+  endpointHosts,
+  startLocalSender,
+  vapidFromEnv,
+} from './sender.mjs';
+
+// The emulator guard before anything else, cleanup's adb steps included: with a phone attached
+// and no emulator up, every adb call below would go to the phone (C22c-SEC-03). The fixture's
+// imports (the packages' dist) load after it, so the guard holds even when they can't.
+try {
+  assertEmulator();
+} catch (err) {
+  process.stderr.write(`device-suite: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.exit(1);
+}
+const { ROOT, TRIP_NAME, USER, startServer, tickIntent } = await import('./fixture.mjs');
 
 const PORT = 8731;
 const CDP_PORT = 9731;
 const ORIGIN = `http://localhost:${String(PORT)}`;
 const OUT = join(ROOT, '.ai', 'reports', 'device');
-const ITEMS = ['offline-render', 'flush-on-reconnect'];
+const ITEMS = ['offline-render', 'flush-on-reconnect', 'push-notify'];
 
 const results = Object.fromEntries(ITEMS.map((i) => [i, { pass: false, reason: 'not run' }]));
 const note = (msg) => {
@@ -48,22 +82,8 @@ const save = (name, value) => {
 
 let served;
 let page;
+let sender;
 const before = { webapks: [] };
-
-async function waitFor(fn, timeoutMs, what) {
-  const deadline = Date.now() + timeoutMs;
-  let last;
-  while (Date.now() < deadline) {
-    try {
-      last = await fn();
-      if (last) return last;
-    } catch (err) {
-      last = err instanceof Error ? err.message : String(err);
-    }
-    await sleep(1_000);
-  }
-  throw new Error(`${what}: not within ${String(timeoutMs)} ms (last: ${JSON.stringify(last)})`);
-}
 
 /** Waits for the bridge's calls, then for the shell's start-up to settle (`state.ready()`). */
 async function bridgeReady(session) {
@@ -73,125 +93,6 @@ async function bridgeReady(session) {
     'the bridge',
   );
   await session.evaluate(`window.__trip.state.ready().then(() => true)`, 30_000);
-}
-
-const isOurs = (t) => t.type === 'page' && String(t.url).startsWith(`${ORIGIN}/`);
-
-/** A CDP session on our origin's page whose display mode is standalone (the WebAPK's). */
-async function standalonePage(timeoutMs) {
-  return waitFor(
-    async () => {
-      for (const t of (await listTargets(CDP_PORT)).filter(isOurs)) {
-        const s = await connect(t.webSocketDebuggerUrl);
-        const standalone = await s
-          .evaluate(`matchMedia('(display-mode: standalone)').matches`, 5_000)
-          .catch(() => false);
-        if (standalone) return s;
-        s.close();
-      }
-      return false;
-    },
-    timeoutMs,
-    'the WebAPK page',
-  );
-}
-
-async function pair(session) {
-  await bridgeReady(session);
-  const source = {
-    kind: 'github',
-    owner: OWNER,
-    repo: REPO,
-    branch: 'main',
-    bundleBranch: 'bundle',
-    user: USER,
-    apiBase: `${ORIGIN}/gh`,
-  };
-  await session.evaluate(
-    `window.__trip.source.set(${JSON.stringify(source)}).then(() => window.__trip.token.set(${JSON.stringify(TOKEN)})).then(() => true)`,
-  );
-  await session.evaluate(`location.reload(), true`);
-  await sleep(1_000);
-  await bridgeReady(session);
-  await session.evaluate(`navigator.serviceWorker.ready.then(() => true)`, 30_000);
-  return waitFor(
-    () =>
-      session.evaluate(
-        `(document.querySelector('[aria-label="Trips"]')?.textContent ?? '').includes(${JSON.stringify(TRIP_NAME)})`,
-      ),
-    15_000,
-    'the trip list in the tab',
-  ).catch(async (err) => {
-    // What the tab showed and what reached the server, for the setup evidence.
-    pairFailure.text = await session.evaluate(`document.body.innerText`).catch(String);
-    pairFailure.diagnostics = await session
-      .evaluate(`window.__trip.state.diagnostics()`)
-      .catch(String);
-    pairFailure.served = served?.served() ?? null;
-    throw err;
-  });
-}
-const pairFailure = {};
-
-/** Installs the WebAPK from Chrome's menu (spike 3 §4) and returns its package. */
-async function installWebApk() {
-  const dumps = [];
-  let asked = false;
-  const deadline = Date.now() + 180_000;
-  while (Date.now() < deadline) {
-    const added = (await webapks()).filter((p) => !before.webapks.includes(p));
-    if (added.length > 0) {
-      save('install-ui.json', dumps);
-      return added[0];
-    }
-    const xml = await uiDump();
-    const confirm = asked ? findNodes(xml, /^(Install|Add)$/) : [];
-    const item = findNodes(xml, /^(Install app|Add to home screen)$/i);
-    // Chrome prefixes the menu button's label when it has news ("Update available. More options").
-    const menu = findNodes(xml, /(Customize and control Google Chrome|More options)$/);
-    // A WebAPK left by an earlier run and uninstalled leaves Chrome asking "Trip also has data
-    // in Chrome": keep it (the suite clears the origin in-tab before pairing anyway).
-    const keep = findNodes(xml, /^keep data$/i);
-    let step = 'wait';
-    if (keep.length > 0) {
-      step = `tap ${keep[0].label}`;
-      await tap(keep[0].x, keep[0].y);
-    } else if (confirm.length > 0) {
-      step = `tap ${confirm[0].label}`;
-      await tap(confirm[0].x, confirm[0].y);
-    } else if (item.length > 0) {
-      step = `tap ${item[0].label}`;
-      asked = true;
-      await tap(item[0].x, item[0].y);
-    } else if (!asked && menu.length > 0) {
-      step = `tap ${menu[0].label}`;
-      await tap(menu[0].x, menu[0].y);
-    }
-    dumps.push({
-      at: new Date().toISOString(),
-      step,
-      labels: findNodes(xml, /\S/).map((n) => n.label),
-    });
-    await sleep(step === 'wait' ? 3_000 : 1_500);
-  }
-  save('install-ui.json', dumps);
-  throw new Error('no new org.chromium.webapk.* package within 180 s');
-}
-
-async function launchWebApk(pkg) {
-  const out = await shell([
-    'cmd',
-    'package',
-    'resolve-activity',
-    '--brief',
-    '-c',
-    'android.intent.category.LAUNCHER',
-    pkg,
-  ]);
-  const component = out.split('\n').at(-1)?.trim() ?? '';
-  if (!component.includes('/')) throw new Error(`no launcher activity for ${pkg}: ${out}`);
-  await shell(['am', 'start', '-n', component]);
-  return component;
 }
 
 async function offlineRender(pkg) {
@@ -210,7 +111,7 @@ async function offlineRender(pkg) {
   ev.chromeAfterForceStop =
     (await shell(['pidof', 'com.android.chrome'], { check: false })) || 'not running';
   ev.launched = await launchWebApk(pkg);
-  page = await standalonePage(60_000);
+  page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
   await bridgeReady(page);
   ev.page = await page.evaluate(`({
     url: location.href,
@@ -351,6 +252,101 @@ async function flushOnReconnect(pkg) {
   return ev.pass ? { pass: true } : { pass: false, reason: `failed: ${failed.join(', ')}` };
 }
 
+const isBundleFetch = (r) => r.method === 'GET' && r.path.endsWith('/contents/bundle.json');
+
+/** A notification record's fields worth keeping (no text beyond the title). */
+const noteOf = (n) => ({ pkg: n.pkg, id: n.id, tag: n.tag, key: n.key, title: n.title });
+
+async function pushNotify(pkg) {
+  const ev = { item: 'push-notify', startedAt: new Date().toISOString() };
+  if (served === undefined) ({ served } = await startServer(PORT));
+  ev.airplaneOff = await airplane(false);
+  // Opened first: an earlier item's force-stop stops FCM until Chrome runs again (C22c-COR-08).
+  ev.launched = await launchWebApk(pkg).catch((err) =>
+    err instanceof Error ? `failed: ${err.message}` : String(err),
+  );
+  await sleep(3_000);
+  ev.packagePermission = await packagePermission(pkg);
+  // The Doorbell subscribed when notifications went on; give a late subscribe a moment.
+  ev.subscriptionHosts = await waitFor(
+    () => {
+      const hosts = endpointHosts(sender.storeText());
+      return hosts.length > 0 ? hosts : false;
+    },
+    30_000,
+    'a subscription in the sender store',
+  ).catch(() => endpointHosts(sender.storeText()));
+  // The app to the background (HOME; never force-stop, which stops FCM delivery).
+  await shell(['input', 'keyevent', 'KEYCODE_HOME']);
+  await sleep(3_000);
+  ev.resumedAfterHome = await resumedActivity();
+  const keysBefore = new Set(
+    (await notifications()).filter((n) => n.pkg === pkg).map((n) => n.key),
+  );
+  ev.notificationsBefore = keysBefore.size;
+  const requestsBefore = served.requests().length;
+  const logBefore = dataUpdatedLines(sender.deliveryLog()).length;
+  const sentAt = Date.now();
+  const res = await sender.notify();
+  // `value` is `{sent, coalesced}`; nothing else in a reply is kept.
+  ev.notify = res.ok
+    ? { ok: true, value: res.value }
+    : { ok: false, kind: res.kind, status: res.status };
+  let shown;
+  try {
+    shown = await waitFor(
+      async () =>
+        (await notifications()).find(
+          (n) => n.pkg === pkg && n.title === 'trip updated' && !keysBefore.has(n.key),
+        ) ?? false,
+      60_000,
+      'a "trip updated" notification from the WebAPK',
+    );
+    ev.shownAfterMs = Date.now() - sentAt;
+  } catch (err) {
+    ev.error = err instanceof Error ? err.message : String(err);
+  }
+  ev.notification = shown === undefined ? null : noteOf(shown);
+  ev.notificationsAfter = (await notifications()).filter((n) => n.pkg === pkg).map(noteOf);
+  // The worker fetches the bundle before it shows the notification; allow a slow fetch.
+  await waitFor(
+    () => served.requests().slice(requestsBefore).some(isBundleFetch),
+    shown === undefined ? 1_000 : 15_000,
+    'a bundle fetch',
+  ).catch(() => undefined);
+  ev.requestsAfterNotify = served.requests().slice(requestsBefore);
+  ev.dataUpdated = dataUpdatedLines(sender.deliveryLog()).slice(logBefore);
+  const checks = {
+    notifyAccepted: res.ok === true,
+    appInBackground: ev.resumedAfterHome === null || !ev.resumedAfterHome.includes(pkg),
+    // One data-updated line per subscription the sender holds: a Chrome restart (offline-render's
+    // force-stop) can leave a second, older FCM endpoint registered, since no route removes one
+    // (residue C22c-18, beside C22b-23).
+    dataUpdatedPerSubscription:
+      ev.dataUpdated.length >= 1 && ev.dataUpdated.length === ev.subscriptionHosts.length,
+    dataUpdated2xx:
+      ev.dataUpdated.length >= 1 && ev.dataUpdated.every((l) => l.status >= 200 && l.status < 300),
+    notificationWithin60s: ev.notification !== null && ev.shownAfterMs <= 60_000,
+    notificationFromWebApk: ev.notification?.pkg === pkg,
+    titleTripUpdated: ev.notification?.title === 'trip updated',
+    tagDataUpdated: /data-updated$/.test(ev.notification?.tag ?? ''),
+    bundleFetchedAfterNotify: ev.requestsAfterNotify.some(isBundleFetch),
+    atLeastOneSubscription: ev.subscriptionHosts.length >= 1,
+    subscriptionsOnFcm:
+      ev.subscriptionHosts.length >= 1 &&
+      ev.subscriptionHosts.every((h) => h === 'fcm.googleapis.com'),
+    packagePermission: ev.packagePermission === true,
+  };
+  ev.checks = checks;
+  const failed = Object.keys(checks).filter((k) => !checks[k]);
+  ev.pass = failed.length === 0;
+  save('push-notify.json', ev);
+  // Back to the foreground for what follows (best-effort).
+  await launchWebApk(pkg).catch(() => undefined);
+  await sleep(2_000);
+  return ev.pass ? { pass: true } : { pass: false, reason: `failed: ${failed.join(', ')}` };
+}
+
 /** Not an item: fires the sync event over CDP once, in airplane mode, and records what happened. */
 async function observeDispatchSync() {
   const ev = { observation: 'dispatchSyncEvent', startedAt: new Date().toISOString() };
@@ -435,6 +431,11 @@ async function cleanup() {
   };
   // Quick steps first: a timeout or signal leaves only avd-run's short grace before SIGKILL.
   await step('airplaneOff', () => airplane(false));
+  await step('stopSender', async () => {
+    const out = (await sender?.stop()) ?? 'not started';
+    sender = undefined;
+    return out;
+  });
   await step('uninstallWebApk', async () => {
     const added = (await webapks()).filter((p) => !before.webapks.includes(p));
     return uninstall(added);
@@ -465,60 +466,66 @@ async function main() {
   const setup = { startedAt: new Date().toISOString(), serial: process.env['ANDROID_SERIAL'] };
   let pkg;
   try {
+    // The VAPID private key leaves the environment once read: no child needs it but the sender,
+    // which gets it explicitly (C22c-SEC-04).
+    let vapid;
+    try {
+      vapid = vapidFromEnv();
+    } finally {
+      delete process.env['TRIP_VAPID_PRIVATE_KEY'];
+    }
     let first;
     ({ served, firstBundle: first } = await startServer(PORT));
     setup.firstBundle = first;
+    // The local sender and its pairing (C22c-11), host-side, before anything touches the device.
+    sender = await startLocalSender({ vapid, origin: ORIGIN });
+    setup.sender = { url: sender.url, localhost: sender.localhost };
     setup.reverse = (await adb(['reverse', `tcp:${String(PORT)}`, `tcp:${String(PORT)}`])).code;
+    setup.reverseSender = (
+      await adb(['reverse', `tcp:${String(SENDER_PORT)}`, `tcp:${String(SENDER_PORT)}`])
+    ).code;
     setup.forward = (
       await adb(['forward', `tcp:${String(CDP_PORT)}`, 'localabstract:chrome_devtools_remote'])
     ).code;
     setup.airplane = await airplane(false);
     // A WebAPK a cut-short earlier run left (best-effort), so the install below sees a new one.
-    // The origin's data is cleared from the app's tab below, before pairing: a CDP clear from
-    // another target before the tab opens left pairing with no fetch at all on the device.
+    // installAndPair clears the origin's data from the app's tab, before pairing: a CDP clear
+    // from another target before the tab opens left pairing with no fetch at all on the device.
     setup.leftoverWebApks = await uninstall(await webapks()).catch((err) =>
       err instanceof Error ? err.message : String(err),
     );
     before.webapks = await webapks();
     setup.webapksBefore = before.webapks;
-    await shell([
-      'am',
-      'start',
-      '-a',
-      'android.intent.action.VIEW',
-      '-d',
-      `${ORIGIN}/`,
-      'com.android.chrome',
-    ]);
-    const tab = await waitTarget(CDP_PORT, isOurs, 60_000, 'the app tab');
-    page = await connect(tab.webSocketDebuggerUrl);
-    // A clean origin: whatever an earlier run left (data, worker) goes, then a fresh load.
-    setup.clearedBefore = await page.send('Storage.clearDataForOrigin', {
-      origin: ORIGIN,
-      storageTypes: 'all',
+    const installed = await installAndPair({
+      url: `${ORIGIN}/`,
+      configDir: sender.configDir,
+      patFile: sender.patFile,
+      ports: false,
+      cdpPort: CDP_PORT,
+      save,
     });
-    await page.evaluate(`location.reload(), true`);
-    await sleep(1_000);
-    setup.paired = await pair(page);
-    setup.device = await page.evaluate(`window.__trip.state.device()`);
-    pkg = await installWebApk();
+    // The result carries nothing secret (`{url, webapk, paired, notifications}`).
+    setup.installAndPair = installed;
+    pkg = installed.webapk;
     setup.webapk = pkg;
-    note(`WebAPK installed: ${pkg}`);
-    // The tab's session goes; the items use the WebAPK's page.
-    page.close();
-    page = undefined;
+    note(`WebAPK installed and paired: ${pkg}`);
   } catch (err) {
     setup.error = err instanceof Error ? (err.stack ?? err.message) : String(err);
-    if (Object.keys(pairFailure).length > 0) setup.pairFailure = pairFailure;
     for (const i of ITEMS) results[i] = { pass: false, reason: `setup failed: ${setup.error}` };
   }
   save('setup.json', setup);
 
   if (setup.error === undefined) {
-    for (const [name, fn] of [
-      ['offline-render', () => offlineRender(pkg)],
-      ['flush-on-reconnect', () => flushOnReconnect(pkg)],
+    for (const [name, fn, needsPage] of [
+      ['offline-render', () => offlineRender(pkg), false],
+      // It needs the WebAPK's page the first item opened.
+      ['flush-on-reconnect', () => flushOnReconnect(pkg), true],
+      ['push-notify', () => pushNotify(pkg), false],
     ]) {
+      if (needsPage && page === undefined) {
+        results[name] = { pass: false, reason: 'not run: no WebAPK page from an earlier item' };
+        continue;
+      }
       try {
         results[name] = await fn();
       } catch (err) {
@@ -528,8 +535,6 @@ async function main() {
         };
       }
       note(`${name}: ${JSON.stringify(results[name])}`);
-      // flush-on-reconnect needs the WebAPK's page the first item opened.
-      if (page === undefined) break;
     }
     if (page !== undefined) await observeDispatchSync();
   }
@@ -560,6 +565,10 @@ function finish(why) {
 }
 
 // avd-run's timeout and a signal still get the cleanup (airplane mode off, WebAPK removed).
+// Any exit the cleanup didn't reach still kills the sender and removes its temp dirs (C22c-17).
+process.on('exit', () => {
+  sender?.stopSync();
+});
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => {
     void finish(`stopped by ${sig}`);
