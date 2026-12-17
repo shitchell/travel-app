@@ -11,14 +11,20 @@ cd "$(git rev-parse --show-toplevel)"
 tier=${1:?usage: test-tier <golden|cli|e2e>}
 shift
 
+# extra: more pathspecs the tier runs (vitest.config.ts's cli project also takes the broker
+# suite's baseline, plan v0.2 C21, spec C21-09).
+extra=()
 case $tier in
     golden) pattern='packages/*/src/**/*.golden.test.ts' ;;
-    cli) pattern='packages/*/src/**/*.cli.test.ts' ;;
+    cli)
+        pattern='packages/*/src/**/*.cli.test.ts'
+        extra=(':(glob)packages/cli/e2e/**/*.cli.test.ts')
+        ;;
     e2e) pattern='tests/e2e/**' ;;
     *) echo "test-tier: unknown tier $tier" >&2; exit 2 ;;
 esac
 
-mapfile -t files < <(git ls-files --cached --others --exclude-standard -- ":(glob)$pattern" 2>/dev/null)
+mapfile -t files < <(git ls-files --cached --others --exclude-standard -- ":(glob)$pattern" "${extra[@]}" 2>/dev/null)
 if ((${#files[@]} == 0)); then
     echo "test:$tier: SKIPPED, ran nothing (no $pattern files yet)"
     # Under ci-checks, this makes the member SKIP rather than PASS (scripts/gates/ci-checks).
