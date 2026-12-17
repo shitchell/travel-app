@@ -200,11 +200,58 @@ the app', tag: 'trip-push'})` until C28 handles digest and sealed. The handler n
 
 ## C22b-24 · The Doorbell's status carries a reason
 
-- **Call:** the `Doorbell` methods resolve a `DoorbellStatus` = `{state: DoorbellState, reason?:
-  'unauthorized' | 'unreachable' | 'refused' | 'subscribe-failed'}` (`reason` only with `state:
-  'error'`), and a pure `doorbellStatusText(status)` gives the row's and diagnostics' wording
-  ("re-pair needed" for `unauthorized`). Two test-first details are also taken as calls:
+- **Call:** the `Doorbell` methods resolve a `DoorbellStatus` =
+  `{state: DoorbellState, reason?: 'unauthorized' | 'unreachable' | 'refused' | 'subscribe-failed'}`
+  (`reason` only with `state: 'error'`), and a pure `doorbellStatusText(status)` gives the row's
+  and diagnostics' wording ("re-pair needed" for `unauthorized`). Two test-first details are also taken as calls:
   `callPushSender` returns `value: null` for a 204 route, and returns `ok: false` without calling
   `fetch` when the request decoder refuses the body.
 - **Why:** C22b-16's "401 worded as re-pair" needs a cause a unit test can read; the test-author
   found the state alone untestable.
+
+## C22b-25 · Where the permission prompt is spent
+
+- **Call:** the page's enable hook spends the permission prompt (`askInGesture`) before any await;
+  the Doorbell's own `enable()` still reads the join code before asking.
+- **Why:** the prompt must run while the tap still counts as a user gesture; an existing test pins
+  "no permission asked without a push block", so `enable()` keeps its order.
+
+## C22b-26 · A held subscription with no key in its options
+
+- **Call:** a held subscription whose `options.applicationServerKey` is null or missing is reused,
+  not replaced.
+- **Why:** without a key there is nothing to compare against the VAPID key, so COR-02's replace has
+  no evidence of a key change.
+
+## C22b-27 · "Turn on" when permission is denied
+
+- **Call:** when permission is denied, "Turn on" stays enabled and the text says to allow
+  notifications for this site in the browser settings, then tap Turn on.
+- **Why:** closes UX-02 by wording, not by disabling: the user may change the setting and come back.
+
+## C22b-28 · Where the Notifications section goes
+
+- **Call:** the Notifications section goes after the user list as well as after Advanced.
+
+## C22b-29 · What the sender check compares
+
+- **Call:** the sender check (SEC-01) compares origins only; the join code's `senderUrl` path is
+  not compared.
+
+## C22b-30 · pushsubscriptionchange after a VAPID key change
+
+- **Call:** the worker's `pushsubscriptionchange` still subscribes with the old subscription's key
+  (C22b-14). After a VAPID key change with no page open it re-registers on the old key until the
+  page's `hold()` replaces it (COR-02's heal runs on the next page open). To revisit at U1.
+
+## C22b-31 · The page's wait for a resync in flight is time-limited
+
+- **Call:** `doorbellCalls.status()` and `settled()` (which the join-code store awaits) wait for a
+  resync in flight at most `DOORBELL_WAIT_LIMIT_MS` = 10 s, the same length as the worker's
+  `PUSH_REFRESH_LIMIT_MS`, through one shared `withinLimit` in `platform.ts`. Past the limit,
+  `status()` answers the Doorbell's `state()` (unless a newer call has kept a status). The sender
+  `fetch` in `packages/core` gets no `AbortSignal`; the resync itself runs on and its late result
+  is kept if it is still the latest call. The worker still tells open pages "bundle updated" when
+  its refresh timed out, as the spec's row 12 and an existing test pin.
+- **Why:** C22b-R2-COR-01: a stalled push server hid the Notifications group and held back the
+  "joined" confirmation. Limiting the page's wait fixes both without a core change.
