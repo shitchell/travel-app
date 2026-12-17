@@ -304,13 +304,22 @@ async function paste(session, secret, what) {
   if (!clicked) throw new Error(`no Connect button for the ${what}`);
 }
 
-/** Pairs on the app's pairing screen in `session`: the join code, then the PAT (step 4). */
-async function pairOnScreen(session, { joinCode, pat, user }) {
-  await waitFor(async () => (await session.evaluate(SCREEN)).token, 30_000, 'the pairing screen');
+/**
+ * Pairs on the app's pairing screen in `session`: the join code, then the PAT (step 4).
+ * `timeouts` is for tests: the waits for the screen, the prefill, the join code and the pairing.
+ */
+export async function pairOnScreen(
+  session,
+  { joinCode, pat, user },
+  { screenMs = 30_000, prefillMs = 15_000, joinMs = 20_000, pairedMs = 60_000 } = {},
+) {
+  await waitFor(async () => (await session.evaluate(SCREEN)).token, screenMs, 'the pairing screen');
   // The config's prefill can come after the screen (pairing.ts): wait for it, briefly.
-  await waitFor(async () => (await session.evaluate(SCREEN)).repo, 15_000, 'the prefill').catch(
-    () => undefined,
-  );
+  const prefilled = await waitFor(
+    async () => Boolean((await session.evaluate(SCREEN)).repo),
+    prefillMs,
+    'the prefill',
+  ).catch(() => false);
 
   await paste(session, joinCode, 'join code');
   await untilOrStop(
@@ -323,17 +332,21 @@ async function pairOnScreen(session, { joinCode, pat, user }) {
       }
       return s.status.some((t) => t.startsWith('Join code saved'));
     },
-    20_000,
+    joinMs,
     'the join code saved',
   );
 
   await paste(session, pat, 'token');
+  let lastAlert = null;
   await untilOrStop(
     async (stop) => {
       const s = await session.evaluate(SCREEN);
+      lastAlert = s.alert ?? lastAlert;
       // The app's transient "fill in the data repo" (a token taken before a late prefill): the
-      // prefill then connects by itself, so keep waiting (C22c-COR-06).
-      if (s.alert && !s.alert.startsWith(NEED_REPO)) {
+      // prefill then connects by itself, so keep waiting (C22c-COR-06), but only while a prefill
+      // can still come. With none seen and the repo still empty, the app keeps the alert until
+      // someone fills the repo in (pairing.ts), so stop on it at once (C22c-R2-01).
+      if (s.alert && (!s.alert.startsWith(NEED_REPO) || (!prefilled && !s.repo))) {
         return stop(`the token was refused: ${s.alert}`);
       }
       if (s.users) {
@@ -345,9 +358,12 @@ async function pairOnScreen(session, { joinCode, pat, user }) {
       }
       return s.hash === '#/' || s.hash === '';
     },
-    60_000,
+    pairedMs,
     'the app paired (leaving the pairing screen)',
-  );
+  ).catch((err) => {
+    if (lastAlert === null || err.message.includes(lastAlert)) throw err;
+    throw new Error(`${err.message}; the last alert: ${lastAlert}`);
+  });
   return true;
 }
 

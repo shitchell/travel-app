@@ -87,12 +87,12 @@ if [[ -z $url ]]; then
 fi
 # The URL as the URL parser writes it (`href`): that, not the raw text, goes on (C22c-SEC-01; the
 # device half also quotes it for the device's shell).
-if ! href=$(node -e 'const u = new URL(process.argv[1]); if (!/^https?:$/.test(u.protocol)) process.exit(1); process.stdout.write(u.href);' "$url" 2>/dev/null); then
+# config.json is read relative to the app's directory, so the path ends in '/' (the path only: a
+# '/' after a query or fragment would change it, C22c-R2-02).
+if ! href=$(node -e 'const u = new URL(process.argv[1]); if (!/^https?:$/.test(u.protocol)) process.exit(1); if (!u.pathname.endsWith("/")) u.pathname += "/"; process.stdout.write(u.href);' "$url" 2>/dev/null); then
     fail_usage "not an http(s) URL: $url"
 fi
 url=$href
-# config.json is read relative to the app's directory.
-[[ $url == */ ]] || url=$url/
 
 # Secret files: present, and readable by the owner only. Never read here.
 for f in "$pat_file" "$pairing"; do

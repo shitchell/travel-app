@@ -367,7 +367,42 @@ EOF
     serve '{"v":1}'
     run --separate-stderr "$SCRIPT" --url "${URL}?x=a b" --config-dir "$CFG"
     [ "$status" -eq 0 ]
-    grep -qF -- "--url ${URL}?x=a%20b/ " "$CALLS"
+    # URL ends in '/'; the '/' goes on the path, never after the query (C22c-R2-02).
+    grep -qF -- "--url ${URL%/}/?x=a%20b " "$CALLS"
+}
+
+# ---------------------------------------------------------------- the needRepo alert (C22c-R2-01)
+
+# A fake CDP session on the pairing screen: the join code saves; the token shows `alert` (repo
+# empty unless `repo`); never leaves the screen.
+fake_pair() {
+    cat <<EOF
+let connects = 0;
+const session = { async evaluate(expr) {
+  if (expr.includes('el.focus()')) return true;
+  if (expr.includes('"Connect"')) { connects += 1; return true; }
+  return { hash: '#/pair', alert: connects >= 2 ? $1 : null,
+    status: connects >= 1 ? ['Join code saved.'] : [], buttons: ['Connect'], token: true,
+    users: false, repo: $2 };
+} };
+const t0 = Date.now();
+const r = await m.pairOnScreen(session, { joinCode: 'j', pat: 'p' }, { screenMs: 1000, prefillMs: 1000, joinMs: 3000, pairedMs: 3000 }).catch((e) => e.message);
+out({ r, ms: Date.now() - t0 });
+EOF
+}
+
+@test "pairOnScreen(): with no prefill seen, the needRepo alert stops the pairing at once, quoting it" {
+    run js < <(fake_pair "'Fill in the data repo and branch under Advanced, then tap Connect.'" null)
+    [ "$status" -eq 0 ]
+    [[ ${lines[-1]} == *'"r":"the token was refused: Fill in the data repo and branch under Advanced, then tap Connect."'* ]]
+    ms=$(node -e 'console.log(JSON.parse(process.argv[1]).ms)' "${lines[-1]}")
+    ((ms < 3000))
+}
+
+@test "pairOnScreen(): with a prefill, the needRepo alert is waited through, and the timeout quotes it" {
+    run js < <(fake_pair "'Fill in the data repo and branch under Advanced, then tap Connect.'" "'o/r'")
+    [ "$status" -eq 0 ]
+    [[ ${lines[-1]} == *'not within 3000 ms'*'the last alert: Fill in the data repo and branch under Advanced, then tap Connect."'* ]]
 }
 
 # ---------------------------------------------------------------- forwards are per device (C22c-SEC-02)
