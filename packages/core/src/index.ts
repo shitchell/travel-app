@@ -51,6 +51,10 @@ export type {
 } from './join-code.js';
 export { OP_STEP, WIRE_OVERHEAD, padPayload, paddedSize, unpadPayload } from './padding.js';
 export { decryptPayload, encryptPayload, openPayload, sealPayload } from './room-crypto.js';
+export { ChannelInbox, FakeBroker, FakeTransport, TRANSPORT_CHANNELS } from './transport.js';
+export type { Transport, TransportChannel, TransportHandler } from './transport.js';
+export { MqttTransport, SESSION_EXPIRY_SECONDS, mqttClientId } from './mqtt-transport.js';
+export type { MqttClientLike, MqttConnect, MqttTransportOptions } from './mqtt-transport.js';
 export { CEL_TABLE, CelTrip, createEvaluator } from './cel.js';
 export type { CelHost, CelScope, CheckResult, Evaluator } from './cel.js';
 export { findCelFindings } from './cel-check.js';
