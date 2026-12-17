@@ -1,27 +1,42 @@
 #!/usr/bin/env bash
-# run: the integration suite's entry point (residue C10-10, C10-11; R-10; BUILD §4.5). Run as
-# `bash scripts/e2e/run …` in the e2e repo's workflow; v0.1's suite is the race test alone.
+# run: the integration suite's entry point (residue C10-10, C10-11, C21-06; R-10; BUILD §4.5). Run
+# as `bash scripts/e2e/run …` in the e2e repo's workflow; it composes the race test and v0.2's
+# broker suite (scripts/e2e/broker-suite).
 #
-#   run [--cli <trip cli>] [--schema-dir <dir>] [--result <file>] <e2e checkout>
+#   run [--suite all|race|broker] [--cli <trip cli>] [--broker-suite <file>] [--schema-dir <dir>]
+#       [--result <file>] [<e2e checkout>]
 #
-# With --cli it hands that CLI to scripts/e2e/race-test (the bundled form). Without it, it builds
-# its own CLI from the travel-app tree it sits in (the release form): `pnpm install
-# --frozen-lockfile`, then the one-file bundle command (C10-06) into a scratch dir, and passes the
-# tree's schema/. Exit: the race test's status; 2 on a usage error.
+# --suite defaults to all: the race test, then the broker suite, both always run (a red race does
+# not skip the broker suite). The checkout is required unless --suite broker.
+#
+# With --cli it hands that CLI to both suites (the bundled form), and --broker-suite's bundle to
+# the broker suite as --suite-bundle. Without --cli, it builds its own CLI from the travel-app tree
+# it sits in (the release form): `pnpm install --frozen-lockfile`, then the one-file bundle command
+# (C10-06) into a scratch dir, and passes the tree's schema/; the broker suite gets --tree <root>
+# and builds its own bundle from the installed tree. (With --cli but no --broker-suite, it also
+# gets --tree <root>.)
+#
+# The race test gets --result <file> itself; the broker suite writes <file>.broker.json. With both
+# run, <file> becomes the race's object plus {suites: {race, broker}, broker: <broker result>,
+# result: pass iff both pass}; with --suite broker, <file> is the broker result alone.
+# Exit: 0 when every suite run passed, else 1; 2 on a usage error.
 set -uo pipefail
 
 usage() {
-    echo "usage: run [--cli <trip cli>] [--schema-dir <dir>] [--result <file>] <e2e checkout>" >&2
+    echo "usage: run [--suite all|race|broker] [--cli <trip cli>] [--broker-suite <file>]" \
+        "[--schema-dir <dir>] [--result <file>] [<e2e checkout>]" >&2
     exit 2
 }
 
-cli= schema_dir= result_file= checkout=
+suite=all cli= broker_bundle= schema_dir= result_file= checkout=
 while (($#)); do
     case $1 in
-    --cli | --schema-dir | --result)
+    --suite | --cli | --broker-suite | --schema-dir | --result)
         (($# >= 2)) || { echo "run: $1 needs a value" >&2; usage; }
         case $1 in
+        --suite) suite=$2 ;;
         --cli) cli=$2 ;;
+        --broker-suite) broker_bundle=$2 ;;
         --schema-dir) schema_dir=$2 ;;
         --result) result_file=$2 ;;
         esac
@@ -39,16 +54,31 @@ while (($#)); do
         ;;
     esac
 done
-[[ -n $checkout ]] || { echo "run: the e2e checkout is required" >&2; usage; }
+case $suite in
+all | race | broker) ;;
+*)
+    echo "run: --suite must be all, race or broker, not: $suite" >&2
+    usage
+    ;;
+esac
+run_race=false run_broker=false
+[[ $suite == broker ]] || run_race=true
+[[ $suite == race ]] || run_broker=true
+if $run_race && [[ -z $checkout ]]; then
+    echo "run: the e2e checkout is required (unless --suite broker)" >&2
+    usage
+fi
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 
+scratch=$(mktemp -d) || { echo "run: no scratch dir" >&2; exit 1; }
+trap 'rm -rf "$scratch"' EXIT
+release=false
 if [[ -n $cli ]]; then
     echo "run: bundled form: the CLI given, $cli"
 else
-    scratch=$(mktemp -d) || { echo "run: no scratch dir" >&2; exit 1; }
-    trap 'rm -rf "$scratch"' EXIT
+    release=true
     cli="$scratch/trip.mjs"
     echo "run: release form: building the CLI from the travel-app tree at $root"
     echo "run: build: pnpm install --frozen-lockfile && pnpm --filter @trip/cli run bundle --outfile $cli"
@@ -59,12 +89,58 @@ else
     [[ -n $schema_dir ]] || schema_dir="$root/schema"
 fi
 
-args=(--cli "$cli")
-[[ -n $schema_dir ]] && args+=(--schema-dir "$schema_dir")
-args+=(--repo "$checkout")
-[[ -n $result_file ]] && args+=(--result "$result_file")
-echo "run: race test: bash $here/race-test ${args[*]}"
+race_status= broker_status=
+if $run_race; then
+    args=(--cli "$cli")
+    [[ -n $schema_dir ]] && args+=(--schema-dir "$schema_dir")
+    args+=(--repo "$checkout")
+    [[ -n $result_file ]] && args+=(--result "$result_file")
+    echo "run: race test: bash $here/race-test ${args[*]}"
+    race_status=0
+    bash "$here/race-test" "${args[@]}" || race_status=$?
+    echo "run: race test exited $race_status"
+fi
+
+broker_result=
+if $run_broker; then
+    args=(--cli "$cli")
+    if [[ -n $broker_bundle ]] && ! $release; then
+        args+=(--suite-bundle "$broker_bundle")
+    else
+        args+=(--tree "$root")
+    fi
+    if [[ $suite == broker && -n $result_file ]]; then
+        broker_result=$result_file
+    elif [[ -n $result_file ]]; then
+        broker_result="$result_file.broker.json"
+    fi
+    [[ -n $broker_result ]] && args+=(--result "$broker_result")
+    echo "run: broker suite: bash $here/broker-suite ${args[*]}"
+    broker_status=0
+    bash "$here/broker-suite" "${args[@]}" || broker_status=$?
+    echo "run: broker suite exited $broker_status"
+fi
+
+# verdict <status>: pass for 0, else fail.
+verdict() { if [[ $1 == 0 ]]; then echo pass; else echo fail; fi; }
+
+if [[ $suite == all && -n $result_file ]]; then
+    race_obj='{}' broker_obj=null
+    # A suite that died before writing a JSON object still gets its verdict from its exit status.
+    jq -e 'type == "object"' "$result_file" >/dev/null 2>&1 && race_obj=$(cat "$result_file")
+    jq -e 'type == "object"' "$broker_result" >/dev/null 2>&1 && broker_obj=$(cat "$broker_result")
+    overall=fail
+    [[ $race_status == 0 && $broker_status == 0 ]] && overall=pass
+    merged=$(jq -n --argjson race "$race_obj" --argjson broker "$broker_obj" \
+        --arg r "$(verdict "$race_status")" --arg b "$(verdict "$broker_status")" \
+        --arg result "$overall" \
+        '$race + {suites: {race: $r, broker: $b}, broker: $broker, result: $result}') ||
+        { echo "run: could not merge the suites' results into $result_file" >&2; exit 1; }
+    printf '%s\n' "$merged" >"$result_file"
+    echo "run: result: $overall (race $(verdict "$race_status"), broker $(verdict "$broker_status")) in $result_file"
+fi
+
 status=0
-bash "$here/race-test" "${args[@]}" || status=$?
-echo "run: race test exited $status"
+[[ -z $race_status || $race_status == 0 ]] || status=1
+[[ -z $broker_status || $broker_status == 0 ]] || status=1
 exit "$status"
