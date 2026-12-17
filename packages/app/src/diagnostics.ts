@@ -4,6 +4,8 @@
  * `state.diagnostics()` returns and the page `#/p/diagnostics` shows.
  */
 import type { StaleTick } from '@trip/core';
+import { doorbellStatusText } from './platform.js';
+import type { DoorbellStatus } from './platform.js';
 
 /** The token expiry warning shows from this many days before the expiry date (DESIGN §11.4). */
 export const EXPIRY_WARNING_DAYS = 14;
@@ -56,6 +58,20 @@ export interface DiagnosticsInput {
    * null / omitted when there is none.
    */
   transport?: DiagnosticsTransport | null;
+  /**
+   * The Doorbell's status and kv `pushSub` (C22b-15), or null / omitted when the stored join code
+   * has no push block. Never the token or the endpoint.
+   */
+  push?: { status: DoorbellStatus; sub: string | null } | null;
+}
+
+/** How many characters of the sender's subscription id diagnostics shows (C22b-15, C22b-22). */
+export const PUSH_SUB_PREFIX = 8;
+
+/** The push row's fields: the Doorbell's state (and reason) and a shortened `sub`. */
+export interface DiagnosticsPush extends DoorbellStatus {
+  /** The first `PUSH_SUB_PREFIX` characters of the sender's id, then `…`; null with none. */
+  sub: string | null;
 }
 
 /** The live transport as diagnostics reads it (C20 H3). */
@@ -79,6 +95,16 @@ export interface Diagnostics {
   authFailed: boolean;
   /** Ticks without an occurrence on recurring Tasks: they tick nothing (SQ7-08). */
   staleTicks: StaleTick[];
+  /** The Doorbell, or null when the stored join code has no push block (C22b-15). */
+  push: DiagnosticsPush | null;
+}
+
+function pushOf(push: DiagnosticsInput['push']): DiagnosticsPush | null {
+  if (push == null) return null;
+  const sub = push.sub === null ? null : `${push.sub.slice(0, PUSH_SUB_PREFIX)}…`;
+  return push.status.reason === undefined
+    ? { state: push.status.state, sub }
+    : { state: push.status.state, reason: push.status.reason, sub };
 }
 
 /**
@@ -104,6 +130,7 @@ export function diagnosticsOf(input: DiagnosticsInput): Diagnostics {
     skippedMachineOps: input.skippedMachineOps,
     authFailed: input.authFailed,
     staleTicks: [...(input.staleTicks ?? [])],
+    push: pushOf(input.push),
   };
 }
 
@@ -128,7 +155,7 @@ export function diagnosticsRows(d: Diagnostics, nowMs: number): [string, string]
         : d.tokenExpiryWarning
           ? `${d.tokenExpires} (expires soon)`
           : d.tokenExpires;
-  return [
+  const rows: [string, string][] = [
     ['Saved on this device for good', persisted],
     ['Changes waiting to sync', String(d.unsynced)],
     ["Changes set aside (couldn't apply)", String(d.quarantined)],
@@ -146,4 +173,10 @@ export function diagnosticsRows(d: Diagnostics, nowMs: number): [string, string]
     ],
     ['Skipped system changes', String(d.skippedMachineOps)],
   ];
+  // C22b-15: the Doorbell's words and the shortened subscription id, only with a push block.
+  if (d.push !== null) {
+    const text = doorbellStatusText(d.push);
+    rows.push(['Push', d.push.sub === null ? text : `${text} (subscription ${d.push.sub})`]);
+  }
+  return rows;
 }

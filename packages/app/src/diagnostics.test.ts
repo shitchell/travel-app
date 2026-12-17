@@ -163,6 +163,7 @@ describe('diagnosticsOf: the seven fields', () => {
       skippedMachineOps: 1,
       authFailed: true,
       staleTicks: [],
+      push: null,
     });
   });
 
@@ -368,5 +369,69 @@ describe('C20 SEC-3: a refused stored join code shows in diagnostics', () => {
   it('a transport without a refusal has no refused key', () => {
     const d = diagnosticsOf({ ...BASE, transport: { droppedMessages: 1 } });
     expect(d.transport).toEqual({ droppedMessages: 1 });
+  });
+});
+
+/**
+ * C22b: the Doorbell's state on the diagnostics page (plan v0.2 C22b; residue C22b-15, C22b-16,
+ * C22b-22, C22b-24). `DiagnosticsInput.push?: {status: {state, reason?}, sub: string | null} |
+ * null` (the Doorbell's status and kv `pushSub`); `Diagnostics.push` is `{state, reason?, sub}` with
+ * `sub` shortened, or null without push; the page gains a "Push" row whose value is
+ * `doorbellStatusText`'s wording plus the shortened `sub`. Never the token or the endpoint: the
+ * input has neither, and the full `sub` (a hash of the endpoint) is cut.
+ */
+describe('C22b: the Push row', () => {
+  const SUB_ID = 'q3Jv8Kd1mZ0pX7aLw2eRt5yUi9oPs4dFg6hJk8lZx1c';
+  const withPush = (
+    status: { state: string; reason?: string },
+    sub: string | null = SUB_ID,
+  ): DiagnosticsInput => ({ ...BASE, push: { status, sub } }) as unknown as DiagnosticsInput;
+  const pushRow = (input: DiagnosticsInput): [string, string] | undefined =>
+    diagnosticsRows(diagnosticsOf(input), input.nowMs).find(([label]) => label === 'Push');
+
+  it('no push given (null or omitted): diagnosticsOf has push null and there is no Push row', () => {
+    const none = { ...BASE, push: null } as unknown as DiagnosticsInput;
+    for (const input of [BASE, none]) {
+      expect((diagnosticsOf(input) as unknown as { push: unknown }).push).toBeNull();
+      expect(pushRow(input)).toBeUndefined();
+    }
+  });
+
+  it('with push: an eighth row, labelled Push, after the seven', () => {
+    const input = withPush({ state: 'on' });
+    const rows = diagnosticsRows(diagnosticsOf(input), input.nowMs);
+    expect(rows).toHaveLength(8);
+    expect(rows[7]?.[0]).toBe('Push');
+  });
+
+  it('diagnosticsOf keeps the state and reason, and a shortened sub (a prefix, 6 to 12 characters)', () => {
+    const d = diagnosticsOf(withPush({ state: 'error', reason: 'unauthorized' })) as unknown as {
+      push: { state: string; reason?: string; sub: string };
+    };
+    expect(d.push.state).toBe('error');
+    expect(d.push.reason).toBe('unauthorized');
+    expect(SUB_ID.startsWith(d.push.sub.replace(/…$/, ''))).toBe(true);
+    expect(d.push.sub.replace(/…$/, '').length).toBeGreaterThanOrEqual(6);
+    expect(d.push.sub.replace(/…$/, '').length).toBeLessThanOrEqual(12);
+  });
+
+  it('the row shows the shortened sub, never the full one', () => {
+    const value = pushRow(withPush({ state: 'on' }))?.[1] ?? '';
+    expect(value).toContain(SUB_ID.slice(0, 6));
+    expect(value).not.toContain(SUB_ID);
+  });
+
+  it('a 401 from the sender reads as re-pair needed', () => {
+    expect(pushRow(withPush({ state: 'error', reason: 'unauthorized' }))?.[1]).toMatch(/re-pair/i);
+  });
+
+  it('blocked by the browser reads as blocked', () => {
+    expect(pushRow(withPush({ state: 'denied' }, null))?.[1]).toMatch(/blocked/i);
+  });
+
+  it('no sub yet (off): the row still shows the state', () => {
+    const value = pushRow(withPush({ state: 'off' }, null))?.[1] ?? '';
+    expect(value.trim()).not.toBe('');
+    expect(value).not.toMatch(/null|undefined/);
   });
 });

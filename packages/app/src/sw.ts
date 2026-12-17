@@ -4,11 +4,17 @@
  * precaches are cleaned up, and a Background Sync on tag `outbox` flushes the outbox through the
  * page's own `flush` (one code path), rejecting on failure so the browser retries. A new worker
  * waits (no `skipWaiting`), so a shell update takes effect on the next start. The bundle is not
- * cached here: the page fetches it network-first.
+ * cached here: the page fetches it network-first. Pushes (C22b-12, C22b-14): every push shows a
+ * notification, a data-updated one after the shared bundle refresh (`refresh.ts`); a changed
+ * subscription is re-POSTed to the push sender; a tapped notification focuses or opens the app.
  */
 import { CLOCK_MESSAGE, START_INFO_MESSAGE, freezeClock } from '@trip/test-bridge';
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
-import { FLUSHED_MESSAGE, SYNC_TAG, flush } from './outbox.js';
+import { getKv, readJoinCode, setKv } from './db.js';
+import { FLUSHED_MESSAGE, SYNC_TAG, ensureDevice, flush } from './outbox.js';
+import type { PushManagerLike, PushSubscriptionLike } from './platform.js';
+import { handleNotificationClick, handlePush, handleSubscriptionChange } from './push-worker.js';
+import { refreshBundle } from './refresh.js';
 
 /** The worker-scope events this file handles (the program's lib is DOM, not WebWorker). */
 interface ExtendableEvent extends Event {
@@ -17,15 +23,37 @@ interface ExtendableEvent extends Event {
 interface SyncEvent extends ExtendableEvent {
   readonly tag: string;
 }
+interface PushEvent extends ExtendableEvent {
+  readonly data: { text(): string } | null;
+}
+interface PushSubscriptionChangeEvent extends ExtendableEvent {
+  readonly newSubscription?: PushSubscriptionLike | null;
+  readonly oldSubscription?: PushSubscriptionLike | null;
+}
 interface WorkerScope {
   clients: {
     matchAll(opts: {
       type: 'window';
       includeUncontrolled: boolean;
-    }): Promise<{ postMessage(message: unknown): void }[]>;
+    }): Promise<{ postMessage(message: unknown): void; focus(): Promise<unknown> }[]>;
+    openWindow(url: string): Promise<unknown>;
+  };
+  registration: {
+    scope: string;
+    pushManager: PushManagerLike;
+    showNotification(title: string, options?: { body?: string; tag?: string }): Promise<void>;
   };
   __WB_MANIFEST: Parameters<typeof precacheAndRoute>[0];
   addEventListener(type: 'sync', listener: (event: SyncEvent) => void): void;
+  addEventListener(type: 'push', listener: (event: PushEvent) => void): void;
+  addEventListener(
+    type: 'pushsubscriptionchange',
+    listener: (event: PushSubscriptionChangeEvent) => void,
+  ): void;
+  addEventListener(
+    type: 'notificationclick',
+    listener: (event: ExtendableEvent & { notification: { close(): void } }) => void,
+  ): void;
   addEventListener(type: 'message', listener: (event: MessageEvent<unknown>) => void): void;
 }
 
@@ -56,6 +84,81 @@ scope.addEventListener('sync', (event) => {
         throw err;
       },
     ),
+  );
+});
+
+/** Posts `message` to every open page (uncontrolled ones included). */
+async function tellPages(message: { type: string }): Promise<void> {
+  const pages = await scope.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  for (const page of pages) page.postMessage(message);
+}
+
+/** The stored join code's push block, read from IndexedDB (C22b-14). */
+async function joinPush(): Promise<{
+  senderUrl: string;
+  vapidPublicKey: string;
+  token: string;
+} | null> {
+  return (await readJoinCode())?.push ?? null;
+}
+
+/** The kv store, as the push handlers use it. */
+const kv = { get: getKv, set: setKv };
+
+/** `event.waitUntil(work)`, tolerating a synthetic event that can't be extended (C22b-18). */
+function keepAlive(event: ExtendableEvent, work: Promise<void>): void {
+  try {
+    event.waitUntil(work);
+  } catch {
+    // The work still runs; the event just isn't held open for it.
+  }
+}
+
+// C22b-12: every push shows a notification; a data-updated push refreshes the bundle first.
+scope.addEventListener('push', (event) => {
+  let data: string | null;
+  try {
+    data = event.data?.text() ?? null;
+  } catch {
+    data = null;
+  }
+  keepAlive(
+    event,
+    handlePush(data, {
+      refreshBundle: async () => {
+        await refreshBundle(await ensureDevice());
+      },
+      tellPages,
+      showNotification: (title, options) => scope.registration.showNotification(title, options),
+    }),
+  );
+});
+
+// C22b-14: the push service replaced the subscription: the worker re-POSTs it.
+scope.addEventListener('pushsubscriptionchange', (event) => {
+  keepAlive(
+    event,
+    handleSubscriptionChange(
+      {
+        newSubscription: event.newSubscription ?? null,
+        oldSubscription: event.oldSubscription ?? null,
+      },
+      {
+        pushManager: scope.registration.pushManager,
+        joinPush,
+        fetch: (url, init) => fetch(url, init),
+        kv,
+      },
+    ),
+  );
+});
+
+// C22b-14: a tapped notification focuses the app, or opens it.
+scope.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  keepAlive(
+    event,
+    handleNotificationClick({ clients: scope.clients, scopeUrl: scope.registration.scope }),
   );
 });
 

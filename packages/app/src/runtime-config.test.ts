@@ -64,3 +64,66 @@ describe('prefillOf', () => {
     expect(prefillOf({})).toBeUndefined();
   });
 });
+
+/**
+ * C22b: the page reads `config.json`'s `push` (plan v0.2 C22b; residue C22b-11): `RuntimeConfig`
+ * gains `push?: {senderUrl, vapidPublicKey?}` (`schema/deploy-config.json`'s `push`), kept with or
+ * without a `source`; a malformed `push` refuses the whole file, as a malformed `source` does.
+ */
+describe('parseRuntimeConfig: push (C22b-11)', () => {
+  const SENDER = 'https://push.example.org';
+  const KEY =
+    'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM';
+
+  it('keeps push {senderUrl, vapidPublicKey} beside source', () => {
+    expect(
+      parseRuntimeConfig({
+        v: 1,
+        source: SOURCE,
+        push: { senderUrl: SENDER, vapidPublicKey: KEY },
+      }),
+    ).toEqual({ source: SOURCE, push: { senderUrl: SENDER, vapidPublicKey: KEY } });
+  });
+
+  it('keeps push with no source', () => {
+    expect(parseRuntimeConfig({ v: 1, push: { senderUrl: SENDER, vapidPublicKey: KEY } })).toEqual({
+      push: { senderUrl: SENDER, vapidPublicKey: KEY },
+    });
+  });
+
+  it('keeps push with senderUrl alone (vapidPublicKey is optional)', () => {
+    expect(parseRuntimeConfig({ source: SOURCE, push: { senderUrl: SENDER } })).toEqual({
+      source: SOURCE,
+      push: { senderUrl: SENDER },
+    });
+  });
+
+  it('an http senderUrl on loopback (the test sender) is kept', () => {
+    expect(parseRuntimeConfig({ push: { senderUrl: 'http://127.0.0.1:8123' } })).toEqual({
+      push: { senderUrl: 'http://127.0.0.1:8123' },
+    });
+  });
+
+  it.each([
+    ['push not an object', { source: SOURCE, push: 'yes' }],
+    [
+      'a senderUrl that is not http(s)',
+      { source: SOURCE, push: { senderUrl: 'ftp://push.example.org' } },
+    ],
+    ['a senderUrl that is not text', { source: SOURCE, push: { senderUrl: 7 } }],
+    [
+      'a vapidPublicKey that is not base64url',
+      { source: SOURCE, push: { senderUrl: SENDER, vapidPublicKey: 'a b' } },
+    ],
+    ['an unknown push key', { source: SOURCE, push: { senderUrl: SENDER, token: 'x' } }],
+  ])('refuses the whole file on %s', (_what, raw) => {
+    expect(parseRuntimeConfig(raw)).toEqual({});
+  });
+
+  it('loadRuntimeConfig reads push from the served file', async () => {
+    const served = JSON.stringify({ push: { senderUrl: SENDER, vapidPublicKey: KEY } });
+    expect(await loadRuntimeConfig(() => Promise.resolve(new Response(served)))).toEqual({
+      push: { senderUrl: SENDER, vapidPublicKey: KEY },
+    });
+  });
+});
