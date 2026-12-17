@@ -6,11 +6,13 @@
  * `trippat1:` code or a raw GitHub token; the data repo and bundle branch sit under "Advanced"
  * (prefilled from `config.json`'s `source`, C16-R10); a token with both filled connects at once
  * (except a link on a paired device, R4); the first fetch's sole user is picked, two or more are
- * asked; that stores the source the shell reads. Framed (`top !== self`), the screen renders
+ * asked; that stores the source the shell reads. A `trip1:` join code pasted or scanned (C20 H16)
+ * is decoded with the runtime allowlist and stored through `joinCode.store`; a refusal shows core's
+ * reason. Framed (`top !== self`), the screen renders
  * nothing at all.
  */
-import { decodePairingText, pairTextFromLink } from '@trip/core';
-import type { PatPayload } from '@trip/core';
+import { JOIN_CODE_PREFIX, decodeJoinCode, decodePairingText, pairTextFromLink } from '@trip/core';
+import type { AllowlistEntry, JoinCode, PatPayload } from '@trip/core';
 import jsQR from 'jsqr';
 import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
@@ -18,6 +20,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { checkBundle } from './bundle-check.js';
 import { fetchBundle, fetchDefaultBranch } from './source-github.js';
 import type { GithubSource } from './source-github.js';
+import { EMPTY_ALLOWLIST } from './runtime-config.js';
 import { loadFiles } from './view.js';
 
 /** The pairing screen's hash route. */
@@ -38,6 +41,29 @@ export interface PairingHooks {
    * link taken, and `take` hands the text over once (null after), so only the screen holds it.
    */
   link?: { seq: number; take(): string | null };
+  /**
+   * Join codes (C20 H16): the runtime allowlist (core `buildAllowlist` over `config.json`, once
+   * it has arrived) and the store a taken code goes to (kv `joinCode`). Absent, a join code is
+   * decoded with the empty config's allowlist and not stored.
+   */
+  joinCode?: {
+    allowlist(): Promise<readonly AllowlistEntry[]>;
+    store(code: JoinCode): Promise<void>;
+  };
+}
+
+/** Where pasted or scanned text goes: a `trip1:` join code (after trimming) or the PAT intake. */
+export function pairingTextKind(text: string): 'join-code' | 'pat' {
+  return text.trim().startsWith(JOIN_CODE_PREFIX) ? 'join-code' : 'pat';
+}
+
+/** A join code decoded with `allowlist` (trimmed first): the code, or core's reason verbatim. */
+export function takeJoinCode(
+  text: string,
+  allowlist: readonly AllowlistEntry[],
+): { ok: true; code: JoinCode } | { ok: false; message: string } {
+  const res = decodeJoinCode(text.trim(), { allowlist });
+  return res.ok ? { ok: true, code: res.code } : { ok: false, message: res.reason };
 }
 
 /** The link fragment's prefix (R1): `#/pair/<encodeURIComponent(pairing text)>`. */
@@ -293,6 +319,8 @@ function field(
 
 const TEXT = {
   intro: 'Connect this device to your trip data on GitHub.',
+  joined: 'Join code saved: this device will get live updates from your trip.',
+  joinNotSaved: 'The join code could not be saved on this device. Try again.',
   tokenHelp:
     'Paste the token you created on GitHub (it starts with github_pat_). If another device made you a pairing code, paste that instead.',
   advanced: 'Advanced: data repo and branch',
@@ -331,6 +359,8 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
   /** Whether the token held came by a pairing link (R4). */
   const [viaLink, setViaLink] = useState(false);
   const [alert, setAlert] = useState<string | null>(null);
+  /** The status line once a join code is stored (C20 H16). */
+  const [joined, setJoined] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<{ src: GithubSource; users: PairUser[] } | null>(null);
@@ -421,6 +451,11 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
    */
   const take = (text: string, link: boolean): void => {
     if (connecting.current) return;
+    setJoined(null);
+    if (pairingTextKind(text) === 'join-code') {
+      void takeJoin(text);
+      return;
+    }
     const res = decodePairingText(text);
     if (!res.ok) {
       awaiting.current = null;
@@ -443,6 +478,24 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
         setAlert(TEXT.needRepo);
       }
     }
+  };
+
+  /** A join code: decoded with the runtime allowlist, then stored; a refusal is core's reason. */
+  const takeJoin = async (text: string): Promise<void> => {
+    const allowlist = (await hooks.joinCode?.allowlist()) ?? EMPTY_ALLOWLIST;
+    const res = takeJoinCode(text, allowlist);
+    if (!res.ok) {
+      setAlert(res.message);
+      return;
+    }
+    try {
+      await hooks.joinCode?.store(res.code);
+    } catch {
+      setAlert(TEXT.joinNotSaved);
+      return;
+    }
+    setAlert(null);
+    setJoined(TEXT.joined);
   };
 
   // A pairing link the shell took (spec Part B.1): handed over once, held only here.
@@ -517,6 +570,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     setFound(null);
     setConnectingAs(null);
     setAlert(null);
+    setJoined(null);
   };
 
   const replacing = pat !== null && viaLink && hooks.paired === true && found === null;
@@ -537,6 +591,7 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
     h('h2', { id: 'pair-heading' }, 'Pair this device'),
     h('p', null, TEXT.intro),
     alert === null ? null : h('p', { role: 'alert' }, alert),
+    joined === null ? null : h('p', { role: 'status' }, joined),
     pat === null
       ? [
           // SEC-2: masked, as it holds the token.

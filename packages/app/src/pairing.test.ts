@@ -4,7 +4,9 @@
  * status text, the Advanced section's open state, auto-connect (R4) and the sole user. The screen
  * itself is proven in tests/e2e/pairing.spec.ts.
  */
+import * as core from '@trip/core';
 import { describe, expect, it } from 'vitest';
+import * as pairing from './pairing.js';
 import {
   advancedOpen,
   autoConnect,
@@ -179,5 +181,136 @@ describe('connectStep: what Connect does (review UX-1)', () => {
   it('asks for a token when none is held and the field is blank', () => {
     expect(connectStep(false, '')).toBe('ask');
     expect(connectStep(false, '   ')).toBe('ask');
+  });
+});
+
+/*
+ * Plan v0.2 C20 (spec H16; DESIGN §12.4 "Hosts in a join code must be allowlisted", §10
+ * "Overrides may only name allowlisted hosts"; R7-10's UI half): the one pairing screen routes
+ * scanned or pasted text by prefix, `trip1:` to a join code and everything else to the PAT
+ * intake as before, and decodes a join code with the runtime allowlist, refusing with core's
+ * reason verbatim. The interface these tests fix (the implementer builds to it):
+ * - `pairingTextKind(text): 'join-code' | 'pat'`: `trip1:` after trimming a paste's whitespace;
+ * - `takeJoinCode(text, allowlist): {ok: true, code} | {ok: false, message}`: core's
+ *   `decodeJoinCode(text.trim(), {allowlist})`, its `reason` shown as the `message`.
+ * The screen is proven in tests/e2e/pairing-join-code.spec.ts.
+ */
+describe('C20 H16: join codes on the pairing screen', () => {
+  type JoinCodeLike = Record<string, unknown>;
+  type Taken = { ok: true; code: JoinCodeLike } | { ok: false; message: string };
+  interface JoinCodePairing {
+    pairingTextKind: (text: string) => 'join-code' | 'pat';
+    takeJoinCode: (text: string, allowlist: readonly core.AllowlistEntry[]) => Taken;
+  }
+  const api = (): JoinCodePairing => {
+    const mod = pairing as unknown as Partial<JoinCodePairing>;
+    if (typeof mod.pairingTextKind !== 'function' || typeof mod.takeJoinCode !== 'function') {
+      throw new Error('./pairing.js does not export pairingTextKind and takeJoinCode yet');
+    }
+    return mod as JoinCodePairing;
+  };
+
+  /** Synthetic room (16 bytes) and key (32 bytes), base64url; never a real pairing's. */
+  const ROOM = 'ICAgICAgICAgICAgICAgIA';
+  const KEY = 'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+  const RELAY_PASS = 'not-a-real-pass-c20';
+  const PUSH_TOKEN = 'not-a-real-push-token-c20';
+  /** §10's message for the relay host, written out (DESIGN §10; core `hostNotAllowed`). */
+  const RELAY_REFUSED =
+    "this deployment doesn't allow host relay.example.org; ask its operator to add it to extraHosts";
+
+  const relayless = { v: 1, room: ROOM, key: KEY } as const;
+  const withRelay = {
+    v: 1,
+    relay: { url: 'ws://relay.example.org', user: 'demo-relay', pass: RELAY_PASS },
+    room: ROOM,
+    key: KEY,
+  } as const;
+  /** The empty config's allowlist ('self' and the GitHub API only). */
+  const EMPTY = core.buildAllowlist({ seeders: {} }, []);
+  /** A config that adds the relay host through extraHosts. */
+  const WITH_RELAY_HOST = core.buildAllowlist(
+    { seeders: {}, extraHosts: ['ws://relay.example.org'] },
+    [],
+  );
+
+  describe('pairingTextKind: routing by prefix', () => {
+    it('a trip1: code is a join code', () => {
+      expect(api().pairingTextKind(core.encodeJoinCode(relayless))).toBe('join-code');
+    });
+    it("a trip1: code with a paste's surrounding whitespace is still a join code", () => {
+      expect(api().pairingTextKind(`  ${core.encodeJoinCode(withRelay)}\n`)).toBe('join-code');
+    });
+    it("a damaged trip1: text is still routed to the join code (so its refusal is the join code's)", () => {
+      expect(api().pairingTextKind('trip1:{"v":1')).toBe('join-code');
+    });
+    it.each([
+      [
+        'a trippat1: pairing code',
+        core.encodePatPayload({ token: 'not-a-real-token-c20', expires: null }),
+      ],
+      ['a raw github_pat_ token', 'github_pat_demo_test_c20'],
+      ['a pairing link', 'https://app.example.org/#/pair/trippat1%3A%7B%7D'],
+      ['text that is neither', 'hello'],
+      ['the empty string', ''],
+    ])('%s goes to the PAT intake, as today', (_, text) => {
+      expect(api().pairingTextKind(text)).toBe('pat');
+    });
+  });
+
+  describe('takeJoinCode: decoded with the runtime allowlist', () => {
+    it('a relay-less code is taken under the empty config, the code as core decodes it', () => {
+      const res = api().takeJoinCode(core.encodeJoinCode(relayless), EMPTY);
+      expect(res).toEqual({ ok: true, code: relayless });
+    });
+    it('a code whose relay the allowlist admits (extraHosts) is taken', () => {
+      const res = api().takeJoinCode(core.encodeJoinCode(withRelay), WITH_RELAY_HOST);
+      expect(res.ok).toBe(true);
+      if (res.ok) expect(res.code).toEqual(withRelay);
+    });
+    it("a code whose relay host isn't allowlisted is refused with §10's message, verbatim", () => {
+      expect(api().takeJoinCode(core.encodeJoinCode(withRelay), EMPTY)).toEqual({
+        ok: false,
+        message: RELAY_REFUSED,
+      });
+    });
+    it("a push sender host that isn't allowlisted is refused with §10's message naming it", () => {
+      const code = {
+        ...relayless,
+        push: {
+          senderUrl: 'https://push.example.org',
+          vapidPublicKey: 'BAAAAAAAAAAA',
+          token: PUSH_TOKEN,
+        },
+      };
+      expect(api().takeJoinCode(core.encodeJoinCode(code), WITH_RELAY_HOST)).toEqual({
+        ok: false,
+        message:
+          "this deployment doesn't allow host push.example.org; ask its operator to add it to extraHosts",
+      });
+    });
+    it('a damaged join code is refused with core\'s reason, not the PAT intake\'s "not a GitHub token"', () => {
+      const res = api().takeJoinCode('trip1:{"v":1', EMPTY);
+      expect(res).toEqual({ ok: false, message: 'the code after the prefix is not JSON' });
+    });
+    it("the paste's surrounding whitespace is trimmed before decoding", () => {
+      const res = api().takeJoinCode(`\n ${core.encodeJoinCode(relayless)}  `, EMPTY);
+      expect(res).toEqual({ ok: true, code: relayless });
+    });
+    it('a refusal never carries the key, the relay password or the push token', () => {
+      const texts = [
+        core.encodeJoinCode(withRelay),
+        core.encodeJoinCode({ ...withRelay, relay: { ...withRelay.relay, url: 'not a url' } }),
+        `trip1:${JSON.stringify({ ...withRelay, extra: 1 })}`,
+      ];
+      for (const text of texts) {
+        const res = api().takeJoinCode(text, EMPTY);
+        expect(res.ok, text).toBe(false);
+        if (res.ok) continue;
+        expect(res.message.length).toBeGreaterThan(0);
+        for (const secret of [KEY, RELAY_PASS, PUSH_TOKEN])
+          expect(res.message).not.toContain(secret);
+      }
+    });
   });
 });

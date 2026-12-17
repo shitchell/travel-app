@@ -289,3 +289,56 @@ describe('B2: diagnosticsRows read in plain words', () => {
     expect(values[6]).toBe('2');
   });
 });
+
+/*
+ * Plan v0.2 C20, spec H3: a live-transport message that fails to open or parse is dropped and
+ * counted, and the diagnostics "dropped messages" counter replaces the "0, no transport" text once
+ * a transport exists. The interface these tests fix: `DiagnosticsInput.transport`, the live
+ * transport's count (`{droppedMessages: n}`), or null / omitted when there is none (as today).
+ */
+describe('C20 H3: the dropped-messages counter once a live transport exists', () => {
+  const NO_TRANSPORT_NOTE = /no live transport/i;
+  const withTransport = (droppedMessages: number): DiagnosticsInput => ({
+    ...BASE,
+    transport: { droppedMessages },
+  });
+  const droppedRow = (input: DiagnosticsInput): string => {
+    const row = diagnosticsRows(diagnosticsOf(input), input.nowMs).find(([label]) =>
+      /dropped/i.test(label),
+    );
+    if (row === undefined) throw new Error('no dropped-messages row');
+    return row[1];
+  };
+
+  it("diagnosticsOf reports the transport's dropped count", () => {
+    expect(diagnosticsOf(withTransport(3)).droppedMessages).toBe(3);
+  });
+
+  it('diagnosticsOf reports a transport (not null) when one exists, even with none dropped', () => {
+    expect(diagnosticsOf(withTransport(0)).transport).not.toBeNull();
+  });
+
+  it('the row shows the count alone, without the no-transport note', () => {
+    expect(droppedRow(withTransport(3))).toBe('3');
+  });
+
+  it('zero dropped with a transport reads "0", not "0 (no live transport is configured)"', () => {
+    const v = droppedRow(withTransport(0));
+    expect(v).toBe('0');
+    expect(v).not.toMatch(NO_TRANSPORT_NOTE);
+  });
+
+  it('with no transport (null or omitted) the row keeps its no-transport note, as today', () => {
+    const none = { ...BASE, transport: null } as unknown as DiagnosticsInput;
+    for (const input of [BASE, none]) {
+      expect(diagnosticsOf(input).droppedMessages).toBe(0);
+      expect(diagnosticsOf(input).transport).toBeNull();
+      expect(droppedRow(input)).toMatch(NO_TRANSPORT_NOTE);
+    }
+  });
+
+  it('still seven rows with a transport', () => {
+    const input = withTransport(2);
+    expect(diagnosticsRows(diagnosticsOf(input), input.nowMs)).toHaveLength(7);
+  });
+});

@@ -1,0 +1,23 @@
+# C20's join code refused on the pairing screen (plan v0.2 C20 acceptance; spec H16; DESIGN §12.4
+# "Hosts in a join code must be allowlisted", §10 "Overrides may only name allowlisted hosts";
+# R7-10's UI half). The unpaired test build (its config.json is empty, so no relay host is
+# allowlisted) opened at #/pair: a join code whose relay is ws://relay.example.org when pasted into the
+# token field is refused with §10's message, shown on screen as an alert. Synthetic values only:
+# room and key are repeated bytes, the relay password is not a real one.
+# The step forms are listed in tests/e2e/journeys.spec.ts.
+journey: join code refused
+app: demo
+steps:
+  - open: '#/pair'
+  - expect:
+      visible: { role: heading, name: Pair this device }
+  - fill:
+      role: textbox
+      name: GitHub token
+      value: 'trip1:{"v":1,"relay":{"url":"ws://relay.example.org","user":"demo-relay","pass":"not-a-real-pass-c20"},"room":"ICAgICAgICAgICAgICAgIA","key":"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA"}'
+  - tap: { role: button, name: Connect }
+  - expect:
+      screen: "this deployment doesn't allow host relay.example.org; ask its operator to add it to extraHosts"
+      within: 10000
+  - expect:
+      visible: { role: textbox, name: GitHub token }

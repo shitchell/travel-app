@@ -18,7 +18,7 @@ import { register as corePlugins } from '@trip/core-plugins';
 import { render } from 'preact';
 import { checkBundle } from './bundle-check.js';
 import { combineView, outboxOps } from './combine.js';
-import { getKv, getStoredBundle, outboxRecords, setKv } from './db.js';
+import { getKv, getStoredBundle, outboxRecords, setKv, storeJoinCode } from './db.js';
 import { diagnosticsOf, diagnosticsRows } from './diagnostics.js';
 import type { Diagnostics } from './diagnostics.js';
 import { exportOutbox } from './export.js';
@@ -33,7 +33,7 @@ import { PAIR_HASH, isFramed, pairingVNode, parseRepo, splitPairLink } from './p
 import type { PairingHooks } from './pairing.js';
 import { FLUSHED_MESSAGE, SYNC_TAG, enqueue, ensureDevice, flush, swapBundle } from './outbox.js';
 import { background, storage } from './platform.js';
-import { loadRuntimeConfig, prefillOf } from './runtime-config.js';
+import { loadConfig, prefillOf } from './runtime-config.js';
 import { planRawEdit } from './settings-raw.js';
 import { fetchBundle, toSource } from './source-github.js';
 import { ratingFiles, tripPage } from './trip-data.js';
@@ -473,7 +473,16 @@ export function startShell(root: HTMLElement): Shell {
    * diagnostics) and the source the shell reads; then the first bundle is swapped in, painted, and
    * the start route shown.
    */
+  /** One fetch of `config.json` (C16-R10; C20 B-5): the runtime config and the allowlist. */
+  const loadedConfig = loadConfig();
   const pairingHooks: PairingHooks = {
+    joinCode: {
+      allowlist: async () => (await loadedConfig).allowlist,
+      async store(code) {
+        await ready;
+        await storeJoinCode(code);
+      },
+    },
     async finish({ src, token, expires }) {
       await ready;
       await setKv('token', token);
@@ -491,7 +500,7 @@ export function startShell(root: HTMLElement): Shell {
   // The deployment's config.json (C16-R10), fetched by the page at start and never awaited by
   // the render path (DESIGN §10): the pairing form and the not-paired guide use it, and redraw
   // when it arrives.
-  void loadRuntimeConfig().then((config) => {
+  void loadedConfig.then(({ config }) => {
     prefill = prefillOf(config);
     guideRepo = prefill === undefined ? null : parseRepo(prefill.repo);
     if (prefill !== undefined && (location.hash === PAIR_HASH || data?.status === 'not-paired')) {

@@ -51,6 +51,16 @@ export interface DiagnosticsInput {
   nowMs: number;
   /** Ticks without an occurrence on recurring Tasks (plan-v0.2 C18; SQ7-08); none if omitted. */
   staleTicks?: readonly StaleTick[];
+  /**
+   * The live transport's count of messages dropped (failed to open or parse; C20 H3, B-6), or
+   * null / omitted when there is none.
+   */
+  transport?: DiagnosticsTransport | null;
+}
+
+/** The live transport as diagnostics reads it (C20 H3). */
+export interface DiagnosticsTransport {
+  droppedMessages: number;
 }
 
 export interface Diagnostics {
@@ -61,8 +71,8 @@ export interface Diagnostics {
   tokenExpires: string | null;
   tokenExpiryWarning: boolean;
   droppedMessages: number;
-  /** The live transport; none in v0.1 (residue R4-12). */
-  transport: null;
+  /** The live transport, or null when there is none (residue R4-12; C20 H3). */
+  transport: DiagnosticsTransport | null;
   skippedMachineOps: number;
   authFailed: boolean;
   /** Ticks without an occurrence on recurring Tasks: they tick nothing (SQ7-08). */
@@ -71,7 +81,7 @@ export interface Diagnostics {
 
 /**
  * The fields: unsynced counts undelivered ops; quarantined counts this outbox's delivered ops the
- * bundle lists as quarantined (DESIGN §13.1); dropped messages are 0 with no transport (R4-12).
+ * bundle lists as quarantined (DESIGN §13.1); dropped messages are the live transport's count, 0 with none (R4-12; C20 H3).
  */
 export function diagnosticsOf(input: DiagnosticsInput): Diagnostics {
   const quarantine = new Set(input.quarantine);
@@ -82,8 +92,9 @@ export function diagnosticsOf(input: DiagnosticsInput): Diagnostics {
     lastSync: input.lastSync,
     tokenExpires: input.tokenExpires,
     tokenExpiryWarning: expiryWarning(input.tokenExpires, input.nowMs),
-    droppedMessages: 0,
-    transport: null,
+    droppedMessages: input.transport?.droppedMessages ?? 0,
+    transport:
+      input.transport == null ? null : { droppedMessages: input.transport.droppedMessages },
     skippedMachineOps: input.skippedMachineOps,
     authFailed: input.authFailed,
     staleTicks: [...(input.staleTicks ?? [])],
@@ -117,8 +128,13 @@ export function diagnosticsRows(d: Diagnostics, nowMs: number): [string, string]
     ["Changes set aside (couldn't apply)", String(d.quarantined)],
     ['Last synced', d.lastSync ?? 'Never'],
     ['Access token expires', expires],
-    // No live transport in v0.1 (residue R4-12), so the count always says so.
-    ['Dropped live messages', `${String(d.droppedMessages)} (no live transport is configured)`],
+    // With no live transport (residue R4-12) the count says so; with one, the count alone (C20 H3).
+    [
+      'Dropped live messages',
+      d.transport === null
+        ? `${String(d.droppedMessages)} (no live transport is configured)`
+        : String(d.droppedMessages),
+    ],
     ['Skipped system changes', String(d.skippedMachineOps)],
   ];
 }

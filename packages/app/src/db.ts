@@ -4,7 +4,7 @@
  *
  * - `kv` (out-of-line keys): `device`, `lastUlid`, `lastHlc`, `source`, `token`, `persisted`,
  *   `authFailed`, `tokenExpires` (the paired payload's `expires`), `lastSync` (the last flush that
- *   delivered ops, C15);
+ *   delivered ops, C15), `joinCode` (the decoded join code taken at pairing, C20 B-5);
  * - `bundle` (key `current`): `{bundle, etag, version, fetchedAt}`, the last good bundle;
  * - `outbox` (key path `op.id`): `{op, delivered, deliveredAt?}`;
  * - `files` (key path `path`): `{path, content, sha}`, this device's op files as the last PUT
@@ -13,7 +13,7 @@
  * Every call opens the database, runs one transaction and closes it, so no connection outlives
  * its work (a cleared origin is never written back by a connection left open).
  */
-import type { Bundle } from '@trip/core';
+import type { Bundle, JoinCode } from '@trip/core';
 import type { OutboxRecord } from './outbox-plan.js';
 
 export const DB_NAME = 'trip';
@@ -104,6 +104,20 @@ export function getKv(key: string): Promise<unknown> {
 
 export async function setKv(key: string, value: unknown): Promise<void> {
   await inTx(['kv'], 'readwrite', (tx) => request(tx.objectStore('kv').put(value, key)));
+}
+
+/** The `kv` key of the join code taken at pairing (C20 B-5; H15: IndexedDB, never web storage). */
+export const JOIN_CODE_KEY = 'joinCode';
+
+/** Stores the decoded join code taken at pairing; the live layer reads it with `readJoinCode`. */
+export async function storeJoinCode(code: JoinCode): Promise<void> {
+  await setKv(JOIN_CODE_KEY, code);
+}
+
+/** The join code taken at pairing, or null when there is none (or the record isn't an object). */
+export async function readJoinCode(): Promise<JoinCode | null> {
+  const value = await getKv(JOIN_CODE_KEY);
+  return typeof value === 'object' && value !== null ? (value as JoinCode) : null;
 }
 
 export async function getStoredBundle(): Promise<StoredBundle | undefined> {
