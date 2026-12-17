@@ -216,8 +216,13 @@ export interface Paired {
  * A config dir paired by the real `trip pair`: `config.json` naming `relayUrl` (so the allowlist
  * admits it), the relay credentials file, `device.json` with {@link CLI_DEVICE}, and the
  * `pairing.json` `trip pair --json` writes. `relayUrl` undefined → a pairing with no relay block.
+ * `schemaDir` is passed as `--schema-dir` (a bundled `trip.mjs` away from the repo needs it).
  */
-export async function pairedConfig(run: RunCli, relayUrl: string | undefined): Promise<Paired> {
+export async function pairedConfig(
+  run: RunCli,
+  relayUrl: string | undefined,
+  schemaDir?: string,
+): Promise<Paired> {
   const configDir = join(tempDir('trip-c20-config-'), 'trip');
   mkdirSync(configDir, { recursive: true, mode: 0o700 });
   if (relayUrl !== undefined) {
@@ -233,7 +238,9 @@ export async function pairedConfig(run: RunCli, relayUrl: string | undefined): P
     `${JSON.stringify({ device: CLI_DEVICE, lastId: null, lastHlc: null })}\n`,
     { mode: 0o600 },
   );
-  const res = await run(['pair', '--json', '--config-dir', configDir]);
+  const argv = ['pair', '--json', '--config-dir', configDir];
+  if (schemaDir !== undefined) argv.push('--schema-dir', schemaDir);
+  const res = await run(argv);
   if (res.code !== 0) throw new Error(`trip pair failed: ${res.stdout}${res.stderr}`);
   const code = JSON.parse(readFileSync(join(configDir, 'pairing.json'), 'utf8')) as {
     room: string;

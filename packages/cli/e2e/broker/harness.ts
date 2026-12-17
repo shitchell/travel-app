@@ -11,7 +11,9 @@
  *   `proxy: false` (the CLI-tier baseline): both connect to the websockets listener directly.
  * - **Repos:** a bare repo seeded with `scripts/e2e/race-fixture/` on `main` (C21-02), the CLI's
  *   clone (`trip pull`'s data dir) and the phone's clone, all under the test git env (C21-11).
- * - **Pairing:** a fresh config dir paired by the real `trip pair` (a fresh room).
+ * - **Pairing:** a fresh config dir paired by the real `trip pair` (a fresh room). `schemaDir`, when
+ *   given, goes to `trip pair` and `trip pull` as `--schema-dir` (a bundled CLI away from the repo).
+ * - Every git call and toxiproxy API call is bounded by `CHILD_TIMEOUT_MS`.
  * - **Folds:** `trip apply-ops --json --at <the harness's start>` on a fresh clone of `main`, and
  *   on the oracle: the seed plus one phone file holding each published op once.
  */
@@ -35,7 +37,7 @@ import catalogUsers from '../../../../scripts/e2e/race-fixture/catalog/users.jso
 import travelJson from '../../../../scripts/e2e/race-fixture/travel.json?raw';
 import harborVisit from '../../../../scripts/e2e/race-fixture/~demo/trips/2026-11-harbor-visit.json?raw';
 import { makePhone } from './phone.js';
-import { PHONE_DEVICE } from './suite.js';
+import { CHILD_TIMEOUT_MS, PHONE_DEVICE } from './suite.js';
 import type {
   ApplyOpsJson,
   Harness,
@@ -204,7 +206,7 @@ class Toxiproxy {
         throw new Error(`toxiproxy-server didn't answer on ${api}; log ${dir}/toxiproxy.log`);
       }
       try {
-        if ((await fetch(`${api}/version`)).ok) break;
+        if ((await fetch(`${api}/version`, { signal: AbortSignal.timeout(1000) })).ok) break;
       } catch {
         // not up yet
       }
@@ -227,6 +229,7 @@ class Toxiproxy {
   async call(method: string, path: string, body?: unknown): Promise<unknown> {
     const res = await fetch(`${this.api}${path}`, {
       method,
+      signal: AbortSignal.timeout(CHILD_TIMEOUT_MS),
       ...(body === undefined
         ? {}
         : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
@@ -294,6 +297,8 @@ function git(cwd: string, ...args: string[]): string {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 64 * 1024 * 1024,
+    timeout: CHILD_TIMEOUT_MS,
+    killSignal: 'SIGKILL',
   }).trim();
 }
 
@@ -331,6 +336,7 @@ class SuiteHarness implements Harness {
     private readonly bare: string,
     private readonly cliClone: string,
     private readonly configDir: string,
+    private readonly schemaDir: string | undefined,
     phone: Harness['phone'],
     dirs: string[],
   ) {
@@ -380,6 +386,7 @@ class SuiteHarness implements Harness {
 
   async pull(opts?: { idleMs?: number }): Promise<PullOutcome> {
     const argv = ['pull', '--json', '--config-dir', this.configDir];
+    if (this.schemaDir !== undefined) argv.push('--schema-dir', this.schemaDir);
     if (opts?.idleMs !== undefined) argv.push('--idle-ms', String(opts.idleMs));
     argv.push(this.cliClone);
     const res = await this.cli(argv);
@@ -470,7 +477,7 @@ export const makeHarness: MakeHarness = async (opts: HarnessOptions) => {
     dirs.push(dirname(cliClone));
     const phoneClone = cloneOf(bare, 'trip-c21-phone-');
     dirs.push(dirname(phoneClone));
-    const paired = await pairedConfig(opts.cli, url('cli'));
+    const paired = await pairedConfig(opts.cli, url('cli'), opts.schemaDir);
     dirs.push(dirname(paired.configDir));
 
     const phone = makePhone({
@@ -490,6 +497,7 @@ export const makeHarness: MakeHarness = async (opts: HarnessOptions) => {
       bare,
       cliClone,
       paired.configDir,
+      opts.schemaDir,
       phone,
       dirs,
     );

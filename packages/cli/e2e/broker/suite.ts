@@ -56,6 +56,16 @@ export const CUT_WAIT_MS = 3000;
 export const RESEND_WAIT_MS = 30_000;
 /** How long a settle round waits for the CLI's `ack` to reach the phone. */
 export const ACK_WAIT_MS = 3000;
+/**
+ * Round trips a latency step's pull must make over the CLI's toxic link at the least, each leg at
+ * least `LATENCY_MS - JITTER_MS`: the drain's websocket upgrade, CONNECT and SUBSCRIBE before its
+ * idle wait starts, and the ack's PUBLISH after it (its own upgrade and CONNECT not counted).
+ */
+export const PULL_LATENCY_RTTS = 4;
+/** Draining pulls an overflow step tries before its publish, to start on an empty CLI queue. */
+export const DRAIN_PULLS = 3;
+/** How long one child process (a `trip` call, git) may run before it is killed and fails. */
+export const CHILD_TIMEOUT_MS = 120_000;
 export const BUDGET_MS = 30 * 60 * 1000;
 
 export const FAULTS: readonly Fault[] = ['restart', 'overflow', 'cut', 'latency'];
@@ -78,6 +88,9 @@ export const CONSTANTS: Record<string, number> = {
   CUT_WAIT_MS,
   RESEND_WAIT_MS,
   ACK_WAIT_MS,
+  PULL_LATENCY_RTTS,
+  DRAIN_PULLS,
+  CHILD_TIMEOUT_MS,
   BUDGET_MS,
   SEQUENCE_COUNT,
 };
@@ -319,46 +332,85 @@ export function restartBite(a: {
 }
 
 /**
- * `overflow-dropped`: the pull delivered fewer of the step's ids than were published (> 0
- * dropped), and the dropped ones are the newest (a suffix of `stepIds`, in publish order).
+ * `overflow-dropped`: the pull delivered fewer of the step's ids than were published, and the
+ * dropped ones are the newest (a suffix of `stepIds`, in publish order). When the CLI's queue was
+ * empty as the step began (`queueEmpty`: a draining pull before the publish delivered nothing),
+ * exactly `stepIds.length - queueLimit` are dropped, so a pull that went idle early fails it;
+ * otherwise (something else may have taken queue slots) any non-empty newest suffix passes.
  */
 export function overflowBite(a: {
   stepIds: readonly string[];
   delivered: readonly string[];
+  queueEmpty: boolean;
+  queueLimit?: number;
 }): NamedCheck {
   const got = new Set(a.delivered);
   const dropped = a.stepIds.filter((id) => !got.has(id));
   const suffix = a.stepIds.slice(a.stepIds.length - dropped.length);
   const newest = dropped.length > 0 && dropped.every((id, i) => id === suffix[i]);
+  const want = a.stepIds.length - (a.queueLimit ?? QUEUE_LIMIT);
+  const ok = newest && (!a.queueEmpty || dropped.length === want);
   return bite(
     BITES.overflow,
-    newest,
-    `dropped ${String(dropped.length)} of ${String(a.stepIds.length)}: ${dropped.join(',')}`,
+    ok,
+    `dropped ${String(dropped.length)} of ${String(a.stepIds.length)}` +
+      `${a.queueEmpty ? ` (want ${String(want)}, the queue empty at the start)` : ''}: ` +
+      dropped.join(','),
   );
 }
 
-/** `cut-duplicate-seen`: the link went down and the cut op's id came back as a duplicate. */
+/**
+ * `cut-duplicate-seen`: the broker had the cut op's PUBLISH and only its PUBACK was lost, then
+ * the re-send reached the CLI as a duplicate. The link went down (`disconnected`) while the cut
+ * publish was still unresolved (`pendingAtDisconnect`); a pull taken before the phone could
+ * reconnect (the toxic still in place) wrote the cut op (`firstWritten`: so the first send got
+ * through); the publish resolved once the toxic was removed (`resent`); and a later pull saw the
+ * cut op again as a duplicate (`duplicates`).
+ */
 export function cutBite(a: {
   cutId: string;
   disconnected: boolean;
+  pendingAtDisconnect: boolean;
+  firstWritten: readonly string[];
+  resent: boolean;
   duplicates: readonly string[];
 }): NamedCheck {
-  const ok = a.disconnected && a.duplicates.includes(a.cutId);
+  const ok =
+    a.disconnected &&
+    a.pendingAtDisconnect &&
+    a.firstWritten.includes(a.cutId) &&
+    a.resent &&
+    a.duplicates.includes(a.cutId);
   return bite(
     BITES.cut,
     ok,
-    `disconnected ${String(a.disconnected)}, duplicates ${a.duplicates.join(',')}`,
+    `disconnected ${String(a.disconnected)}, pending at the disconnect ` +
+      `${String(a.pendingAtDisconnect)}, first pull wrote ${a.firstWritten.join(',') || 'nothing'}, ` +
+      `resent ${String(a.resent)}, duplicates ${a.duplicates.join(',')}`,
   );
 }
 
-/** `latency-observed`: the step's slowest timed publish took at least `LATENCY_MS`. */
-export function latencyBite(a: { timings: readonly number[]; expected: number }): NamedCheck {
+/** The least a latency step's pull can take: its idle wait plus the CLI link's round trips. */
+export const PULL_LATENCY_FLOOR_MS =
+  LATENCY_IDLE_MS + PULL_LATENCY_RTTS * 2 * (LATENCY_MS - JITTER_MS);
+
+/**
+ * `latency-observed`: the step's slowest timed publish took at least `LATENCY_MS` (the phone's
+ * link), and its pull at least `PULL_LATENCY_FLOOR_MS` (the CLI's link).
+ */
+export function latencyBite(a: {
+  timings: readonly number[];
+  expected: number;
+  pullMs: number;
+}): NamedCheck {
   const slowest = a.timings.length ? Math.max(...a.timings) : 0;
-  const ok = a.timings.length >= a.expected && slowest >= LATENCY_MS;
+  const ok =
+    a.timings.length >= a.expected && slowest >= LATENCY_MS && a.pullMs >= PULL_LATENCY_FLOOR_MS;
   return bite(
     BITES.latency,
     ok,
-    `${String(a.timings.length)} timings, slowest ${String(slowest)} ms`,
+    `${String(a.timings.length)} timings, slowest ${String(slowest)} ms; pull ` +
+      `${String(a.pullMs)} ms (floor ${String(PULL_LATENCY_FLOOR_MS)})`,
   );
 }
 
@@ -442,12 +494,21 @@ export const FAULT_CASES: Record<StepKind, (ctx: StepCtx) => Promise<NamedCheck 
   },
 
   async overflow(ctx) {
+    // Drain the CLI's queue first: a pull that delivers nothing shows it empty, so the publish
+    // below owns every slot and exactly OVERFLOW_EXTRA must drop.
+    let queueEmpty = false;
+    for (let d = 0; d < DRAIN_PULLS && !queueEmpty; d++) {
+      const { out, written } = await pullWritten(ctx);
+      queueEmpty =
+        out.code === 0 && written.length === 0 && (out.json.duplicates ?? []).length === 0;
+    }
     const ops = ctx.take(QUEUE_LIMIT + OVERFLOW_EXTRA);
     await ctx.h.phone.publish(ops);
     const { out, written } = await pullWritten(ctx);
     return overflowBite({
       stepIds: ops.map((o) => o.id),
       delivered: [...written, ...(out.json.duplicates ?? [])],
+      queueEmpty,
     });
   },
 
@@ -460,15 +521,27 @@ export const FAULT_CASES: Record<StepKind, (ctx: StepCtx) => Promise<NamedCheck 
     });
     const [op] = ctx.take(1);
     if (op === undefined) throw new Error('cut: no op');
+    let settled = false;
     const publishing = h.phone.publish([op]);
+    const settle = (): void => {
+      settled = true;
+    };
+    void publishing.then(settle, settle);
     const disconnected = await waitFor(() => !h.phone.connected, CUT_WAIT_MS);
+    const pendingAtDisconnect = !settled;
+    // The toxic stays while the CLI pulls, so the phone can't reconnect and re-send yet: the cut
+    // op can reach the CLI here only from its first send.
+    const first = await pullWritten(ctx);
     await h.removeToxic('phone', toxic);
     const resent = await within(publishing, RESEND_WAIT_MS);
     await h.phone.publish(ctx.take(STEP_OPS - 1));
     const { out } = await pullWritten(ctx);
     const b = cutBite({
       cutId: op.id,
-      disconnected: disconnected && resent,
+      disconnected,
+      pendingAtDisconnect,
+      firstWritten: first.written,
+      resent,
       duplicates: out.json.duplicates ?? [],
     });
     return resent
@@ -489,9 +562,15 @@ export const FAULT_CASES: Record<StepKind, (ctx: StepCtx) => Promise<NamedCheck 
     }
     const from = h.phone.publishTimings().length;
     await h.phone.publish(ctx.take(STEP_OPS));
-    await pullWritten(ctx, { idleMs: LATENCY_IDLE_MS });
+    const t0 = Date.now();
+    await ctx.pull({ idleMs: LATENCY_IDLE_MS });
+    const pullMs = Date.now() - t0;
     await h.clearToxics();
-    return latencyBite({ timings: h.phone.publishTimings().slice(from), expected: STEP_OPS });
+    return latencyBite({
+      timings: h.phone.publishTimings().slice(from),
+      expected: STEP_OPS,
+      pullMs,
+    });
   },
 };
 

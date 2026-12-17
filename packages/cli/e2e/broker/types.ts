@@ -157,6 +157,8 @@ export interface HarnessOptions {
   toxiproxyBin?: string;
   queueLimit: number;
   autosaveS: number;
+  /** `--schema-dir` for the CLI calls that read the deploy-config schema (`pair`, `pull`). */
+  schemaDir?: string;
 }
 
 export type MakeHarness = (opts: HarnessOptions) => Promise<Harness>;

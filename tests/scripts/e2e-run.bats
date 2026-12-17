@@ -12,7 +12,8 @@
 #     both always run. Any other --suite value is exit 2 (usage), nothing run.
 #   - The checkout is required unless --suite broker; --suite broker never runs the race test.
 #   - broker-suite gets --cli <cli>, --result <file>.broker.json, and --suite-bundle <file> (given
-#     --broker-suite; the bundled form) or --tree <root> (no --cli; the release form).
+#     --broker-suite; the bundled form) or --tree <root> (no --cli; the release form), and
+#     --schema-dir <dir> when there is one (given, or the tree's schema/ in the release form).
 #   - <file> after a run of both: the race's object plus {suites: {race: pass|fail, broker:
 #     pass|fail}, broker: <the broker result object>, result: pass iff both pass}. With --suite
 #     broker, <file> is the broker result alone.
@@ -248,6 +249,21 @@ broker_arg() {
     [ "$(broker_arg --suite-bundle)" = "$BUNDLE" ]
     [ "$(broker_arg --cli)" = "$CLI" ]
     ! grep -qx -- --tree "$BROKER_STUB_ARGS"
+}
+
+@test "the bundled form hands the broker suite the --schema-dir it was given (C21 F5)" {
+    run bash "$TA/scripts/e2e/run" --cli "$CLI" --broker-suite "$BUNDLE" --schema-dir "$SCHEMA" \
+        "$CHECKOUT"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(broker_arg --schema-dir)" = "$SCHEMA" ]
+}
+
+@test "the release form hands the broker suite the tree's schema/ (C21 F5)" {
+    run bash "$TA/scripts/e2e/run" "$CHECKOUT"
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "$(broker_arg --schema-dir)" = "$TA/schema" ]
 }
 
 @test "the release form (no --cli) hands the broker suite --tree <root> and the built CLI, still with two pnpm calls" {

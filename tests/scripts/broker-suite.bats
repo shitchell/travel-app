@@ -6,7 +6,8 @@
 # mosquitto or toxiproxy is never found.
 #
 # The CLI contract these cases assume (the implementer builds to it):
-#   broker-suite [--cli <trip>] [--suite-bundle <file> | --tree <root>] [--result <file>]
+#   broker-suite [--cli <trip>] [--suite-bundle <file> | --tree <root>] [--schema-dir <dir>]
+#                [--result <file>]
 #   - Mosquitto: $MOSQUITTO_BIN, else `command -v mosquitto`, else $MOSQUITTO_FALLBACK (default
 #     /usr/sbin/mosquitto) if executable, else `sudo -n apt-get update -q && sudo -n apt-get
 #     install -y --no-install-recommends mosquitto`, then look again (PATH, then the fallback);
@@ -20,8 +21,9 @@
 #     Then chmod +x. Platform from `uname -s`/`uname -m` (Linux/x86_64 only).
 #   - --tree <root>: `node <root>/packages/cli/scripts/bundle.mjs --entry e2e/broker/main.ts
 #     --outfile <scratch file>`; that file is the bundle. --suite-bundle <file> is used as is.
-#   - Then `node <bundle> --cli <trip> --mosquitto <bin> --toxiproxy <bin> --result <file>`;
-#     broker-suite exits with that status.
+#   - Then `node <bundle> --cli <trip> --mosquitto <bin> --toxiproxy <bin> [--schema-dir <dir>]
+#     --result <file>`; broker-suite exits with that status. --schema-dir is the one given, else
+#     <root>/schema with --tree, else none.
 
 bats_require_minimum_version 1.5.0
 
@@ -241,6 +243,29 @@ run_suite() {
     [ "$(driver_arg --result)" = "$T/broker.json" ]
     [ -n "$(driver_arg --mosquitto)" ]
     [ -n "$(driver_arg --toxiproxy)" ]
+}
+
+@test "--schema-dir <dir> is handed to the driver (C21 F5)" {
+    mosquitto_on_path
+    toxiproxy_on_path 2.13.0
+    run_suite --suite-bundle "$BUNDLE" --schema-dir "$T/schema"
+    [ "$status" -eq 0 ]
+    [ "$(driver_arg --schema-dir)" = "$T/schema" ]
+}
+
+@test "--tree <root> without --schema-dir hands the driver <root>/schema; --suite-bundle alone hands none (C21 F5)" {
+    mosquitto_on_path
+    toxiproxy_on_path 2.13.0
+    TREE="$T/tree"
+    mkdir -p "$TREE/packages/cli/scripts"
+    printf '// bundle.mjs stand-in\n' >"$TREE/packages/cli/scripts/bundle.mjs"
+    run_suite --tree "$TREE"
+    [ "$status" -eq 0 ]
+    [ "$(driver_arg --schema-dir)" = "$TREE/schema" ]
+    : >"$CALLS"
+    run_suite --suite-bundle "$BUNDLE"
+    [ "$status" -eq 0 ]
+    ! driver_call | tr '\t' '\n' | grep -qx -- --schema-dir
 }
 
 @test "a green driver is exit 0" {

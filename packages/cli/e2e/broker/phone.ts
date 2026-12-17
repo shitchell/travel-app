@@ -18,6 +18,7 @@ import { MqttTransport, toOrigin } from '@trip/core';
 import type { JoinCode, JoinCodeRelay, TransportChannel } from '@trip/core';
 import { connect as mqttConnect } from 'mqtt';
 import { Live, type LiveTransport } from '../../../app/src/live.js';
+import { CHILD_TIMEOUT_MS } from './suite.js';
 import type { Op, Phone } from './types.js';
 
 const run = promisify(execFile);
@@ -143,7 +144,12 @@ class SuitePhone implements Phone {
   }
 
   private git(...args: string[]): Promise<{ stdout: string; stderr: string }> {
-    return run('git', args, { cwd: this.opts.clone, env: this.opts.gitEnv });
+    return run('git', args, {
+      cwd: this.opts.clone,
+      env: this.opts.gitEnv,
+      timeout: CHILD_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+    });
   }
 
   async flush(): Promise<void> {

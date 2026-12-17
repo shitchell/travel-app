@@ -2,7 +2,8 @@
 # broker-suite: runs v0.2's broker integration suite under toxiproxy faults (residue C21-06,
 # C21-07, C21-10; BUILD §4.5). Called by scripts/e2e/run; runnable alone where the tools are.
 #
-#   broker-suite [--cli <trip cli>] [--suite-bundle <file> | --tree <root>] [--result <file>]
+#   broker-suite [--cli <trip cli>] [--suite-bundle <file> | --tree <root>] [--schema-dir <dir>]
+#                [--result <file>]
 #
 # 1. Mosquitto: $MOSQUITTO_BIN, else `command -v mosquitto`, else $MOSQUITTO_FALLBACK (default
 #    /usr/sbin/mosquitto) if executable, else `sudo -n apt-get update -q && sudo -n apt-get install
@@ -16,8 +17,10 @@
 # 3. The suite bundle: --suite-bundle <file> as is, or with --tree <root> (an installed travel-app
 #    tree) built by `node <root>/packages/cli/scripts/bundle.mjs --entry e2e/broker/main.ts
 #    --outfile <scratch>/broker-suite.mjs`.
-# 4. `node <bundle> --cli <trip> --mosquitto <bin> --toxiproxy <bin> [--result <file>]`; the
-#    driver starts and kills the brokers and the toxiproxy server itself.
+# 4. `node <bundle> --cli <trip> --mosquitto <bin> --toxiproxy <bin> [--schema-dir <dir>]
+#    [--result <file>]`; the driver starts and kills the brokers and the toxiproxy server itself,
+#    and hands --schema-dir to the CLI calls that read the schema (a bundled CLI away from the repo
+#    can't find schema/ beside itself). --schema-dir defaults to <root>/schema with --tree.
 # Exit: the driver's status; 1 when a tool or the bundle can't be had; 2 on a usage error.
 set -uo pipefail
 
@@ -27,7 +30,7 @@ TOXI_SHA256=bf529e8bb9a05cd293f45a3f1d0aa66ff9469680dcdca7e0ebeae21f1b83de89
 
 usage() {
     echo "usage: broker-suite [--cli <trip cli>] [--suite-bundle <file> | --tree <root>]" \
-        "[--result <file>]" >&2
+        "[--schema-dir <dir>] [--result <file>]" >&2
     exit 2
 }
 
@@ -36,15 +39,16 @@ die() {
     exit 1
 }
 
-cli= bundle= tree= result_file=
+cli= bundle= tree= schema_dir= result_file=
 while (($#)); do
     case $1 in
-    --cli | --suite-bundle | --tree | --result)
+    --cli | --suite-bundle | --tree | --schema-dir | --result)
         (($# >= 2)) || { echo "broker-suite: $1 needs a value" >&2; usage; }
         case $1 in
         --cli) cli=$2 ;;
         --suite-bundle) bundle=$2 ;;
         --tree) tree=$2 ;;
+        --schema-dir) schema_dir=$2 ;;
         --result) result_file=$2 ;;
         esac
         shift 2
@@ -125,11 +129,13 @@ if [[ -n $tree ]]; then
         die "the suite bundle failed"
 fi
 [[ -s $bundle ]] || die "no suite bundle at $bundle"
+[[ -z $schema_dir && -n $tree ]] && schema_dir="$tree/schema"
 
 # --- 4. The driver ---
 args=()
 [[ -n $cli ]] && args+=(--cli "$cli")
 args+=(--mosquitto "$mosquitto" --toxiproxy "$toxiproxy")
+[[ -n $schema_dir ]] && args+=(--schema-dir "$schema_dir")
 [[ -n $result_file ]] && args+=(--result "$result_file")
 echo "broker-suite: node $bundle ${args[*]}"
 status=0

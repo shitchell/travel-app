@@ -4,20 +4,28 @@
  * e2e/broker/main.ts` to `dist/broker-suite.mjs`; `scripts/e2e/broker-suite` runs it:
  *
  *   node broker-suite.mjs --cli <trip.mjs> --mosquitto <bin> --toxiproxy <toxiproxy-server>
- *     [--result <file>] [--only <name>[,<name>…]]
+ *     [--schema-dir <dir>] [--result <file>] [--only '<name>[ <name>…]']
  *
  * Runs every sequence (`suite.ts`'s 28) on a fresh harness (broker, proxies, bare repo, pairing,
  * phone), checks the invariant, tallies per fault, prints `broker-suite: run <id>: <fault>
  * assertions <n> bites <n>` and each failing check with its sequence, writes the C21-05 result
  * JSON, and exits 0 only when it passes. A failed sequence's dirs are kept and printed. Every git
  * command (the driver's and the CLI's) runs under the test git env (C21-11). `--only` runs the
- * named sequences alone (local debugging; `sequence-count` then fails the result). Bad usage:
- * exit 2.
+ * space-separated named sequences alone (local debugging; `sequence-count` then fails the result).
+ * `--schema-dir` goes to the CLI calls that read the deploy-config schema (`trip pair`, `trip
+ * pull`): a bundled `trip.mjs` away from the repo can't find `schema/` beside itself.
+ *
+ * Bounds (C21-VAC-3): each `trip` call is killed after `CHILD_TIMEOUT_MS` and fails (exit 124);
+ * SIGTERM, SIGINT or the `BUDGET_MS` deadline kills the running `trip` calls, disposes the
+ * current harness (keeping its dirs), records it as `interrupted` and the rest as `not-run`,
+ * writes the result JSON and exits 128 + the signal number (1 at the deadline); a sequence due to
+ * start past the budget is recorded `not-run` too. Bad usage: exit 2.
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { isolateGit, testGitEnv } from '../../../../tests/support/relay.js';
+import { isolateGit } from '../../../../tests/support/relay.js';
+import { bounded, cliRunner, crashed, failedSequence, running } from './bounds.js';
 import { makeHarness } from './harness.js';
 import {
   AUTOSAVE_S,
@@ -32,16 +40,22 @@ import {
   sequences,
 } from './suite.js';
 import { tally } from './tally.js';
-import type { Harness, RunCli, SequenceResult } from './types.js';
+import type { Harness, Sequence, SequenceResult } from './types.js';
 
 const USAGE =
   'usage: broker-suite --cli <trip.mjs> --mosquitto <bin> --toxiproxy <toxiproxy-server> ' +
-  '[--result <file>] [--only <name>[,<name>...]]\n';
+  "[--schema-dir <dir>] [--result <file>] [--only '<name>[ <name>...]']\n";
+
+const FLAGS = ['--cli', '--mosquitto', '--toxiproxy', '--schema-dir', '--result', '--only'];
+
+/** How long a signal's cleanup waits for the harness to dispose. */
+const DISPOSE_WAIT_MS = 15_000;
 
 interface Args {
   cli: string;
   mosquitto: string;
   toxiproxy: string;
+  schemaDir: string | undefined;
   result: string | undefined;
   only: string[] | undefined;
 }
@@ -51,7 +65,7 @@ function parseArgs(argv: string[]): Args | string {
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i] ?? '';
     const value = argv[i + 1];
-    if (!['--cli', '--mosquitto', '--toxiproxy', '--result', '--only'].includes(flag)) {
+    if (!FLAGS.includes(flag)) {
       return `unknown argument ${flag}`;
     }
     if (value === undefined) return `${flag} needs a value`;
@@ -66,32 +80,15 @@ function parseArgs(argv: string[]): Args | string {
   }
   const result = values.get('--result');
   const only = values.get('--only');
+  const schemaDir = values.get('--schema-dir');
   return {
     cli: resolve(cli),
     mosquitto: resolve(mosquitto),
     toxiproxy: resolve(toxiproxy),
+    schemaDir: schemaDir === undefined ? undefined : resolve(schemaDir),
     result: result === undefined ? undefined : resolve(result),
-    only: only?.split(',').filter((s) => s !== ''),
+    only: only?.split(/\s+/).filter((s) => s !== ''),
   };
-}
-
-/** `node <trip.mjs> <argv>` under the test git env; never throws on a non-zero exit. */
-function cliRunner(cli: string): RunCli {
-  return (argv) =>
-    new Promise((done, fail) => {
-      const child = spawn(process.execPath, [cli, ...argv], {
-        env: testGitEnv(),
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      let stdout = '';
-      let stderr = '';
-      child.stdout.on('data', (d: Buffer) => (stdout += d.toString()));
-      child.stderr.on('data', (d: Buffer) => (stderr += d.toString()));
-      child.on('error', fail);
-      child.on('close', (code) => {
-        done({ code: code ?? 1, stdout, stderr });
-      });
-    });
 }
 
 /** The first `<x.y.z>` a binary prints for `flag`, or `unknown`. */
@@ -103,22 +100,6 @@ function version(bin: string, flag: string): string {
 const log = (line: string): void => {
   process.stdout.write(`${line}\n`);
 };
-
-/** A sequence whose harness or run threw: one failing `harness` check. */
-function crashed(name: string, err: unknown, dirs: string[]): SequenceResult {
-  const detail = err instanceof Error ? (err.stack ?? err.message) : String(err);
-  return {
-    name,
-    steps: [],
-    published: 0,
-    relayed: 0,
-    duplicatesSkipped: 0,
-    pulls: 0,
-    checks: { harness: { result: 'fail', assertions: 0, detail } },
-    result: 'fail',
-    keptDirs: dirs,
-  };
-}
 
 async function main(): Promise<number> {
   const args = parseArgs(process.argv.slice(2));
@@ -141,36 +122,16 @@ async function main(): Promise<number> {
       `seed ${String(SEED)}`,
   );
   const cli = cliRunner(args.cli);
-  const all = sequences();
+  const selected = sequences()
+    .map((seq, index) => ({ seq, index }))
+    .filter(({ seq }) => args.only === undefined || args.only.includes(seq.name));
   const results: SequenceResult[] = [];
-  for (const [index, seq] of all.entries()) {
-    if (args.only !== undefined && !args.only.includes(seq.name)) continue;
-    const t0 = Date.now();
-    let h: Harness | undefined;
-    let r: SequenceResult;
-    try {
-      h = await makeHarness({
-        name: seq.name,
-        cli,
-        proxy: true,
-        mosquittoBin: args.mosquitto,
-        toxiproxyBin: args.toxiproxy,
-        queueLimit: QUEUE_LIMIT,
-        autosaveS: AUTOSAVE_S,
-      });
-      r = await runSequence(h, seq, index);
-    } catch (err) {
-      r = crashed(seq.name, err, h?.dirs ?? []);
-    }
-    try {
-      await h?.dispose(r.result === 'fail');
-    } catch (err) {
-      log(`broker-suite: ${seq.name}: dispose failed: ${String(err)}`);
-    }
-    results.push(r);
+
+  /** Logs one sequence's outcome. */
+  const report = (seq: Sequence, r: SequenceResult, ms: number): void => {
     log(
       `broker-suite: ${seq.name} [${seq.steps.join(',')}] ${r.result} in ` +
-        `${String(Date.now() - t0)} ms (published ${String(r.published)}, relayed ` +
+        `${String(ms)} ms (published ${String(r.published)}, relayed ` +
         `${String(r.relayed)}, duplicates ${String(r.duplicatesSkipped)}, pulls ${String(r.pulls)})`,
     );
     for (const [name, c] of Object.entries(r.checks)) {
@@ -182,37 +143,125 @@ async function main(): Promise<number> {
       }
     }
     if (r.keptDirs.length > 0) log(`broker-suite: ${seq.name}: kept ${r.keptDirs.join(' ')}`);
-  }
+  };
 
-  const suite = tally(results, {
-    run,
-    seed: SEED,
-    randomSequences: RANDOM_SEQUENCES,
-    constants: CONSTANTS,
-    versions,
-    elapsedMs: Date.now() - started,
-    budgetMs: BUDGET_MS,
-    expectedSequences: SEQUENCE_COUNT,
-  });
-  for (const f of FAULTS) {
-    const t = suite.faults[f];
+  /** Tallies, logs and writes the result JSON; returns the exit status. */
+  const finish = (): number => {
+    const suite = tally(results, {
+      run,
+      seed: SEED,
+      randomSequences: RANDOM_SEQUENCES,
+      constants: CONSTANTS,
+      versions,
+      elapsedMs: Date.now() - started,
+      budgetMs: BUDGET_MS,
+      expectedSequences: SEQUENCE_COUNT,
+    });
+    for (const f of FAULTS) {
+      const t = suite.faults[f];
+      log(
+        `broker-suite: run ${run}: ${f} assertions ${String(t.assertions)} bites ${String(t.bites)}`,
+      );
+    }
+    for (const [name, state] of Object.entries(suite.checks)) {
+      if (state === 'fail') log(`broker-suite: run ${run}: check ${name} fail`);
+    }
     log(
-      `broker-suite: run ${run}: ${f} assertions ${String(t.assertions)} bites ${String(t.bites)}`,
+      `broker-suite: run ${run}: ${suite.result} (${String(results.length)} sequences, ` +
+        `${String(suite.elapsedMs)} ms)`,
     );
+    if (args.result !== undefined) {
+      mkdirSync(dirname(args.result), { recursive: true });
+      writeFileSync(args.result, `${JSON.stringify(suite, null, 2)}\n`);
+    }
+    restoreGit();
+    return suite.result === 'pass' ? 0 : 1;
+  };
+
+  // The sequence running now, for a signal's cleanup.
+  let current: { seq: Sequence; h: Harness | undefined } | undefined;
+  let next = 0;
+  const stop = { requested: false };
+  const stopped = (): boolean => stop.requested;
+  /** Stops the run for `why` (a signal or the deadline), writes the result, exits `status`. */
+  const stopRun = (why: string, status: number): void => {
+    if (stop.requested) return;
+    stop.requested = true;
+    log(`broker-suite: ${why}: stopping`);
+    void (async () => {
+      for (const child of running) child.kill('SIGKILL');
+      if (current !== undefined) {
+        const { seq, h } = current;
+        try {
+          await bounded(h?.dispose(true) ?? Promise.resolve(), DISPOSE_WAIT_MS);
+        } catch (err) {
+          log(`broker-suite: ${seq.name}: dispose failed: ${String(err)}`);
+        }
+        const r = failedSequence(seq, 'interrupted', `stopped by ${why}`, h?.dirs ?? []);
+        results.push(r);
+        report(seq, r, 0);
+      }
+      for (const { seq } of selected.slice(next)) {
+        results.push(failedSequence(seq, 'not-run', `not started: the run was stopped by ${why}`));
+      }
+      finish();
+      process.exit(status);
+    })();
+  };
+  process.once('SIGTERM', () => {
+    stopRun('SIGTERM', 128 + 15);
+  });
+  process.once('SIGINT', () => {
+    stopRun('SIGINT', 128 + 2);
+  });
+  // The whole-suite deadline: a sequence still running at the budget is interrupted.
+  setTimeout(() => {
+    stopRun(`the ${String(BUDGET_MS)} ms budget`, 1);
+  }, BUDGET_MS).unref();
+
+  while (next < selected.length && !stopped()) {
+    const { seq, index } = selected[next] as { seq: Sequence; index: number };
+    next++;
+    if (Date.now() - started >= BUDGET_MS) {
+      const r = failedSequence(
+        seq,
+        'not-run',
+        `not started: the suite's ${String(BUDGET_MS)} ms budget ran out`,
+      );
+      results.push(r);
+      report(seq, r, 0);
+      continue;
+    }
+    const t0 = Date.now();
+    current = { seq, h: undefined };
+    let r: SequenceResult;
+    try {
+      current.h = await makeHarness({
+        name: seq.name,
+        cli,
+        proxy: true,
+        mosquittoBin: args.mosquitto,
+        toxiproxyBin: args.toxiproxy,
+        queueLimit: QUEUE_LIMIT,
+        autosaveS: AUTOSAVE_S,
+        ...(args.schemaDir === undefined ? {} : { schemaDir: args.schemaDir }),
+      });
+      r = await runSequence(current.h, seq, index);
+    } catch (err) {
+      r = crashed(seq, err, current.h?.dirs ?? []);
+    }
+    if (stopped()) return new Promise<number>(() => undefined); // the signal handler finishes
+    try {
+      await current.h?.dispose(r.result === 'fail');
+    } catch (err) {
+      log(`broker-suite: ${seq.name}: dispose failed: ${String(err)}`);
+    }
+    current = undefined;
+    results.push(r);
+    report(seq, r, Date.now() - t0);
   }
-  for (const [name, state] of Object.entries(suite.checks)) {
-    if (state === 'fail') log(`broker-suite: run ${run}: check ${name} fail`);
-  }
-  log(
-    `broker-suite: run ${run}: ${suite.result} (${String(results.length)} sequences, ` +
-      `${String(suite.elapsedMs)} ms)`,
-  );
-  if (args.result !== undefined) {
-    mkdirSync(dirname(args.result), { recursive: true });
-    writeFileSync(args.result, `${JSON.stringify(suite, null, 2)}\n`);
-  }
-  restoreGit();
-  return suite.result === 'pass' ? 0 : 1;
+  if (stopped()) return new Promise<number>(() => undefined);
+  return finish();
 }
 
 main().then(

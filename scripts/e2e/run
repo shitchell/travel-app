@@ -14,7 +14,8 @@
 # it sits in (the release form): `pnpm install --frozen-lockfile`, then the one-file bundle command
 # (C10-06) into a scratch dir, and passes the tree's schema/; the broker suite gets --tree <root>
 # and builds its own bundle from the installed tree. (With --cli but no --broker-suite, it also
-# gets --tree <root>.)
+# gets --tree <root>.) The broker suite gets --schema-dir too, when there is one: its driver hands
+# it to the CLI calls that read the schema.
 #
 # The race test gets --result <file> itself; the broker suite writes <file>.broker.json. With both
 # run, <file> becomes the race's object plus {suites: {race, broker}, broker: <broker result>,
@@ -109,6 +110,7 @@ if $run_broker; then
     else
         args+=(--tree "$root")
     fi
+    [[ -n $schema_dir ]] && args+=(--schema-dir "$schema_dir")
     if [[ $suite == broker && -n $result_file ]]; then
         broker_result=$result_file
     elif [[ -n $result_file ]]; then

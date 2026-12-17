@@ -11,7 +11,13 @@ import {
   SEQUENCE_COUNT,
   cutBite,
   latencyBite,
+  JITTER_MS,
+  LATENCY_IDLE_MS,
   LATENCY_MS,
+  OVERFLOW_EXTRA,
+  PULL_LATENCY_FLOOR_MS,
+  PULL_LATENCY_RTTS,
+  QUEUE_LIMIT,
   opSource,
   overflowBite,
   phoneFileComplete,
@@ -210,32 +216,87 @@ describe('fault bites', () => {
 
   it('overflow-dropped needs some dropped, and the dropped ones the newest', () => {
     const stepIds = ['a', 'b', 'c', 'd', 'e'];
-    expect(overflowBite({ stepIds, delivered: ['a', 'b', 'c'] })).toMatchObject({
+    const loose = { stepIds, queueEmpty: false, queueLimit: 3 };
+    expect(overflowBite({ ...loose, delivered: ['a', 'b', 'c'] })).toMatchObject({
       name: BITES.overflow,
       result: 'pass',
       assertions: 1,
     });
-    expect(overflowBite({ stepIds, delivered: stepIds }).result).toBe('fail');
-    expect(overflowBite({ stepIds, delivered: ['a', 'b', 'e'] }).result).toBe('fail');
+    expect(overflowBite({ ...loose, delivered: stepIds }).result).toBe('fail');
+    expect(overflowBite({ ...loose, delivered: ['a', 'b', 'e'] }).result).toBe('fail');
   });
 
+  it('overflow-dropped on an empty queue needs exactly published - queueLimit dropped (C21-VAC-2)', () => {
+    const stepIds = ['a', 'b', 'c', 'd', 'e'];
+    const exact = { stepIds, queueEmpty: true, queueLimit: 3 };
+    expect(overflowBite({ ...exact, delivered: ['a', 'b', 'c'] }).result).toBe('pass');
+    // A pull that went idle early: a newest suffix, but too long. The loose bite passed it.
+    expect(overflowBite({ ...exact, queueEmpty: false, delivered: ['a', 'b'] }).result).toBe(
+      'pass',
+    );
+    expect(overflowBite({ ...exact, delivered: ['a', 'b'] }).result).toBe('fail');
+    expect(overflowBite({ ...exact, delivered: ['a', 'b', 'c', 'd'] }).result).toBe('fail');
+    expect(overflowBite({ ...exact, delivered: ['a', 'b', 'e'] }).result).toBe('fail');
+  });
+
+  it('overflow-dropped defaults queueLimit to QUEUE_LIMIT', () => {
+    const stepIds = Array.from(
+      { length: QUEUE_LIMIT + OVERFLOW_EXTRA },
+      (_, i) => `id-${String(i)}`,
+    );
+    const delivered = stepIds.slice(0, QUEUE_LIMIT);
+    expect(overflowBite({ stepIds, delivered, queueEmpty: true }).result).toBe('pass');
+    expect(overflowBite({ stepIds, delivered: delivered.slice(1), queueEmpty: true }).result).toBe(
+      'fail',
+    );
+  });
+
+  const cut = {
+    cutId: 'x',
+    disconnected: true,
+    pendingAtDisconnect: true,
+    firstWritten: ['x'],
+    resent: true,
+    duplicates: ['x'],
+  };
+
   it('cut-duplicate-seen needs the link down and the cut id among the duplicates', () => {
-    expect(cutBite({ cutId: 'x', disconnected: true, duplicates: ['x'] })).toMatchObject({
-      name: BITES.cut,
-      result: 'pass',
-      assertions: 1,
-    });
-    expect(cutBite({ cutId: 'x', disconnected: true, duplicates: [] }).result).toBe('fail');
-    expect(cutBite({ cutId: 'x', disconnected: false, duplicates: ['x'] }).result).toBe('fail');
+    expect(cutBite(cut)).toMatchObject({ name: BITES.cut, result: 'pass', assertions: 1 });
+    expect(cutBite({ ...cut, duplicates: [] }).result).toBe('fail');
+    expect(cutBite({ ...cut, disconnected: false }).result).toBe('fail');
+    expect(cutBite({ ...cut, resent: false }).result).toBe('fail');
+  });
+
+  it('cut-duplicate-seen needs the first send at the CLI before any re-send, its PUBACK lost (C21-VAC-1)', () => {
+    // The old bite passed both: the link down and the id a duplicate (Live's re-publish alone).
+    expect(cutBite({ ...cut, firstWritten: [] }).result).toBe('fail');
+    expect(cutBite({ ...cut, firstWritten: ['y'] }).result).toBe('fail');
+    expect(cutBite({ ...cut, pendingAtDisconnect: false }).result).toBe('fail');
   });
 
   it('latency-observed needs the slowest publish at or past LATENCY_MS', () => {
-    expect(latencyBite({ timings: [5, LATENCY_MS, 9, 9, 9], expected: 5 })).toMatchObject({
+    const pullMs = PULL_LATENCY_FLOOR_MS;
+    expect(latencyBite({ timings: [5, LATENCY_MS, 9, 9, 9], expected: 5, pullMs })).toMatchObject({
       name: BITES.latency,
       result: 'pass',
       assertions: 1,
     });
-    expect(latencyBite({ timings: [5, LATENCY_MS - 1, 9, 9, 9], expected: 5 }).result).toBe('fail');
-    expect(latencyBite({ timings: [], expected: 5 }).result).toBe('fail');
+    expect(latencyBite({ timings: [5, LATENCY_MS - 1, 9, 9, 9], expected: 5, pullMs }).result).toBe(
+      'fail',
+    );
+    expect(latencyBite({ timings: [], expected: 5, pullMs }).result).toBe('fail');
+  });
+
+  it("latency-observed needs the pull past its idle wait plus the CLI link's round trips (C21-VAC-4)", () => {
+    expect(PULL_LATENCY_FLOOR_MS).toBe(
+      LATENCY_IDLE_MS + PULL_LATENCY_RTTS * 2 * (LATENCY_MS - JITTER_MS),
+    );
+    expect(PULL_LATENCY_FLOOR_MS).toBeGreaterThan(LATENCY_IDLE_MS);
+    // The old bite timed only the phone: a pull at its bare idle wait passed it.
+    const timings = [5, LATENCY_MS, 9, 9, 9];
+    expect(latencyBite({ timings, expected: 5, pullMs: LATENCY_IDLE_MS + 50 }).result).toBe('fail');
+    expect(latencyBite({ timings, expected: 5, pullMs: PULL_LATENCY_FLOOR_MS - 1 }).result).toBe(
+      'fail',
+    );
   });
 });
