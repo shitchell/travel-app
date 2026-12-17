@@ -50,6 +50,51 @@ export type {
   JoinCodeSource,
 } from './join-code.js';
 export { OP_STEP, WIRE_OVERHEAD, padPayload, paddedSize, unpadPayload } from './padding.js';
+export {
+  PUSH_BODY_MAX_BYTES,
+  PUSH_CIPHERTEXT_MAX_BYTES,
+  PUSH_PAD_DEFAULT,
+  PUSH_QUEUE_MAX_ITEMS,
+  PUSH_RECORD_SIZE,
+  PUSH_SENDER_ROUTES,
+  PUSH_SUBSCRIPTIONS_MAX_PER_TOKEN,
+  PUSH_TOKEN_MIN_LENGTH,
+  decodeClockRequest,
+  decodeNotifyRequest,
+  decodeNotifyResponse,
+  decodeQueueItemRequest,
+  decodeQueueReplaceRequest,
+  decodeSubscribeRequest,
+  decodeSubscribeResponse,
+  decodeTokenRequest,
+  decodeVersionResponse,
+  encryptPushMessage,
+  isOccurrenceId,
+  isPushPublicKey,
+  isUtcInstant,
+  matchPushRoute,
+  pushSubscriptionId,
+  vapidAuthorization,
+  vapidPublicKey,
+} from './push-sender.js';
+export type {
+  PushClockRequest,
+  PushCredentialKind,
+  PushDecoded,
+  PushNotifyRequest,
+  PushNotifyResponse,
+  PushQueueItemRequest,
+  PushQueueReplaceItem,
+  PushQueueReplaceRequest,
+  PushRoute,
+  PushRouteMatch,
+  PushRouteName,
+  PushSubscribeRequest,
+  PushSubscribeResponse,
+  PushSubscription,
+  PushTokenRequest,
+  PushVersionResponse,
+} from './push-sender.js';
 export { decryptPayload, encryptPayload, openPayload, sealPayload } from './room-crypto.js';
 export { ChannelInbox, FakeBroker, FakeTransport, TRANSPORT_CHANNELS } from './transport.js';
 export type { Transport, TransportChannel, TransportHandler } from './transport.js';

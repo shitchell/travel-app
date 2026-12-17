@@ -16,6 +16,17 @@ example.net
 localhost
 0.0.0.0
 
+# Loopback, private (RFC 1918), link-local literals and their public neighbours: the push
+# sender's endpoint test refuses or admits them by range (C22a review SEC-4)
+127.8.9.10
+10.1.2.3
+172.16.0.1
+172.31.255.255
+172.32.0.1
+192.168.0.10
+192.169.0.1
+169.254.169.254
+
 # The demo dataset's mount root
 ~demo
 
