@@ -44,7 +44,9 @@ import {
 } from './outbox.js';
 import {
   PUSH_SUB_KEY,
+  askInGesture,
   background,
+  doorbellCalls,
   pagePermission,
   pagePushManager,
   storage,
@@ -244,6 +246,8 @@ interface Data {
   loaded?: LoadOk;
   /** GitHub refused the token (design:D109): the re-pair banner. */
   authFailed: boolean;
+  /** The stored join code has a push block: Settings' pairing link names notifications. */
+  pushPaired: boolean;
 }
 
 /** Each data read's name index, built once per folded bundle, not per draw (chunk 26 B1). */
@@ -263,12 +267,20 @@ function namesOf(data: Data, records: (c: string) => Record<string, unknown>): N
 async function readData(): Promise<Data> {
   const v = await currentView();
   const authFailed = (await getKv('authFailed')) === true;
+  const pushPaired = (await readJoinCode())?.push !== undefined;
   if (v.kind === 'not-paired') {
-    return { status: 'not-paired', user: undefined, files: {}, collections: {}, authFailed };
+    return {
+      status: 'not-paired',
+      user: undefined,
+      files: {},
+      collections: {},
+      authFailed,
+      pushPaired,
+    };
   }
   if (v.kind === 'no-data' || !v.loaded.ok) {
     const user = v.kind === 'view' ? v.user : undefined;
-    return { status: 'no-data', user, files: {}, collections: {}, authFailed };
+    return { status: 'no-data', user, files: {}, collections: {}, authFailed, pushPaired };
   }
   return {
     status: 'view',
@@ -277,6 +289,7 @@ async function readData(): Promise<Data> {
     collections: v.loaded.collections,
     loaded: v.loaded,
     authFailed,
+    pushPaired,
   };
 }
 
@@ -397,6 +410,7 @@ export function startShell(root: HTMLElement): Shell {
           names,
           userSettings,
           saveSettings: (text) => saveSettings(text),
+          pushPaired: current.pushPaired,
           trip: (id) => {
             const { loaded, user } = current;
             if (loaded === undefined || user === undefined) return undefined;
@@ -542,20 +556,15 @@ export function startShell(root: HTMLElement): Shell {
       fetch: (url, init) => fetch(url, init),
       kv: { get: getKv, set: setKv },
     });
-  /** The last status a Doorbell call resolved, so an error's reason outlives the call (C22b-16). */
-  let pushStatus: DoorbellStatus | undefined;
-  /** Holds a subscription when all of C22b-11's conditions hold; never rejects. */
-  const resyncPush = async (): Promise<void> => {
-    try {
-      pushStatus = await (await doorbell()).resync();
-    } catch {
-      pushStatus = undefined;
-    }
-  };
+  /**
+   * The Doorbell's calls in order, the latest one's status kept so an error's reason outlives the
+   * call (C22b-16), and a slow resync can't overwrite a later "Turn on" (C22b round 1, COR-01).
+   */
+  const bell = doorbellCalls(doorbell);
   /** The Doorbell's status, or null when the stored join code has no push block. */
   const pushStatusNow = async (): Promise<DoorbellStatus | null> => {
     if ((await readJoinCode())?.push === undefined) return null;
-    return pushStatus ?? (await (await doorbell()).state());
+    return bell.status();
   };
   async function pushDiagnostics(): Promise<PushDiagnostics | null> {
     const status = await pushStatusNow();
@@ -575,9 +584,14 @@ export function startShell(root: HTMLElement): Shell {
         await storeJoinCode(code);
         // Re-pairing replaces the code: the transport starts again from it (H15).
         void live.restart().catch(() => undefined);
-        // A new code may carry a new push sender token: re-POST under it (C22b-11).
-        pushStatus = undefined;
-        void resyncPush();
+        // A new code may carry a new push sender token: re-POST under it (C22b-11), before the
+        // pairing screen reads the Notifications status again (C22b round 1, UX-04).
+        bell.forget();
+        const resynced = bell.resync();
+        // (Without a push block there is nothing to wait for: the status is 'unavailable'.)
+        if (code.push !== undefined) await resynced;
+        // Data again: whether the code has a push block names Settings' link (UX-05).
+        void paint().catch(() => undefined);
       },
     },
     notifications: {
@@ -586,16 +600,14 @@ export function startShell(root: HTMLElement): Shell {
         return pushStatusNow();
       },
       async enable() {
+        // The permission prompt first, while the tap still counts as a user gesture (C22b round 1).
+        await askInGesture(pagePermission());
         await ready;
-        pushStatus = await (await doorbell()).enable();
-        return pushStatus;
+        return bell.enable();
       },
       async disable() {
         await ready;
-        const bell = await doorbell();
-        await bell.disable();
-        pushStatus = await bell.state();
-        return pushStatus;
+        return bell.disable();
       },
     },
     async finish({ src, token, expires }) {
@@ -639,7 +651,7 @@ export function startShell(root: HTMLElement): Shell {
       // After the first render (H15): the live layer, when a relay join code is stored.
       void live.start().catch(() => undefined);
       // Beside it (C22b-11): re-POST the push subscription, healing a token a re-pair rotated.
-      void resyncPush();
+      void bell.resync();
       await refreshBundle(device, !painted);
       await paint();
     } finally {

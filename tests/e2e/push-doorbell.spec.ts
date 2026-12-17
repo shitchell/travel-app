@@ -12,7 +12,8 @@
  *
  * UI contract: on `#/pair`, with a stored join code that has a push block, a
  * `role=group` named "Notifications" holding a "Turn on" button (and, once on, "Turn off") and
- * the status text. The diagnostics page (`#/p/diagnostics`) has a row whose name starts "Push".
+ * the status text, placed after the pairing steps. The diagnostics page (`#/p/diagnostics`) has a
+ * row whose name starts "Push notifications".
  */
 import { expect, test, type Browser, type TestInfo } from '@playwright/test';
 import { pair, startApp, type AppServer } from './support/app.js';
@@ -135,6 +136,53 @@ test.describe('the Doorbell, through the page and the service worker', () => {
     }
   });
 
+  test('the Notifications group comes after the pairing steps: below Connect and Advanced (C22b round 1, UX-01)', async ({
+    browser,
+  }, testInfo) => {
+    const w = await openWorld(browser, testInfo);
+    try {
+      const group = w.s.page.getByRole('group', { name: 'Notifications' });
+      await expect(group).toBeVisible();
+      await expect(group.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+      const after = await w.s.page.evaluate(() => {
+        const g = document.querySelector('[aria-labelledby="pair-notifications"]');
+        const details = document.querySelector('main details');
+        const follows = (a: Element | null, b: Element | null): boolean =>
+          a !== null &&
+          b !== null &&
+          (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+        const buttons = [...document.querySelectorAll('main button')].filter(
+          (b) => !(g?.contains(b) ?? false),
+        );
+        return {
+          afterAdvanced: follows(details, g),
+          afterEveryOtherButton: buttons.every((b) => follows(b, g)),
+        };
+      });
+      expect(after).toEqual({ afterAdvanced: true, afterEveryOtherButton: true });
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('a fresh, granted device reads "Off: turn on …" and Settings\' link names notifications (C22b round 1, UX-05, UX-06)', async ({
+    browser,
+  }, testInfo) => {
+    const w = await openWorld(browser, testInfo);
+    try {
+      const group = w.s.page.getByRole('group', { name: 'Notifications' });
+      await expect(group.getByRole('status')).toHaveText(
+        'Off: turn on to get a notification on this device when the trip data changes',
+      );
+      await w.s.page.goto(new URL('#/p/settings', w.server.url).href);
+      await expect(
+        w.s.page.getByRole('link', { name: 'Pair, live updates and notifications' }),
+      ).toBeVisible({ timeout: 10_000 });
+    } finally {
+      await w.close();
+    }
+  });
+
   test('"Turn on" subscribes with userVisibleOnly and the join code\'s key, and the sender\'s store holds the subscription', async ({
     browser,
   }, testInfo) => {
@@ -240,7 +288,7 @@ test.describe('the Doorbell, through the page and the service worker', () => {
       expect(pairText).not.toContain(w.join.token);
       expect(pairText).not.toContain(w.sub.endpoint);
       await w.s.page.goto(new URL('#/p/diagnostics', w.server.url).href);
-      const row = w.s.page.getByRole('row', { name: /^Push\b/ });
+      const row = w.s.page.getByRole('row', { name: /^Push notifications\b/ });
       await expect(row).toBeVisible();
       const body = await w.s.page.locator('body').innerText();
       expect(body).not.toContain(w.join.token);

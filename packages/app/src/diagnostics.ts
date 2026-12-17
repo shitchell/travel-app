@@ -176,7 +176,10 @@ export function diagnosticsRows(d: Diagnostics, nowMs: number): [string, string]
   // C22b-15: the Doorbell's words and the shortened subscription id, only with a push block.
   if (d.push !== null) {
     const text = doorbellStatusText(d.push);
-    rows.push(['Push', d.push.sub === null ? text : `${text} (subscription ${d.push.sub})`]);
+    rows.push([
+      'Push notifications',
+      d.push.sub === null ? text : `${text} (subscription ${d.push.sub})`,
+    ]);
   }
   return rows;
 }

@@ -46,6 +46,7 @@ interface SubscribeOpts {
 }
 interface Sub {
   endpoint: string;
+  options?: { applicationServerKey: ArrayBuffer | null };
   toJSON(): unknown;
   unsubscribe(): Promise<boolean>;
 }
@@ -579,4 +580,248 @@ describe('no status or text carries the push sender token or the endpoint (C22b-
     expect(text).not.toContain(TOKEN);
     expect(text).not.toContain(endpoint);
   });
+});
+
+// ---------- C22b round 1 ----------
+
+const askInGesture = (p: Parts['permission']): Promise<Permission | undefined> =>
+  (exported('askInGesture') as (p: Parts['permission']) => Promise<Permission | undefined>)(p);
+interface Calls {
+  status(): Promise<DoorbellStatus>;
+  resync(): Promise<DoorbellStatus | undefined>;
+  enable(): Promise<DoorbellStatus>;
+  disable(): Promise<DoorbellStatus>;
+  forget(): void;
+}
+const doorbellCalls = (make: () => Promise<Doorbell>): Calls =>
+  (exported('doorbellCalls') as (m: () => Promise<Doorbell>) => Calls)(make);
+
+/** `sub` bound to `key`, as the browser reports it in `options`. */
+function onKey(key: string): Sub & { unsubscribed: boolean } {
+  const sub = fakeSub();
+  const bytes = Buffer.from(key, 'base64url');
+  sub.options = {
+    applicationServerKey: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length),
+  };
+  return sub;
+}
+
+describe('SEC-01: only the sender config.json names gets the subscription (C22b round 1)', () => {
+  const other = (senderUrl: string): Parameters<typeof world>[0] => ({
+    joinPush: () => Promise.resolve({ ...JOIN_PUSH, senderUrl }),
+  });
+  it.each([
+    ['another allowlisted host', 'https://api.github.com'],
+    ['the same host on another port', `${SENDER}:8443`],
+    ['the same host over http', SENDER.replace('https:', 'http:')],
+    ['not a URL', 'push sender'],
+  ])(
+    "a join code naming %s: enable() and resync() are 'unavailable'; nothing asked or sent",
+    async (_what, senderUrl) => {
+      const w = world({ ...other(senderUrl), kv: ON });
+      const bell = webPushDoorbell(w.parts);
+      expect(await bell.enable()).toEqual({ state: 'unavailable' });
+      expect(await bell.resync()).toEqual({ state: 'unavailable' });
+      expect(await bell.state()).toEqual({ state: 'unavailable' });
+      expect(w.permissionRequests).toBe(0);
+      expect(w.subscribeCalls).toEqual([]);
+      expect(w.seen).toEqual([]);
+    },
+  );
+  it('a join code naming the configured origin with a path is the same sender', async () => {
+    const w = world(other(`${SENDER}/`));
+    expect(await webPushDoorbell(w.parts).enable()).toEqual({ state: 'on' });
+    expect(w.seen).toHaveLength(1);
+  });
+});
+
+describe('COR-02: a held subscription on another VAPID key is replaced (C22b round 1)', () => {
+  it("resync(): unsubscribes the old one, subscribes on the join code's key, POSTs the new one", async () => {
+    const w = world({ permission: 'granted', kv: ON });
+    const old = onKey(vapidPublicKey());
+    w.current = old;
+    expect(await webPushDoorbell(w.parts).resync()).toEqual({ state: 'on' });
+    expect(old.unsubscribed).toBe(true);
+    expect(w.subscribeCalls).toHaveLength(1);
+    const opts = w.subscribeCalls[0];
+    if (opts === undefined) throw new Error('no subscribe call');
+    expect(keyBytes(opts.applicationServerKey).toString('base64url')).toBe(VAPID);
+    const sent = (w.seen[0]?.body as { subscription: { endpoint: string } }).subscription.endpoint;
+    expect(sent).not.toBe(old.endpoint);
+    const now = w.current as Sub | null;
+    expect(sent).toBe(now?.endpoint);
+  });
+  it('enable(): the same replacement', async () => {
+    const w = world();
+    const old = onKey(vapidPublicKey());
+    w.current = old;
+    expect(await webPushDoorbell(w.parts).enable()).toEqual({ state: 'on' });
+    expect(old.unsubscribed).toBe(true);
+    expect(w.subscribeCalls).toHaveLength(1);
+  });
+  it("a held subscription on the join code's key is reused", async () => {
+    const w = world({ permission: 'granted', kv: ON });
+    const held = onKey(VAPID);
+    w.current = held;
+    expect(await webPushDoorbell(w.parts).resync()).toEqual({ state: 'on' });
+    expect(held.unsubscribed).toBe(false);
+    expect(w.subscribeCalls).toEqual([]);
+  });
+  it("unsubscribe() rejecting: {state: 'error', reason: 'subscribe-failed'}; nothing sent", async () => {
+    const w = world({ permission: 'granted', kv: ON });
+    const old = onKey(vapidPublicKey());
+    old.unsubscribe = () => Promise.reject(new Error('unsubscribe failed'));
+    w.current = old;
+    expect(await webPushDoorbell(w.parts).resync()).toEqual({
+      state: 'error',
+      reason: 'subscribe-failed',
+    });
+    expect(w.seen).toEqual([]);
+  });
+});
+
+describe('askInGesture: the permission prompt before any await (C22b round 1, gesture note)', () => {
+  it("asks synchronously while permission is 'default' (before the returned promise settles)", async () => {
+    const w = world();
+    const asked = askInGesture(w.parts.permission);
+    expect(w.permissionRequests).toBe(1);
+    expect(await asked).toBe('granted');
+  });
+  it.each(['granted', 'denied'] as const)('%s already: asks nothing', async (permission) => {
+    const w = world({ permission });
+    expect(await askInGesture(w.parts.permission)).toBe(permission);
+    expect(w.permissionRequests).toBe(0);
+  });
+  it('no Notification API: resolves undefined', async () => {
+    expect(await askInGesture(undefined)).toBeUndefined();
+  });
+  it('request() rejecting or throwing: resolves undefined', async () => {
+    const reject = {
+      state: () => 'default' as const,
+      request: () => Promise.reject(new Error('x')),
+    };
+    const thrower = {
+      state: () => 'default' as const,
+      request: (): Promise<Permission> => {
+        throw new Error('x');
+      },
+    };
+    expect(await askInGesture(reject)).toBeUndefined();
+    expect(await askInGesture(thrower)).toBeUndefined();
+  });
+  it('then enable() asks nothing more and is on', async () => {
+    const w = world();
+    await askInGesture(w.parts.permission);
+    expect(await webPushDoorbell(w.parts).enable()).toEqual({ state: 'on' });
+    expect(w.permissionRequests).toBe(1);
+  });
+});
+
+/** A Doorbell whose calls each wait for the test to settle them. */
+function heldBell(): {
+  make: () => Promise<Doorbell>;
+  pending: { method: string; settle: (s: DoorbellStatus) => void }[];
+  stateAnswer: { value: DoorbellStatus };
+} {
+  const pending: { method: string; settle: (s: DoorbellStatus) => void }[] = [];
+  const stateAnswer = { value: { state: 'off' } as DoorbellStatus };
+  const wait = (method: string): Promise<DoorbellStatus> =>
+    new Promise((resolve) => pending.push({ method, settle: resolve }));
+  const bell: Doorbell = {
+    state: () => Promise.resolve(stateAnswer.value),
+    enable: () => wait('enable'),
+    resync: () => wait('resync'),
+    disable: () => Promise.resolve(),
+  };
+  return { make: () => Promise.resolve(bell), pending, stateAnswer };
+}
+const tick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+describe('doorbellCalls: overlapping Doorbell calls keep the latest (C22b round 1, COR-01, UX-04)', () => {
+  it("a slow resync settling 'off' after a later enable() settled 'on' leaves the status on", async () => {
+    const b = heldBell();
+    const calls = doorbellCalls(b.make);
+    const resync = calls.resync();
+    const enable = calls.enable();
+    await tick();
+    const [r, e] = b.pending;
+    expect([r?.method, e?.method]).toEqual(['resync', 'enable']);
+    e?.settle({ state: 'on' });
+    expect(await enable).toEqual({ state: 'on' });
+    r?.settle({ state: 'off' });
+    await resync;
+    expect(await calls.status()).toEqual({ state: 'on' });
+  });
+
+  it('status() waits for a resync in flight (a re-pair re-POSTing) and answers its result', async () => {
+    const b = heldBell();
+    b.stateAnswer.value = { state: 'on' };
+    const calls = doorbellCalls(b.make);
+    calls.forget();
+    void calls.resync();
+    let answered: DoorbellStatus | undefined;
+    const status = calls.status().then((s) => (answered = s));
+    await tick();
+    expect(answered).toBeUndefined();
+    b.pending[0]?.settle({ state: 'error', reason: 'unauthorized' });
+    await status;
+    expect(answered).toEqual({ state: 'error', reason: 'unauthorized' });
+  });
+
+  it("with nothing kept and nothing in flight, status() is the Doorbell's state()", async () => {
+    const b = heldBell();
+    b.stateAnswer.value = { state: 'denied' };
+    expect(await doorbellCalls(b.make).status()).toEqual({ state: 'denied' });
+  });
+
+  it("forget() drops the kept status and an older call's late result", async () => {
+    const b = heldBell();
+    const calls = doorbellCalls(b.make);
+    const enable = calls.enable();
+    await tick();
+    calls.forget();
+    b.pending[0]?.settle({ state: 'error', reason: 'refused' });
+    await enable;
+    b.stateAnswer.value = { state: 'off' };
+    expect(await calls.status()).toEqual({ state: 'off' });
+  });
+
+  it('disable() answers the state after it, and a resync rejecting resolves undefined', async () => {
+    const calls = doorbellCalls(() => Promise.reject(new Error('no registration')));
+    expect(await calls.resync()).toBeUndefined();
+    const b = heldBell();
+    b.stateAnswer.value = { state: 'off' };
+    expect(await doorbellCalls(b.make).disable()).toEqual({ state: 'off' });
+  });
+});
+
+describe('the wording, round 1 (C22b round 1, UX-02, UX-03, UX-06)', () => {
+  it('off says how to turn it on', () => {
+    expect(doorbellStatusText({ state: 'off' })).toBe(
+      'Off: turn on to get a notification on this device when the trip data changes',
+    );
+  });
+  it("unavailable says notifications aren't set up for this trip", () => {
+    expect(doorbellStatusText({ state: 'unavailable' })).toBe(
+      "Notifications aren't set up for this trip",
+    );
+  });
+  it('denied says to allow notifications for this site, then tap Turn on', () => {
+    expect(doorbellStatusText({ state: 'denied' })).toMatch(
+      /allow notifications for this site .*then tap Turn on/i,
+    );
+  });
+  it('unauthorized says to paste a new join code from whoever set up the trip', () => {
+    expect(doorbellStatusText({ state: 'error', reason: 'unauthorized' })).toMatch(
+      /paste a new join code from whoever set up the trip/i,
+    );
+  });
+  it.each(['unreachable', 'refused', 'subscribe-failed'] as const)(
+    '%s retries next time the app opens',
+    (reason) => {
+      const text = doorbellStatusText({ state: 'error', reason });
+      expect(text).toMatch(/next time the app opens/);
+      expect(text).not.toMatch(/next start/);
+    },
+  );
 });

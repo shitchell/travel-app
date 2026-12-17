@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { register } from './index.js';
+import { pairLinkText, register } from './index.js';
 
 const GAP_W1 = [
   'Stack',
@@ -77,5 +77,14 @@ describe('widgets register(api) (W1, GAP-W1)', () => {
     const used = layoutInstances(layout).map((i) => i.w);
     expect(used.length).toBeGreaterThan(0);
     for (const w of used) expect(names, w).toContain(w);
+  });
+});
+
+describe("SettingsRaw's link to the pairing screen (C22b round 1, UX-05)", () => {
+  it('without a push block: "Pair or add live updates"', () => {
+    expect(pairLinkText(false)).toBe('Pair or add live updates');
+  });
+  it('with a push block stored: names notifications', () => {
+    expect(pairLinkText(true)).toMatch(/notifications/i);
   });
 });

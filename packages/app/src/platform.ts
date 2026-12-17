@@ -168,6 +168,53 @@ export async function registerSubscription(
   return { state: 'on' };
 }
 
+/** A URL's origin, or null when it doesn't parse. */
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether the join code's push block names the sender the deployment's config.json does (by
+ * origin): a join code can only send the device's subscription to that one sender, not to any
+ * other allowlisted host (C22b round 1, SEC-01). False when config.json has no push.
+ */
+export function sameSender(
+  config: { push?: { senderUrl: string } },
+  push: Pick<JoinPush, 'senderUrl'>,
+): boolean {
+  if (config.push === undefined) return false;
+  const configured = originOf(config.push.senderUrl);
+  return configured !== null && configured === originOf(push.senderUrl);
+}
+
+/** Whether `sub` is bound to a key other than `key` (false when the browser doesn't say). */
+function onOtherKey(sub: PushSubscriptionLike, key: Uint8Array): boolean {
+  const held = sub.options?.applicationServerKey;
+  if (held === undefined || held === null) return false;
+  const bytes = new Uint8Array(held);
+  return bytes.length !== key.length || bytes.some((b, i) => b !== key[i]);
+}
+
+/**
+ * From the "Turn on" tap, before any await (IndexedDB, the worker registration, config.json): asks
+ * for notification permission while the user gesture still counts (Safari and Firefox drop it
+ * across awaits). Asks only while the answer is still 'default'; never rejects.
+ */
+export function askInGesture(
+  permission: NotificationPermissionLike | undefined,
+): Promise<NotificationPermissionState | undefined> {
+  if (permission?.state() !== 'default') return Promise.resolve(permission?.state());
+  try {
+    return permission.request().catch(() => undefined);
+  } catch {
+    return Promise.resolve(undefined);
+  }
+}
+
 /** The Web Push Doorbell over injected parts, so it is unit-testable (C22b-10). */
 export function webPushDoorbell(parts: WebPushParts): Doorbell {
   type Ready = {
@@ -175,27 +222,34 @@ export function webPushDoorbell(parts: WebPushParts): Doorbell {
     pushManager: PushManagerLike;
     permission: NotificationPermissionLike;
   };
-  /** Push configured and a push block stored, then the browser APIs present; else the status. */
+  /**
+   * Push configured and a push block stored naming the configured sender, then the browser APIs
+   * present; else the status.
+   */
   const gate = async (): Promise<Ready | DoorbellStatus> => {
     if (parts.config.push === undefined) return { state: 'unavailable' };
     const push = await parts.joinPush();
-    if (push === null) return { state: 'unavailable' };
+    if (push === null || !sameSender(parts.config, push)) return { state: 'unavailable' };
     const { pushManager, permission } = parts;
     if (pushManager === undefined || permission === undefined) return { state: 'unsupported' };
     return { push, pushManager, permission };
   };
   const isReady = (g: Ready | DoorbellStatus): g is Ready => 'push' in g;
   const switchedOn = async (): Promise<boolean> => (await parts.kv.get(NOTIFICATIONS_KEY)) === true;
-  /** The held subscription, or a new one on the join code's key; null when subscribing failed. */
+  /**
+   * The held subscription when it is on the join code's key, else a new one on that key (one held
+   * on another key, say after a VAPID key change and a re-pair, is unsubscribed first: the push
+   * service would refuse the sender's sends to it); null when subscribing failed.
+   */
   const hold = async (r: Ready): Promise<PushSubscriptionLike | null> => {
     try {
-      return (
-        (await r.pushManager.getSubscription()) ??
-        (await r.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: base64UrlBytes(r.push.vapidPublicKey),
-        }))
-      );
+      const key = base64UrlBytes(r.push.vapidPublicKey);
+      const held = await r.pushManager.getSubscription();
+      if (held !== null) {
+        if (!onOtherKey(held, key)) return held;
+        await held.unsubscribe();
+      }
+      return await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     } catch {
       return null;
     }
@@ -241,30 +295,93 @@ export function webPushDoorbell(parts: WebPushParts): Doorbell {
   };
 }
 
+/**
+ * The page's Doorbell calls, in order (C22b round 1, COR-01): each call takes the next sequence
+ * number and only the latest call's result is kept, so a slow start-up resync can't overwrite a
+ * later "Turn on"; `status()` waits for a resync in flight (one after a re-pair re-POSTs under the
+ * new token) before it answers.
+ */
+export interface DoorbellCalls {
+  /** The latest call's status once any resync in flight settles, else the Doorbell's `state()`. */
+  status(): Promise<DoorbellStatus>;
+  /** `resync()`; never rejects (undefined when building or calling the Doorbell threw). */
+  resync(): Promise<DoorbellStatus | undefined>;
+  enable(): Promise<DoorbellStatus>;
+  /** `disable()`, then the Doorbell's `state()`. */
+  disable(): Promise<DoorbellStatus>;
+  /** Drops the kept status and any older call's result (a new join code was stored). */
+  forget(): void;
+}
+
+/** `DoorbellCalls` over `make`, which builds the Doorbell for each call. */
+export function doorbellCalls(make: () => Promise<Doorbell>): DoorbellCalls {
+  let seq = 0;
+  let kept: DoorbellStatus | undefined;
+  let resyncing: Promise<unknown> = Promise.resolve();
+  /** Keeps `status` when call `mine` is still the latest; answers it either way. */
+  const settle = (mine: number, status: DoorbellStatus): DoorbellStatus => {
+    if (mine === seq) kept = status;
+    return status;
+  };
+  return {
+    async status() {
+      await resyncing;
+      return kept ?? (await (await make()).state());
+    },
+    resync() {
+      const mine = ++seq;
+      const run = (async (): Promise<DoorbellStatus | undefined> => {
+        try {
+          return settle(mine, await (await make()).resync());
+        } catch {
+          if (mine === seq) kept = undefined;
+          return undefined;
+        }
+      })();
+      resyncing = run;
+      return run;
+    },
+    async enable() {
+      const mine = ++seq;
+      return settle(mine, await (await make()).enable());
+    },
+    async disable() {
+      const mine = ++seq;
+      const bell = await make();
+      await bell.disable();
+      return settle(mine, await bell.state());
+    },
+    forget() {
+      seq += 1;
+      kept = undefined;
+    },
+  };
+}
+
 /** The Notifications row's and the diagnostics' words for a status (C22b-15, C22b-24). */
 export function doorbellStatusText(status: DoorbellStatus): string {
   switch (status.state) {
     case 'on':
       return 'On: this device gets a notification when the trip data changes';
     case 'off':
-      return 'Off';
+      return 'Off: turn on to get a notification on this device when the trip data changes';
     case 'unavailable':
-      return 'Not set up for this deployment';
+      return "Notifications aren't set up for this trip";
     case 'unsupported':
       return 'Not supported in this browser';
     case 'denied':
-      return 'Blocked in browser settings';
+      return 'Blocked in browser settings: allow notifications for this site there, then tap Turn on';
     case 'error':
       if (status.reason === 'unauthorized') {
-        return 'Re-pair needed: the push server no longer knows this pairing';
+        return 'Re-pair needed: the push server no longer knows this pairing. Paste a new join code from whoever set up the trip';
       }
       if (status.reason === 'unreachable') {
-        return "Couldn't reach the push server; it will try again on the next start";
+        return "Couldn't reach the push server; it will try again next time the app opens";
       }
       if (status.reason === 'subscribe-failed') {
-        return "The browser couldn't subscribe; it will try again on the next start";
+        return "The browser couldn't subscribe; it will try again next time the app opens";
       }
-      return 'The push server refused the subscription; it will try again on the next start';
+      return 'The push server refused the subscription; it will try again next time the app opens';
   }
 }
 

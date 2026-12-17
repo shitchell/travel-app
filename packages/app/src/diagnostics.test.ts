@@ -387,7 +387,9 @@ describe('C22b: the Push row', () => {
     sub: string | null = SUB_ID,
   ): DiagnosticsInput => ({ ...BASE, push: { status, sub } }) as unknown as DiagnosticsInput;
   const pushRow = (input: DiagnosticsInput): [string, string] | undefined =>
-    diagnosticsRows(diagnosticsOf(input), input.nowMs).find(([label]) => label === 'Push');
+    diagnosticsRows(diagnosticsOf(input), input.nowMs).find(
+      ([label]) => label === 'Push notifications',
+    );
 
   it('no push given (null or omitted): diagnosticsOf has push null and there is no Push row', () => {
     const none = { ...BASE, push: null } as unknown as DiagnosticsInput;
@@ -397,11 +399,11 @@ describe('C22b: the Push row', () => {
     }
   });
 
-  it('with push: an eighth row, labelled Push, after the seven', () => {
+  it('with push: an eighth row, labelled Push notifications (C22b round 1, UX-06), after the seven', () => {
     const input = withPush({ state: 'on' });
     const rows = diagnosticsRows(diagnosticsOf(input), input.nowMs);
     expect(rows).toHaveLength(8);
-    expect(rows[7]?.[0]).toBe('Push');
+    expect(rows[7]?.[0]).toBe('Push notifications');
   });
 
   it('diagnosticsOf keeps the state and reason, and a shortened sub (a prefix, 6 to 12 characters)', () => {

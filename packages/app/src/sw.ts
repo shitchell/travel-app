@@ -15,6 +15,7 @@ import { FLUSHED_MESSAGE, SYNC_TAG, ensureDevice, flush } from './outbox.js';
 import type { PushManagerLike, PushSubscriptionLike } from './platform.js';
 import { handleNotificationClick, handlePush, handleSubscriptionChange } from './push-worker.js';
 import { refreshBundle } from './refresh.js';
+import { loadConfig } from './runtime-config.js';
 
 /** The worker-scope events this file handles (the program's lib is DOM, not WebWorker). */
 interface ExtendableEvent extends Event {
@@ -145,6 +146,8 @@ scope.addEventListener('pushsubscriptionchange', (event) => {
       },
       {
         pushManager: scope.registration.pushManager,
+        // config.json as the worker reads it now (C22b round 1, SEC-01).
+        config: async () => (await loadConfig()).config,
         joinPush,
         fetch: (url, init) => fetch(url, init),
         kv,

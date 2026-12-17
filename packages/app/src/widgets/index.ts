@@ -238,6 +238,11 @@ function RecordDetail({ props, ctx }: WidgetProps): ComponentChildren {
   ]);
 }
 
+/** Settings' link to the pairing screen, naming notifications once a push block is stored. */
+export function pairLinkText(pushPaired: boolean): string {
+  return pushPaired ? 'Pair, live updates and notifications' : 'Pair or add live updates';
+}
+
 function SettingsRaw({ id, ctx }: WidgetProps): ComponentChildren {
   const [text, setText] = useState(() => JSON.stringify(ctx.userSettings, null, 2));
   const [problems, setProblems] = useState<string[]>([]);
@@ -251,8 +256,9 @@ function SettingsRaw({ id, ctx }: WidgetProps): ComponentChildren {
     });
   };
   return [
-    // C20-UX2: a paired device's tap path to the pairing screen (re-pair, or add a join code).
-    h('p', null, h('a', { href: '#/pair' }, 'Pair or add live updates')),
+    // C20-UX2: a paired device's tap path to the pairing screen (re-pair, or add a join code);
+    // with a push block stored, where notifications are turned on too (C22b round 1, UX-05).
+    h('p', null, h('a', { href: '#/pair' }, pairLinkText(ctx.pushPaired === true))),
     h(
       'form',
       {

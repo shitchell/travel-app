@@ -476,8 +476,27 @@ const TEXT = {
 } as const;
 
 /**
- * The Notifications group (C22b-15): the Doorbell's status in words and one button, "Turn on" or
- * "Turn off". Read again whenever `seq` changes (a join code stored).
+ * The Notifications group's buttons for `status` (C22b-15; C22b round 1, UX-03): "Turn off" when
+ * on; "Try again" and "Turn off" after an error (notifications are still switched on then); else
+ * "Turn on" (also when blocked: the status says to allow it in browser settings, then tap it).
+ */
+export function notificationButtons(
+  status: DoorbellStatus,
+): { label: 'Turn on' | 'Turn off' | 'Try again'; turn: 'on' | 'off' }[] {
+  if (status.state === 'on') return [{ label: 'Turn off', turn: 'off' }];
+  if (status.state === 'error') {
+    return [
+      { label: 'Try again', turn: 'on' },
+      { label: 'Turn off', turn: 'off' },
+    ];
+  }
+  return [{ label: 'Turn on', turn: 'on' }];
+}
+
+/**
+ * The Notifications group (C22b-15): the Doorbell's status in words and its buttons: "Turn on",
+ * "Turn off", or after an error (notifications are still switched on) "Try again" and "Turn off".
+ * Read again whenever `seq` changes (a join code stored).
  */
 function Notifications({
   hooks,
@@ -501,35 +520,36 @@ function Notifications({
     };
   }, [seq]);
   if (status === null) return null;
-  const on = status.state === 'on';
   const cannot = status.state === 'unavailable' || status.state === 'unsupported';
-  const press = async (): Promise<void> => {
+  const press = async (turn: 'on' | 'off'): Promise<void> => {
     setBusy(true);
     try {
-      setStatus(await (on ? hooks.disable() : hooks.enable()));
+      setStatus(await (turn === 'off' ? hooks.disable() : hooks.enable()));
     } catch {
       setStatus({ state: 'error' });
     } finally {
       setBusy(false);
     }
   };
-  return h('div', { role: 'group', 'aria-labelledby': 'pair-notifications' }, [
+  const buttons = notificationButtons(status).map(({ label, turn }, i) => [
+    i === 0 ? null : ' ',
+    h(
+      'button',
+      {
+        type: 'button',
+        // The one primary action is "Turn on" / "Try again"; "Turn off" is secondary.
+        class: turn === 'off' ? 'secondary' : undefined,
+        disabled: busy || cannot,
+        onClick: () => void press(turn),
+      },
+      label,
+    ),
+  ]);
+  // Its own section after the pairing steps (C22b round 1, UX-01), still a named group.
+  return h('section', { role: 'group', 'aria-labelledby': 'pair-notifications' }, [
     h('h3', { id: 'pair-notifications' }, 'Notifications'),
     h('p', { role: 'status' }, doorbellStatusText(status)),
-    h(
-      'p',
-      null,
-      h(
-        'button',
-        {
-          type: 'button',
-          class: on ? 'secondary' : undefined,
-          disabled: busy || cannot,
-          onClick: () => void press(),
-        },
-        on ? 'Turn off' : 'Turn on',
-      ),
-    ),
+    h('p', null, buttons),
   ]);
 }
 
@@ -852,9 +872,6 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
             ),
           ]),
         ]),
-    hooks.notifications === undefined
-      ? null
-      : h(Notifications, { hooks: hooks.notifications, seq: joinSeq }),
     pat === null
       ? [
           // SEC-2: masked, as it holds the token.
@@ -970,6 +987,9 @@ function Pairing({ hooks }: { hooks: PairingHooks }): ComponentChildren {
             ),
           ),
         ]),
+    hooks.notifications === undefined
+      ? null
+      : h(Notifications, { hooks: hooks.notifications, seq: joinSeq }),
   ]);
 }
 

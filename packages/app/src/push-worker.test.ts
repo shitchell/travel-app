@@ -14,7 +14,7 @@
  *     anything else (no data, undecodable, digest, unknown kind):
  *       showNotification('trip', {body: 'Open the app', tag: 'trip-push'});
  *     never rejects.
- *   handleSubscriptionChange({newSubscription?, oldSubscription?}, {pushManager, joinPush, fetch, kv})
+ *   handleSubscriptionChange({newSubscription?, oldSubscription?}, {pushManager, config, joinPush, fetch, kv})
  *     -> Promise<void>: takes newSubscription, or subscribes again ({userVisibleOnly: true} with the
  *     old subscription's applicationServerKey, else the join code's vapidPublicKey), POSTs it to
  *     v1/subscribe with the join code's token (through core's callPushSender) and stores kv
@@ -23,7 +23,7 @@
  *     focuses an open window, else opens scopeUrl; never rejects.
  */
 import crypto from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as worker from './push-worker.js';
 
 // ---------- the contract, read off the module ----------
@@ -50,6 +50,7 @@ interface Sub {
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 interface ChangeDeps {
   pushManager: { subscribe(opts: SubscribeOpts): Promise<Sub> };
+  config: () => Promise<{ push?: { senderUrl: string } }>;
   joinPush: () => Promise<{ senderUrl: string; vapidPublicKey: string; token: string } | null>;
   fetch: Fetch;
   kv: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> };
@@ -157,6 +158,27 @@ describe('handlePush: every push shows a notification (C22b-12; DESIGN-v25 §14.
     expect(p.shown.map(([title, o]) => [title, o.tag])).toEqual([['trip updated', 'data-updated']]);
   });
 
+  describe('a refresh that never settles (C22b round 1, COR-03)', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    it("still shows 'trip updated' once PUSH_REFRESH_LIMIT_MS passes", async () => {
+      vi.useFakeTimers();
+      const limit = exported('PUSH_REFRESH_LIMIT_MS') as number;
+      expect(limit).toBe(10_000);
+      const p = pushDeps({ refresh: () => new Promise(() => undefined) });
+      const done = handlePush(DATA_UPDATED, p.deps);
+      await vi.advanceTimersByTimeAsync(limit - 1);
+      expect(p.shown).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(done).resolves.toBeUndefined();
+      expect(p.shown.map(([title, o]) => [title, o.tag])).toEqual([
+        ['trip updated', 'data-updated'],
+      ]);
+      expect(p.told).toEqual([{ type: 'trip:bundle-updated' }]);
+    });
+  });
+
   it("data-updated with tellPages rejecting: still shows 'trip updated' and resolves", async () => {
     const p = pushDeps({ tell: () => Promise.reject(new Error('no clients')) });
     await expect(handlePush(DATA_UPDATED, p.deps)).resolves.toBeUndefined();
@@ -236,6 +258,7 @@ interface Seen {
 function changeDeps(
   over: {
     joinPush?: ChangeDeps['joinPush'];
+    config?: { push?: { senderUrl: string } };
     fetchReply?: () => Promise<Response>;
     subscribeRejects?: boolean;
   } = {},
@@ -265,6 +288,7 @@ function changeDeps(
           return Promise.resolve(s);
         },
       },
+      config: () => Promise.resolve(over.config ?? { push: { senderUrl: SENDER } }),
       joinPush: over.joinPush ?? (() => Promise.resolve(JOIN_PUSH)),
       fetch: async (url, init) => {
         const raw = init?.body;
@@ -347,6 +371,30 @@ describe('handleSubscriptionChange: the worker re-POSTs the new subscription (C2
     await expect(handleSubscriptionChange({}, c.deps)).resolves.toBeUndefined();
     expect(c.subscribeCalls).toEqual([]);
     expect(c.seen).toEqual([]);
+  });
+
+  // C22b round 1, SEC-01: only to the sender config.json names now.
+  it.each([
+    ['config.json has dropped push', {}],
+    [
+      'config.json names another sender origin',
+      { push: { senderUrl: 'https://other.example.org' } },
+    ],
+    ['config.json names the same host on another port', { push: { senderUrl: `${SENDER}:8443` } }],
+  ])('%s: subscribes to nothing, sends nothing, resolves', async (_what, config) => {
+    const c = changeDeps({ config });
+    await expect(
+      handleSubscriptionChange({ newSubscription: fakeSub() }, c.deps),
+    ).resolves.toBeUndefined();
+    await expect(handleSubscriptionChange({}, c.deps)).resolves.toBeUndefined();
+    expect(c.subscribeCalls).toEqual([]);
+    expect(c.seen).toEqual([]);
+  });
+
+  it("config.json's senderUrl with a path or trailing slash is the same sender (by origin)", async () => {
+    const c = changeDeps({ config: { push: { senderUrl: `${SENDER}/` } } });
+    await handleSubscriptionChange({ newSubscription: fakeSub() }, c.deps);
+    expect(c.seen).toHaveLength(1);
   });
 
   it('subscribe rejecting: sends nothing and resolves', async () => {
