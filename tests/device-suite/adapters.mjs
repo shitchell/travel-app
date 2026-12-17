@@ -236,11 +236,17 @@ export async function packagePermission(pkg, perm = 'android.permission.POST_NOT
  * dialog found by polling `uiautomator dump` and its Allow button tapped. Resolves the page's
  * answer and whether `pkg` (the WebAPK) now holds POST_NOTIFICATIONS. Throws, tapping nothing,
  * when no dialog shows within `timeoutMs`.
+ *
+ * `expression` replaces what is evaluated with the gesture (plan v0.2 C22c-06): the app's own
+ * "Turn on", so the app's switch is set too; it resolves the permission the page ends with.
  */
-export async function grantNotifications(cdp, { pkg, timeoutMs = 15_000, pollMs = 250 }) {
+export async function grantNotifications(
+  cdp,
+  { pkg, timeoutMs = 15_000, pollMs = 250, expression = 'Notification.requestPermission()' },
+) {
   const deadline = Date.now() + timeoutMs;
   const asked = cdp.send('Runtime.evaluate', {
-    expression: 'Notification.requestPermission()',
+    expression,
     userGesture: true,
     awaitPromise: true,
     returnByValue: true,
