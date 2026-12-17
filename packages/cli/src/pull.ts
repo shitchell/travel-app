@@ -14,13 +14,20 @@
  *   handler settles), rolling to `relayed-<yyyy-mm>.<n>.jsonl` before a file reaches 512 KB. The
  *   user dir is the data dir's single `~<user>` dir; with more than one, the op's `actor` names
  *   it; an op with no matching dir is reported and not written (its PUBACK still goes: git is the
- *   durable path). An op id already in any `relayed-*` file of the device dir is skipped (QoS 1 is
+ *   durable path). An op whose id is not a ULID is counted as malformed and dropped (C20-SEC-2: ids
+ *   are printed). An op id already in any `relayed-*` file of the device dir is skipped (QoS 1 is
  *   at least once).
- * - New lines are committed (`chore(ops): relay <n> op(s) from the live relay`, a blank line, a
- *   body naming the files; H9), then `{ids}` goes out on `ack` (H4: durable in the local commit),
- *   then `git push origin HEAD:main`. A remote's non-fast-forward rejection is retried after
+ * - Once the drain ends the handler is removed and the persistent connection force-closed before
+ *   anything else (C20-COR-2): a later op reaches no handler, is never PUBACKed, and the broker
+ *   keeps it for the next run.
+ * - Every `relayed-*` file of the device dirs that differs from HEAD is committed, this run's new
+ *   lines and any an earlier run left uncommitted (C20-COR-5)
+ *   (`chore(ops): relay <n> op(s) from the live relay`, a blank line, a body naming the files; H9).
+ *   Then the ids of this run's ops that are in the committed content go out on `ack` (H4), on a
+ *   separate ephemeral session that subscribes nothing (C20-COR-2), then
+ *   `git push origin HEAD:main`. A remote's non-fast-forward rejection is retried after
  *   `git pull --rebase origin main`, at most 5 pushes; any other failure (a hook, auth) is not
- *   retried: exit 1 with git's output (R7P-07's guess). Nothing new: no commit, exit 0.
+ *   retried: exit 1 with git's output (R7P-07's guess). Nothing to commit: no commit, exit 0.
  */
 import {
   appendFileSync,
@@ -35,6 +42,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { isUlid } from '@trip/core';
 import { configDirFor } from './device.js';
 import type { GitRunner } from './git.js';
 import { UsageError, parseAt } from './options.js';
@@ -113,14 +121,19 @@ function relayedIds(dir: string, into: Set<string>): void {
   if (!existsSync(dir)) return;
   for (const name of readdirSync(dir)) {
     if (!RELAYED.test(name)) continue;
-    for (const l of readFileSync(join(dir, name), 'utf8').split('\n')) {
-      if (l.trim() === '') continue;
-      try {
-        const id = (JSON.parse(l) as { id?: unknown }).id;
-        if (typeof id === 'string') into.add(id);
-      } catch {
-        // a line that isn't JSON names no id
-      }
+    idsOf(readFileSync(join(dir, name), 'utf8'), into);
+  }
+}
+
+/** Adds the op id of each JSON line of `text` to `into`. */
+function idsOf(text: string, into: Set<string>): void {
+  for (const l of text.split('\n')) {
+    if (l.trim() === '') continue;
+    try {
+      const id = (JSON.parse(l) as { id?: unknown }).id;
+      if (typeof id === 'string') into.add(id);
+    } catch {
+      // a line that isn't JSON names no id
     }
   }
 }
@@ -148,7 +161,7 @@ interface Drained {
   duplicates: string[];
   /** Ops whose actor names no user dir: reported, not written. */
   unplaced: string[];
-  /** Messages with no op id: dropped. */
+  /** Messages whose id is not a ULID (C20-SEC-2): dropped, never written or printed. */
   malformed: number;
 }
 
@@ -191,6 +204,68 @@ async function pushMain(
   }
 }
 
+/** Data-dir-relative `relayed-*` files under `dirs` that differ from HEAD (staged, unstaged or untracked). */
+async function uncommittedRelayed(
+  git: GitRunner,
+  cwd: string,
+  dirs: readonly string[],
+): Promise<{ ok: true; files: string[] } | { ok: false; output: string }> {
+  if (dirs.length === 0) return { ok: true, files: [] };
+  // Both list paths relative to `cwd`: tracked or staged changes against HEAD, then untracked files.
+  const changed = await gitOk(git, cwd, [
+    'diff',
+    '--name-only',
+    '-z',
+    '--relative',
+    'HEAD',
+    '--',
+    ...dirs,
+  ]);
+  if (!changed.ok) return changed;
+  const untracked = await gitOk(git, cwd, [
+    'ls-files',
+    '-z',
+    '--others',
+    '--exclude-standard',
+    '--',
+    ...dirs,
+  ]);
+  if (!untracked.ok) return untracked;
+  const files: string[] = [];
+  for (const path of [...changed.stdout.split('\0'), ...untracked.stdout.split('\0')]) {
+    if (!RELAYED.test(path.split('/').pop() ?? '')) continue;
+    // A deleted relayed file isn't this run's to commit.
+    if (existsSync(join(cwd, path)) && !files.includes(path)) files.push(path);
+  }
+  return { ok: true, files };
+}
+
+/** Every op id in the `relayed-*` files under `dirs` as committed in HEAD (H4: what may be acked). */
+async function committedIds(
+  git: GitRunner,
+  cwd: string,
+  dirs: readonly string[],
+): Promise<Set<string>> {
+  const ids = new Set<string>();
+  if (dirs.length === 0) return ids;
+  const listed = await gitOk(git, cwd, [
+    'ls-tree',
+    '-r',
+    '-z',
+    '--name-only',
+    'HEAD',
+    '--',
+    ...dirs,
+  ]);
+  if (!listed.ok) return ids;
+  for (const path of listed.stdout.split('\0')) {
+    if (!RELAYED.test(path.split('/').pop() ?? '')) continue;
+    const shown = await gitOk(git, cwd, ['show', `HEAD:./${path}`]);
+    if (shown.ok) idsOf(shown.stdout, ids);
+  }
+  return ids;
+}
+
 export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promise<RelayRunResult> {
   const session = relaySession(json, opts.configDir, opts.atMs);
   if (!('device' in session)) return session;
@@ -203,6 +278,7 @@ export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promis
   const month = new Date(opts.atMs).toISOString().slice(0, 7);
   const users = userDirs(opts.dataDir);
   const deviceDir = (user: string): string => join(user, 'ops', session.device);
+  const deviceDirs = users.map(deviceDir);
   const seen = new Set<string>();
   for (const u of users) relayedIds(join(opts.dataDir, deviceDir(u)), seen);
 
@@ -213,19 +289,21 @@ export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promis
 
   /** Writes one op before its PUBACK (the transport waits for this promise). */
   const handle = (msg: unknown): Promise<void> => {
-    // After the drain: never acknowledged, so the broker keeps it for the next run.
-    if (stopped) return new Promise<void>(() => undefined);
+    // After the drain: rejected, so the transport withholds the PUBACK and the broker re-sends it.
+    if (stopped) return Promise.reject(new Error('the drain is over'));
     active++;
     last = Date.now();
     try {
       const doc = typeof msg === 'object' && msg !== null ? (msg as Record<string, unknown>) : {};
       const id = doc['id'];
-      if (typeof id !== 'string' || id === '') {
+      // Only a ULID (C20-SEC-2): an id is printed, and a room member could send control bytes.
+      if (!isUlid(id)) {
         drained.malformed++;
         return Promise.resolve();
       }
-      if (seen.has(id)) {
-        if (!drained.duplicates.includes(id)) drained.duplicates.push(id);
+      const opId = id as string;
+      if (seen.has(opId)) {
+        if (!drained.duplicates.includes(opId)) drained.duplicates.push(opId);
         return Promise.resolve();
       }
       const actor = doc['actor'];
@@ -236,7 +314,7 @@ export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promis
             ? actor
             : undefined;
       if (user === undefined) {
-        if (!drained.unplaced.includes(id)) drained.unplaced.push(id);
+        if (!drained.unplaced.includes(opId)) drained.unplaced.push(opId);
         return Promise.resolve();
       }
       const text = `${JSON.stringify(msg)}\n`;
@@ -244,8 +322,8 @@ export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promis
       mkdirSync(dir, { recursive: true });
       const file = join(deviceDir(user), targetFile(dir, month, Buffer.byteLength(text)));
       appendFileSync(join(opts.dataDir, file), text);
-      seen.add(id);
-      drained.written.push(id);
+      seen.add(opId);
+      drained.written.push(opId);
       if (!drained.files.includes(file)) drained.files.push(file);
       return Promise.resolve();
     } finally {
@@ -254,97 +332,121 @@ export async function pull(json: boolean, io: PairIo, opts: PullOptions): Promis
     }
   };
 
+  // 1. Drain on the persistent session, then close it (C20-COR-2): an op arriving after the drain
+  //    reaches no handler, so it is never PUBACKed, and the forced close leaves it queued for the
+  //    next run. Nothing after this point waits on this connection.
   let transport;
   try {
     transport = await connectRelay(io, session);
   } catch (err) {
     return relayFailure(json, 'relay-error', `the relay refused: ${safeMessage(err, session)}`);
   }
+  let off: (() => void) | undefined;
   try {
-    try {
-      // A promise-returning handler holds each PUBACK until it settles (core TransportHandler).
-      transport.on('ops', handle);
-      await transport.subscribed();
-      last = Math.max(last, Date.now());
-      while (active > 0 || Date.now() - last < opts.idleMs) await sleep(25);
-      stopped = true;
-    } catch (err) {
-      stopped = true;
-      return relayFailure(json, 'relay-error', `the relay failed: ${safeMessage(err, session)}`);
-    }
-
-    const result = {
-      ok: true,
-      written: drained.written.length,
-      files: drained.files,
-      duplicates: drained.duplicates,
-      unplaced: drained.unplaced,
-      malformed: drained.malformed,
-      commit: null as string | null,
-      pushed: false,
-      acked: [] as string[],
-    };
-
-    if (drained.files.length > 0) {
-      const added = await gitOk(git, opts.dataDir, ['add', '--', ...drained.files]);
-      if (!added.ok) return relayFailure(json, 'git-failed', added.output.trim(), { ...result });
-      const msgDir = mkdtempSync(join(tmpdir(), 'trip-pull-'));
-      let committed;
-      try {
-        const msgFile = join(msgDir, 'message');
-        writeFileSync(msgFile, pullCommitMessage(drained.written.length, drained.files));
-        committed = await gitOk(git, opts.dataDir, ['commit', '-q', '-F', msgFile]);
-      } finally {
-        rmSync(msgDir, { recursive: true, force: true });
-      }
-      if (!committed.ok) {
-        return relayFailure(json, 'git-failed', committed.output.trim(), { ...result });
-      }
-      const head = await gitOk(git, opts.dataDir, ['rev-parse', 'HEAD']);
-      result.commit = head.ok ? head.stdout.trim() : null;
-    }
-
-    // H4: durable in the local commit (or already on disk), whatever the push does next.
-    const ackIds = [...drained.written, ...drained.duplicates];
-    if (ackIds.length > 0) {
-      try {
-        await transport.publish('ack', { ids: ackIds });
-        result.acked = ackIds;
-      } catch {
-        // An ack only stops re-publishing; the next run acks the re-sent duplicates.
-      }
-    }
-
-    if (drained.files.length > 0) {
-      const pushed = await pushMain(git, opts.dataDir);
-      if (!pushed.ok) {
-        return relayFailure(
-          json,
-          'push-failed',
-          `the relayed ops are committed locally but the push failed: ${pushed.output.trim()}`,
-          { ...result },
-        );
-      }
-      result.pushed = true;
-      const head = await gitOk(git, opts.dataDir, ['rev-parse', 'HEAD']);
-      if (head.ok) result.commit = head.stdout.trim();
-    }
-
-    if (json) return { code: 0, stdout: `${JSON.stringify(result, null, 2)}\n`, stderr: '' };
-    const lines = [
-      result.written === 0
-        ? 'nothing new on the relay'
-        : `relayed ${String(result.written)} op(s) into ${result.files.join(', ')}; pushed ${String(result.commit)}`,
-    ];
-    if (result.duplicates.length > 0) {
-      lines.push(`skipped ${String(result.duplicates.length)} op(s) already relayed`);
-    }
-    if (result.unplaced.length > 0) {
-      lines.push(`not written (no user dir for their actor): ${result.unplaced.join(', ')}`);
-    }
-    return { code: 0, stdout: `${lines.join('\n')}\n`, stderr: '' };
+    // A promise-returning handler holds each PUBACK until it settles (core TransportHandler).
+    off = transport.on('ops', handle);
+    await transport.subscribed();
+    last = Math.max(last, Date.now());
+    while (active > 0 || Date.now() - last < opts.idleMs) await sleep(25);
+  } catch (err) {
+    return relayFailure(json, 'relay-error', `the relay failed: ${safeMessage(err, session)}`);
   } finally {
     stopped = true;
+    off?.();
     transport.disconnect();
   }
+
+  const result = {
+    ok: true,
+    written: drained.written.length,
+    /** Ops an earlier run left on disk uncommitted, committed by this one (C20-COR-5). */
+    recovered: 0,
+    files: drained.files,
+    duplicates: drained.duplicates,
+    unplaced: drained.unplaced,
+    malformed: drained.malformed,
+    commit: null as string | null,
+    pushed: false,
+    acked: [] as string[],
+  };
+
+  // 2. Commit every relayed file of the device dirs that differs from HEAD (C20-COR-5): this run's
+  //    lines and any an earlier run appended but never committed (a failed commit, a crash).
+  const pending = await uncommittedRelayed(git, opts.dataDir, deviceDirs);
+  if (!pending.ok) return relayFailure(json, 'git-failed', pending.output.trim(), { ...result });
+  for (const f of pending.files) if (!result.files.includes(f)) result.files.push(f);
+  const before = await committedIds(git, opts.dataDir, deviceDirs);
+  if (result.files.length > 0) {
+    const onDisk = new Set<string>();
+    for (const u of users) relayedIds(join(opts.dataDir, deviceDir(u)), onDisk);
+    const count = [...onDisk].filter((id) => !before.has(id)).length;
+    result.recovered = Math.max(0, count - drained.written.length);
+    const added = await gitOk(git, opts.dataDir, ['add', '--', ...result.files]);
+    if (!added.ok) return relayFailure(json, 'git-failed', added.output.trim(), { ...result });
+    const msgDir = mkdtempSync(join(tmpdir(), 'trip-pull-'));
+    let committed;
+    try {
+      const msgFile = join(msgDir, 'message');
+      writeFileSync(msgFile, pullCommitMessage(count, result.files));
+      committed = await gitOk(git, opts.dataDir, ['commit', '-q', '-F', msgFile]);
+    } finally {
+      rmSync(msgDir, { recursive: true, force: true });
+    }
+    if (!committed.ok) {
+      return relayFailure(json, 'git-failed', committed.output.trim(), { ...result });
+    }
+    const head = await gitOk(git, opts.dataDir, ['rev-parse', 'HEAD']);
+    result.commit = head.ok ? head.stdout.trim() : null;
+  }
+
+  // 3. Ack (H4) only ids in committed content, on a session of its own (C20-COR-2): the ephemeral
+  //    publisher subscribes nothing, so no incoming op can hold back its PUBACK, and with
+  //    reconnecting off a dropped connection fails the publish instead of waiting.
+  const committedNow =
+    result.files.length > 0 ? await committedIds(git, opts.dataDir, deviceDirs) : before;
+  const ackIds = [...drained.written, ...drained.duplicates].filter((id) => committedNow.has(id));
+  if (ackIds.length > 0) {
+    try {
+      const acker = await connectRelay(io, session, 'ephemeral');
+      try {
+        await acker.publish('ack', { ids: ackIds });
+        result.acked = ackIds;
+      } finally {
+        acker.disconnect();
+      }
+    } catch {
+      // An ack only stops re-publishing; the next run acks the re-sent duplicates.
+    }
+  }
+
+  if (result.commit !== null) {
+    const pushed = await pushMain(git, opts.dataDir);
+    if (!pushed.ok) {
+      return relayFailure(
+        json,
+        'push-failed',
+        `the relayed ops are committed locally but the push failed: ${pushed.output.trim()}`,
+        { ...result },
+      );
+    }
+    result.pushed = true;
+    const head = await gitOk(git, opts.dataDir, ['rev-parse', 'HEAD']);
+    if (head.ok) result.commit = head.stdout.trim();
+  }
+
+  if (json) return { code: 0, stdout: `${JSON.stringify(result, null, 2)}\n`, stderr: '' };
+  const lines = [
+    result.commit === null
+      ? 'nothing new on the relay'
+      : result.written === 0
+        ? `committed ${String(result.recovered)} op(s) an earlier run left uncommitted in ${result.files.join(', ')}; pushed ${result.commit}`
+        : `relayed ${String(result.written)} op(s) into ${result.files.join(', ')}; pushed ${result.commit}`,
+  ];
+  if (result.duplicates.length > 0) {
+    lines.push(`skipped ${String(result.duplicates.length)} op(s) already relayed`);
+  }
+  if (result.unplaced.length > 0) {
+    lines.push(`not written (no user dir for their actor): ${result.unplaced.join(', ')}`);
+  }
+  return { code: 0, stdout: `${lines.join('\n')}\n`, stderr: '' };
 }

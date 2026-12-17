@@ -61,12 +61,27 @@ export function relaySession(
 }
 
 /**
- * Connects the CLI's persistent session (H5: the same clientId for `trip push` and `trip pull`,
- * fixed per pairing). Rejects with a message free of credentials.
+ * Connects to the relay. Rejects with a message free of credentials.
+ *
+ * - `'persistent'` (the default; `trip pull`'s drain): the CLI's subscriber session (H5: clientId
+ *   fixed per pairing, so the broker queues ops for it while the CLI is away).
+ * - `'ephemeral'` (`trip push`, and `trip pull`'s ack; C20-COR-1, a deviation from H5's "the same
+ *   clientId for push and pull"): core's one-shot publisher session (its own clientId, clean, no
+ *   expiry), which subscribes nothing, so no queued op can reach it and hold back the PUBACK of
+ *   what it publishes. Reconnecting is off (`reconnectPeriod: 0`): a dropped connection fails the
+ *   publish ("Connection closed") instead of waiting for a broker that may never come back.
  */
-export async function connectRelay(io: PairIo, session: RelaySession): Promise<MqttTransport> {
+export async function connectRelay(
+  io: PairIo,
+  session: RelaySession,
+  kind: 'persistent' | 'ephemeral' = 'persistent',
+): Promise<MqttTransport> {
   if (io.mqttConnect === undefined) throw new Error('no relay connection in this run');
-  const transport = new MqttTransport({ connect: io.mqttConnect, device: session.device });
+  const transport = new MqttTransport({
+    connect: io.mqttConnect,
+    device: session.device,
+    ...(kind === 'ephemeral' ? { session: 'ephemeral', reconnectPeriod: 0 } : {}),
+  });
   await transport.connect(session.code.room, { key: session.code.key, creds: session.relay });
   return transport;
 }

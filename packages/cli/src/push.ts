@@ -9,6 +9,10 @@
  * before connecting, so git and MQTT agree on the verdict. Otherwise the parsed bundle is the
  * `msg`, published retained at QoS 1 on the bundle topic; the output is `{ok, version, bytes,
  * paddedBytes, topic}`. The "data updated" notify is C22b's.
+ *
+ * It connects with the ephemeral publisher session, never `trip pull`'s persistent one
+ * (C20-COR-1): ops queued for that session would reach no handler here, hold their PUBACKs, and
+ * with them mqtt.js's incoming queue, so the bundle's own PUBACK would never be read.
  */
 import { resolve } from 'node:path';
 import { BUNDLE_FAIL_BYTES, paddedSize } from '@trip/core';
@@ -101,7 +105,7 @@ export async function push(json: boolean, io: PairIo, opts: PushOptions): Promis
   }
 
   try {
-    const transport = await connectRelay(io, session);
+    const transport = await connectRelay(io, session, 'ephemeral');
     try {
       await transport.publish('bundle', bundle, { retain: true });
     } finally {

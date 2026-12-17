@@ -22,6 +22,7 @@ import * as core from '@trip/core';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { startMosquitto, type Mosquitto } from '../../../tests/support/mosquitto.js';
 import {
+  CLI_DEVICE,
   RELAY_PASS,
   bareWithMain,
   cleanTemp,
@@ -47,6 +48,7 @@ const run: RunCli = (argv) =>
 type Channel = 'bundle' | 'ops' | 'ack';
 interface TransportLike {
   connect(room: string, opts: { key: string; creds?: unknown }): Promise<void>;
+  publish(channel: Channel, msg: unknown, opts?: { retain?: boolean }): Promise<void>;
   on(channel: Channel, cb: (msg: unknown) => void): () => void;
   disconnect(): void;
 }
@@ -358,6 +360,60 @@ describe('trip push: publishes the latest bundle-branch commit retained (H3, H10
     expect(errorOf(jsonOut(res))).toBeDefined();
     expect(await retainedBundle(paired.room, paired.key, paired.relay, 1000)).toEqual([]);
   }, 30_000);
+});
+
+describe("trip push with ops queued for the CLI's session (C20-COR-1)", () => {
+  it('publishes and exits; the queued op still reaches the next trip pull', async () => {
+    const paired = await pairedConfig(run, b().wsUrl);
+    const bare = bareWithMain(DATA_MAIN);
+    const text = await builtBundle();
+    commitBundle(bare, text);
+    const data = cloneOf(bare);
+    const pull = (): ReturnType<RunCli> =>
+      run([
+        'pull',
+        '--json',
+        '--config-dir',
+        paired.configDir,
+        '--at',
+        AT,
+        '--idle-ms',
+        '800',
+        data,
+      ]);
+    // The first pull makes the CLI's persistent session; the phone's op is queued for it.
+    const first = await pull();
+    expect(first.code, first.stdout + first.stderr).toBe(0);
+    const queued = JSON.parse(opLine(1, true)) as Record<string, unknown>;
+    const phone = await phoneTransport();
+    await phone.connect(paired.room, { key: paired.key, creds: paired.relay });
+    await phone.publish('ops', queued);
+    phone.disconnect();
+    await sleep(200);
+
+    let timer: NodeJS.Timeout | undefined;
+    const hung = new Promise<'hung'>((done) => {
+      timer = setTimeout(() => {
+        done('hung');
+      }, 15_000);
+    });
+    const res = await Promise.race([
+      run(['push', '--json', '--config-dir', paired.configDir, data]),
+      hung,
+    ]);
+    clearTimeout(timer);
+    expect(res).not.toBe('hung');
+    if (res === 'hung') return;
+    expect(res.code, res.stdout + res.stderr).toBe(0);
+    expect(await retainedBundle(paired.room, paired.key, paired.relay)).toEqual([JSON.parse(text)]);
+
+    const next = await pull();
+    expect(next.code, next.stdout + next.stderr).toBe(0);
+    const out = jsonOut(next);
+    expect(out['written']).toBe(1);
+    const file = join(data, '~demo', 'ops', CLI_DEVICE, 'relayed-2026-11.jsonl');
+    expect(readFileSync(file, 'utf8')).toBe(`${JSON.stringify(queued)}\n`);
+  }, 60_000);
 });
 
 describe('trip push: no secret in any output (H10; DESIGN §12.4)', () => {

@@ -19,6 +19,34 @@ headless (H18), so the Decisions below are recorded here for L0 to add to `.gvp/
   `push.ts`, `relay-cli.ts`.
 - **H12 · Parity gate** `scripts/gates/travel-data-parity`, a `CHECKS` member after `roster-fields`.
 
+- **C20-COR-1 · `trip push` uses an ephemeral session, not `trip pull`'s clientId (L0's ruling;
+  a deviation from H5).** H5 named one clientId for push and pull; that id exists for queueing,
+  which matters only to the subscriber. With it, ops queued for the session reached `trip push`,
+  found no handler, and held their PUBACKs, and mqtt.js reads incoming packets one at a time, so the
+  bundle's PUBACK was never read and `trip push` hung. `trip push` now connects with core's
+  ephemeral session (clientId + `-push`, `clean: true`, `sessionExpiryInterval: 0`, no
+  subscriptions) and `reconnectPeriod: 0`. Code: `packages/cli/src/relay-cli.ts`
+  (`connectRelay(…, 'ephemeral')`), `push.ts`.
+- **C20-COR-2 · `trip pull` closes its subscriber before it acks, and acks on the ephemeral
+  session (implementer's design, Claude's reasoning).** A message the transport holds (no PUBACK)
+  stops mqtt.js's incoming packet queue, so no PUBACK can be read on that connection after it. So
+  the drain's connection is used for nothing after the drain: the handler is removed, then the
+  connection force-closed (`end(true)`); a late op reaches no handler, is never PUBACKed, and the
+  broker re-sends it to the next run (H8 holds: nothing is PUBACKed before it is on disk). The ack
+  goes out after the commit on a second, ephemeral connection that subscribes nothing, so nothing
+  incoming can block its PUBACK; with `reconnectPeriod: 0` a dropped connection fails the publish
+  (mqtt.js flushes a clean session's outgoing on close) rather than waiting. No timeout was needed.
+  Residue: `trip push` and `trip pull`'s ack share the ephemeral clientId, so running both at once
+  for one pairing can kick one; the ack is best-effort and push reports `relay-error`.
+- **C20-COR-5 · `trip pull` commits relayed files an earlier run left uncommitted (L0's ruling).**
+  Every `relayed-*` file of the CLI's device dirs that differs from HEAD (staged, unstaged or
+  untracked) is added and committed with this run's lines; the commit counts the op ids new to HEAD.
+  Only ids present in HEAD's committed relayed files are acked. The JSON output gains `recovered`
+  (ids committed this run that this run didn't drain).
+- **C20-SEC-2 · `trip pull` accepts only ULID op ids (L0's ruling).** Any other id (control or
+  ANSI bytes, free text) is counted in `malformed` and never written, acked or printed. Core's
+  `isUlid`.
+
 ## Implementer's choices (Claude's reasoning)
 
 - **C20-I1 · `on()` subscribes its channel's topic.** `connect()` subscribes nothing; the first
@@ -37,9 +65,6 @@ headless (H18), so the Decisions below are recorded here for L0 to add to `.gvp/
 - **C20-I3 · `trip pull` acks duplicates too.** An op already in a `relayed-*` file is skipped and
   its id goes out on `ack` with the newly written ones: it is durable in the local repo, so the app
   can stop re-publishing it (H4).
-- **C20-I4 · `trip push` uses `trip pull`'s clientId** (H5: one per pairing). Ops queued for that
-  session that arrive while `trip push` is connected are buffered (no `on('ops')`), never
-  acknowledged, so the broker re-sends them to the next `trip pull`.
 - **C20-I5 · H19's keep-list.** The CLI's git runner (`packages/cli/src/git.ts`) removes every
   `GIT_*` variable except `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_NOSYSTEM`: those two only choose which
   config files git reads (the operator's own setup), never which repository it acts on.

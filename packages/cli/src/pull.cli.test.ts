@@ -476,6 +476,157 @@ describe('trip pull: acknowledges committed ops on ack (H4)', () => {
   }, 60_000);
 });
 
+/** `p`'s value, or `'hung'` when it hasn't returned within `ms`. */
+async function within<T>(ms: number, p: Promise<T>): Promise<T | 'hung'> {
+  let timer: NodeJS.Timeout | undefined;
+  const hung = new Promise<'hung'>((done) => {
+    timer = setTimeout(() => {
+      done('hung');
+    }, ms);
+  });
+  try {
+    return await Promise.race([p, hung]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+describe('trip pull: an op arriving while the ack is in flight (C20-COR-2; H8)', () => {
+  it('the run never hangs, and the late op is in the relayed file exactly once after the next pull', async () => {
+    const { paired, data } = await offlineCli();
+    await phonePublishes(paired, [op(1)]);
+    const { connect } = await import('mqtt');
+    // Every client the CLI makes is mqtt.js's own; the first publish on `ack` waits until the phone
+    // has published another op (acknowledged by the broker), so it lands in the ack window.
+    let injected = false;
+    const lateConnect = (url: string, opts: never): unknown => {
+      const client = connect(url, opts);
+      const realPublish = client.publish.bind(client) as (...a: unknown[]) => unknown;
+      (client as unknown as { publish: (...a: unknown[]) => unknown }).publish = (
+        topic: unknown,
+        ...rest: unknown[]
+      ) => {
+        if (!injected && typeof topic === 'string' && topic.endsWith('/ack')) {
+          injected = true;
+          void phonePublishes(paired, [op(2)])
+            .then(() => sleep(300))
+            .then(() => realPublish(topic, ...rest));
+          return client;
+        }
+        return realPublish(topic, ...rest);
+      };
+      return client;
+    };
+    const io = { ...processIo, mqttConnect: lateConnect };
+    const runWith = cli.run as (a: string[], io: unknown) => ReturnType<RunCli>;
+    const args = ['pull', '--json', '--config-dir', paired.configDir, '--at', AT];
+    const res = await within(20_000, runWith([...args, '--idle-ms', IDLE, data], io));
+    expect(injected, 'the late op was published in the ack window').toBe(true);
+    expect(res).not.toBe('hung');
+    if (res === 'hung') return;
+    expect(res.code, res.stdout + res.stderr).toBe(0);
+    expect(jsonOut(res)['acked']).toEqual([opId(1)]);
+
+    const next = await pull(paired, data);
+    expect(next.code, next.stdout + next.stderr).toBe(0);
+    expect(opsIn(join(data, relayFile()))).toEqual([op(1), op(2)]);
+    expect(git(data, 'show', `HEAD:${relayFile()}`)).toBe(line(op(1)) + line(op(2)).trimEnd());
+  }, 60_000);
+});
+
+describe('trip pull: relayed lines an earlier run left uncommitted (C20-COR-5; H4)', () => {
+  it('with nothing queued, an uncommitted relayed line is committed and pushed in this run', async () => {
+    const { paired, bare, data } = await offlineCli();
+    mkdirSync(join(data, relayDir()), { recursive: true });
+    writeFileSync(join(data, relayFile()), line(op(5)));
+    const res = await pull(paired, data);
+    expect(res.code, res.stdout + res.stderr).toBe(0);
+    expect(jsonOut(res)['commit']).not.toBeNull();
+    expect(git(data, 'status', '--porcelain')).toBe('');
+    expect(git(bare, 'show', `main:${relayFile()}`)).toBe(line(op(5)).trimEnd());
+    expect(subjects(data)[0]).toBe('chore(ops): relay 1 op(s) from the live relay');
+  }, 60_000);
+
+  it('a re-sent op whose line is on disk but uncommitted is committed before it is acked', async () => {
+    const { paired, bare, data } = await offlineCli();
+    mkdirSync(join(data, relayDir()), { recursive: true });
+    writeFileSync(join(data, relayFile()), line(op(5)));
+    git(data, 'add', '--', relayFile()); // a failed commit leaves the line staged
+    await phonePublishes(paired, [op(5)]);
+    const heard = await phoneHearsAcks(paired, async () => {
+      const res = await pull(paired, data);
+      expect(res.code, res.stdout + res.stderr).toBe(0);
+      expect(jsonOut(res)['duplicates']).toEqual([opId(5)]);
+    });
+    expect(heard).toEqual([{ ids: [opId(5)] }]);
+    expect(git(data, 'show', `HEAD:${relayFile()}`)).toBe(line(op(5)).trimEnd());
+    expect(git(bare, 'show', `main:${relayFile()}`)).toBe(line(op(5)).trimEnd());
+  }, 60_000);
+
+  it('when the commit is refused, an op only in the working tree is not acked', async () => {
+    const { paired, data } = await offlineCli();
+    const hook = join(data, '.git', 'hooks', 'pre-commit');
+    writeFileSync(hook, '#!/usr/bin/env bash\nexit 1\n');
+    chmodSync(hook, 0o755);
+    mkdirSync(join(data, relayDir()), { recursive: true });
+    writeFileSync(join(data, relayFile()), line(op(5)));
+    await phonePublishes(paired, [op(5)]);
+    const heard = await phoneHearsAcks(paired, async () => {
+      const res = await pull(paired, data);
+      expect(res.code).toBe(1);
+    });
+    expect(heard).toEqual([]);
+  }, 60_000);
+});
+
+describe('trip pull: op ids must be ULIDs (C20-SEC-2)', () => {
+  it('an op whose id is not a ULID (control or ANSI sequences, any other text) is malformed: never written or printed', async () => {
+    const { paired, data } = await offlineCli({
+      ...DATA_MAIN,
+      '~user/README.md': 'a second user\n',
+    });
+    const esc = '\u001b[31mred\u001b[0m\u0007';
+    await phonePublishes(paired, [
+      { ...op(1, '~name'), id: `01JF${esc}` },
+      { ...op(2, '~name'), id: 'not-a-ulid' },
+      op(3, '~user'),
+    ]);
+    const res = await run([
+      'pull',
+      '--config-dir',
+      paired.configDir,
+      '--at',
+      AT,
+      '--idle-ms',
+      IDLE,
+      data,
+    ]);
+    expect(res.code, res.stdout + res.stderr).toBe(0);
+    expect(res.stdout + res.stderr).not.toContain('\u001b');
+    expect(res.stdout + res.stderr).not.toContain('not-a-ulid');
+    expect(opsIn(join(data, relayFile('~user')))).toEqual([op(3, '~user')]);
+    expect(existsSync(join(data, relayFile('~demo')))).toBe(false);
+  }, 60_000);
+
+  it('--json counts them as malformed, not unplaced', async () => {
+    const { paired, data } = await offlineCli({
+      ...DATA_MAIN,
+      '~user/README.md': 'a second user\n',
+    });
+    await phonePublishes(paired, [
+      { ...op(1, '~name'), id: '01JF\u001b[2J' },
+      { ...op(2, '~user'), id: 'not-a-ulid' },
+    ]);
+    const res = await pull(paired, data);
+    expect(res.code, res.stdout + res.stderr).toBe(0);
+    const out = jsonOut(res);
+    expect(out['malformed']).toBe(2);
+    expect(out['unplaced']).toEqual([]);
+    expect(out['written']).toBe(0);
+    expect(out['acked']).toEqual([]);
+  }, 60_000);
+});
+
 describe('trip pull: no secret in any output (H10; DESIGN §12.4)', () => {
   it('neither the room key nor the relay pass appears in text or --json output, success or refusal', async () => {
     const { paired, data } = await offlineCli();
