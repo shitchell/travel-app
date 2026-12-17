@@ -319,19 +319,22 @@ async function pushNotify(pkg) {
   const checks = {
     notifyAccepted: res.ok === true,
     appInBackground: ev.resumedAfterHome === null || !ev.resumedAfterHome.includes(pkg),
-    oneDataUpdatedLine: ev.dataUpdated.length === 1,
+    // One data-updated line per subscription the sender holds: a Chrome restart (offline-render's
+    // force-stop) can leave a second, older FCM endpoint registered, since no route removes one
+    // (residue C22c-18, beside C22b-23).
+    dataUpdatedPerSubscription:
+      ev.dataUpdated.length >= 1 && ev.dataUpdated.length === ev.subscriptionHosts.length,
     dataUpdated2xx:
-      ev.dataUpdated.length === 1 &&
-      ev.dataUpdated[0].status >= 200 &&
-      ev.dataUpdated[0].status < 300,
+      ev.dataUpdated.length >= 1 && ev.dataUpdated.every((l) => l.status >= 200 && l.status < 300),
     notificationWithin60s: ev.notification !== null && ev.shownAfterMs <= 60_000,
     notificationFromWebApk: ev.notification?.pkg === pkg,
     titleTripUpdated: ev.notification?.title === 'trip updated',
     tagDataUpdated: /data-updated$/.test(ev.notification?.tag ?? ''),
     bundleFetchedAfterNotify: ev.requestsAfterNotify.some(isBundleFetch),
-    oneSubscription: ev.subscriptionHosts.length === 1,
-    subscriptionOnFcm:
-      ev.subscriptionHosts.length === 1 && ev.subscriptionHosts[0] === 'fcm.googleapis.com',
+    atLeastOneSubscription: ev.subscriptionHosts.length >= 1,
+    subscriptionsOnFcm:
+      ev.subscriptionHosts.length >= 1 &&
+      ev.subscriptionHosts.every((h) => h === 'fcm.googleapis.com'),
     packagePermission: ev.packagePermission === true,
   };
   ev.checks = checks;
