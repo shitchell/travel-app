@@ -1,12 +1,12 @@
 /**
  * Serves C0's blank fixture page (residue R4-01, R4-17): `tests/e2e/fixtures/blank/`, the test
- * bridge stub's built module at `/bridge.js`, and `/ping`. Every file is read once at start, so a
+ * bridge stub's built module at `/bridge.js` (its sibling modules beside it), and `/ping`. Every file is read once at start, so a
  * rebuild while the server runs can't serve a half-written file.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { extname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The blank fixture's directory, from this package's built (or source) module. */
@@ -35,6 +35,14 @@ function loadFiles(): Map<string, { type: string; body: Buffer }> {
   }
   const bridge = fileURLToPath(import.meta.resolve('@trip/test-bridge'));
   files.set('/bridge.js', { type: JS, body: readFileSync(bridge) });
+  // The bridge's own modules beside it (`./geolocation.js`, chunk 45), which `/bridge.js`
+  // imports relative to itself, so from `/`; a fixture file of the same name wins.
+  const bridgeDir = dirname(bridge);
+  for (const name of readdirSync(bridgeDir)) {
+    if (extname(name) !== '.js' || join(bridgeDir, name) === bridge || files.has(`/${name}`))
+      continue;
+    files.set(`/${name}`, { type: JS, body: readFileSync(join(bridgeDir, name)) });
+  }
   const index = files.get('/index.html');
   if (index) files.set('/', index);
   return files;
