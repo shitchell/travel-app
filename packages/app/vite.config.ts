@@ -2,6 +2,7 @@ import { deflateSync } from 'node:zlib';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { appDefines } from './src/defines.js';
 import { deployPlugin, envPath, prepareDeployBuild } from './src/deploy/build.js';
 import { ICON_SIZES } from './src/deploy/manifest.js';
 
@@ -89,6 +90,11 @@ function icons(): Plugin {
  * the same-origin `/gh` mock (`pairing.ts` sets `apiBase`; `source-github.ts` honours it only
  * here).
  *
+ * `__TRIP_REAL_GEO__` is true only when the env `TRIP_REAL_GEO` is `1` (scripts/test-device sets
+ * it for the device suite's test build): `main.ts` then leaves the test build on the browser's
+ * real geolocation, which `adb emu geo fix` drives on the emulator, instead of the bridge's fake
+ * one. The bridge's `world.setLocation` then throws "this page has no fake geolocation".
+ *
  * The service worker is the app's own `src/sw.ts`, built by vite-plugin-pwa's `injectManifest`
  * (residue C11-04) with the same `define`, and registered by the generated `registerSW.js` (a
  * script with a `src`, never an inline one, so the strict CSP holds).
@@ -109,7 +115,7 @@ export default defineConfig(({ mode }) => {
   });
   return {
     base: './',
-    define: { __TRIP_TEST__: JSON.stringify(test) },
+    define: appDefines(mode, process.env),
     build: {
       outDir: envPath(process.env['TRIP_OUT_DIR'], base) ?? (test ? 'dist-test' : 'dist'),
       emptyOutDir: true,

@@ -57,6 +57,8 @@ import { BUILTIN_PAGES, DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
 import { buildNameIndex, displayName } from './names.js';
 import type { NameIndex } from './names.js';
 import { PAIR_HASH, isFramed, pairingVNode, parseRepo, splitPairLink } from './pairing.js';
+import { FIRST_RUN_KV, FIRST_RUN_PAGE, afterPairingHash, homeTzPrefill } from './first-run.js';
+import { firstRunVNode } from './first-run-page.js';
 import type { PairingHooks } from './pairing.js';
 import { Live } from './live.js';
 import {
@@ -73,6 +75,7 @@ import {
   PUSH_SUB_KEY,
   askInGesture,
   background,
+  browserInstallPrompt,
   doorbellCalls,
   pagePermission,
   pagePushManager,
@@ -111,8 +114,10 @@ import { exportTheme, planThemeImport } from './theme-transfer.js';
 import type { ThemeImportPlan } from './theme-transfer.js';
 import type { ThemePageContext } from './host/types.js';
 import { ratingFiles, tripPage } from './trip-data.js';
-import { deviceZone, loadFiles, resolveOne } from './view.js';
+import { deviceZone, homeTzOf, loadFiles, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
+
+const HOME_TZ_KEY = 'calendar.home_tz';
 
 /** The pairing route, or a pairing link to it (`#/pair/<text>`, chunk 25). */
 function isPairHash(hash: string): boolean {
@@ -214,6 +219,14 @@ async function currentView(): Promise<CurrentView> {
   return { kind: 'view', user: src.user, files: view.files, loaded };
 }
 
+/**
+ * The resolved `calendar.home_tz` for a view's files (chunk 46 S1), as the drawn data resolves it
+ * (`#/safe`: the defaults, so none): the resolver's `homeTz`.
+ */
+function homeTzFor(files: Record<string, unknown>, user: string): string | undefined {
+  return homeTzOf(resolveFor(appPlugins(), files, user, parseRoute(location.hash).safe).stack);
+}
+
 function tripRows(collections: Record<string, Record<string, unknown>>): TripRow[] {
   const trips = collections['trips'] ?? {};
   return Object.keys(trips)
@@ -240,9 +253,12 @@ async function readStaleTicks(): Promise<StaleTick[]> {
   const loaded = v.loaded;
   const ticks = loaded.collections['ticks'] ?? {};
   const nowMs = Date.now();
+  const homeTz = homeTzFor(v.files, v.user);
   return Object.keys(loaded.collections['trips'] ?? {})
     .sort()
-    .flatMap((id) => staleTicks(id, resolveOne(loaded, id, nowMs).derived.tasks, ticks[id]));
+    .flatMap((id) =>
+      staleTicks(id, resolveOne(loaded, id, nowMs, homeTz).derived.tasks, ticks[id]),
+    );
 }
 
 /** The live transport as diagnostics reads it: its dropped count, and a refusal at start. */
@@ -456,6 +472,20 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     return text;
   };
   mountApp(root);
+  /**
+   * The browser's install offer (chunk 46 S2 step 5; BUILD §5.4), captured from the start: the
+   * event fires before pairing. The not-paired guide and the first-run page offer it.
+   */
+  const installPrompt = browserInstallPrompt(window);
+  installPrompt.onChange(() => {
+    drawSoon();
+  });
+  const installNow = (): (() => void) | undefined =>
+    installPrompt.available()
+      ? () => {
+          void installPrompt.prompt().catch(() => undefined);
+        }
+      : undefined;
   /** The device theme record (S3), read once at start; this tab's writes keep it current. */
   let deviceTheme: DeviceTheme = { selectors: {}, overrides: {} };
   const themeLoaded = getKv(THEME_KV).then(
@@ -687,10 +717,46 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       );
       return;
     }
+    // The first-run page (chunk 46 S2) stands alone too: a setup step after pairing on screen.
+    if (route.kind === 'page' && route.page === FIRST_RUN_PAGE && current.status !== 'not-paired') {
+      const install = installNow();
+      const homeTz = resolveSetting(stack, HOME_TZ_KEY)?.value;
+      render(
+        firstRunVNode({
+          location: {
+            permission: locationService.permissionNow(),
+            enabled: resolveSetting(stack, 'location.enabled')?.value === true,
+            request: () => {
+              void locationService.request();
+            },
+          },
+          ...(pairingHooks.notifications === undefined
+            ? {}
+            : { notifications: pairingHooks.notifications }),
+          steppers: resolveSetting(stack, 'ui.rating_steppers')?.value === true,
+          homeTz: {
+            prefill: homeTzPrefill(homeTz, deviceZone()),
+            // Any level, not only the user's: an untouched Done must not pin a catalog or trip
+            // value at user level (C25b COR-4).
+            resolved: typeof homeTz === 'string' && homeTz !== '',
+          },
+          ...(install === undefined ? {} : { install }),
+          apply: (intents) => applySettings(intents),
+          setKv: (key, value) => setKv(key, value),
+          go: (hash) => {
+            location.hash = hash;
+          },
+        }),
+        root,
+      );
+      return;
+    }
+    const guideInstall = current.status === 'not-paired' ? installNow() : undefined;
     render(
       shellVNode({
         status: current.status,
         ...(guideRepo === null ? {} : { repo: guideRepo }),
+        ...(guideInstall === undefined ? {} : { install: guideInstall }),
         route,
         layout,
         widgets: host.widgets(),
@@ -963,7 +1029,8 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       const device = await ensureDevice();
       await refreshBundle(device, true);
       await paint();
-      location.hash = '#/';
+      // The first pairing on this device goes on to the first-run page (chunk 46 S2).
+      location.hash = afterPairingHash(await getKv(FIRST_RUN_KV));
       void flushPending().catch(() => undefined);
     },
   };
@@ -1273,7 +1340,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
         }
         return {
           id,
-          resolved: resolveOne(v.loaded, id, Date.now()),
+          resolved: resolveOne(v.loaded, id, Date.now(), homeTzFor(v.files, v.user)),
           ticks: isObj(ticks) ? (ticks[id] ?? null) : null,
           ratings,
         };

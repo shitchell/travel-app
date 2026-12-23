@@ -51,6 +51,16 @@ export { SCHEMES } from './theme-matrix.js';
 /** The axe impacts that fail a checkpoint (the a11y gate's threshold, `scripts/gates/a11y`). */
 export const BLOCKING_IMPACTS = ['serious', 'critical'];
 
+/**
+ * Chunk 46 (L0): an init script swallowing the browser's own `beforeinstallprompt` before the app
+ * sees it (a capture listener on `window`, registered before any page script). Whether Chrome fires
+ * it depends on the host (headless CI likely never does), so a journey never shows the install
+ * button and its checkpoints are the same everywhere; `tests/e2e/first-run-page.spec.ts` tests the
+ * button with a synthetic event, outside the journey runner.
+ */
+export const SWALLOW_INSTALL_PROMPT =
+  "window.addEventListener('beforeinstallprompt', (e) => e.stopImmediatePropagation(), true);";
+
 /** The workspace root, from this package's built (or source) module. */
 const WORKSPACE = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -661,7 +671,7 @@ function headerProblem(doc: Record<string, unknown>): string | undefined {
   const { journey, app, page, steps } = doc;
   const { data } = doc;
   const extra = Object.keys(doc).filter(
-    (k) => !['journey', 'app', 'page', 'data', 'matrix', 'steps'].includes(k),
+    (k) => !['journey', 'app', 'page', 'data', 'matrix', 'timezone', 'steps'].includes(k),
   );
   if (extra.length > 0) return `unexpected key(s) ${extra.join(', ')}`;
   if (typeof journey !== 'string' || journey === '') return 'journey: needs a name';
@@ -675,6 +685,11 @@ function headerProblem(doc: Record<string, unknown>): string | undefined {
       return 'data: is a directory relative to the journey file';
     }
     if (app === undefined) return 'data: overlays the demo data, so it needs app: demo';
+  }
+  const { timezone } = doc;
+  if (timezone !== undefined) {
+    if (typeof timezone !== 'string' || timezone === '') return 'timezone: is an IANA zone name';
+    if (app === undefined) return 'timezone: sets the app context, so it needs app: demo';
   }
   if (!Array.isArray(steps) || steps.length === 0) return 'steps: needs a list of steps';
   try {
@@ -715,6 +730,8 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
   if (problem !== undefined) return fail(0, 'journey file', problem);
   const app = doc['app'] !== undefined;
   const variants = parseMatrix(doc['matrix'], app);
+  // Chunk 46 S3: the context's zone, so a checkpoint showing the device zone is host-independent.
+  const timezoneId = typeof doc['timezone'] === 'string' ? doc['timezone'] : undefined;
   let overlay: string | undefined;
   if (typeof doc['data'] === 'string') {
     overlay = resolve(dirname(resolve(file)), doc['data']);
@@ -761,7 +778,9 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
           viewport,
           userAgent,
           deviceScaleFactor,
+          ...(timezoneId === undefined ? {} : { timezoneId }),
         });
+        await context.addInitScript(SWALLOW_INSTALL_PROMPT);
         for (const p of context.pages()) await p.close();
         await context.grantPermissions(['background-sync']);
         // Face B `world.expirePat` (design:D109; plan v0.1 C15): a binding, not a request, so it

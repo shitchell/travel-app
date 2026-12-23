@@ -484,3 +484,97 @@ EOF
     [ "$status" -eq 0 ]
     [ "${lines[-1]}" = '["on","error",null,"off",null]' ]
 }
+
+# ---------------------------------------------------------------- the first-run page (C25b, spec S6)
+
+# A fake CDP session on the pairing screen that pairs: the join code saves, the token connects;
+# then the app goes to the first-run page (`#/p/first-run`) unless $1 is `done` (firstRun already
+# done: straight to `#/`). A click whose expression names "Skip setup" leaves the page for `#/`;
+# one naming "Done" is recorded (install-pair must not take it: Done writes settings). Prints
+# {r, skipped, done, hashes} where hashes are the hashes the screen reads returned.
+fake_first_run() {
+    cat <<EOF
+let connects = 0, skipped = false, done = false;
+const hashes = [];
+const hash = () => (connects < 2 ? '#/pair' : '$1' === 'done' || skipped ? '#/' : '#/p/first-run');
+const session = { async evaluate(expr) {
+  if (expr.includes('el.focus()')) return true;
+  if (expr.includes('"Connect"')) { connects += 1; return true; }
+  if (expr.includes('Skip setup')) { if (hash() === '#/p/first-run') skipped = true; return true; }
+  if (expr.includes('"Done"')) { done = true; return true; }
+  const h = hash();
+  hashes.push(h);
+  return { hash: h, alert: null, status: connects >= 1 ? ['Join code saved.'] : [],
+    buttons: h === '#/pair' ? ['Connect'] : h === '#/p/first-run' ? ['Turn on', 'Not now', 'Done', 'Skip setup'] : [],
+    token: h === '#/pair', users: false, repo: 'o/r' };
+} };
+const r = await m.pairOnScreen(session, { joinCode: 'j', pat: 'p' }, { screenMs: 2000, prefillMs: 1000, joinMs: 4000, pairedMs: 4000 }).catch((e) => 'rejected: ' + e.message);
+out({ r, skipped, done, last: hashes.at(-1), sawFirstRun: hashes.includes('#/p/first-run') });
+EOF
+}
+
+@test "pairOnScreen(): after Connect the first-run page shows; Skip setup is tapped (never Done) and pairing ends at #/" {
+    run js < <(fake_first_run fresh)
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"r":true,"skipped":true,"done":false,"last":"#/","sawFirstRun":true}' ]
+}
+
+@test "pairOnScreen(): with first-run already done, Connect lands on #/ directly and nothing on a first-run page is tapped" {
+    run js < <(fake_first_run done)
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"r":true,"skipped":false,"done":false,"last":"#/","sawFirstRun":false}' ]
+}
+
+# ---------------------------------------------------------------- the location step (C25b, spec S6)
+
+@test "install-pair.mjs: the header's step list ends with step 7, location, after notifications" {
+    local header
+    header=$(sed -n '1,/^ \*\//p' "$MODULE")
+    grep -qE '^ \* 6\. notifications:' <<<"$header"
+    grep -qE '^ \* 7\. location:' <<<"$header"
+    # Its result names location too.
+    grep -qE 'Resolves `\{url, webapk, paired, notifications, location\}`' <<<"$header"
+}
+
+# The location step's seam (proposed; spec S6): `locationOn(page, pkg, {grant, timeoutMs})` opens
+# Settings' "Location & check-ins" page, calls `grant(page, {pkg, expression})` (grantLocation in
+# the suite) with the "Use location" row's tap as the expression, then reads the page through
+# `LOCATION_STATE` (DOM and navigator.permissions only: `{enabled, permission, ...}`) until the
+# row reads on and the permission granted. Resolves `{enabled, permission}`.
+# fake_location <row turns on: true|false>: prints {r, grants} where grants are grant's calls.
+fake_location() {
+    cat <<EOF
+const state = { hash: '#/', enabled: false, permission: 'prompt' };
+const grants = [];
+const page = {
+  async evaluate(expr) { return expr === m.LOCATION_STATE ? { ...state } : true; },
+  async send() { return {}; },
+};
+const grant = async (p, opts) => {
+  grants.push({ samePage: p === page, pkg: opts.pkg, useLocation: String(opts.expression).includes('Use location') });
+  state.permission = 'granted';
+  if ($1) state.enabled = true;
+  return { permission: 'granted', packageGranted: true };
+};
+const r = await m.locationOn(page, 'org.chromium.webapk.x_v2', { grant, timeoutMs: 2000 }).catch((e) => 'rejected: ' + e.message);
+out({ r, grants });
+EOF
+}
+
+@test "locationOn(): Use location turned on through grantLocation with the row's tap; resolves {enabled: true, permission: granted}" {
+    run js < <(fake_location true)
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"r":{"enabled":true,"permission":"granted"},"grants":[{"samePage":true,"pkg":"org.chromium.webapk.x_v2","useLocation":true}]}' ]
+}
+
+@test "locationOn() bites: the permission granted but the row never reading on rejects instead of resolving" {
+    run js < <(fake_location false)
+    [ "$status" -eq 0 ]
+    [[ ${lines[-1]} == '{"r":"rejected: '* ]]
+}
+
+@test "LOCATION_STATE reads the DOM and navigator.permissions only: no bridge (window.__trip) on the deployed build" {
+    run js <<<'out(typeof m.LOCATION_STATE === "string" && /navigator\.permissions/.test(m.LOCATION_STATE) && !/__trip/.test(m.LOCATION_STATE));'
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = 'true' ]
+}

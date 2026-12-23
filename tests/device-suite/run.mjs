@@ -23,7 +23,25 @@
  *   `data-updated` line with a 2xx status; within 60 s the notification-parsing adapter lists the
  *   WebAPK's "trip updated" (its tag ending `data-updated`); the mock saw a bundle fetch after the notify; the sender's store holds
  *   one subscription, on `fcm.googleapis.com` (its host only is kept).
- * Then, once and not as an item: `ServiceWorker.dispatchSyncEvent` over CDP, recorded.
+ * - location-checkin (C25b; spec S7): the WebAPK launched, Settings › Location & check-ins'
+ *   "Use location" turned on through `grantLocation` (`locationOn`), then `adb emu geo fix` played
+ *   (longitude first, `geoFixArgs`) from ~1 km north into the fixture's `PLACE` (`geoRoute`), then
+ *   fixes a few metres apart at the place (`northOf`) for the dwell; passes when the bridge's
+ *   `state.location.current().sheet` names `PLACE` and the open sheet shows its name. The test
+ *   build reads the emulator's real geolocation (`TRIP_REAL_GEO=1`, scripts/test-device).
+ * - first-run (C25b; spec S7; the last item): after the paired items, a fresh state (their
+ *   WebAPK uninstalled; from the app's Chrome tab the origin's data cleared, its permissions reset
+ *   and the tab reloaded; `freshState`), then the app installed through its own "Install the app" button (`acceptInstallPrompt`),
+ *   the WebAPK launched, "Pair this device" followed, the token typed with `typeText`, Connect,
+ *   the first-run page's Done; passes when the bridge resolves `calendar.home_tz` to the device's
+ *   zone (`getprop persist.sys.timezone`) and the start route renders the trip list.
+ * Then, once and not as an item, when a paired item ran (before first-run's reset):
+ * `ServiceWorker.dispatchSyncEvent` over CDP, recorded.
+ *
+ * Which items run: `--items a,b` (`items.mjs` `selectItems`); none, `DEFAULT_ITEMS`. The sender,
+ * `vapidFromEnv` and `installAndPair` run only when a paired item (`PAIRED_ITEMS`) is selected;
+ * `--items first-run` alone skips them and the reset. A non-default selection keeps its evidence
+ * in its own subdirectory (`.ai/reports/device/<items>/`), so it never overwrites a full run's.
  *
  * Cleanup on every exit path: airplane mode off, the sender stopped and its temp dirs (config,
  * state, PAT) removed (also on a plain process exit, C22c-17), the WebAPK uninstalled, the origin's
@@ -37,17 +55,23 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { adb, airplane, screenshot, shell, webapks } from './adb.mjs';
-import { notifications, packagePermission } from './adapters.mjs';
+import { adb, airplane, findNodes, screenshot, shell, uiDump, webapks } from './adb.mjs';
+import { acceptInstallPrompt, notifications, packagePermission, typeText } from './adapters.mjs';
 import { connect, dispatchSync, listTargets, sleep, waitTarget, watchRequests } from './cdp.mjs';
+import { geoFixArgs, geoRoute, northOf } from './geo.mjs';
 import {
+  FIRST_RUN_HASH,
   assertEmulator,
   installAndPair,
   launchWebApk,
+  locationOn,
+  openInChrome,
   standalonePage,
   waitFor,
 } from './install-pair.mjs';
+import { DEFAULT_ITEMS, PAIRED_ITEMS, selectItems } from './items.mjs';
 import {
+  DEVICE_PAT,
   SENDER_PORT,
   dataUpdatedLines,
   endpointHosts,
@@ -64,13 +88,37 @@ try {
   process.stderr.write(`device-suite: ${err instanceof Error ? err.message : String(err)}\n`);
   process.exit(1);
 }
-const { ROOT, TRIP_NAME, USER, startServer, tickIntent } = await import('./fixture.mjs');
+// The items, after the guard (spec S7): a bad --items stops here, before anything is served.
+let ITEMS;
+try {
+  ITEMS = selectItems(process.argv.slice(2));
+} catch (err) {
+  process.stderr.write(`device-suite: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.exit(2);
+}
+const {
+  NOW_TRIP_NAME,
+  PLACE,
+  PLACE_GEO,
+  PLACE_NAME,
+  ROOT,
+  TRIP_NAME,
+  USER,
+  quickCheckinSettings,
+  startServer,
+  tickIntent,
+} = await import('./fixture.mjs');
 
 const PORT = 8731;
 const CDP_PORT = 9731;
 const ORIGIN = `http://localhost:${String(PORT)}`;
-const OUT = join(ROOT, '.ai', 'reports', 'device');
-const ITEMS = ['offline-render', 'flush-on-reconnect', 'push-notify'];
+const isDefault =
+  ITEMS.length === DEFAULT_ITEMS.length && ITEMS.every((i, n) => i === DEFAULT_ITEMS[n]);
+/** The evidence dir: a non-default selection gets its own, so a leg never overwrites another's. */
+const OUT_REL = isDefault ? '.ai/reports/device' : `.ai/reports/device/${ITEMS.join('+')}`;
+const OUT = join(ROOT, ...OUT_REL.split('/'));
+/** Whether any paired item runs (they share the sender and the installed, paired app). */
+const PAIRED = ITEMS.some((i) => PAIRED_ITEMS.includes(i));
 
 const results = Object.fromEntries(ITEMS.map((i) => [i, { pass: false, reason: 'not run' }]));
 const note = (msg) => {
@@ -123,7 +171,7 @@ async function offlineRender(pkg) {
   })`);
   await sleep(1_000);
   writeFileSync(join(OUT, 'offline-render.png'), await screenshot());
-  ev.screenshot = '.ai/reports/device/offline-render.png';
+  ev.screenshot = `${OUT_REL}/offline-render.png`;
   const checks = {
     airplaneOn: ev.airplane === '1',
     serverStopped: ev.hostServer.startsWith('stopped'),
@@ -165,6 +213,11 @@ async function flushOnReconnect(pkg) {
   ev.pageOffline = await pageOffline(page);
   const device = await page.evaluate(`window.__trip.state.device()`);
   ev.device = device;
+  // Setup's own ops (step 7's location.enabled setting) are in the outbox already, delivered:
+  // the checks below read this item's op beside them, and need them all delivered (no other PUT).
+  ev.outboxBefore = await page.evaluate(`window.__trip.state.outbox()`);
+  const priorIds = new Set(ev.outboxBefore.map((r) => r.op.id));
+  const own = (recs) => (Array.isArray(recs) ? recs.filter((r) => !priorIds.has(r.op.id)) : recs);
   const op = await page.evaluate(
     `window.__trip.outbox.enqueue(${JSON.stringify(tickIntent('task-a'))})`,
   );
@@ -229,7 +282,8 @@ async function flushOnReconnect(pkg) {
     last = null;
   }
   const checks = {
-    queuedUndelivered: isDeepStrictEqual(ev.outboxQueued, [{ op, delivered: false }]),
+    priorDelivered: ev.outboxBefore.every((r) => r.delivered === true),
+    queuedUndelivered: isDeepStrictEqual(own(ev.outboxQueued), [{ op, delivered: false }]),
     syncRegistered: Array.isArray(ev.syncTags) && ev.syncTags.includes('outbox'),
     airplaneWasOn: ev.airplane === '1',
     noPutWhileOffline: ev.putsWhileOffline.length === 0,
@@ -243,7 +297,7 @@ async function flushOnReconnect(pkg) {
       ev.putSenders.some((s) => s.targetType === 'service_worker') &&
       ev.putSenders.every((s) => s.targetType === 'service_worker'),
     lastLineIsOp: isDeepStrictEqual(last, op),
-    delivered: isDeepStrictEqual(ev.outboxAfter, [{ op, delivered: true }]),
+    delivered: isDeepStrictEqual(own(ev.outboxAfter), [{ op, delivered: true }]),
   };
   ev.checks = checks;
   const failed = Object.keys(checks).filter((k) => !checks[k]);
@@ -390,6 +444,373 @@ async function observeDispatchSync() {
   save('dispatch-sync.json', ev);
 }
 
+/** The bridge's Location Service snapshot and the open sheet's text (null when none is open). */
+const CHECKIN_STATE = `(async () => ({
+  location: await window.__trip.state.location.current(),
+  dialog: document.querySelector('dialog[open]')?.textContent ?? null,
+  hidden: document.hidden,
+}))()`;
+
+/** A quick sync read of the page (hash, heap, open dialog), or the error: when it stops answering. */
+async function pulse() {
+  const at = new Date().toISOString();
+  try {
+    const r = await page.send(
+      'Runtime.evaluate',
+      {
+        expression: `({ hash: location.hash, vis: document.visibilityState, heap: performance.memory?.usedJSHeapSize ?? null, nodes: document.getElementsByTagName('*').length, dialog: document.querySelector('dialog[open]')?.textContent?.slice(0, 80) ?? null })`,
+        returnByValue: true,
+      },
+      4_000,
+    );
+    return { at, ...r.result?.value };
+  } catch (e) {
+    return { at, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Evidence for a CHECKIN_STATE read that failed: the screen, the targets and a sync read. */
+async function readFailure(err) {
+  const out = {
+    at: new Date().toISOString(),
+    error: err instanceof Error ? err.message : String(err),
+  };
+  const tryTo = async (k, fn) => {
+    try {
+      out[k] = await fn();
+    } catch (e) {
+      out[k] = `failed: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  };
+  await tryTo('labels', async () => findNodes(await uiDump(), /\S/).map((n) => n.label));
+  await tryTo('resumed', resumedActivity);
+  await tryTo('logcat', async () => {
+    const log = String((await adb(['logcat', '-d', '-t', '1500'], { timeoutMs: 20_000 })).stdout);
+    const file = `location-logcat-${String(Date.now())}.txt`;
+    writeFileSync(join(OUT, file), log);
+    return file;
+  });
+  await tryTo('targets', async () =>
+    (await listTargets(CDP_PORT)).map((t) => ({ type: t.type, url: t.url, attached: t.attached })),
+  );
+  await tryTo('sync', () =>
+    page.send(
+      'Runtime.evaluate',
+      {
+        expression: `({ hidden: document.hidden, vis: document.visibilityState, hash: location.hash, dialog: document.querySelector('dialog[open]')?.textContent ?? null })`,
+        returnByValue: true,
+      },
+      5_000,
+    ),
+  );
+  await tryTo('permQuery', () =>
+    page.evaluate(`navigator.permissions.query({name:'geolocation'}).then((s) => s.state)`, 5_000),
+  );
+  await tryTo('current', () => page.evaluate(`window.__trip.state.location.current()`, 5_000));
+  return out;
+}
+
+/** `adb emu geo fix` at `point`: its exit code (the emulator console's, through adb). */
+async function geoFix(point) {
+  return (await adb(geoFixArgs(point))).code;
+}
+
+async function locationCheckin(pkg) {
+  const ev = { item: 'location-checkin', startedAt: new Date().toISOString(), place: PLACE };
+  try {
+    return await locationCheckinSteps(pkg, ev);
+  } catch (err) {
+    // Where it stopped (ev.phase) and what it had, for a failure past the checks' reach.
+    ev.error = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    save('location-checkin.json', ev);
+    throw new Error(`${ev.phase ?? 'start'}: ${err instanceof Error ? err.message : String(err)}`, {
+      cause: err,
+    });
+  }
+}
+
+async function locationCheckinSteps(pkg, ev) {
+  // The fixes need a visible page (the service watches only then): the WebAPK in front.
+  ev.phase = 'launch';
+  page?.close();
+  page = undefined;
+  // Chrome stopped first, as offline-render does: `am start` returns before the relaunched page
+  // is up, so an earlier WebAPK page would still pass as the one in front, then go to the
+  // background behind the new one, frozen, and every read of it would hang (run-3g).
+  await shell(['am', 'force-stop', 'com.android.chrome']);
+  ev.launched = await launchWebApk(pkg);
+  ev.phase = 'standalone page';
+  page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
+  ev.phase = 'bridge';
+  await bridgeReady(page);
+  // Start far away, so the walk in is what detection sees.
+  const route = geoRoute(PLACE_GEO, { fromM: 1_000, steps: 8 });
+  ev.phase = 'start fix';
+  ev.startFix = await geoFix(route[0]);
+  ev.phase = 'location on';
+  ev.locationOn = await locationOn(page, pkg);
+  ev.phase = 'walk';
+  ev.fixes = [];
+  let state;
+  ev.pulse = [];
+  for (const p of route) {
+    ev.fixes.push({ ...p, code: await geoFix(p) });
+    await sleep(3_000);
+    ev.pulse.push(await pulse());
+  }
+  // At the place: fixes a few metres apart (a repeated point may not reach a watch) for the
+  // dwell, plus a margin, until the sheet opens.
+  const dwellMs = quickCheckinSettings()['checkin.dwell_min'] * 60_000;
+  const deadline = Date.now() + dwellMs + 90_000;
+  ev.phase = 'dwell';
+  for (let n = 0; ; n++) {
+    try {
+      state = await page.evaluate(CHECKIN_STATE, 10_000);
+    } catch (err) {
+      // A read that hangs: what the device and the page showed then, for the evidence.
+      (ev.readFailures ??= []).push(await readFailure(err));
+      if (ev.readFailures.length >= 3) throw err;
+      continue;
+    }
+    if (state.location?.sheet !== null && state.location?.sheet !== undefined) break;
+    if (Date.now() >= deadline) break;
+    const p = northOf(PLACE_GEO, (n % 4) * 5);
+    ev.fixes.push({ ...p, code: await geoFix(p) });
+    await sleep(3_000);
+  }
+  ev.state = state;
+  writeFileSync(join(OUT, 'location-checkin.png'), await screenshot());
+  ev.screenshot = `${OUT_REL}/location-checkin.png`;
+  const checks = {
+    geoFixOk: ev.fixes.every((f) => f.code === 0),
+    locationOn: ev.locationOn.enabled === true && ev.locationOn.permission === 'granted',
+    readingsSeen: (state?.location?.fixes?.length ?? 0) > 0,
+    sheetNamesPlace: state?.location?.sheet?.activity === PLACE,
+    sheetShowsName: typeof state?.dialog === 'string' && state.dialog.includes(PLACE_NAME),
+  };
+  ev.checks = checks;
+  const failed = Object.keys(checks).filter((k) => !checks[k]);
+  ev.pass = failed.length === 0;
+  save('location-checkin.json', ev);
+  return ev.pass ? { pass: true } : { pass: false, reason: `failed: ${failed.join(', ')}` };
+}
+
+/** Page-side: the element `tag` whose whole text is `label`, as an expression. */
+const byText = (tag, label) =>
+  `[...document.querySelectorAll(${JSON.stringify(tag)})].find((e) => e.textContent.trim() === ${JSON.stringify(label)})`;
+const clickText = (tag, label) =>
+  `(() => { const e = ${byText(tag, label)}; e?.click(); return e !== undefined; })()`;
+
+/** The start of the pairing screen's needRepo alert (pairing.ts TEXT.needRepo). */
+const NEED_REPO = 'Fill in the data repo and branch under Advanced';
+
+/** What the pairing and first-run screens show (no secret: the token field's length only). */
+const FIRST_RUN_SCREEN = `(() => ({
+  hash: location.hash,
+  alert: document.querySelector('[role=alert]')?.textContent ?? null,
+  token: document.getElementById('pair-token')?.value.length ?? null,
+  focused: document.activeElement?.id ?? null,
+  repo: document.getElementById('pair-repo')?.value ?? null,
+  users: document.getElementById('pair-users') !== null,
+  heading: document.querySelector('main h2')?.textContent ?? null,
+  buttons: [...document.querySelectorAll('button')].map((b) => b.textContent.trim()),
+}))()`;
+
+/**
+ * first-run's fresh state on trip-main, after the paired items (firstRun has uninstalled their
+ * WebAPK already; no `pm clear` of Chrome): from the app's own Chrome tab (a clear from another target before the tab
+ * opens left pairing with no fetch, see main), the origin's data cleared and its permissions
+ * reset, and the tab reloaded, so Chrome shows the not-paired guide and can fire
+ * `beforeinstallprompt` again.
+ */
+async function freshState(tab) {
+  const out = { webapksAfter: await webapks() };
+  out.cleared = await tab.send('Storage.clearDataForOrigin', {
+    origin: ORIGIN,
+    storageTypes: 'all',
+  });
+  // The per-origin reset where the page target takes the Browser domain; the evidence says which.
+  out.permissions = await tab
+    .send('Browser.resetPermissions', {}, 10_000)
+    .then(() => 'reset')
+    .catch((err) => `failed: ${err instanceof Error ? err.message : String(err)}`);
+  await tab.evaluate(
+    `(window.__firstRunOld = true, location.hash = '#/', location.reload(), true)`,
+  );
+  await waitFor(
+    () =>
+      tab.evaluate(
+        `window.__firstRunOld === undefined && document.readyState === 'complete'`,
+        5_000,
+      ),
+    30_000,
+    'the app tab reloaded',
+  );
+  out.permissionAfter = await tab
+    .evaluate(`navigator.permissions.query({ name: 'geolocation' }).then((s) => s.state)`, 5_000)
+    .catch((err) => `failed: ${err instanceof Error ? err.message : String(err)}`);
+  return out;
+}
+
+async function firstRun({ reset = false } = {}) {
+  const ev = { item: 'first-run', startedAt: new Date().toISOString(), reset };
+  try {
+    return await firstRunSteps(ev, { reset });
+  } catch (err) {
+    ev.error = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    save('first-run.json', ev);
+    throw new Error(`${ev.phase ?? 'start'}: ${err instanceof Error ? err.message : String(err)}`, {
+      cause: err,
+    });
+  }
+}
+
+async function firstRunSteps(ev, { reset }) {
+  ev.deviceZone = await shell(['getprop', 'persist.sys.timezone']);
+  const isOurs = (t) => t.type === 'page' && String(t.url).startsWith(`${ORIGIN}/`);
+  if (reset) {
+    // The paired items' WebAPK goes first, its page with it, so the tab below is Chrome's.
+    page?.close();
+    page = undefined;
+    ev.phase = 'uninstall';
+    ev.uninstalled = await uninstall((await webapks()).filter((p) => !before.webapks.includes(p)));
+    await sleep(2_000);
+  }
+  await openInChrome(`${ORIGIN}/`);
+  // The visible browser tab: an earlier run's tab on the origin stays behind, hidden (and frozen).
+  const tab = await waitFor(
+    async () => {
+      for (const t of (await listTargets(CDP_PORT)).filter(isOurs)) {
+        const s = await connect(t.webSocketDebuggerUrl);
+        const ok = await s
+          .evaluate(
+            `!matchMedia('(display-mode: standalone)').matches && document.visibilityState === 'visible'`,
+            5_000,
+          )
+          .catch(() => false);
+        if (ok) return s;
+        s.close();
+      }
+      return false;
+    },
+    60_000,
+    'the app tab in Chrome',
+  );
+  try {
+    if (reset) {
+      ev.phase = 'fresh state';
+      ev.fresh = await freshState(tab);
+    }
+    ev.phase = 'install';
+    // The not-paired guide offers the install once the browser's install event came.
+    await waitFor(
+      () => tab.evaluate(`${byText('button', 'Install the app')} !== undefined`, 5_000),
+      60_000,
+      'the "Install the app" button on the not-paired guide',
+    );
+    ev.install = await acceptInstallPrompt(tab, { timeoutMs: 60_000 });
+  } finally {
+    tab.close();
+  }
+  ev.phase = 'pair';
+  ev.launched = await launchWebApk(ev.install.webapk);
+  page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
+  await bridgeReady(page);
+
+  // Pairing the way a user does: the guide's link, the token typed, Connect.
+  ev.pairLink = await page.evaluate(clickText('a', 'Pair this device'));
+  await waitFor(
+    async () => (await page.evaluate(FIRST_RUN_SCREEN)).token !== null,
+    30_000,
+    'the pairing screen',
+  );
+  // The config's prefill (the fixture repo) can come after the screen.
+  ev.prefill = await waitFor(
+    async () => (await page.evaluate(FIRST_RUN_SCREEN)).repo || false,
+    15_000,
+    'the prefill',
+  ).catch(() => null);
+  await page.evaluate(`(document.getElementById('pair-token').focus(), true)`);
+  await typeText(DEVICE_PAT);
+  ev.typed = await waitFor(
+    async () => {
+      const s = await page.evaluate(FIRST_RUN_SCREEN);
+      return s.token === DEVICE_PAT.length ? s : false;
+    },
+    15_000,
+    'the typed token',
+  );
+  // Preact renders the typed value before the click reads it.
+  await sleep(500);
+  ev.connect = await page.evaluate(clickText('button', 'Connect'));
+  let landed;
+  let refused;
+  await waitFor(
+    async () => {
+      const s = await page.evaluate(FIRST_RUN_SCREEN);
+      landed = s;
+      // A refusal is final (waitFor would keep polling on a throw): end the wait, throw below.
+      // The app's transient "fill in the data repo" (a token taken before a late prefill) passes
+      // once the prefill connects by itself, as in install-pair's pairOnScreen.
+      if (s.alert && !(s.alert.startsWith(NEED_REPO) && ev.prefill !== null)) {
+        return (refused = s.alert);
+      }
+      if (s.users) await page.evaluate(clickText('button', USER));
+      return s.hash !== '#/pair' && s.token === null;
+    },
+    60_000,
+    'the app paired (leaving the pairing screen)',
+  );
+  if (refused !== undefined) throw new Error(`the token was refused: ${refused}`);
+  ev.afterConnect = landed;
+  ev.firstRunShown = String(landed.hash).startsWith(FIRST_RUN_HASH);
+  if (ev.firstRunShown) {
+    ev.done = await page.evaluate(clickText('button', 'Done'));
+    ev.afterDone = await waitFor(
+      async () => {
+        const s = await page.evaluate(FIRST_RUN_SCREEN);
+        return s.hash === '#/' || s.hash === '' ? s : false;
+      },
+      30_000,
+      'the start route after Done',
+    ).catch(async (err) => ({
+      error: err instanceof Error ? err.message : String(err),
+      screen: await page.evaluate(FIRST_RUN_SCREEN),
+    }));
+  }
+  ev.homeTz = await page.evaluate(
+    `window.__trip.state.settings.resolve('calendar.home_tz')`,
+    10_000,
+  );
+  ev.start = await waitFor(
+    () =>
+      page.evaluate(
+        `(() => { const t = document.querySelector('[aria-label="Trips"]')?.textContent ?? null; return t === null ? false : { hash: location.hash, trips: t }; })()`,
+        5_000,
+      ),
+    30_000,
+    'the start route',
+  ).catch((err) => ({ error: err instanceof Error ? err.message : String(err) }));
+  writeFileSync(join(OUT, 'first-run.png'), await screenshot());
+  ev.screenshot = `${OUT_REL}/first-run.png`;
+  const trips = String(ev.start?.trips ?? '');
+  const checks = {
+    installed: typeof ev.install?.webapk === 'string',
+    firstRunShown: ev.firstRunShown === true,
+    doneToStart: ev.afterDone?.error === undefined && ev.done === true,
+    homeTzIsDeviceZone: ev.deviceZone !== '' && ev.homeTz?.value === ev.deviceZone,
+    homeTzAtUserLevel: ev.homeTz?.layer === 'user',
+    startRouteRenders:
+      (ev.start?.hash === '#/' || ev.start?.hash === '') &&
+      (trips.includes(TRIP_NAME) || trips.includes(NOW_TRIP_NAME)),
+  };
+  ev.checks = checks;
+  const failed = Object.keys(checks).filter((k) => !checks[k]);
+  ev.pass = failed.length === 0;
+  save('first-run.json', ev);
+  return ev.pass ? { pass: true } : { pass: false, reason: `failed: ${failed.join(', ')}` };
+}
+
 async function clearOrigin() {
   let session = page;
   let opened;
@@ -464,26 +885,31 @@ async function cleanup() {
 async function main() {
   mkdirSync(OUT, { recursive: true });
   const setup = { startedAt: new Date().toISOString(), serial: process.env['ANDROID_SERIAL'] };
+  setup.items = ITEMS;
   let pkg;
   try {
     // The VAPID private key leaves the environment once read: no child needs it but the sender,
-    // which gets it explicitly (C22c-SEC-04).
+    // which gets it explicitly (C22c-SEC-04). Only trip-main's items use the sender.
     let vapid;
     try {
-      vapid = vapidFromEnv();
+      if (PAIRED) vapid = vapidFromEnv();
     } finally {
       delete process.env['TRIP_VAPID_PRIVATE_KEY'];
     }
     let first;
     ({ served, firstBundle: first } = await startServer(PORT));
     setup.firstBundle = first;
-    // The local sender and its pairing (C22c-11), host-side, before anything touches the device.
-    sender = await startLocalSender({ vapid, origin: ORIGIN });
-    setup.sender = { url: sender.url, localhost: sender.localhost };
+    if (PAIRED) {
+      // The local sender and its pairing (C22c-11), host-side, before anything touches the device.
+      sender = await startLocalSender({ vapid, origin: ORIGIN });
+      setup.sender = { url: sender.url, localhost: sender.localhost };
+    }
     setup.reverse = (await adb(['reverse', `tcp:${String(PORT)}`, `tcp:${String(PORT)}`])).code;
-    setup.reverseSender = (
-      await adb(['reverse', `tcp:${String(SENDER_PORT)}`, `tcp:${String(SENDER_PORT)}`])
-    ).code;
+    if (PAIRED) {
+      setup.reverseSender = (
+        await adb(['reverse', `tcp:${String(SENDER_PORT)}`, `tcp:${String(SENDER_PORT)}`])
+      ).code;
+    }
     setup.forward = (
       await adb(['forward', `tcp:${String(CDP_PORT)}`, 'localabstract:chrome_devtools_remote'])
     ).code;
@@ -496,19 +922,9 @@ async function main() {
     );
     before.webapks = await webapks();
     setup.webapksBefore = before.webapks;
-    const installed = await installAndPair({
-      url: `${ORIGIN}/`,
-      configDir: sender.configDir,
-      patFile: sender.patFile,
-      ports: false,
-      cdpPort: CDP_PORT,
-      save,
-    });
-    // The result carries nothing secret (`{url, webapk, paired, notifications}`).
-    setup.installAndPair = installed;
-    pkg = installed.webapk;
-    setup.webapk = pkg;
-    note(`WebAPK installed and paired: ${pkg}`);
+    // The first-run item installs and pairs by itself, the way a user does.
+    if (PAIRED) await pairedSetup(setup);
+    pkg = setup.webapk;
   } catch (err) {
     setup.error = err instanceof Error ? (err.stack ?? err.message) : String(err);
     for (const i of ITEMS) results[i] = { pass: false, reason: `setup failed: ${setup.error}` };
@@ -516,12 +932,22 @@ async function main() {
   save('setup.json', setup);
 
   if (setup.error === undefined) {
-    for (const [name, fn, needsPage] of [
+    const all = [
       ['offline-render', () => offlineRender(pkg), false],
       // It needs the WebAPK's page the first item opened.
       ['flush-on-reconnect', () => flushOnReconnect(pkg), true],
       ['push-notify', () => pushNotify(pkg), false],
-    ]) {
+      ['location-checkin', () => locationCheckin(pkg), false],
+      ['first-run', () => firstRun({ reset: PAIRED }), false],
+    ];
+    let synced = false;
+    const syncOnce = async () => {
+      if (!synced && PAIRED && page !== undefined) await observeDispatchSync();
+      synced = true;
+    };
+    for (const [name, fn, needsPage] of all.filter(([n]) => ITEMS.includes(n))) {
+      // The paired app's sync, before first-run's reset uninstalls it.
+      if (name === 'first-run') await syncOnce();
       if (needsPage && page === undefined) {
         results[name] = { pass: false, reason: 'not run: no WebAPK page from an earlier item' };
         continue;
@@ -536,8 +962,24 @@ async function main() {
       }
       note(`${name}: ${JSON.stringify(results[name])}`);
     }
-    if (page !== undefined) await observeDispatchSync();
+    await syncOnce();
   }
+}
+
+/** trip-main's setup: the WebAPK installed and paired with the sender's join code (C22c-10). */
+async function pairedSetup(setup) {
+  const installed = await installAndPair({
+    url: `${ORIGIN}/`,
+    configDir: sender.configDir,
+    patFile: sender.patFile,
+    ports: false,
+    cdpPort: CDP_PORT,
+    save,
+  });
+  // The result carries nothing secret (`{url, webapk, paired, notifications, location}`).
+  setup.installAndPair = installed;
+  setup.webapk = installed.webapk;
+  note(`WebAPK installed and paired: ${installed.webapk}`);
 }
 
 /** Cleans up once, prints the per-item lines and the summary, and exits. */
@@ -557,7 +999,7 @@ function finish(why) {
       process.stdout.write(`device: ${item} ${r.pass ? 'pass' : 'fail'}\n`);
     }
     process.stdout.write(
-      `device: ${String(ITEMS.length)} items, ${String(passed)} pass, ${String(ITEMS.length - passed)} fail (evidence: .ai/reports/device/)\n`,
+      `device: ${String(ITEMS.length)} items, ${String(passed)} pass, ${String(ITEMS.length - passed)} fail (evidence: ${OUT_REL}/)\n`,
     );
     process.exit(passed === ITEMS.length ? 0 : 1);
   })();

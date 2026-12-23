@@ -13,13 +13,25 @@
 # prints `device: <item> pass|fail` per item and a summary, and keeps its evidence under
 # .ai/reports/device/.
 #
+# The items (tests/device-suite/items.mjs): the paired ones, then first-run last, which resets the
+# device to a fresh state (the WebAPK uninstalled, the origin's data and permissions cleared) and
+# installs and pairs the way a new user does (plan v0.2 C25b, L0 ruling: one leg on trip-main; the
+# earlier throwaway-AVD leg is gone, its Chrome can't mint a WebAPK without a Google account).
+# The test build is built with TRIP_REAL_GEO=1, so the app reads the emulator's real geolocation
+# (`adb emu geo fix`) instead of the test build's fake one.
+#
 # Exit: 0 every item passed · 75 device-busy, printed as `device: skipped (device-busy)` (D4: a
 # skip, never a pass) · anything else a failure (a build failure, a failed item, avd-run's own
-# boot failure or timeout).
+# boot failure or timeout), printed as `device: fail (exit <code>)`.
 #
 # Settings (environment): TEST_DEVICE_WAIT (avd-run --wait, default 900 s), TEST_DEVICE_TIMEOUT
 # (avd-run --timeout, default 1500 s).
 set -uo pipefail
+
+if (($# > 0)); then
+    echo "usage: test-device" >&2
+    exit 2
+fi
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root" || exit 1
@@ -53,7 +65,7 @@ if ! node "$root/tests/device-suite/sender.mjs" build-config "$scratch/config.js
     echo "device: push config fail" >&2
     exit 1
 fi
-if ! TRIP_CONFIG=$scratch/config.json TRIP_OUT_DIR=$scratch/dist \
+if ! TRIP_REAL_GEO=1 TRIP_CONFIG=$scratch/config.json TRIP_OUT_DIR=$scratch/dist \
     pnpm --filter @trip/app run -s build:test >&2; then
     echo "device: build:test fail" >&2
     exit 1
@@ -68,9 +80,7 @@ unset vapid_private
 
 if [[ $code -eq 75 ]]; then
     echo "device: skipped (device-busy)"
-    exit 75
-fi
-if [[ $code -ne 0 ]]; then
+elif [[ $code -ne 0 ]]; then
     echo "device: fail (exit $code)"
 fi
 exit "$code"
