@@ -735,3 +735,71 @@ describe('trip validate --file: one settings file is checked against the registr
     }
   });
 });
+
+// C23b review F4, F5, F6: the trip level is checked whole (its settings block and its profiles),
+// the target's settings files are key-checked even when the load pass doesn't run, and a catalog
+// finding is reported once however many users load it.
+describe('trip validate: the trip level and the edges of the settings pass (C23b review)', () => {
+  const DEMO = demoFiles(1, Date.parse(AT)) as Record<string, Record<string, unknown>>;
+  const TRIP_PATH = Object.keys(DEMO).find((p) => p.startsWith('~demo/trips/'));
+  if (TRIP_PATH === undefined) throw new Error('the demo has no trip file');
+  const ID = TRIP_PATH.slice('~demo/trips/'.length, -'.json'.length);
+  const tripWith = (extra: Record<string, unknown>): Record<string, unknown> => {
+    const file = structuredClone(DEMO[TRIP_PATH]) as Record<string, unknown>;
+    file[ID] = { ...(file[ID] as Record<string, unknown>), ...extra };
+    return file;
+  };
+  const DEV_PROFILE = {
+    'catalog/profiles/dev.json': {
+      $schema: 'urn:trip:schema:profiles',
+      dev: { settings: { 'theme.color.surface': { light: '#eee' } } },
+    },
+  };
+
+  it("F6: a profile the trip's profiles list selects may only set trip-level keys: one warning naming key and profile", async () => {
+    const { code, report } = await validateWith({
+      [TRIP_PATH]: tripWith({ profiles: ['dev'] }),
+      ...DEV_PROFILE,
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+    const w = report.warnings[0] as Finding;
+    expect(mentions(w, 'theme.color.surface'), JSON.stringify(w)).toBe(true);
+    expect(w.message, JSON.stringify(w)).toContain('dev');
+    expect(w.file).toBe('catalog/profiles/dev.json');
+  });
+
+  it("F4: a profile the trip's settings block selects (ui.profiles) is level-checked as trip-selected", async () => {
+    const { code, report } = await validateWith({
+      [TRIP_PATH]: tripWith({ settings: { 'ui.profiles': ['dev'] } }),
+      ...DEV_PROFILE,
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+    const w = report.warnings[0] as Finding;
+    expect(mentions(w, 'theme.color.surface'), JSON.stringify(w)).toBe(true);
+    expect(w.message, JSON.stringify(w)).toContain('dev');
+  });
+
+  it('F6: with two users, an unknown key in a catalog settings file warns exactly once', async () => {
+    const { code, report } = await validateWith({
+      'catalog/settings/ui.json': { $schema: SETTINGS, 'ui.no_such_key': 'x' },
+      '~user/settings/user.json': { $schema: SETTINGS, v: 1, 'ui.tab_cap': 5 },
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+    expect(mentions(report.warnings[0] as Finding, 'ui.no_such_key')).toBe(true);
+  });
+
+  it('F5: a schema error elsewhere still leaves the user settings file key-checked', async () => {
+    const { code, report } = await validateWith({
+      [TRIP_PATH]: tripWith({ start: 'not a date' }),
+      [USER_SETTINGS]: { $schema: SETTINGS, v: 1, 'ui.rating_steppers': true, 'ui.no_such_key': 1 },
+    });
+    expect(code).toBe(1);
+    expect(report.errors.length, JSON.stringify(report.errors)).toBeGreaterThan(0);
+    const unknown = report.warnings.filter((w) => mentions(w, 'ui.no_such_key'));
+    expect(unknown, JSON.stringify(report.warnings)).toHaveLength(1);
+    expect(report.warnings.filter((w) => mentions(w, 'ui.rating_steppers'))).toEqual([]);
+  });
+});

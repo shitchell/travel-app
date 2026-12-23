@@ -24,7 +24,6 @@ import {
   newerSchemaRefusal,
   settingsFindings,
   validateDocuments,
-  withParamSettings,
 } from '@trip/core';
 import type {
   DataDocument,
@@ -39,7 +38,7 @@ import { demoFiles } from './demo.js';
 import { readDataDir, readDataFile, readSchemaDir, readTree } from './files.js';
 import { dataset, loadFindings } from './resolve.js';
 import type { Dataset } from './resolve.js';
-import { datasetStackInput, profileFiles } from './settings.js';
+import { datasetStackInput, paramRegistry, profileFiles, tripLevel } from './settings.js';
 
 /** The repo-root `schema/` (DESIGN §2.5), the same distance from `src/` and `dist/`. */
 export const DEFAULT_SCHEMA_DIR = fileURLToPath(new URL('../../../schema', import.meta.url));
@@ -180,18 +179,38 @@ function readTarget(opts: ValidateOptions): Target {
 export async function validate(opts: ValidateOptions): Promise<ValidateReport> {
   const refused = refusalReport(opts);
   if (refused !== undefined) return refused;
-  const report = schemaReport(opts);
-  if (!report.ok || opts.file !== undefined || opts.only === 'dialect') return report;
+  const { deferred, ...report } = schemaReport(opts);
+  if (!report.ok) return withFallback(report, deferred, new Set());
+  if (opts.file !== undefined || opts.only === 'dialect') return report;
   if (opts.target === undefined) return report;
   const { schemas } = parsedSchemas(readSchemas(opts.schemaDir));
   // The schema pass has already reported any symlink (readDataDir), and found none.
   const files =
     opts.target === 'demo' ? demoFiles(opts.seed, opts.atMs) : readTree(opts.target).files;
   const data = dataset(files);
+  const checked = new Set<string>();
   const { errors, warnings } = await loadFindings(data, schemas, opts.atMs, (user, load) =>
-    settingsPass(data, user, load),
+    settingsPass(data, user, load, checked),
   );
-  return { ok: errors.length === 0, errors, warnings: [...report.warnings, ...warnings] };
+  const out = { ok: errors.length === 0, errors, warnings: [...report.warnings, ...warnings] };
+  return withFallback(out, deferred, checked);
+}
+
+/**
+ * The key check of each settings file the schema pass left to the load pass, where the load pass
+ * didn't check it (a schema error elsewhere, a load failure): against the built-ins registry, since
+ * without a load there are no dataset Views (C23b review F5).
+ */
+function withFallback(
+  report: ValidateReport,
+  deferred: Record<string, unknown>,
+  checked: ReadonlySet<string>,
+): ValidateReport {
+  const registry = builtins().settings;
+  const more = Object.entries(deferred)
+    .filter(([file]) => !checked.has(file))
+    .flatMap(([file, value]) => settingsFindings(registry, file, value));
+  return more.length === 0 ? report : { ...report, warnings: [...report.warnings, ...more] };
 }
 
 /**
@@ -219,7 +238,11 @@ function refusalReport(opts: ValidateOptions): ValidateReport | undefined {
   return { ok: false, errors: [error], warnings: [] };
 }
 
-function schemaReport(opts: ValidateOptions): ValidateReport {
+/** The schema pass's report, and the settings files whose key check it left to the load pass. */
+function schemaReport(
+  opts: ValidateOptions,
+): ValidateReport & { deferred: Record<string, unknown> } {
+  const deferred: Record<string, unknown> = {};
   const { schemas, unread } = parsedSchemas(readSchemas(opts.schemaDir));
   // Read the target before checking, so a bad target is a usage error whatever the schemas hold.
   const { documents, problems } =
@@ -231,19 +254,25 @@ function schemaReport(opts: ValidateOptions): ValidateReport {
       ...lintSchemas(schemas),
     ];
     if (errors.length > 0 || opts.only === 'dialect') {
-      return { ok: errors.length === 0, errors, warnings: [] };
+      return { ok: errors.length === 0, errors, warnings: [], deferred };
     }
   }
 
   // A target's settings files wait for the load pass, which knows the dataset's Views.
   const builtinRegistry = opts.file === undefined ? undefined : builtins().settings;
-  const found = validateDocuments(schemas, documents, { settings: () => builtinRegistry });
+  const found = validateDocuments(schemas, documents, {
+    settings: (file) => {
+      const doc = documents[file];
+      if (builtinRegistry === undefined && doc?.ok === true) deferred[file] = doc.value;
+      return builtinRegistry;
+    },
+  });
   const errors: Finding[] = [
     ...unread.map((u) => ({ check: 'data' as const, path: '', ...u })),
     ...problems,
     ...found.errors,
   ];
-  return { ok: errors.length === 0, errors, warnings: found.warnings };
+  return { ok: errors.length === 0, errors, warnings: found.warnings, deferred };
 }
 
 type Obj = Record<string, unknown>;
@@ -279,11 +308,14 @@ function profileWarnings(stack: SettingsStack, layer: LayerName, files: Map<stri
  * profiles the user level selects and those each trip's `profiles` list selects, for keys their
  * selecting level can't set.
  */
-function settingsPass(data: Dataset, user: string | undefined, load: LoadOk): Finding[] {
-  const registry = withParamSettings(builtins().settings, {
-    view: load.collections['views'] ?? {},
-    scorer: load.collections['scorers'] ?? {},
-  });
+function settingsPass(
+  data: Dataset,
+  user: string | undefined,
+  load: LoadOk,
+  /** Collects the settings files checked, so the fallback skips them (C23b review F5). */
+  checked: Set<string>,
+): Finding[] {
+  const registry = paramRegistry(load);
   const out: Finding[] = [];
   const homes: [Obj, string][] = [[data.catalog, 'catalog/']];
   if (user !== undefined) homes.push([data.overlays.get(user) ?? {}, `${user}/`]);
@@ -291,16 +323,21 @@ function settingsPass(data: Dataset, user: string | undefined, load: LoadOk): Fi
     for (const path of Object.keys(files).sort()) {
       const rest = path.startsWith('settings/') ? path.slice('settings/'.length) : undefined;
       if (rest === undefined || rest.includes('/') || !rest.endsWith('.json')) continue;
+      checked.add(`${prefix}${path}`);
       out.push(...settingsFindings(registry, `${prefix}${path}`, parsed(files[path])));
     }
   }
   const input = datasetStackInput(data, user, registry);
   const files = profileFiles(data, user);
   out.push(...profileWarnings(buildSettingsStack(input), 'user-profiles', files));
+  // The trip's selection as `trip settings --trip` reads it: the settings block's `ui.profiles`
+  // and the profiles list (C23b review F4). The block's other keys are not checked yet: the
+  // valid/trip-settings fixture sets todo.prep_horizon_days, which C26 registers.
   for (const trip of Object.values(load.collections['trips'] ?? {})) {
-    const profiles = isObject(trip) ? trip['profiles'] : undefined;
-    if (!Array.isArray(profiles) || profiles.length === 0) continue;
-    const levels = { ...input.levels, trip: { [PROFILES_KEY]: profiles } };
+    if (!isObject(trip)) continue;
+    const selected = tripLevel(trip)[PROFILES_KEY];
+    if (!Array.isArray(selected) || selected.length === 0) continue;
+    const levels = { ...input.levels, trip: { [PROFILES_KEY]: selected } };
     out.push(...profileWarnings(buildSettingsStack({ ...input, levels }), 'trip-profiles', files));
   }
   return out;

@@ -485,3 +485,36 @@ describe("trip settings get --trip: the trip record's profiles list (C23b; desig
     expectResolved(await get(dir, 'ui.profiles', '--trip', UP), ['desk', 'harbor'], 'trip');
   });
 });
+
+// C23b review F3: `trip settings` uses the registry `trip validate` does, the built-ins plus the
+// loaded Views' and scorers' params, so a catalog View's param is a key it can get and set.
+describe("trip settings: a catalog View's param is a registered key (C23b review F3)", () => {
+  const VIEWS = {
+    'catalog/views.json': {
+      $schema: 'urn:trip:schema:views',
+      near: { source: 'loadout', where: 'true', params: { max_km: 2.5 } },
+    },
+  };
+
+  it('get reads its default', async () => {
+    expectResolved(await get(dataDir(VIEWS), 'view.near.max_km'), 2.5, 'built-in');
+  });
+
+  it("get reads the user settings file's value for it, layer user", async () => {
+    const dir = dataDir({
+      ...VIEWS,
+      '~demo/settings/user.json': {
+        $schema: 'urn:trip:schema:settings',
+        v: 1,
+        'view.near.max_km': 5.5,
+      },
+    });
+    expectResolved(await get(dir, 'view.near.max_km'), 5.5, 'user');
+  });
+
+  it('list includes it', async () => {
+    const { code, out } = await settings('list', dataDir(VIEWS));
+    expect(code).toBe(0);
+    expect(out.settings?.map((s) => s.key)).toContain('view.near.max_km');
+  });
+});

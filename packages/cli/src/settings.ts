@@ -23,8 +23,10 @@ import {
   buildSettingsStack,
   resolveSetting,
   validateSettingsChange,
+  withParamSettings,
 } from '@trip/core';
 import type {
+  LoadOk,
   ProfileRecord,
   ResolvedSetting,
   SettingsRegistry,
@@ -37,7 +39,7 @@ import { configDirFor } from './device.js';
 import { readTree } from './files.js';
 import { UsageError, dataDirTarget, parseAt, parseFlags } from './options.js';
 import type { Parsed } from './options.js';
-import { dataset, pickUser } from './resolve.js';
+import { dataset, loadDataset, pickUser } from './resolve.js';
 import type { Dataset } from './resolve.js';
 import { setField, setText } from './set.js';
 import type { SetOutput } from './set.js';
@@ -184,18 +186,26 @@ function tripSettings(data: Dataset, user: string | undefined, id: string): Obj 
     const trips = mergedDir(files, 'trips', prefix);
     const record = trips[id];
     if (!isObject(record)) continue;
-    const level: Obj = isObject(record['settings']) ? { ...record['settings'] } : {};
-    const profiles: unknown = record['profiles'];
-    if (Array.isArray(profiles) && profiles.length > 0) {
-      const named: unknown = level[PROFILES_KEY];
-      level[PROFILES_KEY] = [
-        ...(Array.isArray(named) ? (named as unknown[]) : []),
-        ...(profiles as unknown[]),
-      ];
-    }
-    return level;
+    return tripLevel(record);
   }
   throw new UsageError('bad-input', `--trip ${id}: no such trip`);
+}
+
+/**
+ * A trip record's trip level: its `settings` block, and its `profiles` list as the trip's
+ * `ui.profiles` selection, after any the block names (DESIGN §15.5 "Storage per level").
+ */
+export function tripLevel(record: Obj): Obj {
+  const level: Obj = isObject(record['settings']) ? { ...record['settings'] } : {};
+  const profiles: unknown = record['profiles'];
+  if (Array.isArray(profiles) && profiles.length > 0) {
+    const named: unknown = level[PROFILES_KEY];
+    level[PROFILES_KEY] = [
+      ...(Array.isArray(named) ? (named as unknown[]) : []),
+      ...(profiles as unknown[]),
+    ];
+  }
+  return level;
 }
 
 /**
@@ -224,14 +234,21 @@ export function datasetStackInput(
   };
 }
 
-/** The data-dir file each catalog or user profile id is read from (the user's copy wins). */
-export function profileFiles(data: Dataset, user: string | undefined): Map<string, string> {
+/**
+ * The data-dir file each catalog or user record id of the collection in `dir` (`profiles`,
+ * `trips`) is read from (the user's copy wins).
+ */
+export function profileFiles(
+  data: Dataset,
+  user: string | undefined,
+  dir = 'profiles',
+): Map<string, string> {
   const out = new Map<string, string>();
   const homes: [Obj, string][] = [[data.catalog, 'catalog/']];
   if (user !== undefined) homes.push([data.overlays.get(user) ?? {}, `${user}/`]);
   for (const [files, prefix] of homes) {
     for (const path of Object.keys(files).sort()) {
-      const rest = path.startsWith('profiles/') ? path.slice('profiles/'.length) : undefined;
+      const rest = path.startsWith(`${dir}/`) ? path.slice(dir.length + 1) : undefined;
       if (rest === undefined || rest.includes('/') || !rest.endsWith('.json')) continue;
       const doc = json(`${prefix}${path}`, files[path]);
       if (!isObject(doc)) continue;
@@ -241,11 +258,32 @@ export function profileFiles(data: Dataset, user: string | undefined): Map<strin
   return out;
 }
 
+/** The registry of a loaded dataset: the built-ins plus its Views' and scorers' params (D159). */
+export function paramRegistry(load: LoadOk): SettingsRegistry {
+  return withParamSettings(builtins().settings, {
+    view: load.collections['views'] ?? {},
+    scorer: load.collections['scorers'] ?? {},
+  });
+}
+
+/**
+ * The registry `trip settings` checks and resolves against, the one `trip validate` uses: the
+ * dataset under `user` loaded, its params added; the built-ins alone if it doesn't load (C23b
+ * review F3).
+ */
+async function datasetRegistry(data: Dataset, user: string | undefined): Promise<SettingsRegistry> {
+  const load = await loadDataset(data, user);
+  return load.ok ? paramRegistry(load) : builtins().settings;
+}
+
 /** The layer stack the read subcommands resolve against. */
-function stackFor(opts: ReadOptions): SettingsStack {
-  const data = dataset(readTree(opts.target).files);
-  const user = pickUser(data, opts.user);
-  const input = datasetStackInput(data, user, builtins().settings);
+function stackFor(
+  opts: ReadOptions,
+  data: Dataset,
+  user: string | undefined,
+  registry: SettingsRegistry,
+): SettingsStack {
+  const input = datasetStackInput(data, user, registry);
   if (opts.trip !== undefined) input.levels.trip = tripSettings(data, user, opts.trip);
   return buildSettingsStack(input);
 }
@@ -299,11 +337,15 @@ function levelDenial(level: WriteLevel, user: string | undefined): SettingsOutpu
 }
 
 /** Runs `trip settings`. */
-export function settingsCommand(opts: SettingsOptions): SettingsOutput {
-  const registry = builtins().settings;
+export async function settingsCommand(opts: SettingsOptions): Promise<SettingsOutput> {
   if (isWrite(opts)) {
     const refused = levelDenial(opts.level, opts.user);
     if (refused !== undefined) return refused;
+  }
+  const data = dataset(readTree(opts.target).files);
+  const user = pickUser(data, opts.user);
+  const registry = await datasetRegistry(data, user);
+  if (isWrite(opts)) {
     const decl = registry.get(opts.key);
     if (decl === undefined) return { ok: false, problems: [unknownKey(opts.key)] };
     // reset checks only the key and level: the default stands in for the value.
@@ -322,7 +364,7 @@ export function settingsCommand(opts: SettingsOptions): SettingsOutput {
     });
     return { sub: opts.sub, ...out };
   }
-  const stack = stackFor(opts);
+  const stack = stackFor(opts, data, user, registry);
   if (opts.sub === 'get') {
     const resolved = resolveSetting(stack, opts.key);
     if (resolved === undefined) return { ok: false, problems: [unknownKey(opts.key)] };
