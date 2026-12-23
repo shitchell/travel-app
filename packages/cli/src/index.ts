@@ -313,7 +313,7 @@ async function runCommand(
     case 'build':
       return printed(json, await build(parseBuildOptions(rest)), buildText);
     case 'settings':
-      return printed(json, settingsCommand(parseSettingsOptions(rest)), settingsText);
+      return printed(json, await settingsCommand(parseSettingsOptions(rest)), settingsText);
     case 'pair':
       return pair(json, io, parsePairOptions(rest));
     case 'push':

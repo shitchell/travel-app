@@ -4,8 +4,10 @@
  * `{source, where, group_by, group_mode, order_by}` over a named row source; `evaluateView` gives
  * its rows as sections `[{section, items}]`, or a typed refusal. It never throws. Browser-safe.
  */
+import { celDeclaredNumber, celValue } from './cel.js';
 import type { CelScope, Evaluator } from './cel.js';
 import type { LoadOk } from './loader.js';
+import { paramDefault } from './settings.js';
 import type { LoadoutEntry, ResolvedTrip } from './resolve.js';
 
 export type ViewRow = Record<string, unknown>;
@@ -39,6 +41,11 @@ export interface ViewInput {
   evaluator: Evaluator;
   /** The scope the `where` runs in; the View binds `row`. */
   scope: Omit<CelScope, 'vars'>;
+  /**
+   * Param values over the View's own `params` defaults, per param (`paramValues` of the settings
+   * stack; DESIGN §15.5; design:D146, design:D159). `where` reads them as `params.<name>`.
+   */
+  params?: Readonly<Record<string, unknown>>;
 }
 
 interface OrderKey {
@@ -53,6 +60,8 @@ interface ParsedView {
   groupBy?: string;
   groupFirst: boolean;
   order: OrderKey[];
+  /** The View's declared params' defaults (a bare value or `{default, …}`). */
+  params: Record<string, unknown>;
 }
 
 /** A refusal in flight; `evaluateView` turns it into its result. */
@@ -121,8 +130,15 @@ function parseView(view: unknown): ParsedView {
   if (mode !== undefined && mode !== 'each' && mode !== 'first') {
     throw fail('invalid-view', '/group_mode', 'group_mode must be each or first');
   }
+  const declared = view['params'];
+  if (declared !== undefined && !isObj(declared)) {
+    throw fail('invalid-view', '/params', 'params must be an object');
+  }
+  const params: Record<string, unknown> = {};
+  for (const [name, p] of Object.entries(declared ?? {})) params[name] = paramDefault(p);
   return {
     source,
+    params,
     ...(where === undefined ? {} : { where }),
     ...(groupBy === undefined ? {} : { groupBy }),
     groupFirst: mode === 'first',
@@ -130,17 +146,14 @@ function parseView(view: unknown): ParsedView {
   };
 }
 
-/** A row as CEL sees it: JSON integers become CEL ints; everything else as is. */
-function celValue(v: unknown): unknown {
-  if (typeof v === 'number') return Number.isInteger(v) ? BigInt(v) : v;
-  if (Array.isArray(v)) return v.map(celValue);
-  if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, celValue(x)]));
-  return v;
-}
-
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-function filter(rows: readonly ViewRow[], where: string, input: ViewInput): ViewRow[] {
+function filter(
+  rows: readonly ViewRow[],
+  where: string,
+  input: ViewInput,
+  params: Record<string, unknown>,
+): ViewRow[] {
   const checked = input.evaluator.check(where);
   if (!checked.valid) {
     throw fail('cel-type', '/where', `where ${JSON.stringify(where)}: ${checked.error ?? ''}`);
@@ -148,10 +161,20 @@ function filter(rows: readonly ViewRow[], where: string, input: ViewInput): View
   if (checked.type !== undefined && checked.type !== 'bool' && checked.type !== 'dyn') {
     throw fail('cel-result-type', '/where', `where gives ${checked.type}, not bool`);
   }
+  // A param declared with a number default is a CEL double whatever its value (C23b review F1).
+  const celParams = Object.fromEntries(
+    Object.entries({ ...params, ...input.params }).map(([name, v]) => [
+      name,
+      typeof params[name] === 'number' ? celDeclaredNumber(v) : celValue(v),
+    ]),
+  );
   return rows.filter((row, i) => {
     let value: unknown;
     try {
-      value = input.evaluator.evaluate(where, { ...input.scope, vars: { row: celValue(row) } });
+      value = input.evaluator.evaluate(where, {
+        ...input.scope,
+        vars: { row: celValue(row), params: celParams },
+      });
     } catch (err) {
       throw fail('cel-eval', '/where', `where failed on row ${String(i)}: ${message(err)}`);
     }
@@ -262,7 +285,8 @@ export function evaluateView(view: unknown, input: ViewInput): ViewResult {
       );
     }
     const rows = input.sources[parsed.source] ?? [];
-    const filtered = parsed.where === undefined ? [...rows] : filter(rows, parsed.where, input);
+    const filtered =
+      parsed.where === undefined ? [...rows] : filter(rows, parsed.where, input, parsed.params);
     const sorted = sortRows(filtered, parsed.order);
     if (parsed.groupBy === undefined)
       return { ok: true, sections: [{ section: null, items: sorted }] };

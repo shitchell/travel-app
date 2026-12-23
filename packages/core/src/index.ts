@@ -222,17 +222,25 @@ export type {
 export {
   LAYERS,
   LEVELS,
+  PARAM_COLLECTIONS,
   PROFILES_KEY,
   SettingsError,
   buildSettingsStack,
   createSettingsRegistry,
+  paramDefault,
+  paramFragments,
+  paramSettings,
+  paramValues,
   resolveSetting,
+  resolvedSettings,
   settingsFields,
   validateSettingsChange,
+  withParamSettings,
 } from './settings.js';
 export type {
   LayerName,
   Level,
+  ParamKind,
   ProfileRecord,
   ResolvedSetting,
   SettingDeclaration,
@@ -244,6 +252,7 @@ export type {
   SettingsStackInput,
   SettingsWarning,
   StackLayer,
+  StackQualifiers,
 } from './settings.js';
 export {
   PAT_PAYLOAD_PREFIX,
@@ -318,7 +327,14 @@ export {
   wallToInstant,
 } from './time.js';
 export type { ResolvedTime, TimeValue } from './time.js';
-export { createAjv, lintSchemas, validateDocuments } from './validator.js';
+export {
+  SETTINGS_SCHEMA,
+  createAjv,
+  lintSchemas,
+  settingsFindings,
+  settingsLevel,
+  validateDocuments,
+} from './validator.js';
 export { evaluateView, loadoutRows, viewSources } from './views.js';
 export type {
   LoadoutRow,
@@ -336,6 +352,7 @@ export type {
   Finding,
   Findings,
   SchemaFile,
+  ValidateDocumentsOptions,
 } from './validator.js';
 export {
   isUnder,

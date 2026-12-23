@@ -244,6 +244,11 @@ export interface SettingsStack {
 export interface ProfileRecord {
   extends?: string;
   settings?: Record<string, unknown>;
+  /**
+   * The qualifiers it applies under (`{scheme: 'aqua', mode: 'dark'}`): selected, it applies only
+   * when each one named equals the current one (DESIGN §15.5 "Qualifiers"; L2 H1).
+   */
+  qualifiers?: Record<string, string>;
   [extra: string]: unknown;
 }
 
@@ -255,6 +260,28 @@ export interface SettingsStackInput {
   profiles?: Partial<Record<ProfileHome, Record<string, ProfileRecord>>>;
   /** `#/safe`: built-in only (GAP-SF1). */
   safe?: boolean;
+  /** The current qualifiers (scheme, mode) a qualified profile is matched against (L2 H1). */
+  qualifiers?: StackQualifiers;
+}
+
+/** The current qualifier values: the scheme and mode in use (DESIGN §15.5 "Qualifiers"). */
+export interface StackQualifiers {
+  scheme?: string;
+  mode?: string;
+  [name: string]: string | undefined;
+}
+
+/**
+ * Whether a profile applies under the current qualifiers: an unqualified one always does; a
+ * qualified one only when every qualifier it names equals the current value (none given: no).
+ */
+function qualifiersMatch(
+  record: ProfileRecord | undefined,
+  current: StackQualifiers = {},
+): boolean {
+  const wanted = record?.qualifiers;
+  if (!isObject(wanted)) return true;
+  return Object.entries(wanted).every(([name, value]) => current[name] === value);
 }
 
 /** A profile by id, the highest stored copy at or below `atOrBelow` (DESIGN §15.5). */
@@ -398,9 +425,13 @@ export function buildSettingsStack(input: SettingsStackInput): SettingsStack {
     if (profileLayer !== undefined) {
       const profileValues = new Map<string, Entry>();
       for (const id of pending) {
+        // Every selected profile is checked (level, keys, extends), qualified or not, so
+        // `trip validate` (no current qualifiers) sees them all; only a match contributes values
+        // (C23b review F2).
+        const applies = qualifiersMatch(findProfile(input.profiles, id), input.qualifiers);
         const found = profileSettings(input.profiles, id);
         if ('warning' in found) {
-          warnings.push(found.warning);
+          warnings.push({ ...found.warning, layer: profileLayer });
           continue;
         }
         for (const [key, value] of Object.entries(found.settings)) {
@@ -420,7 +451,7 @@ export function buildSettingsStack(input: SettingsStackInput): SettingsStack {
             warnings.push(warning);
             continue;
           }
-          profileValues.set(key, { value: structuredClone(value), profile: id });
+          if (applies) profileValues.set(key, { value: structuredClone(value), profile: id });
         }
       }
       layers.push({ layer: profileLayer, values: profileValues });
@@ -459,6 +490,136 @@ export function resolveSetting(stack: SettingsStack, key: string): ResolvedSetti
     return out;
   }
   return { key, value: structuredClone(decl.default), layer: 'built-in' };
+}
+
+/** Every registered key's winning value, flat by key (what CEL reads as `settings`; D160). */
+export function resolvedSettings(stack: SettingsStack): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of stack.registry.keys()) out[key] = resolveSetting(stack, key)?.value;
+  return out;
+}
+
+/** Whose params a generated setting holds: a scorer's or a View's (DESIGN §15.5; D146, D159). */
+export type ParamKind = 'scorer' | 'view';
+
+/** The collection each param kind's records live in. */
+export const PARAM_COLLECTIONS: Readonly<Record<ParamKind, string>> = {
+  scorer: 'scorers',
+  view: 'views',
+};
+
+/** A declared param's default: a bare value, or the `default` of `{default, min?, max?}`. */
+export function paramDefault(param: unknown): unknown {
+  return isObject(param) && Object.hasOwn(param, 'default') ? param['default'] : param;
+}
+
+/** The setting type a param's default implies, or undefined (null and the like: no setting). */
+function typeOf(value: unknown): SettingType | undefined {
+  if (typeof value === 'boolean') return 'boolean';
+  if (typeof value === 'number') return 'number';
+  if (typeof value === 'string') return 'string';
+  if (Array.isArray(value)) return 'array';
+  if (isObject(value)) return 'object';
+  return undefined;
+}
+
+/**
+ * The generated settings of a scorer's or View's `params` (DESIGN §15.5 "Scorers and Views own
+ * their parameters"; design:D159): one declaration per param, keyed `<kind>.<name>.<param>`, typed
+ * by its default, settable at every level, an advanced setting in the section `<Kind>: <name>`; a
+ * `{default, min?, max?}` param keeps its range (the slider's). A param with no usable default
+ * (null) gives no setting. Register it under the namespace `<kind>.<name>`.
+ */
+export function paramSettings(
+  kind: ParamKind,
+  name: string,
+  params: Record<string, unknown>,
+): Record<string, unknown> {
+  const fragment: Record<string, unknown> = {};
+  const section = `${kind === 'scorer' ? 'Scorer' : 'View'}: ${name}`;
+  for (const [param, declared] of Object.entries(params)) {
+    const value = paramDefault(declared);
+    const type = typeOf(value);
+    if (type === undefined) continue;
+    const decl: Record<string, unknown> = {
+      type,
+      default: structuredClone(value),
+      tier: 'advanced',
+      description: `The ${param} param of the ${kind} ${name}.`,
+      levels: [...LEVELS],
+      section,
+    };
+    if (isObject(declared) && Object.hasOwn(declared, 'default')) {
+      for (const bound of ['min', 'max'] as const) {
+        if (typeof declared[bound] === 'number') decl[bound] = declared[bound];
+      }
+    }
+    fragment[`${kind}.${name}.${param}`] = decl;
+  }
+  return fragment;
+}
+
+/** Each param's resolved value through the stack, its default where the key isn't registered. */
+export function paramValues(
+  stack: SettingsStack,
+  kind: ParamKind,
+  name: string,
+  params: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [param, declared] of Object.entries(params)) {
+    const resolved = resolveSetting(stack, `${kind}.${name}.${param}`);
+    out[param] = resolved === undefined ? structuredClone(paramDefault(declared)) : resolved.value;
+  }
+  return out;
+}
+
+/** The `<kind>.<name>` namespace and fragment of each record with `params`, in record order. */
+export function paramFragments(
+  kind: ParamKind,
+  records: Record<string, unknown>,
+): { namespace: string; id: string; fragment: Record<string, unknown> }[] {
+  const out: { namespace: string; id: string; fragment: Record<string, unknown> }[] = [];
+  for (const [id, record] of Object.entries(records)) {
+    if (id === '$schema' || !isObject(record) || !isObject(record['params'])) continue;
+    const fragment = paramSettings(kind, id, record['params']);
+    if (Object.keys(fragment).length > 0) out.push({ namespace: `${kind}.${id}`, id, fragment });
+  }
+  return out;
+}
+
+/**
+ * A copy of `base` with the generated settings of `records`' Views and scorers (catalog or user
+ * records, say): a record's params replace those of the same-ID record in `base`, since its record
+ * replaces that one. A fragment that can't register is left out.
+ */
+export function withParamSettings(
+  base: SettingsRegistry,
+  records: Partial<Record<ParamKind, Record<string, unknown>>>,
+): SettingsRegistry {
+  const replaced = new Set<string>();
+  for (const kind of Object.keys(records) as ParamKind[]) {
+    for (const id of Object.keys(records[kind] ?? {})) replaced.add(`${kind}.${id}`);
+  }
+  const out = createSettingsRegistry();
+  for (const key of base.keys()) {
+    const decl = base.get(key);
+    if (decl === undefined || replaced.has(decl.namespace)) continue;
+    const raw: Record<string, unknown> = { ...decl };
+    delete raw['key'];
+    delete raw['namespace'];
+    out.registerSettings(decl.namespace, { [key]: raw });
+  }
+  for (const kind of Object.keys(records) as ParamKind[]) {
+    for (const { namespace, fragment } of paramFragments(kind, records[kind] ?? {})) {
+      try {
+        out.registerSettings(namespace, fragment);
+      } catch (e) {
+        if (!(e instanceof SettingsError)) throw e;
+      }
+    }
+  }
+  return out;
 }
 
 /** One problem with a proposed change. */

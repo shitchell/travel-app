@@ -47,6 +47,13 @@ export interface CelScope {
   owner?: Owner;
   nowMs: number;
   vars?: { params?: unknown; row?: unknown; role?: unknown } | undefined;
+  /**
+   * The resolved settings, flat by key (`resolvedSettings(stack)`); CEL reads them nested by the
+   * dots, `settings.ui.tab_cap` (DESIGN §15.5 "CEL context"; design:D160).
+   */
+  settings?: Readonly<Record<string, unknown>> | undefined;
+  /** The current Location, if known (filled by the Location Service; design:D160). */
+  location?: Readonly<Record<string, unknown>> | null | undefined;
 }
 
 export interface CheckResult {
@@ -349,7 +356,12 @@ export const CEL_TABLE = {
       },
     },
   },
-  /** `location` and `settings` are reserved: declared, not populated in phase 1 (D160). */
+  /**
+   * `location` and `settings` (D160): reserved in phase 1, populated from the scope since C23b.
+   * Both stay `dyn` here: the evaluator is built without the settings registry, so `settings`
+   * is typed at run time rather than check time: a `number` setting is always a double (and a
+   * `number` param likewise), a boolean a bool, a string a string (`nestedSettings`; C23b review F1).
+   */
   variables: {
     trip: 'Trip',
     today: 'LocalDate',
@@ -403,6 +415,64 @@ function tripValue(ctx: TimeContext): CelTrip {
   });
 }
 
+/** A JSON value as CEL sees it: integers become CEL ints; everything else as is. */
+export function celValue(v: unknown): unknown {
+  if (typeof v === 'number') return Number.isInteger(v) ? BigInt(v) : v;
+  if (Array.isArray(v)) return v.map(celValue);
+  if (typeof v === 'object' && v !== null) {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, celValue(x)]));
+  }
+  return v;
+}
+
+/**
+ * A value declared `number` (a setting, or a param whose default is a number) as CEL sees it: always
+ * a double, so a whole number a user sets still mixes with double arithmetic (C23b review F1).
+ * Anything else goes through `celValue`.
+ */
+export function celDeclaredNumber(v: unknown): unknown {
+  return typeof v === 'number' ? v : celValue(v);
+}
+
+/**
+ * Flat dotted settings keys as nested maps (`{'ui.tab_cap': 4}` → `{ui: {tab_cap: 4.0}}`), values as
+ * CEL sees them. A top-level number is a double: `number` is the registry's one numeric type, and
+ * the stack admits a number only for a `number` declaration, so that is converting by the
+ * declaration (C23b review F1). Numbers inside an `array` or `object` value have no declared type
+ * and go through `celValue`. Where a key is also another key's prefix, the shorter key's value
+ * stands: no deeper key is written into it.
+ */
+export function nestedSettings(flat: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  /** The objects that are some key's value, not maps the walk made: closed to deeper keys. */
+  const values = new Set<unknown>();
+  const keys = Object.keys(flat).sort((a, b) => a.split('.').length - b.split('.').length);
+  for (const key of keys) {
+    const parts = key.split('.');
+    const leaf = parts.pop() as string;
+    let node: Record<string, unknown> | undefined = out;
+    for (const part of parts) {
+      const next: unknown = node[part];
+      if (next === undefined) {
+        const fresh: Record<string, unknown> = {};
+        node[part] = fresh;
+        node = fresh;
+      } else if (typeof next === 'object' && next !== null && !values.has(next)) {
+        node = next as Record<string, unknown>;
+      } else {
+        node = undefined;
+        break;
+      }
+    }
+    if (node !== undefined && !Object.hasOwn(node, leaf)) {
+      const value = celDeclaredNumber(flat[key]);
+      node[leaf] = value;
+      values.add(value);
+    }
+  }
+  return out;
+}
+
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -434,14 +504,14 @@ function createCel1(host: CelHost | undefined): Evaluator {
       }
     },
     evaluate(expr, scope) {
-      const { ctx, nowMs, vars } = scope;
+      const { ctx, nowMs, vars, settings, location } = scope;
       const now = new Date(nowMs);
       const context = {
         trip: tripValue(ctx),
         today: localDateAt(now, ctx.deviceZone),
         now,
-        location: null,
-        settings: null,
+        location: location === undefined || location === null ? null : celValue(location),
+        settings: settings === undefined ? null : nestedSettings(settings),
         params: vars?.params ?? null,
         row: vars?.row ?? null,
         role: vars?.role ?? null,

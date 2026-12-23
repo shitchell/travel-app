@@ -518,3 +518,166 @@ describe('validateSettingsChange: what the raw-JSON editor and `trip settings se
     expect(problems.map((p) => p.key).sort()).toEqual(['demo.flag', 'demo.zzz']);
   });
 });
+
+// ---------- C23b: qualifier-selected profiles (DESIGN-v25 §15.5 "Qualifiers"; design:D158) ----------
+//
+// L2 hypothesis H1 (`.l2/gaps.md`): a profile record names the qualifiers it applies under
+// (`qualifiers: {scheme, mode}`), and `buildSettingsStack` takes the current ones as
+// `qualifiers`. Read through a cast so this file typechecks before the input member exists.
+
+type StackInput = Parameters<typeof buildSettingsStack>[0];
+const stackWith = (input: Obj): ReturnType<typeof buildSettingsStack> =>
+  buildSettingsStack(input as unknown as StackInput);
+
+describe('qualifiers: a qualifier-selected profile applies only under its scheme and mode (C23b)', () => {
+  const profiles = {
+    user: {
+      'aqua-dark': {
+        qualifiers: { scheme: 'aqua', mode: 'dark' },
+        settings: { 'demo.count': 42 },
+      },
+    },
+  };
+  const levels = { user: { 'ui.profiles': ['aqua-dark'] } };
+
+  it('under the matching scheme and mode, the profile sets its value (layer user-profiles)', () => {
+    const stack = stackWith({
+      registry: registry(),
+      levels,
+      profiles,
+      qualifiers: { scheme: 'aqua', mode: 'dark' },
+    });
+    expect(resolveSetting(stack, 'demo.count')).toEqual({
+      key: 'demo.count',
+      value: 42,
+      layer: 'user-profiles',
+      profile: 'aqua-dark',
+    });
+  });
+
+  it('under the right scheme but the other mode, the profile does not apply', () => {
+    const stack = stackWith({
+      registry: registry(),
+      levels,
+      profiles,
+      qualifiers: { scheme: 'aqua', mode: 'light' },
+    });
+    expect(resolveSetting(stack, 'demo.count')).toMatchObject({ value: 4, layer: 'built-in' });
+  });
+
+  it('under the right mode but another scheme, the profile does not apply', () => {
+    const stack = stackWith({
+      registry: registry(),
+      levels,
+      profiles,
+      qualifiers: { scheme: 'paper', mode: 'dark' },
+    });
+    expect(resolveSetting(stack, 'demo.count')).toMatchObject({ value: 4, layer: 'built-in' });
+  });
+
+  it('with no current scheme or mode given, a qualified profile does not apply', () => {
+    const stack = stackWith({ registry: registry(), levels, profiles });
+    expect(resolveSetting(stack, 'demo.count')).toMatchObject({ value: 4, layer: 'built-in' });
+  });
+
+  it('a profile qualified by mode only applies under that mode, whatever the scheme', () => {
+    const modeOnly = {
+      user: { night: { qualifiers: { mode: 'dark' }, settings: { 'demo.label': 'night' } } },
+    };
+    const lv = { user: { 'ui.profiles': ['night'] } };
+    const dark = stackWith({
+      registry: registry(),
+      levels: lv,
+      profiles: modeOnly,
+      qualifiers: { scheme: 'paper', mode: 'dark' },
+    });
+    expect(resolveSetting(dark, 'demo.label')).toMatchObject({ value: 'night', profile: 'night' });
+    const light = stackWith({
+      registry: registry(),
+      levels: lv,
+      profiles: modeOnly,
+      qualifiers: { scheme: 'paper', mode: 'light' },
+    });
+    expect(resolveSetting(light, 'demo.label')).toMatchObject({
+      value: 'plain',
+      layer: 'built-in',
+    });
+  });
+
+  it('an unqualified profile beside it still applies under any qualifiers', () => {
+    const both = {
+      user: {
+        ...profiles.user,
+        plain: { settings: { 'demo.label': 'always' } },
+      },
+    };
+    const stack = stackWith({
+      registry: registry(),
+      levels: { user: { 'ui.profiles': ['plain', 'aqua-dark'] } },
+      profiles: both,
+      qualifiers: { scheme: 'paper', mode: 'light' },
+    });
+    expect(resolveSetting(stack, 'demo.label')).toMatchObject({
+      value: 'always',
+      profile: 'plain',
+    });
+    expect(resolveSetting(stack, 'demo.count')).toMatchObject({ value: 4, layer: 'built-in' });
+  });
+});
+
+// C23b review F2: `trip validate` builds the stack with no current qualifiers, so a qualified
+// profile must still be checked (level, unknown key, extends cycle); only its values wait on a match.
+describe('a qualified profile is checked whatever the current qualifiers (C23b review F2)', () => {
+  const levels = { user: { 'ui.profiles': ['aqua-dark'] } };
+
+  it('a device-only key in a user-selected qualified profile warns with no qualifiers given', () => {
+    const stack = stackWith({
+      registry: registry(),
+      levels,
+      profiles: {
+        user: {
+          'aqua-dark': {
+            qualifiers: { scheme: 'aqua', mode: 'dark' },
+            settings: { 'demo.device_only': 'x', 'demo.no_such': 1 },
+          },
+        },
+      },
+    });
+    expect(stack.warnings.map((w) => [w.code, w.key, w.profile])).toEqual([
+      ['level-not-allowed', 'demo.device_only', 'aqua-dark'],
+      ['unknown-key', 'demo.no_such', 'aqua-dark'],
+    ]);
+  });
+
+  it('an extends cycle in a qualified profile warns under non-matching qualifiers', () => {
+    const stack = stackWith({
+      registry: registry(),
+      levels,
+      profiles: {
+        user: {
+          'aqua-dark': { qualifiers: { scheme: 'aqua', mode: 'dark' }, extends: 'loop' },
+          loop: { extends: 'aqua-dark' },
+        },
+      },
+      qualifiers: { scheme: 'paper', mode: 'light' },
+    });
+    expect(stack.warnings.map((w) => w.code)).toEqual(['profile-extends-cycle']);
+  });
+
+  it('checked but not matched, it still sets nothing', () => {
+    const stack = stackWith({
+      registry: registry(),
+      levels,
+      profiles: {
+        user: {
+          'aqua-dark': {
+            qualifiers: { scheme: 'aqua', mode: 'dark' },
+            settings: { 'demo.count': 42 },
+          },
+        },
+      },
+    });
+    expect(stack.warnings).toEqual([]);
+    expect(resolveSetting(stack, 'demo.count')).toMatchObject({ value: 4, layer: 'built-in' });
+  });
+});

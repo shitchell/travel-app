@@ -444,3 +444,77 @@ describe('trip settings: command surface', () => {
     expect(res.stderr).toContain('trip settings');
   });
 });
+
+// ---------- C23b: the trip file's profiles list selects at the trip level ----------
+//
+// DESIGN-v25 §15.5 "Storage per level": trip is "a `settings` block and `profiles` list in the
+// trip file". C13 reads only the settings block; the trip's `profiles` are its `ui.profiles`
+// selection, so they sit in the trip-profiles layer and concatenate after the user's.
+
+describe("trip settings get --trip: the trip record's profiles list (C23b; design:D158)", () => {
+  const PROFILES = 'catalog/profiles/context.json';
+  const profileFile = {
+    $schema: 'urn:trip:schema:profiles',
+    harbor: { settings: { [KEY]: 7 } },
+    desk: { settings: {} },
+  };
+
+  const tripWithProfiles = (profiles: string[]): Record<string, unknown> => {
+    const trip = structuredClone(DEMO[UP_PATH]) as Record<string, unknown>;
+    (trip[UP] as Record<string, unknown>)['profiles'] = profiles;
+    return trip;
+  };
+
+  it("a profile in the trip's profiles list sets the value, layer trip-profiles", async () => {
+    const dir = dataDir({ [UP_PATH]: tripWithProfiles(['harbor']), [PROFILES]: profileFile });
+    const res = await get(dir, KEY, '--trip', UP);
+    expectResolved(res, 7, 'trip-profiles');
+    expectResolved(await get(dir, KEY), 4, 'built-in');
+  });
+
+  it("the trip's profiles concatenate after the user's ui.profiles", async () => {
+    const dir = dataDir({
+      [UP_PATH]: tripWithProfiles(['harbor']),
+      [PROFILES]: profileFile,
+      '~demo/settings/user.json': {
+        $schema: 'urn:trip:schema:settings',
+        v: 1,
+        'ui.profiles': ['desk'],
+      },
+    });
+    expectResolved(await get(dir, 'ui.profiles', '--trip', UP), ['desk', 'harbor'], 'trip');
+  });
+});
+
+// C23b review F3: `trip settings` uses the registry `trip validate` does, the built-ins plus the
+// loaded Views' and scorers' params, so a catalog View's param is a key it can get and set.
+describe("trip settings: a catalog View's param is a registered key (C23b review F3)", () => {
+  const VIEWS = {
+    'catalog/views.json': {
+      $schema: 'urn:trip:schema:views',
+      near: { source: 'loadout', where: 'true', params: { max_km: 2.5 } },
+    },
+  };
+
+  it('get reads its default', async () => {
+    expectResolved(await get(dataDir(VIEWS), 'view.near.max_km'), 2.5, 'built-in');
+  });
+
+  it("get reads the user settings file's value for it, layer user", async () => {
+    const dir = dataDir({
+      ...VIEWS,
+      '~demo/settings/user.json': {
+        $schema: 'urn:trip:schema:settings',
+        v: 1,
+        'view.near.max_km': 5.5,
+      },
+    });
+    expectResolved(await get(dir, 'view.near.max_km'), 5.5, 'user');
+  });
+
+  it('list includes it', async () => {
+    const { code, out } = await settings('list', dataDir(VIEWS));
+    expect(code).toBe(0);
+    expect(out.settings?.map((s) => s.key)).toContain('view.near.max_km');
+  });
+});
