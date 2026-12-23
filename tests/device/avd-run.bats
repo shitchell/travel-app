@@ -610,9 +610,9 @@ snapshot_load() { grep '^emulator-snapshot-load ' "$AVD_STUB_LOG" | sed -n "${1}
     go
     wait_up 10 "$H" grep -qE '^adb .*-s emulator-5554 emu kill' "$AVD_STUB_LOG"
     for _ in $(seq 25); do
-        kill -INT -- "-$H" 2>/dev/null
-        kill -TERM "$H" 2>/dev/null
-        kill -HUP "$H" 2>/dev/null
+        kill -INT -- "-$H" 2>/dev/null || true
+        kill -TERM "$H" 2>/dev/null || true
+        kill -HUP "$H" 2>/dev/null || true
         sleep 0.1
     done
     reap "$H" 20
