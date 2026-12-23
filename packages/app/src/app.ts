@@ -720,6 +720,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     // The first-run page (chunk 46 S2) stands alone too: a setup step after pairing on screen.
     if (route.kind === 'page' && route.page === FIRST_RUN_PAGE && current.status !== 'not-paired') {
       const install = installNow();
+      const homeTz = resolveSetting(stack, HOME_TZ_KEY)?.value;
       render(
         firstRunVNode({
           location: {
@@ -734,8 +735,10 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
             : { notifications: pairingHooks.notifications }),
           steppers: resolveSetting(stack, 'ui.rating_steppers')?.value === true,
           homeTz: {
-            prefill: homeTzPrefill(resolveSetting(stack, HOME_TZ_KEY)?.value, deviceZone()),
-            userSet: Object.hasOwn(userSettings, HOME_TZ_KEY),
+            prefill: homeTzPrefill(homeTz, deviceZone()),
+            // Any level, not only the user's: an untouched Done must not pin a catalog or trip
+            // value at user level (C25b COR-4).
+            resolved: typeof homeTz === 'string' && homeTz !== '',
           },
           ...(install === undefined ? {} : { install }),
           apply: (intents) => applySettings(intents),

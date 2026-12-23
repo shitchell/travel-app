@@ -43,11 +43,14 @@ export function homeTzPrefill(resolved: unknown, deviceZone: string): string {
   return typeof resolved === 'string' && resolved !== '' ? resolved : deviceZone;
 }
 
-/** The home time zone field at Done: its value, whether the user edited it, whether the user level sets it. */
+/**
+ * The home time zone field at Done: its value, whether the user edited it, and whether any level
+ * (catalog, trip, user) resolves `calendar.home_tz`.
+ */
 export interface HomeTzField {
   value: string;
   edited: boolean;
-  userSet: boolean;
+  resolved: boolean;
 }
 
 export type FirstRunResult = { ok: true } | { ok: false; error: string };
@@ -60,7 +63,7 @@ export interface FirstRunDeps {
 }
 
 /**
- * The page's two exits. Done writes `calendar.home_tz` only when the user level doesn't set it or
+ * The page's two exits. Done writes `calendar.home_tz` only when no level resolves it or
  * the field was edited ("first run is the only time a machine fills it in, and only when it's
  * unset"); an invalid zone, or a batch `apply` refuses, is refused inline with nothing marked.
  */
@@ -74,7 +77,7 @@ export function firstRunActions(deps: FirstRunDeps): {
   };
   return {
     async done(field) {
-      const write = !field.userSet || field.edited;
+      const write = !field.resolved || field.edited;
       if (write) {
         if (!isIanaZone(field.value)) {
           const shown = field.value.trim() === '' ? 'An empty value' : `"${field.value}"`;

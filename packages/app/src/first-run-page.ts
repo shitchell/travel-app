@@ -33,8 +33,8 @@ export interface FirstRunModel extends FirstRunDeps {
   notifications?: PairingHooks['notifications'];
   /** The resolved `ui.rating_steppers`. */
   steppers: boolean;
-  /** The home time zone field: its prefill, and whether the user level sets `calendar.home_tz`. */
-  homeTz: { prefill: string; userSet: boolean };
+  /** The home time zone field: its prefill, and whether any level resolves `calendar.home_tz`. */
+  homeTz: { prefill: string; resolved: boolean };
   /** The install button, when the browser offered to install and the app isn't installed. */
   install?: () => void;
 }
@@ -107,7 +107,7 @@ function FirstRunPage({ model }: { model: FirstRunModel }): ComponentChildren {
       const res = await actions.done({
         value,
         edited: typed !== undefined,
-        userSet: model.homeTz.userSet,
+        resolved: model.homeTz.resolved,
       });
       setError(res.ok ? undefined : res.error);
     } finally {

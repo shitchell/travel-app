@@ -10,8 +10,9 @@
  *                                         when it is a set string, else the device zone
  *   firstRunActions({apply, setKv, go}) → {done(field), skip()}
  *     - `apply(intents)` is the app's `applySettings` (one batch; resolves to its problems)
- *     - `done({value, edited, userSet})`: `calendar.home_tz` is written at user level as `value`
- *       only when the user level doesn't set it (`userSet` false) or the field was edited; an
+ *     - `done({value, edited, resolved})`: `calendar.home_tz` is written at user level as `value`
+ *       only when no level (catalog, trip, user) resolves it (`resolved` false) or the field was
+ *       edited, so an untouched Done never pins a catalog or trip value at user level; an
  *       invalid zone (one `Intl` refuses) is refused inline: `{ok: false, error}` and no write, no
  *       `firstRun`, no navigation. Otherwise `setKv('firstRun', 'done')`, then `go('#/')`, and
  *       `{ok: true}`. A batch `apply` refuses is refused the same way.
@@ -93,7 +94,7 @@ describe('Done: the write rule (S2; "only when it\'s unset", design:D164)', () =
     const res = await firstRunActions(d).done({
       value: 'Asia/Tokyo',
       edited: false,
-      userSet: false,
+      resolved: false,
     });
     expect(res).toEqual({ ok: true });
     expect(homeTzWrites(d.apply)).toEqual([
@@ -107,19 +108,19 @@ describe('Done: the write rule (S2; "only when it\'s unset", design:D164)', () =
     const res = await firstRunActions(d).done({
       value: 'Europe/Lisbon',
       edited: true,
-      userSet: false,
+      resolved: false,
     });
     expect(res).toEqual({ ok: true });
     expect(homeTzWrites(d.apply).map((i) => i.value)).toEqual(['Europe/Lisbon']);
     expect(d.go).toHaveBeenCalledWith('#/');
   });
 
-  it('set at user level, unedited: writes no calendar.home_tz, still marks done and goes to #/', async () => {
+  it('set at some level, unedited: writes no calendar.home_tz, still marks done and goes to #/', async () => {
     const d = deps();
     const res = await firstRunActions(d).done({
       value: 'Asia/Tokyo',
       edited: false,
-      userSet: true,
+      resolved: true,
     });
     expect(res).toEqual({ ok: true });
     expect(homeTzWrites(d.apply)).toEqual([]);
@@ -127,12 +128,12 @@ describe('Done: the write rule (S2; "only when it\'s unset", design:D164)', () =
     expect(d.go).toHaveBeenCalledWith('#/');
   });
 
-  it('set at user level, edited, valid: writes the edited value', async () => {
+  it('set at some level, edited, valid: writes the edited value', async () => {
     const d = deps();
     const res = await firstRunActions(d).done({
       value: 'America/New_York',
       edited: true,
-      userSet: true,
+      resolved: true,
     });
     expect(res).toEqual({ ok: true });
     expect(homeTzWrites(d.apply)).toEqual([
@@ -141,10 +142,10 @@ describe('Done: the write rule (S2; "only when it\'s unset", design:D164)', () =
   });
 
   for (const [label, field] of [
-    ['unset, unedited', { value: 'Not/AZone', edited: false, userSet: false }],
-    ['unset, edited', { value: 'Mars/Olympus', edited: true, userSet: false }],
-    ['set, edited', { value: 'Tokyo', edited: true, userSet: true }],
-    ['unset, edited to empty', { value: '', edited: true, userSet: false }],
+    ['unset, unedited', { value: 'Not/AZone', edited: false, resolved: false }],
+    ['unset, edited', { value: 'Mars/Olympus', edited: true, resolved: false }],
+    ['set, edited', { value: 'Tokyo', edited: true, resolved: true }],
+    ['unset, edited to empty', { value: '', edited: true, resolved: false }],
   ] as const) {
     it(`${label}, invalid zone: refused inline; no write, no firstRun, no navigation`, async () => {
       const d = deps();
@@ -162,7 +163,7 @@ describe('Done: the write rule (S2; "only when it\'s unset", design:D164)', () =
     const res = await firstRunActions(d).done({
       value: 'Asia/Tokyo',
       edited: true,
-      userSet: false,
+      resolved: false,
     });
     expect(res.ok).toBe(false);
     expect(d.setKv).not.toHaveBeenCalled();
@@ -171,7 +172,7 @@ describe('Done: the write rule (S2; "only when it\'s unset", design:D164)', () =
 
   it('writes in one applySettings batch', async () => {
     const d = deps();
-    await firstRunActions(d).done({ value: 'Asia/Tokyo', edited: false, userSet: false });
+    await firstRunActions(d).done({ value: 'Asia/Tokyo', edited: false, resolved: false });
     expect(d.apply).toHaveBeenCalledTimes(1);
   });
 });

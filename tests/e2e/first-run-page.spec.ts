@@ -271,6 +271,42 @@ test.describe('the first-run page after pairing on screen (chunk 46 S2, S4)', ()
     }
   });
 
+  test('with calendar.home_tz set only at the catalog level, Done untouched writes nothing at user level: the catalog value stays the one that resolves (C25b COR-4)', async ({
+    browser,
+  }) => {
+    const a = await startApp({ bundle: false });
+    try {
+      const catalog = 'catalog/settings/house.json';
+      await a.mock.seed(
+        'main',
+        catalog,
+        `${JSON.stringify({ $schema: 'urn:trip:schema:settings', v: 1, [KEY]: 'America/Chicago' })}\n`,
+      );
+      a.mainPaths.add(catalog);
+      await a.fold();
+      const s = await fresh(browser, a, 'Asia/Tokyo');
+      try {
+        const page = s.page;
+        await toFirstRun(page);
+        await expect(page.getByRole('textbox', { name: 'Home time zone' })).toHaveValue(
+          'America/Chicago',
+        );
+        await page.getByRole('button', { name: 'Done', exact: true }).click();
+        await expect.poll(() => hashOf(page), { timeout: 10_000 }).toMatch(/^#\/?$/);
+        expect(await settingOps(page, KEY)).toEqual([]);
+        expect(await bridge(page, 'state.settings.resolve', KEY)).toMatchObject({
+          key: KEY,
+          value: 'America/Chicago',
+          layer: 'catalog',
+        });
+      } finally {
+        await s.close();
+      }
+    } finally {
+      await a.close();
+    }
+  });
+
   test('an invalid home time zone is refused inline: no op, firstRun not done, still on the first-run page', async ({
     browser,
   }) => {
