@@ -98,7 +98,10 @@ the owner stated.
 - `mosquitto.cli.test.ts` "stop() kills the broker": failed once under the pre-commit hook's
   load, green on rerun.
 - `tests/device/install-pair.bats` "device_sh bites": failed once in a full `bats tests/device/`
-  run, green in 3 of 3 reruns. Neither chased in this chunk.
+  run, green in 3 of 3 reruns.
+- `packages/core/src/mqtt-transport.test.ts` "queued ops delivered with CONNACK, before SUBACK
+  …": failed once in the full `ci-checks` (`expected [] to deeply equal [ Array(3) ]`), green
+  35/35 alone. None chased in this chunk.
 
 ## Still open from earlier chunks
 
