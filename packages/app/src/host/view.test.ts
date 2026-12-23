@@ -88,6 +88,8 @@ function shell(
     trips?: boolean;
     /** Draw widget instances too (their boundaries rendered), not opaque `widget` nodes. */
     deep?: boolean;
+    /** The shell's notice (chunk 45 review UX-02). */
+    notice?: string;
   } = {},
 ): { tree: Node[]; onExport: () => void } {
   const h = host();
@@ -117,6 +119,7 @@ function shell(
     },
     onExport,
     ...(opts.diagnostics === false ? {} : { diagnostics: DIAG_ROWS }),
+    ...(opts.notice === undefined ? {} : { notice: opts.notice }),
   };
   return { tree: expand(shellVNode(model), opts.deep === true), onExport };
 }
@@ -459,5 +462,33 @@ describe('SC-R2-3: safe mode resolves theme profiles from the built-ins only', (
     expect(profiles['base']).toEqual(builtIn['base']);
     expect(profiles['extra']).toBeUndefined();
     expect(profiles['mine']).toBeUndefined();
+  });
+});
+
+/** Chunk 45 review UX-02: a notice is a status above `<main>`, with the shell's other statuses. */
+describe('UX-02: the notice is a status drawn above main', () => {
+  const NOTICE = 'Checked in at Lighthouse lookout';
+  it('the notice is a role=status sibling of main, drawn before it, not inside it', () => {
+    const { tree } = shell('#/', { notice: NOTICE });
+    const root = tree[0] as El;
+    const kids = root.children.filter((c): c is El => typeof c !== 'string');
+    const at = kids.findIndex((e) => e.props['role'] === 'status' && text(e) === NOTICE);
+    const main = kids.findIndex((e) => e.tag === 'main');
+    expect(at, 'the notice is a child of the shell root').toBeGreaterThanOrEqual(0);
+    expect(at).toBeLessThan(main);
+    expect(all([kids[main] as El], (e) => e.props['role'] === 'status')).toHaveLength(0);
+  });
+
+  it('it follows the safe-mode status', () => {
+    const { tree } = shell('#/safe', { notice: NOTICE });
+    const kids = (tree[0] as El).children.filter((c): c is El => typeof c !== 'string');
+    const statuses = kids.filter((e) => e.props['role'] === 'status').map(text);
+    expect(statuses).toHaveLength(2);
+    expect(statuses[1]).toBe(NOTICE);
+  });
+
+  it('no notice, no extra status', () => {
+    const { tree } = shell('#/');
+    expect(all(tree, (e) => e.props['role'] === 'status')).toHaveLength(0);
   });
 });

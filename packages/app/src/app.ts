@@ -557,8 +557,8 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     if (open !== undefined) void locationService.snooze(open.candidate);
     drawSoon();
   };
-  /** The check-in confirmation (role status), shown on the route it was made on. */
-  let notice: { text: string; hash: string } | undefined;
+  /** The check-in confirmation (role status above main), cleared on the next route change. */
+  let notice: string | undefined;
   /** The last visit id made here, so ids made in one ms still increase. */
   let lastVisitId: string | null = null;
   /**
@@ -568,6 +568,8 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
   const queueVisit = async (
     activity: string,
     fields: { at: string; source: string; trip?: string; fix?: Fix } & Omit<ManualVisit, 'at'>,
+    /** The confirmation once queued (UX-12: each path sets its own, once). */
+    confirm: string,
   ): Promise<string[]> => {
     const user = data?.user;
     if (user === undefined) return ['Not paired'];
@@ -583,7 +585,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       }),
     );
     if (problems.length === 0) {
-      notice = { text: `Checked in at ${activityName(activity)}`, hash: location.hash };
+      notice = confirm;
       drawSoon();
     }
     return problems;
@@ -592,13 +594,17 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     const open = checkin;
     if (open === undefined) return [];
     const { candidate, fix } = open;
-    const problems = await queueVisit(candidate.activity, {
-      at: localInstant(Date.now()),
-      source: 'geo-prompt',
-      ...(candidate.trip === undefined ? {} : { trip: candidate.trip }),
-      fix,
-      ...(enjoyment === undefined ? {} : { enjoyment }),
-    });
+    const problems = await queueVisit(
+      candidate.activity,
+      {
+        at: localInstant(Date.now()),
+        source: 'geo-prompt',
+        ...(candidate.trip === undefined ? {} : { trip: candidate.trip }),
+        fix,
+        ...(enjoyment === undefined ? {} : { enjoyment }),
+      },
+      `Checked in at ${activityName(candidate.activity)}`,
+    );
     if (problems.length === 0) closeCheckin();
     return problems;
   };
@@ -608,7 +614,11 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     if (open === undefined) return [];
     if (user === undefined) return ['Not paired'];
     const problems = await enqueueChecked([dontAskIntent(user, open.candidate.activity, true)]);
-    if (problems.length === 0) closeCheckin();
+    if (problems.length === 0) {
+      // UX-07: the close is confirmed, with where to undo it.
+      notice = `Won't ask about ${open.name} again. Change this in Settings › Location & check-ins.`;
+      closeCheckin();
+    }
     return problems;
   };
   /** Closes the sheet without a snooze (after Check in or Don't ask). */
@@ -618,15 +628,18 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     drawSoon();
   }
   const checkinActions: CheckinActions = {
-    checkIn: (activity) => queueVisit(activity, { at: localInstant(Date.now()), source: 'manual' }),
-    addVisit: async (activity, visit) => {
-      const problems = await queueVisit(activity, { ...visit, source: 'manual' });
-      if (problems.length === 0) {
-        notice = { text: `Added a visit to ${activityName(activity)}`, hash: location.hash };
-        drawSoon();
-      }
-      return problems;
-    },
+    checkIn: (activity) =>
+      queueVisit(
+        activity,
+        { at: localInstant(Date.now()), source: 'manual' },
+        `Checked in at ${activityName(activity)}`,
+      ),
+    addVisit: (activity, visit) =>
+      queueVisit(
+        activity,
+        { ...visit, source: 'manual' },
+        `Added a visit to ${activityName(activity)}`,
+      ),
   };
   const askAgain = async (activity: string): Promise<string[]> => {
     const user = data?.user;
@@ -746,10 +759,8 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
                 locationDiagnostics(locationService, activityName, deviceZone()),
               ),
             }),
-        overlay: [
-          notice !== undefined && notice.hash === location.hash
-            ? h('p', { key: 'checkin-notice', role: 'status' }, notice.text)
-            : null,
+        ...(notice === undefined ? {} : { notice }),
+        overlay:
           checkin === undefined
             ? null
             : h(CheckinSheet, {
@@ -759,7 +770,6 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
                 onNotNow: checkinNotNow,
                 onDontAsk: checkinDontAsk,
               }),
-        ],
       }),
       root,
     );
@@ -791,6 +801,8 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     draw();
   });
   window.addEventListener('hashchange', () => {
+    // UX-02: a confirmation belongs to the route it was made on.
+    notice = undefined;
     intakeLink();
     draw();
     void readDiagnosticsPage();

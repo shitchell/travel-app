@@ -35,8 +35,10 @@ export interface ShellModel {
   diagnostics?: readonly (readonly [string, string])[];
   /** The diagnostics page's "Location" block (chunk 45 S4, R7P-05). */
   locationBlock?: ComponentChildren;
-  /** A modal over the page, e.g. the check-in sheet (chunk 45 S5). */
+  /** A modal over the page, e.g. the check-in sheet (chunk 45 S5); sheets only. */
   overlay?: ComponentChildren;
+  /** A confirmation (role status) above `<main>`, e.g. "Checked in at …" (chunk 45 UX-02). */
+  notice?: string;
   /** The data repo `config.json` names (C16-R10), once it has arrived: the first-run guide's. */
   repo?: { owner: string; repo: string };
 }
@@ -338,6 +340,9 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
         h('a', { href: routeHref({ kind: 'start', safe: false }) }, HOST_TEXT.leaveSafe),
       ]),
     );
+  }
+  if (model.notice !== undefined) {
+    nodes.push(h('p', { role: 'status', class: 'notice' }, model.notice));
   }
   nodes.push(
     h(

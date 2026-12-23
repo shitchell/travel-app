@@ -484,6 +484,11 @@ test.describe("Not now and Don't ask (S7 item 4)", () => {
         .getByRole('button', { name: "Don't ask for this place", exact: true })
         .click({ timeout: 5_000 });
       await expect(sheet(page)).toHaveCount(0, { timeout: 5_000 });
+      // Review UX-07: the close is confirmed, with where to undo it.
+      await expect(page.getByRole('status')).toHaveText(
+        `Won't ask about ${NAME} again. Change this in Settings › Location & check-ins.`,
+        { timeout: 5_000 },
+      );
       await expect
         .poll(async () => (await outbox(page)).map((r) => r.op), { timeout: 5_000 })
         .toContainEqual(
@@ -728,6 +733,163 @@ test.describe('manual check-in on the record page (S7 item 6)', () => {
       }, at);
       expect(Number.isNaN(Date.parse(at))).toBe(false);
       expect(local).toBe(today);
+    } finally {
+      await s.close();
+      await app.close();
+    }
+  });
+});
+
+/** Chunk 45 review 1, part B: notices, busy buttons, the Visits heading, a clearable rating. */
+test.describe('check-in review 1: notices, busy buttons, Visits heading, rating', () => {
+  test('UX-02: the confirmation is a status above main, outside it; a route change clears it', async ({
+    browser,
+  }) => {
+    const { app, s, page } = await session(browser);
+    try {
+      await open(page, RECORD);
+      await page.getByRole('button', { name: 'Check in', exact: true }).click({ timeout: 5_000 });
+      const status = page.getByRole('status').filter({ hasText: `Checked in at ${NAME}` });
+      await expect(status).toBeVisible({ timeout: 5_000 });
+      const where = await status.evaluate((el) => {
+        const main = document.querySelector('main');
+        return {
+          inMain: main?.contains(el) ?? false,
+          beforeMain:
+            main !== null &&
+            (el.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+          inDialog: el.closest('dialog') !== null,
+        };
+      });
+      expect(where).toEqual({ inMain: false, beforeMain: true, inDialog: false });
+      await open(page, '#/');
+      await expect(page.getByRole('status').filter({ hasText: /Checked in at/ })).toHaveCount(0);
+      await open(page, RECORD);
+      await expect(page.getByRole('heading', { name: NAME, exact: true })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: /Checked in at/ })).toHaveCount(0);
+    } finally {
+      await s.close();
+      await app.close();
+    }
+  });
+
+  test("UX-03: a double tap on the record page's Check in queues one visit", async ({
+    browser,
+  }) => {
+    const { app, s, page } = await session(browser);
+    try {
+      await open(page, RECORD);
+      await page
+        .getByRole('button', { name: 'Check in', exact: true })
+        .dblclick({ timeout: 5_000 });
+      await expect(
+        page.getByRole('status').filter({ hasText: `Checked in at ${NAME}` }),
+      ).toBeVisible({ timeout: 5_000 });
+      await expect.poll(async () => Object.keys(await visits(page)).length).toBe(1);
+      // Settled: a second write would have landed by now.
+      await page.waitForTimeout(500);
+      expect(Object.keys(await visits(page))).toHaveLength(1);
+    } finally {
+      await s.close();
+      await app.close();
+    }
+  });
+
+  test('UX-03, UX-12: a double tap on Add visit queues one visit; the status reads "Added a visit to"', async ({
+    browser,
+  }) => {
+    const { app, s, page } = await session(browser);
+    try {
+      await open(page, RECORD);
+      await page.getByRole('button', { name: 'Add visit…', exact: true }).click({ timeout: 5_000 });
+      const dialog = page.getByRole('dialog', { name: /^Add visit/ });
+      await expect(dialog).toBeVisible({ timeout: 5_000 });
+      await dialog
+        .getByRole('button', { name: 'Add visit', exact: true })
+        .dblclick({ timeout: 5_000 });
+      await expect(dialog).toHaveCount(0, { timeout: 5_000 });
+      await expect(page.getByRole('status')).toHaveText(`Added a visit to ${NAME}`, {
+        timeout: 5_000,
+      });
+      await page.waitForTimeout(500);
+      expect(Object.keys(await visits(page))).toHaveLength(1);
+    } finally {
+      await s.close();
+      await app.close();
+    }
+  });
+
+  test('COR-7: while Check in on the sheet is busy, Not now is disabled', async ({ browser }) => {
+    const { app, s, page } = await session(browser);
+    try {
+      await locationOn(page);
+      await fullDwell(page);
+      await expectSheet(page);
+      // Tap Check in, then read Not now once the redraw (a microtask) has run, before the
+      // write (IndexedDB, later tasks) settles.
+      const notNowDisabled = await page.evaluate(async (title) => {
+        const d = [...document.querySelectorAll('dialog')].find(
+          (x) => x.querySelector('h2')?.textContent === title,
+        );
+        const btn = (name: string): HTMLButtonElement | undefined =>
+          [...(d?.querySelectorAll('button') ?? [])].find((b) => b.textContent === name);
+        btn('Check in')?.click();
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        const off = btn('Not now')?.disabled ?? null;
+        btn('Not now')?.click();
+        return off;
+      }, SHEET);
+      expect(notNowDisabled).toBe(true);
+      await expect(sheet(page)).toHaveCount(0, { timeout: 5_000 });
+      await expect.poll(async () => Object.keys(await visits(page)).length).toBe(1);
+    } finally {
+      await s.close();
+      await app.close();
+    }
+  });
+
+  test("UX-04: the Visits block is a region named by its h3 heading, under the record's h2", async ({
+    browser,
+  }) => {
+    const { app, s, page } = await session(browser);
+    try {
+      await open(page, RECORD);
+      const region = page.getByRole('region', { name: 'Visits', exact: true });
+      await expect(region).toBeVisible({ timeout: 5_000 });
+      await expect(region.getByRole('heading', { name: 'Visits', level: 3 })).toBeVisible();
+      await expect(page.getByRole('heading', { name: NAME, level: 2 })).toBeVisible();
+    } finally {
+      await s.close();
+      await app.close();
+    }
+  });
+
+  test('UX-06: the rating defaults to "No rating", its ends are labelled, and a picked rating can be cleared', async ({
+    browser,
+  }) => {
+    const { app, s, page } = await session(browser);
+    try {
+      await open(page, RECORD);
+      await page.getByRole('button', { name: 'Add visit…', exact: true }).click({ timeout: 5_000 });
+      const dialog = page.getByRole('dialog', { name: /^Add visit/ });
+      const rating = dialog.getByRole('radiogroup', {
+        name: 'How was it? (optional)',
+        exact: true,
+      });
+      const names = await rating
+        .getByRole('radio')
+        .evaluateAll((rs) => rs.map((r) => (r.closest('label')?.textContent ?? '').trim()));
+      expect(names).toEqual(['No rating', '1 (poor)', '2', '3', '4', '5 (great)']);
+      await expect(rating.getByRole('radio', { name: 'No rating', exact: true })).toBeChecked();
+      await rating.getByRole('radio', { name: '5 (great)', exact: true }).check({ timeout: 5_000 });
+      await rating.getByRole('radio', { name: 'No rating', exact: true }).check({ timeout: 5_000 });
+      await dialog
+        .getByRole('button', { name: 'Add visit', exact: true })
+        .click({ timeout: 5_000 });
+      await expect(dialog).toHaveCount(0, { timeout: 5_000 });
+      await expect.poll(async () => Object.keys(await visits(page)).length).toBe(1);
+      const [visit] = Object.values(await visits(page));
+      expect(visit).not.toHaveProperty('enjoyment');
     } finally {
       await s.close();
       await app.close();

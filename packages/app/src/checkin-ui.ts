@@ -228,37 +228,70 @@ export function Sheet({ title, onDismiss, children }: SheetProps): ComponentChil
   );
 }
 
-/** The optional 1-5 enjoyment rating, a labelled radio group. */
+/** A rating option's label: the ends say what they mean (UX-06). */
+const ratingLabel = (n: number): string =>
+  n === 1 ? '1 (poor)' : n === 5 ? '5 (great)' : String(n);
+
+/**
+ * The optional 1-5 enjoyment rating, a labelled radio group. "No rating" comes first and is the
+ * default; choosing it again clears a picked rating, and no rating is written (UX-06).
+ */
 function RatingField({
   value,
   onChange,
 }: {
   value: number | undefined;
-  onChange: (n: number) => void;
+  onChange: (n: number | undefined) => void;
 }): ComponentChildren {
   const [base] = useState(() => `rating-${String(++sheetSeq)}`);
+  const option = (key: string, n: number | undefined, label: string): ComponentChildren =>
+    h('label', { key }, [
+      h('input', {
+        type: 'radio',
+        name: base,
+        value: key,
+        checked: value === n,
+        onChange: () => {
+          onChange(n);
+        },
+      }),
+      ` ${label}`,
+    ]);
   return h('div', { role: 'radiogroup', 'aria-labelledby': `${base}-label`, class: 'rating' }, [
     h('p', { id: `${base}-label` }, 'How was it? (optional)'),
-    h(
-      'div',
-      { class: 'rating-options' },
-      [1, 2, 3, 4, 5].map((n) =>
-        h('label', { key: String(n) }, [
-          h('input', {
-            type: 'radio',
-            name: base,
-            value: String(n),
-            checked: value === n,
-            onChange: () => {
-              onChange(n);
-            },
-          }),
-          ` ${String(n)}`,
-        ]),
-      ),
-    ),
+    h('div', { class: 'rating-options' }, [
+      option('none', undefined, 'No rating'),
+      ...[1, 2, 3, 4, 5].map((n) => option(String(n), n, ratingLabel(n))),
+    ]),
   ]);
 }
+
+/**
+ * A busy flag for one pending write (UX-03, COR-7): `run` starts it unless one is pending (a ref,
+ * so a second tap before the redraw is refused too); `busy` disables the controls meanwhile.
+ */
+function useBusy(): {
+  busy: boolean;
+  isBusy: () => boolean;
+  run: (work: () => Promise<void>) => void;
+} {
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const run = (work: () => Promise<void>): void => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    void work().finally(() => {
+      pending.current = false;
+      setBusy(false);
+    });
+  };
+  return { busy, isBusy: () => pending.current, run };
+}
+
+/** `run`'s problems, or its error as one problem. */
+const settle = (run: () => Promise<string[]>): Promise<string[]> =>
+  run().catch((err: unknown) => [err instanceof Error ? err.message : String(err)]);
 
 function problemsNode(problems: readonly string[]): ComponentChildren {
   return problems.length === 0 ? null : h('p', { role: 'alert' }, problems.join('; '));
@@ -283,23 +316,19 @@ export function CheckinSheet({
 }: CheckinSheetProps): ComponentChildren {
   const [rating, setRating] = useState<number | undefined>(undefined);
   const [problems, setProblems] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const act = (run: () => Promise<string[]>) => (): void => {
-    setBusy(true);
-    void run().then(
-      (p) => {
-        setProblems(p);
-        setBusy(false);
-      },
-      (err: unknown) => {
-        setProblems([err instanceof Error ? err.message : String(err)]);
-        setBusy(false);
-      },
-    );
+  const { busy, isBusy, run } = useBusy();
+  const act = (work: () => Promise<string[]>) => (): void => {
+    run(async () => {
+      setProblems(await settle(work));
+    });
+  };
+  // COR-7: Not now (and Esc, the backdrop) waits while a write is pending.
+  const notNow = (): void => {
+    if (!isBusy()) onNotNow();
   };
   return h(Sheet, {
     title: `Check in at ${prompt.name}?`,
-    onDismiss: onNotNow,
+    onDismiss: notNow,
     children: [
       h(RatingField, { value: rating, onChange: setRating }),
       problemsNode(problems),
@@ -309,7 +338,11 @@ export function CheckinSheet({
           { type: 'button', disabled: busy, onClick: act(() => onCheckIn(rating)) },
           'Check in',
         ),
-        h('button', { type: 'button', class: 'secondary', onClick: onNotNow }, 'Not now'),
+        h(
+          'button',
+          { type: 'button', class: 'secondary', disabled: busy, onClick: notNow },
+          'Not now',
+        ),
         h(
           'button',
           { type: 'button', class: 'secondary', disabled: busy, onClick: act(onDontAsk) },
@@ -350,6 +383,7 @@ export function AddVisitSheet({
   const [note, setNote] = useState('');
   const [rating, setRating] = useState<number | undefined>(undefined);
   const [problems, setProblems] = useState<string[]>([]);
+  const { busy, run } = useBusy();
   const [base] = useState(() => `add-visit-${String(++sheetSeq)}`);
   const field = (id: string, label: string, input: ComponentChildren): ComponentChildren =>
     h('p', { class: 'sheet-field' }, [h('label', { for: `${base}-${id}` }, label), input]);
@@ -361,12 +395,16 @@ export function AddVisitSheet({
       return;
     }
     const text = note.trim();
-    void onAdd({
-      at,
-      ...(rating === undefined ? {} : { enjoyment: rating }),
-      ...(text === '' ? {} : { note: text }),
-    }).then(setProblems, (err: unknown) => {
-      setProblems([err instanceof Error ? err.message : String(err)]);
+    run(async () => {
+      setProblems(
+        await settle(() =>
+          onAdd({
+            at,
+            ...(rating === undefined ? {} : { enjoyment: rating }),
+            ...(text === '' ? {} : { note: text }),
+          }),
+        ),
+      );
     });
   };
   return h(Sheet, {
@@ -413,7 +451,7 @@ export function AddVisitSheet({
       ),
       problemsNode(problems),
       h('div', { class: 'dialog-actions' }, [
-        h('button', { type: 'submit' }, 'Add visit'),
+        h('button', { type: 'submit', disabled: busy }, 'Add visit'),
         h('button', { type: 'button', class: 'secondary', onClick: onCancel }, 'Cancel'),
       ]),
     ]),
@@ -437,7 +475,11 @@ export function ActivityVisits({
 }): ComponentChildren {
   const [adding, setAdding] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  return h('section', { class: 'activity-visits', 'aria-label': 'Visits' }, [
+  const { busy, run } = useBusy();
+  const [headId] = useState(() => `visits-${String(++sheetSeq)}`);
+  // UX-04: a region named by its heading, an h3 under the record's h2.
+  return h('section', { class: 'activity-visits', 'aria-labelledby': headId }, [
+    h('h3', { id: headId }, 'Visits'),
     h('p', null, visitSummary(visits, activity)),
     problemsNode(problems),
     h('div', { class: 'dialog-actions' }, [
@@ -445,8 +487,11 @@ export function ActivityVisits({
         'button',
         {
           type: 'button',
+          disabled: busy,
           onClick: () => {
-            void actions.checkIn(activity).then(setProblems);
+            run(async () => {
+              setProblems(await settle(() => actions.checkIn(activity)));
+            });
           },
         },
         'Check in',
