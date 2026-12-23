@@ -318,7 +318,7 @@ export const defaultFiles = JSON.parse(`[
         "section": "Location & check-ins"
       },
       "checkin.snooze_h": {
-        "label": "Hours Not now waits",
+        "label": "Wait after Not now (hours)",
         "type": "number",
         "default": 4,
         "min": 0,

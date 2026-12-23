@@ -566,20 +566,26 @@ test.describe('location is never read without the setting and the permission (S7
         watchCount: 0,
         sheet: null,
       });
-      // The tap is the user gesture: off, then on again, which calls request().
+      // The page says the device isn't allowed yet; its button is the user gesture that asks.
       await open(page, SETTINGS);
       const toggle = page.getByRole('checkbox', { name: 'Use location', exact: true });
       await expect(toggle).toBeChecked();
-      await toggle.click({ timeout: 5_000 });
-      await expect(toggle).not.toBeChecked();
+      await expect
+        .poll(() => screen(page), { timeout: 5_000 })
+        .toContain("Location is on, but this device hasn't been allowed yet.");
       expect((await location(page)).watchCount).toBe(0);
-      await toggle.click({ timeout: 5_000 });
+      await page
+        .getByRole('button', { name: 'Allow on this device', exact: true })
+        .click({ timeout: 5_000 });
       await expect.poll(async () => (await location(page)).watching, { timeout: 5_000 }).toBe(true);
       expect(await location(page)).toMatchObject({
         enabled: true,
         permissionState: 'granted',
         watchCount: 1,
       });
+      await expect(
+        page.getByRole('button', { name: 'Allow on this device', exact: true }),
+      ).toHaveCount(0);
     } finally {
       await s.close();
       await app.close();
@@ -752,6 +758,54 @@ test.describe('Diagnostics shows the Location block (S7 item 7; R7P-05)', () => 
       expect(tree).toContain(NAME);
       expect(tree).toContain('23 m');
       expect(tree).toContain(`${String(Math.round(dist))} m`);
+    } finally {
+      await s.close();
+      await app.close();
+    }
+  });
+});
+
+test.describe('Settings › Location & check-ins with no muted places (review UX-11)', () => {
+  test('the muted-places heading shows with a line saying how to add one', async ({ browser }) => {
+    const { app, s, page } = await session(browser);
+    try {
+      await open(page, SETTINGS);
+      await expect(
+        page.getByRole('heading', {
+          name: 'Places you asked not to be prompted about',
+          exact: true,
+        }),
+      ).toBeVisible({ timeout: 5_000 });
+      expect(await screen(page)).toContain(
+        'None. Use "Don\'t ask for this place" on a check-in prompt to add one.',
+      );
+    } finally {
+      await s.close();
+      await app.close();
+    }
+  });
+});
+
+test.describe('Diagnostics with location off (review UX-05)', () => {
+  test('the row reads "Use location", and the empty state links to Settings › Location & check-ins', async ({
+    browser,
+  }) => {
+    const { app, s, page } = await session(browser);
+    try {
+      await open(page, '#/p/diagnostics');
+      await expect(page.getByRole('heading', { name: 'Location', exact: true })).toBeVisible({
+        timeout: 5_000,
+      });
+      await expect(page.getByRole('rowheader', { name: 'Use location', exact: true })).toHaveCount(
+        1,
+      );
+      await expect(page.getByRole('rowheader', { name: 'Setting', exact: true })).toHaveCount(0);
+      await expect(page.getByText('No location readings yet.')).toHaveText(
+        'No location readings yet. Turn on Use location in Settings › Location & check-ins.',
+      );
+      await expect(
+        page.getByRole('link', { name: 'Settings › Location & check-ins', exact: true }),
+      ).toHaveAttribute('href', '#/p/settings/location-check-ins');
     } finally {
       await s.close();
       await app.close();

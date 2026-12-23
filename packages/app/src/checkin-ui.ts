@@ -86,7 +86,7 @@ export function locationDiagnostics(
     new Date(ms).toLocaleTimeString(undefined, { timeZone: zone, hour12: false });
   return {
     rows: [
-      ['Setting', svc.enabledNow() ? 'On' : 'Off'],
+      ['Use location', svc.enabledNow() ? 'On' : 'Off'],
       ['Permission', permissionText(svc.permissionNow())],
       ['Watching', svc.watching() ? 'Yes' : 'No'],
     ],
@@ -114,7 +114,11 @@ export function locationBlock(d: LocationDiagnostics): ComponentChildren {
       ),
     ]),
     d.fixes.length === 0
-      ? h('p', { class: 'muted' }, 'No location readings yet')
+      ? h('p', { class: 'muted' }, [
+          'No location readings yet. Turn on Use location in ',
+          h('a', { href: '#/p/settings/location-check-ins' }, 'Settings › Location & check-ins'),
+          '.',
+        ])
       : h(
           'ol',
           { 'aria-label': 'Recent location readings' },

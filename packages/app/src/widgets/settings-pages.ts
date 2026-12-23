@@ -861,10 +861,36 @@ const ALLOW_STEPS: readonly (readonly [string, string])[] = [
   ],
 ];
 
-/** Location & check-ins beyond its rows (chunk 45): a blocked permission's steps, muted places. */
-function LocationExtras({ loc }: { loc: LocationPageContext }): ComponentChildren {
+/**
+ * Location & check-ins beyond its rows (chunk 45): the setting on but this device not yet asked
+ * (review UX-01), a blocked permission's steps, muted places.
+ */
+function LocationExtras({
+  loc,
+  enabled,
+}: {
+  loc: LocationPageContext;
+  enabled: boolean;
+}): ComponentChildren {
   const [problems, setProblems] = useState<string[]>([]);
   return h('div', { class: 'location-extras' }, [
+    enabled && loc.permission === 'prompt'
+      ? h('div', { class: 'location-prompt' }, [
+          h('p', null, "Location is on, but this device hasn't been allowed yet."),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'secondary',
+              // The tap is the user gesture the browser's permission prompt needs.
+              onClick: () => {
+                loc.request();
+              },
+            },
+            'Allow on this device',
+          ),
+        ])
+      : null,
     loc.permission === 'denied'
       ? h('div', { class: 'location-blocked' }, [
           h('p', null, 'This browser blocks location for this app. To allow it:'),
@@ -891,11 +917,15 @@ function LocationExtras({ loc }: { loc: LocationPageContext }): ComponentChildre
     loc.permission === 'unsupported'
       ? h('p', { class: 'muted' }, "This browser can't share your location.")
       : null,
-    loc.muted.length === 0
-      ? null
-      : [
-          h('h4', null, 'Places not asked about'),
-          h(
+    [
+      h('h4', null, 'Places you asked not to be prompted about'),
+      loc.muted.length === 0
+        ? h(
+            'p',
+            { class: 'muted' },
+            'None. Use "Don\'t ask for this place" on a check-in prompt to add one.',
+          )
+        : h(
             'ul',
             null,
             loc.muted.map((m) =>
@@ -917,7 +947,7 @@ function LocationExtras({ loc }: { loc: LocationPageContext }): ComponentChildre
               ]),
             ),
           ),
-        ],
+    ],
     problems.length > 0
       ? h(
           'div',
@@ -968,7 +998,10 @@ function SectionView({
     dataSync ? h(Transfer, { sp }) : null,
     rowList(basic, sp, user, `${id}-basic`, 'h4'),
     page.section === LOCATION_SECTION && sp.location !== undefined
-      ? h(LocationExtras, { loc: sp.location })
+      ? h(LocationExtras, {
+          loc: sp.location,
+          enabled: sp.resolve(LOCATION_KEY)?.value === true,
+        })
       : null,
     advanced.length > 0 || dataSync || themed !== undefined
       ? [

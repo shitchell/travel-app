@@ -105,10 +105,19 @@ export function buildNameIndex(data: Readonly<Record<string, Obj>>): NameIndex {
   };
 }
 
-/** A collection's label: its registered one, else the id with `-`/`.`/`_` as spaces, capitalised. */
+/** Labels for collections whose id reads badly as words (chunk 45 review UX-08). */
+const COLLECTION_LABELS: Readonly<Record<string, string>> = {
+  'checkin-state': 'Check-in preferences',
+};
+
+/**
+ * A collection's label: its registered one, else the app's own (`COLLECTION_LABELS`), else the
+ * id with `-`/`.`/`_` as spaces, capitalised.
+ */
 export function collectionLabel(id: string, labels?: Readonly<Record<string, string>>): string {
   const registered = labels !== undefined && Object.hasOwn(labels, id) ? labels[id] : undefined;
   if (registered !== undefined) return registered;
+  if (Object.hasOwn(COLLECTION_LABELS, id)) return COLLECTION_LABELS[id] as string;
   const words = id.replace(/[-._]/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

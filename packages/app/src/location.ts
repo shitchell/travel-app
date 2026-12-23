@@ -318,6 +318,8 @@ export class LocationService {
     if (this.handle === undefined) return;
     this.o.provider.stop(this.handle);
     this.handle = undefined;
+    // A dwell is consecutive fixes: a gap with no readings ends the run (review COR-1).
+    this.detectState = initialDetectState();
   }
 
   private onReading(r: LocationReading): void {

@@ -24,11 +24,20 @@ function sources(dir: string): string[] {
   });
 }
 
+/** Any read of a `.geolocation` member, however the navigator is named (review COR-6). */
+const GEOLOCATION = /\.\s*geolocation\b/;
+/** The files allowed to read it: the service and the test bridge. */
+const ALLOWED = (rel: string): boolean => rel === 'location.ts' || /(^|\/)test-bridge/.test(rel);
+
 describe('navigator.geolocation is read only in location.ts (S4)', () => {
+  it('location.ts itself matches the pattern (positive control)', () => {
+    expect(GEOLOCATION.test(readFileSync(join(SRC, 'location.ts'), 'utf8'))).toBe(true);
+  });
+
   it('no other app source names it', () => {
     const offenders = sources(SRC)
-      .filter((p) => relative(SRC, p) !== 'location.ts')
-      .filter((p) => /navigator\s*\??\.\s*geolocation/.test(readFileSync(p, 'utf8')))
+      .filter((p) => !ALLOWED(relative(SRC, p)))
+      .filter((p) => GEOLOCATION.test(readFileSync(p, 'utf8')))
       .map((p) => relative(SRC, p));
     expect(offenders).toEqual([]);
   });
@@ -165,6 +174,25 @@ describe('LocationService (S4)', () => {
     await svc.snooze(LOOKOUT);
     expect((await svc.current()).sheet).toBeNull();
     expect(store.get('checkinSnoozes')).toEqual({ 'example.lookout': T0 + 6 * MIN + 4 * 60 * MIN });
+  });
+
+  it('a stopped watch resets the dwell: one fix after a hidden gap starts a new run (review COR-1)', async () => {
+    const { geo, svc, prompts, hide } = harness();
+    geo.setPermission('granted');
+    svc.setSettings({ enabled: true, highAccuracy: true });
+    await settle();
+    geo.setLocation(INSIDE);
+    hide('hidden');
+    vi.setSystemTime(T0 + 6 * 60 * MIN);
+    hide('visible');
+    await settle();
+    expect(svc.watching()).toBe(true);
+    geo.setLocation(INSIDE);
+    expect(prompts).toEqual([]);
+    // The dwell counts again from the fix after the gap.
+    vi.setSystemTime(T0 + 6 * 60 * MIN + 6 * MIN);
+    geo.setLocation(INSIDE);
+    expect(prompts).toEqual(['example.lookout']);
   });
 
   it('keeps the last 20 fixes', async () => {
