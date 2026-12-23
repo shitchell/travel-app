@@ -12,7 +12,9 @@ import {
   SettingsError,
   buildSettingsStack,
   createSettingsRegistry,
+  isIanaZone,
   resolveSetting,
+  resolvedSettings,
   validateSettingsChange,
 } from './settings.js';
 import type { SettingsRegistry } from './settings.js';
@@ -679,5 +681,95 @@ describe('a qualified profile is checked whatever the current qualifiers (C23b r
     });
     expect(stack.warnings).toEqual([]);
     expect(resolveSetting(stack, 'demo.count')).toMatchObject({ value: 4, layer: 'built-in' });
+  });
+});
+
+/** A declaration with its `default` member removed (not set to undefined). */
+const withoutDefault = (d: Obj): Obj => {
+  const out = { ...d };
+  delete out['default'];
+  return out;
+};
+
+describe('a declaration without a default, and format iana-zone (chunk 46; design:D164)', () => {
+  const zoneReg = (): SettingsRegistry => {
+    const reg = createSettingsRegistry();
+    reg.registerSettings('demo', {
+      'demo.zone': withoutDefault(
+        decl({ type: 'string', format: 'iana-zone', levels: ['built-in', 'catalog', 'user'] }),
+      ),
+    });
+    return reg;
+  };
+
+  it('registers with no default member, and resolves to no value until a level sets it', () => {
+    const reg = zoneReg();
+    expect(Object.hasOwn(reg.get('demo.zone') ?? {}, 'default')).toBe(false);
+    const bare = resolveSetting(buildSettingsStack({ registry: reg }), 'demo.zone');
+    expect(bare?.value).toBeUndefined();
+    const stack = buildSettingsStack({
+      registry: reg,
+      levels: { catalog: { 'demo.zone': 'UTC' } },
+    });
+    expect(resolveSetting(stack, 'demo.zone')).toMatchObject({ value: 'UTC', layer: 'catalog' });
+  });
+
+  it('resolvedSettings leaves an unset key out (no undefined for CEL), and keeps a set one', () => {
+    const reg = zoneReg();
+    expect(
+      Object.hasOwn(resolvedSettings(buildSettingsStack({ registry: reg })), 'demo.zone'),
+    ).toBe(false);
+    const stack = buildSettingsStack({ registry: reg, levels: { user: { 'demo.zone': 'UTC' } } });
+    expect(resolvedSettings(stack)['demo.zone']).toBe('UTC');
+  });
+
+  it('a set value that is no zone is dropped with a wrong-type warning, like any misfit', () => {
+    const reg = zoneReg();
+    const stack = buildSettingsStack({
+      registry: reg,
+      levels: { user: { 'demo.zone': 'Nowhere' } },
+    });
+    expect(resolveSetting(stack, 'demo.zone')?.value).toBeUndefined();
+    expect(stack.warnings.map((w) => w.code)).toEqual(['wrong-type']);
+  });
+
+  it('validateSettingsChange takes a zone Intl knows and refuses any other string as wrong-type', () => {
+    const reg = zoneReg();
+    expect(validateSettingsChange(reg, 'user', { 'demo.zone': 'Europe/Lisbon' })).toEqual([]);
+    for (const bad of ['Mars/Olympus', ' UTC', 'UTC ', '']) {
+      const problems = validateSettingsChange(reg, 'user', { 'demo.zone': bad });
+      expect(
+        problems.map((p) => p.code),
+        JSON.stringify(bad),
+      ).toEqual(['wrong-type']);
+      expect(problems[0]?.message).toContain('IANA time zone');
+    }
+  });
+
+  it('isIanaZone: a zone as written, nothing else', () => {
+    expect(isIanaZone('Asia/Tokyo')).toBe(true);
+    expect(isIanaZone('UTC')).toBe(true);
+    for (const bad of ['Asia/Tokyo\n', 'Tokyo', '', 9, undefined]) {
+      expect(isIanaZone(bad), JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it.each([
+    ['an unknown format', { type: 'string', default: 'UTC', format: 'email' }],
+    ['a format on a non-string', { type: 'number', default: 1, format: 'iana-zone' }],
+    ['a default that is no zone', { type: 'string', default: 'Nowhere', format: 'iana-zone' }],
+  ])('a declaration with %s is refused: bad-declaration', (_name, over) => {
+    const reg = createSettingsRegistry();
+    expect(() => {
+      reg.registerSettings('demo', { 'demo.x': decl(over) });
+    }).toThrow(SettingsError);
+    expect(reg.get('demo.x')).toBeUndefined();
+  });
+
+  it('a declared default stays checked: omitting it is allowed, a misfit one is not', () => {
+    const reg = createSettingsRegistry();
+    expect(() => {
+      reg.registerSettings('demo', { 'demo.y': decl({ type: 'string', default: 3 }) });
+    }).toThrow(SettingsError);
   });
 });
