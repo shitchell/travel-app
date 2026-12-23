@@ -4,7 +4,7 @@
  * test-results/c5/contract.md "cel.ts").
  */
 import { describe, expect, it } from 'vitest';
-import { CEL_TABLE, createEvaluator } from './cel.js';
+import { CEL_TABLE, createEvaluator, nestedSettings } from './cel.js';
 import type { CelHost, CelScope } from './cel.js';
 import * as core from './index.js';
 import { LocalDate, LocalDateTime, TimeError } from './time.js';
@@ -752,6 +752,19 @@ describe('CEL settings: reads typed values from the scope (C23b acceptance)', ()
     expect(flat).toEqual({ 'ui.rating_steppers': true, 'ui.tab_cap': 4 });
     expect(evaluate('settings.ui.rating_steppers', scoped({ settings: flat }))).toBe(true);
     expect(evaluate('settings.ui.tab_cap == 4', scoped({ settings: flat }))).toBe(true);
+  });
+});
+
+describe('CEL settings: a number setting is a CEL double, whatever its value (C23b review F1)', () => {
+  it('a whole-number setting mixes with double arithmetic', () => {
+    const settings = { 'ui.tab_cap': 4 };
+    expect(evaluate('settings.ui.tab_cap * 1.5 > 5.5', scoped({ settings }))).toBe(true);
+  });
+});
+
+describe('nestedSettings: a key that is another key’s prefix keeps its value (C23b review F7)', () => {
+  it('a deeper key is not written into the shorter key’s object value', () => {
+    expect(nestedSettings({ 'a.b': { x: 1 }, 'a.b.c': 2 })).toEqual({ a: { b: { x: 1n } } });
   });
 });
 

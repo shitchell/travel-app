@@ -359,7 +359,8 @@ export const CEL_TABLE = {
   /**
    * `location` and `settings` (D160): reserved in phase 1, populated from the scope since C23b.
    * Both stay `dyn` here: the evaluator is built without the settings registry, so `settings`
-   * keeps each value's declared JSON type at run time rather than a check-time type.
+   * is typed at run time rather than check time: a `number` setting is always a double (and a
+   * `number` param likewise), a boolean a bool, a string a string (`nestedSettings`; C23b review F1).
    */
   variables: {
     trip: 'Trip',
@@ -425,11 +426,26 @@ export function celValue(v: unknown): unknown {
 }
 
 /**
- * Flat dotted settings keys as nested maps (`{'ui.tab_cap': 4}` → `{ui: {tab_cap: 4}}`), values as
- * CEL sees them. Where a key is also another key's prefix, the shorter key's value stands.
+ * A value declared `number` (a setting, or a param whose default is a number) as CEL sees it: always
+ * a double, so a whole number a user sets still mixes with double arithmetic (C23b review F1).
+ * Anything else goes through `celValue`.
+ */
+export function celDeclaredNumber(v: unknown): unknown {
+  return typeof v === 'number' ? v : celValue(v);
+}
+
+/**
+ * Flat dotted settings keys as nested maps (`{'ui.tab_cap': 4}` → `{ui: {tab_cap: 4.0}}`), values as
+ * CEL sees them. A top-level number is a double: `number` is the registry's one numeric type, and
+ * the stack admits a number only for a `number` declaration, so that is converting by the
+ * declaration (C23b review F1). Numbers inside an `array` or `object` value have no declared type
+ * and go through `celValue`. Where a key is also another key's prefix, the shorter key's value
+ * stands: no deeper key is written into it.
  */
 export function nestedSettings(flat: Readonly<Record<string, unknown>>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  /** The objects that are some key's value, not maps the walk made: closed to deeper keys. */
+  const values = new Set<unknown>();
   const keys = Object.keys(flat).sort((a, b) => a.split('.').length - b.split('.').length);
   for (const key of keys) {
     const parts = key.split('.');
@@ -441,14 +457,18 @@ export function nestedSettings(flat: Readonly<Record<string, unknown>>): Record<
         const fresh: Record<string, unknown> = {};
         node[part] = fresh;
         node = fresh;
-      } else if (typeof next === 'object' && next !== null && !Array.isArray(next)) {
+      } else if (typeof next === 'object' && next !== null && !values.has(next)) {
         node = next as Record<string, unknown>;
       } else {
         node = undefined;
         break;
       }
     }
-    if (node !== undefined && !Object.hasOwn(node, leaf)) node[leaf] = celValue(flat[key]);
+    if (node !== undefined && !Object.hasOwn(node, leaf)) {
+      const value = celDeclaredNumber(flat[key]);
+      node[leaf] = value;
+      values.add(value);
+    }
   }
   return out;
 }

@@ -203,3 +203,50 @@ describe('a View param set in the settings layer changes the View result (C23b a
     expect(ids(res)).toEqual(['cafe', 'museum', 'harbor']);
   });
 });
+
+// C23b review F1: a `number` param is a CEL double whatever its value, so a whole number a user
+// sets still mixes with double arithmetic (`dyn<double> * dyn<int>` has no overload).
+describe('a number param reaches CEL as a double, by its declaration (C23b review F1)', () => {
+  const SCALED = {
+    source: 'places',
+    where: 'row.km * params.factor < 10.0',
+    params: { factor: 1.5 },
+  };
+  const run = (params?: Obj): ViewResult =>
+    evaluateView(SCALED, {
+      sources: { places: PLACES },
+      evaluator: createEvaluator(),
+      scope: SCOPE,
+      ...(params === undefined ? {} : { params }),
+    });
+
+  it('the declared default (1.5) evaluates', () => {
+    expect(ids(run())).toEqual(['cafe', 'museum']);
+  });
+
+  it('a whole-number user value (factor: 2, through the stack) still evaluates', () => {
+    const reg = createSettingsRegistry();
+    reg.registerSettings('view.scaled', paramSettings('view', 'scaled', SCALED.params));
+    const stack = buildSettingsStack({
+      registry: reg,
+      levels: { user: { 'view.scaled.factor': 2 } },
+    });
+    const params = paramValues(stack, 'view', 'scaled', SCALED.params);
+    expect(params).toEqual({ factor: 2 });
+    expect(ids(run(params))).toEqual(['cafe', 'museum']);
+  });
+
+  it('a whole-number default mixes with a double row value', () => {
+    const view = {
+      source: 'places',
+      where: 'row.km * params.factor < 10.0',
+      params: { factor: 2 },
+    };
+    const res = evaluateView(view, {
+      sources: { places: PLACES },
+      evaluator: createEvaluator(),
+      scope: SCOPE,
+    });
+    expect(ids(res)).toEqual(['cafe', 'museum']);
+  });
+});

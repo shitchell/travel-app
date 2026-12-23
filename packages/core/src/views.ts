@@ -4,7 +4,7 @@
  * `{source, where, group_by, group_mode, order_by}` over a named row source; `evaluateView` gives
  * its rows as sections `[{section, items}]`, or a typed refusal. It never throws. Browser-safe.
  */
-import { celValue } from './cel.js';
+import { celDeclaredNumber, celValue } from './cel.js';
 import type { CelScope, Evaluator } from './cel.js';
 import type { LoadOk } from './loader.js';
 import { paramDefault } from './settings.js';
@@ -161,7 +161,13 @@ function filter(
   if (checked.type !== undefined && checked.type !== 'bool' && checked.type !== 'dyn') {
     throw fail('cel-result-type', '/where', `where gives ${checked.type}, not bool`);
   }
-  const celParams = celValue({ ...params, ...input.params });
+  // A param declared with a number default is a CEL double whatever its value (C23b review F1).
+  const celParams = Object.fromEntries(
+    Object.entries({ ...params, ...input.params }).map(([name, v]) => [
+      name,
+      typeof params[name] === 'number' ? celDeclaredNumber(v) : celValue(v),
+    ]),
+  );
   return rows.filter((row, i) => {
     let value: unknown;
     try {
