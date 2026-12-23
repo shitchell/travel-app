@@ -348,10 +348,18 @@ function timeContext(load: LoadOk, id: string, trip: Obj, deviceZone: string): T
  * when the load has no such trip.
  */
 export function tripTimeContext(load: LoadOk, tripId: string, deviceZone: string): TimeContext {
+  return timeContext(load, tripId, mergedTrip(load, tripId), deviceZone);
+}
+
+/**
+ * One trip with its presets applied, as the resolver merges it (merge findings dropped), for a
+ * caller reading the trip's own fields, such as check-in candidates (COR-2). Throws when the
+ * load has no such trip.
+ */
+export function mergedTrip(load: LoadOk, tripId: string): Obj {
   const trips = collection(load, 'trips');
   if (!Object.hasOwn(trips, tripId)) throw new Error(`there is no trip ${tripId}`);
-  const { trip } = mergeTrip(load, tripId, trips[tripId], []);
-  return timeContext(load, tripId, trip, deviceZone);
+  return mergeTrip(load, tripId, trips[tripId], []).trip;
 }
 
 /** Calendar entries dated in `[start, end]`, under a Leg's location or with none; by `at`, ID. */

@@ -238,6 +238,64 @@ describe('checkinCandidates, scope trip', () => {
   });
 });
 
+describe('checkinCandidates: Optional Activities come from the preset-merged trip (COR-2)', () => {
+  const GEO_LIGHTHOUSE = { lat: 10.05, lon: 20, radius_m: 120 };
+
+  async function presetLoad(): Promise<LoadOk> {
+    const res = await load({
+      builtin: readJson('defaults/manifest.json'),
+      mounts: [
+        {
+          root: '/catalog',
+          source: memorySource({
+            'locations.json': {
+              $schema: 'urn:trip:schema:locations',
+              harbor: { name: 'Harbor', kind: 'city', country: 'US', tz: NY },
+            },
+            'activities.json': {
+              $schema: 'urn:trip:schema:activities',
+              'demo.pier': { name: 'Pier', geo: GEO_PIER },
+              'demo.lighthouse': { name: 'Lighthouse', geo: GEO_LIGHTHOUSE },
+            },
+            'presets.json': {
+              $schema: 'urn:trip:schema:presets',
+              'harbor-sights': { optional_activities: ['demo.lighthouse'] },
+            },
+          }),
+        },
+        {
+          root: `/${USER}`,
+          source: memorySource({
+            [`trips/${TRIP}.json`]: {
+              $schema: 'urn:trip:schema:trips',
+              [TRIP]: {
+                name: 'Demo trip',
+                start: '2026-11-06',
+                end: '2026-11-12',
+                legs: [{ location: 'harbor', from: '2026-11-06', to: '2026-11-12' }],
+                presets: ['harbor-sights'],
+                'optional_activities+': ['demo.pier'],
+              },
+            },
+          }),
+        },
+      ],
+    });
+    if (!res.ok) throw new Error(`load failed: ${JSON.stringify(res)}`);
+    return res;
+  }
+
+  it("a preset-added Optional Activity is a candidate, beside the trip's own", async () => {
+    const got = brief(
+      checkinCandidates(await presetLoad(), { scope: 'trip', nowMs: T, deviceZone: NY }),
+    );
+    expect(got).toEqual([
+      { activity: 'demo.lighthouse', trip: TRIP, kind: 'optional', geo: GEO_LIGHTHOUSE },
+      { activity: 'demo.pier', trip: TRIP, kind: 'optional', geo: GEO_PIER },
+    ]);
+  });
+});
+
 describe('checkinCandidates, scope catalog', () => {
   it('every catalog Activity with geo, deduplicated by activity, the trip-scoped entry kept', async () => {
     const got = brief(

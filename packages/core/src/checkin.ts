@@ -7,7 +7,7 @@
 import type { ImportOpIntent } from './import.js';
 import type { LoadOk } from './loader.js';
 import { isObject } from './registry.js';
-import { eventsOf, tripTimeContext } from './resolve.js';
+import { eventsOf, mergedTrip, tripTimeContext } from './resolve.js';
 import { parseTime, utcMs, wallMsAt, wallToInstant } from './time.js';
 import { zoneFor } from './zones.js';
 import type { Owner, TimeContext } from './zones.js';
@@ -287,8 +287,8 @@ function tripCandidates(load: LoadOk, ctx: TimeContext, today: string): CheckinC
   const tripId = ctx.trip.id ?? '';
   const activities = collectionOf(load, 'activities');
   const out: CheckinCandidate[] = [];
-  const trip = collectionOf(load, 'trips')[tripId];
-  const optional = isObject(trip) ? trip['optional_activities'] : undefined;
+  // The preset-merged trip, as the resolver reads it (COR-2).
+  const optional = mergedTrip(load, tripId)['optional_activities'];
   for (const entry of Array.isArray(optional) ? optional : []) {
     const id: unknown = isObject(entry) ? entry['activity'] : entry;
     if (typeof id !== 'string' || !Object.hasOwn(activities, id)) continue;
