@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:roles",
+  "lamp": { "name": "Lamp" },
+  "soap": { "name": "Soap" }
+}

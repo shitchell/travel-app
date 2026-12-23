@@ -50,7 +50,7 @@ const BUILTIN_WIDGETS = [
   'CollectionIndex',
   'CollectionList',
   'RecordDetail',
-  'SettingsRaw',
+  'SettingsPages',
   'TripList',
 ];
 
@@ -555,7 +555,9 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
     const page = session().page;
     const key = 'ui.tab_cap';
     expect(await call('state.settings.resolve', key)).toEqual({ key, value: 4, layer: 'built-in' });
-    await go('#/p/settings');
+    // The raw view, under Data & sync › Advanced since chunk 43 (S9).
+    await go('#/p/settings/data-sync');
+    await page.getByRole('button', { name: 'Advanced', exact: true }).click({ timeout: 5_000 });
     await page.getByRole('textbox', { name: 'Settings JSON' }).fill(`{"${key}": 2}`);
     await page.getByRole('button', { name: 'Save' }).click();
     await expect

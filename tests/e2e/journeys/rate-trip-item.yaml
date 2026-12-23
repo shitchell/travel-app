@@ -23,7 +23,9 @@ steps:
       bridge: state.settings.resolve
       args: [ui.rating_steppers]
       equals: { key: ui.rating_steppers, value: false, layer: built-in }
-  - open: '#/p/settings'
+  # The raw view, under Data & sync › Advanced since chunk 43.
+  - open: '#/p/settings/data-sync'
+  - tap: { role: button, name: Advanced }
   - fill: { role: textbox, name: Settings JSON, value: '{"ui.rating_steppers": true}' }
   - tap: { role: button, name: Save }
   - expect:

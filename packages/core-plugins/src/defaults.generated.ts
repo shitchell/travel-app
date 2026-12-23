@@ -53,8 +53,8 @@ export const defaultFiles = JSON.parse(`[
           "title": "Settings",
           "widgets": [
             {
-              "id": "settings-raw",
-              "w": "SettingsRaw",
+              "id": "settings",
+              "w": "SettingsPages",
               "props": {}
             }
           ]
@@ -575,10 +575,82 @@ export const defaultFiles = JSON.parse(`[
     "dir": "settings",
     "name": "ui",
     "doc": {
+      "ui.theme.scheme": {
+        "label": "Color scheme",
+        "type": "string",
+        "default": "base",
+        "enum": [
+          "base"
+        ],
+        "enum_labels": {
+          "base": "Default"
+        },
+        "tier": "basic",
+        "description": "Color scheme. Not active yet; arrives in a later update.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "UI › Theme"
+      },
+      "ui.theme.mode": {
+        "label": "Light or dark",
+        "type": "string",
+        "default": "auto",
+        "enum": [
+          "auto",
+          "light",
+          "dark"
+        ],
+        "enum_labels": {
+          "auto": "Match the system",
+          "light": "Light",
+          "dark": "Dark"
+        },
+        "tier": "basic",
+        "description": "Light, dark, or auto to follow the system. Not active yet; arrives in a later update.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "UI › Theme"
+      },
+      "ui.theme.density": {
+        "label": "Density",
+        "type": "string",
+        "default": "comfortable",
+        "enum": [
+          "compact",
+          "comfortable",
+          "big"
+        ],
+        "enum_labels": {
+          "compact": "Compact",
+          "comfortable": "Comfortable",
+          "big": "Big"
+        },
+        "tier": "basic",
+        "description": "Spacing and target size. Not active yet; arrives in a later update.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "UI › Theme"
+      },
       "ui.tab_cap": {
+        "label": "Tab bar pages",
         "type": "number",
         "default": 4,
-        "tier": "basic",
+        "tier": "advanced",
         "description": "How many pages the tab bar shows; the menu always lists every page.",
         "levels": [
           "built-in",
@@ -587,9 +659,10 @@ export const defaultFiles = JSON.parse(`[
           "trip",
           "device"
         ],
-        "section": "Layout"
+        "section": "UI › Layout"
       },
       "ui.profiles": {
+        "label": "Profiles",
         "type": "array",
         "default": [],
         "tier": "advanced",
@@ -601,12 +674,13 @@ export const defaultFiles = JSON.parse(`[
           "trip",
           "device"
         ],
-        "section": "Profiles"
+        "section": "UI › Layout"
       },
       "ui.rating_steppers": {
+        "label": "Rating steppers",
         "type": "boolean",
         "default": false,
-        "tier": "basic",
+        "tier": "advanced",
         "description": "Show the rating steppers on each packed item of the trip page.",
         "levels": [
           "built-in",
@@ -615,7 +689,7 @@ export const defaultFiles = JSON.parse(`[
           "trip",
           "device"
         ],
-        "section": "Trip page"
+        "section": "UI › Layout"
       }
     }
   },

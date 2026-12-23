@@ -1,6 +1,7 @@
 # C13's raw-JSON settings journey (plan v0.1 C13 acceptance, D-16; DESIGN §15.5, §21 phase 1;
-# design:D155, design:D156; residue R4-28; spec-gate digest S3-S5, GAP-S1, GAP-S2). The settings
-# page holds a textbox "Settings JSON" (the user level, as `key: value`) and a button "Save". A
+# design:D155, design:D156; residue R4-28; spec-gate digest S3-S5, GAP-S1, GAP-S2). Since chunk 43
+# the raw view is under Data & sync › Advanced (`#/p/settings/data-sync`, the disclosure button
+# "Advanced"), its behaviour and messages unchanged. It holds a textbox "Settings JSON" (the user level, as `key: value`) and a button "Save". A
 # valid user-level change wins over the built-in (face B state.settings.resolve names layer
 # "user") and is one `set` op in the outbox; after the flush and a fold it still wins, now from
 # the folded `~demo/settings/user.json`. Invalid raw JSON (a parse error, a wrong type, an unknown
@@ -16,9 +17,12 @@ steps:
       args: [ui.tab_cap]
       equals: { key: ui.tab_cap, value: 4, layer: built-in }
   - offline
-  - open: '#/p/settings'
+  # Chunk 43 (S9): the raw view lives under Data & sync › Advanced.
+  - open: '#/p/settings/data-sync'
+  - tap: { role: button, name: Advanced }
   - expect:
       visible: { role: textbox, name: Settings JSON }
+      within: 5000
   - checkpoint: settings-raw
   - fill: { role: textbox, name: Settings JSON, value: '{"ui.tab_cap": 2}' }
   - tap: { role: button, name: Save }
@@ -108,7 +112,8 @@ steps:
       args: [ui.tab_cap]
       equals: { key: ui.tab_cap, value: 2, layer: user }
   # C20-UX2: on a paired device, Settings is the tap path to the pairing screen (re-pair, or add a
-  # join code for live updates).
+  # join code for live updates); the link stays on the settings index (chunk 43).
+  - open: '#/p/settings'
   - tap: { role: link, name: Pair or add live updates }
   - expect:
       visible: { role: heading, name: Pair this device }

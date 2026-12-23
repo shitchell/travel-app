@@ -71,7 +71,9 @@ async function reload(page: Page): Promise<void> {
 
 /** Turns the rating steppers on at the user level through the raw settings editor (C13). */
 async function stepperSettingOn(page: Page): Promise<void> {
-  await open(page, '#/p/settings');
+  // The raw view, under Data & sync › Advanced since chunk 43 (S9).
+  await open(page, '#/p/settings/data-sync');
+  await page.getByRole('button', { name: 'Advanced', exact: true }).click({ timeout: 5_000 });
   await page
     .getByRole('textbox', { name: 'Settings JSON', exact: true })
     .fill('{"ui.rating_steppers": true}');

@@ -22,7 +22,7 @@ steps:
         - { page: home, id: trips-on-home, w: TripList, props: {} }
         - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
-        - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
+        - { page: settings, id: settings, w: SettingsPages, props: {} }
         - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
         - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }
         - { page: trip, id: ratings, w: TripRatings, props: { title: Ratings } }
@@ -46,7 +46,7 @@ steps:
         - { page: home, id: all-data, w: PageLink, props: { page: data, label: All data } }
         - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
-        - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
+        - { page: settings, id: settings, w: SettingsPages, props: {} }
         - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
         - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }
         - { page: trip, id: ratings, w: TripRatings, props: { title: Ratings } }
@@ -78,7 +78,7 @@ steps:
         - { page: home, id: trips-on-home, w: TripList, props: {} }
         - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
-        - { page: settings, id: settings-raw, w: SettingsRaw, props: {} }
+        - { page: settings, id: settings, w: SettingsPages, props: {} }
         - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
         - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }
         - { page: trip, id: ratings, w: TripRatings, props: { title: Ratings } }

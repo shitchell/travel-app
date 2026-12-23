@@ -121,11 +121,16 @@ function schemaErrors(doc: unknown): string | null {
 describe('settingsFields: the settings registrations (GAP-S1)', () => {
   it('one registration per user-level key, typed from its fragment, in collection settings', () => {
     const regs = registrations();
+    // Plus the two param-key patterns every settingsFields carries (C23a S7, C23b-05), and the
+    // stale-key unset pattern `**` (C23a review COR-2).
     expect(regs.map((r) => r.field).sort()).toEqual([
+      '**',
       'demo.count',
       'demo.flag',
       'demo.label',
       'demo.mode',
+      'scorer.*.*',
+      'view.*.*',
     ]);
     expect(regs.find((r) => r.field === 'demo.count')).toMatchObject({
       collection: 'settings',
@@ -216,6 +221,11 @@ describe('a settings op folds (S8; R4-28)', () => {
       expect(reasonOf(r, 1)).toBe('bad-key');
     },
   );
+
+  it('a set of an unknown plain key is still unknown-field (COR-2)', () => {
+    const r = run({ [opFile(DEV_A)]: jsonl(settingOp(1, 'ui.retired_option', true)) });
+    expect(reasonOf(r, 1)).toBe('unknown-field');
+  });
 
   it('without the settings registrations, a settings op is unknown-collection', () => {
     const r = run({ [opFile(DEV_A)]: jsonl(settingOp(1, 'demo.count', 6)) }, EDITABLE_FIELDS);
@@ -309,4 +319,100 @@ describe('a widgets@.<id> position op folds (GAP-S4; C7-04)', () => {
       expect(reasonOf(r, 1)).toBe('unknown-field');
     },
   );
+});
+
+describe('COR-2: a stale key in the user settings file can be unset (S5; DESIGN §15.5 V5)', () => {
+  const STALE = {
+    $schema: 'urn:trip:schema:settings',
+    v: 1,
+    'ui.retired_option': true,
+    retired: 1,
+    'demo.count': 6,
+  };
+  const unsetOp = (n: number, field: string, over: Obj = {}): Obj => {
+    const op: Obj = { ...settingOp(n, field, null, over), op: 'unset' };
+    delete op['value'];
+    return op;
+  };
+
+  it.each(['ui.retired_option', 'retired'])('an unset of the stale key %s removes it', (key) => {
+    const r = run({
+      'settings/user.json': JSON.stringify(STALE),
+      [opFile(DEV_A)]: jsonl(unsetOp(1, key)),
+    });
+    expect(reasonOf(r, 1)).toBeUndefined();
+    expect(r.diagnostics.applied).toBe(1);
+    const table = r.files['settings/user.json'] as Obj;
+    expect(Object.hasOwn(table, key)).toBe(false);
+    expect(table['demo.count']).toBe(6);
+    expect(schemaErrors(table)).toBeNull();
+  });
+
+  it('locate gives the stale key its place, from a registry with no settings at all', () => {
+    const fields = [...EDITABLE_FIELDS, ...settingsFields(createSettingsRegistry())];
+    expect(locate(unsetOp(1, 'ui.retired_option') as Op, fields)).toMatchObject({
+      file: 'settings/user.json',
+      pointer: '/ui.retired_option',
+    });
+  });
+
+  it('a registered key keeps its own registration for an unset', () => {
+    const where = locate(unsetOp(1, 'demo.count') as Op, registrations());
+    expect(where).toMatchObject({ registration: { field: 'demo.count' } });
+  });
+
+  it('a set of the stale key is still refused', () => {
+    const r = run({
+      'settings/user.json': JSON.stringify(STALE),
+      [opFile(DEV_A)]: jsonl(settingOp(1, 'ui.retired_option', false)),
+    });
+    expect(reasonOf(r, 1)).toBe('unknown-field');
+    // Nothing applied, so the fold rewrites no settings file.
+    expect(r.diagnostics.applied).toBe(0);
+    expect(r.files['settings/user.json']).toBeUndefined();
+  });
+
+  it.each([
+    ['__proto__'],
+    ['constructor'],
+    ['ui.prototype'],
+    ['ui.__proto__.x'],
+    ['v'],
+    ['$schema'],
+    ['ui..x'],
+    ['.ui'],
+    ['ui.'],
+    [''],
+    ['ui.a b'],
+    ['ui.*'],
+    ['ui/x'],
+  ])('an unset of %j (not a plain settings key) is unknown-field', (key) => {
+    const r = run({
+      'settings/user.json': JSON.stringify(STALE),
+      [opFile(DEV_A)]: jsonl(unsetOp(1, key)),
+    });
+    expect(reasonOf(r, 1)).toBe('unknown-field');
+  });
+
+  it('only the user settings file: an unset in another settings file is unknown-field', () => {
+    const r = run({
+      [opFile(DEV_A)]: jsonl(
+        unsetOp(1, 'ui.retired_option', {
+          target: { collection: 'settings', key: { file: 'device-a' } },
+        }),
+      ),
+    });
+    expect(reasonOf(r, 1)).toBe('unknown-field');
+  });
+
+  it('a layouts op on a plain key is not caught by the settings pattern', () => {
+    const r = run({
+      [opFile(DEV_A)]: jsonl(
+        unsetOp(1, 'ui.retired_option', {
+          target: { collection: 'layouts', key: { file: 'user', page: PAGE } },
+        }),
+      ),
+    });
+    expect(reasonOf(r, 1)).toBe('unknown-field');
+  });
 });

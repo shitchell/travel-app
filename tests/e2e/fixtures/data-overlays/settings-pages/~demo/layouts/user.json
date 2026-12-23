@@ -1,0 +1,10 @@
+{
+  "$schema": "urn:trip:schema:layouts",
+  "pages": {
+    "trip": {
+      "widgets": [
+        { "id": "bulk", "w": "QueryList", "props": { "view": "bulk-items", "title": "Bulk items" } }
+      ]
+    }
+  }
+}

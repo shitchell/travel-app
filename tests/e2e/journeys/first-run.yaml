@@ -46,6 +46,9 @@ steps:
   - tap: { role: link, name: Settings }
   - expect:
       visible: { role: heading, name: Settings }
+  # Chunk 43: the menu's Settings is the generated settings index.
+  - expect:
+      visible: { role: searchbox, name: Search settings }
   - checkpoint: settings
   - tap: { role: link, name: Home }
   - expect:

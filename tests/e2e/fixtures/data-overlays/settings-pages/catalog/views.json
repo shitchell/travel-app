@@ -1,0 +1,11 @@
+{
+  "$schema": "urn:trip:schema:views",
+  "bulk-items": {
+    "name": "Bulk items",
+    "source": "loadout",
+    "where": "row.qty >= params.least",
+    "params": {
+      "least": { "default": 4, "min": 1, "max": 5, "description": "Smallest quantity shown." }
+    }
+  }
+}

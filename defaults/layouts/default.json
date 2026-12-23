@@ -45,8 +45,8 @@
       "title": "Settings",
       "widgets": [
         {
-          "id": "settings-raw",
-          "w": "SettingsRaw",
+          "id": "settings",
+          "w": "SettingsPages",
           "props": {}
         }
       ]

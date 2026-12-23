@@ -1,7 +1,8 @@
 /**
  * Hash routes (DESIGN §10 "Routing: by hash", §15.2 "a `#/safe` boot route"; design:D142,
  * design:D143; spec-gate digest `.ai/c13-spec.md` GAP-L1, GAP-SF1): `#/` (the start page),
- * `#/p/<page>`, `#/c/<collection>`, `#/c/<collection>/<record id>`, `#/t/<trip id>` (the layout's
+ * `#/p/<page>` (plus sub-path segments, `sub`, which the page reads: the settings page's
+ * `#/p/settings/<slug>` and `#/p/settings/search/<query>`, chunk 43 S10), `#/c/<collection>`, `#/c/<collection>/<record id>`, `#/t/<trip id>` (the layout's
  * `trip` page for that trip; `.ai/c14-spec.md` GAP-B1), each segment URI-encoded, and a
  * `#/safe` prefix on any of them. Safe mode is a property of the route, so leaving it is a
  * navigation.
@@ -9,7 +10,7 @@
 
 export type Route =
   | { kind: 'start'; safe: boolean }
-  | { kind: 'page'; safe: boolean; page: string }
+  | { kind: 'page'; safe: boolean; page: string; sub?: string[] }
   | { kind: 'collection'; safe: boolean; collection: string }
   | { kind: 'record'; safe: boolean; collection: string; id: string }
   | { kind: 'trip'; safe: boolean; trip: string }
@@ -39,9 +40,13 @@ export function parseRoute(hash: string): Route {
   if (rest === '') return { kind: 'start', safe };
   const parts = rest.split('/');
   const [head, a, b] = parts;
-  if (head === 'p' && parts.length === 2) {
+  if (head === 'p' && parts.length >= 2) {
     const page = segment(a);
-    if (page !== undefined) return { kind: 'page', safe, page };
+    const sub = parts.slice(2).map(segment);
+    const subOk = sub.every((x): x is string => x !== undefined);
+    if (page !== undefined && subOk) {
+      return sub.length === 0 ? { kind: 'page', safe, page } : { kind: 'page', safe, page, sub };
+    }
   }
   if (head === 't' && parts.length === 2) {
     const trip = segment(a);
@@ -68,7 +73,7 @@ export function routeHref(route: Route): string {
     case 'start':
       return route.safe ? '#/safe' : '#/';
     case 'page':
-      return `${base}/p/${enc(route.page)}`;
+      return `${base}/p/${[route.page, ...(route.sub ?? [])].map(enc).join('/')}`;
     case 'collection':
       return `${base}/c/${enc(route.collection)}`;
     case 'record':
@@ -86,4 +91,30 @@ export const HOME_PAGE = 'home';
 /** Whether the host draws the page's title as an h2 (every page but home; chunk 31 B4). */
 export function pageDrawsTitle(page: string): boolean {
   return page !== HOME_PAGE;
+}
+
+/** The layout page the generated settings pages live on (chunk 43 S10). */
+export const SETTINGS_PAGE = 'settings';
+
+export type SettingsSubRoute =
+  { view: 'index' } | { view: 'section'; slug: string } | { view: 'search'; query: string };
+
+/** What the settings page shows for a route, or undefined when the route isn't that page. */
+export function settingsSubRoute(route: Route): SettingsSubRoute | undefined {
+  if (route.kind !== 'page' || route.page !== SETTINGS_PAGE) return undefined;
+  const sub = route.sub ?? [];
+  const [first, second] = sub;
+  if (first === undefined) return { view: 'index' };
+  if (first === 'search' && second !== undefined && sub.length === 2) {
+    return { view: 'search', query: second };
+  }
+  if (sub.length === 1) return { view: 'section', slug: first };
+  return { view: 'index' };
+}
+
+/** The settings page's route for a sub view (the inverse of `settingsSubRoute`). */
+export function settingsRoute(safe: boolean, view: SettingsSubRoute): Route {
+  if (view.view === 'index') return { kind: 'page', safe, page: SETTINGS_PAGE };
+  const sub = view.view === 'section' ? [view.slug] : ['search', view.query];
+  return { kind: 'page', safe, page: SETTINGS_PAGE, sub };
 }

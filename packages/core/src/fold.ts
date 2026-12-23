@@ -15,7 +15,7 @@
  * here, since runtime schema compilation is refused under the app's CSP (DESIGN §9; R3-10).
  */
 import { CLOCK_SKEW_BOUND_MS, compareHlc, parseHlc } from './hlc.js';
-import { EDITABLE_FIELDS, fitsType, fromPointer, isObject, locate, newTable } from './registry.js';
+import { EDITABLE_FIELDS, fromPointer, isObject, locate, locateOp, newTable } from './registry.js';
 import type { FieldRegistration, Op, QuarantineReason } from './registry.js';
 
 /** One field's winning op (C7-05, C7-06, C7-08). Authored fields also record the value set. */
@@ -227,13 +227,8 @@ function check(raw: unknown, options: FoldOpsOptions): Checked | { reason: Quara
   // C7-01: more than the bound ahead is held; exactly at it applies.
   if (stamp.ms - options.nowMs > CLOCK_SKEW_BOUND_MS) return { reason: 'clock-skew' };
   if (raw.actor !== options.user) return { reason: 'actor-mismatch' };
-  const where = locate(raw, options.registry ?? EDITABLE_FIELDS);
+  const where = locateOp(raw, options.registry ?? EDITABLE_FIELDS);
   if ('reason' in where) return where;
-  // v0.1 registers no list fields, so only set and unset (C7-07).
-  if (raw.op !== 'set' && raw.op !== 'unset') return { reason: 'unsupported-op' };
-  if (raw.op === 'set' && !fitsType(where.registration, raw.value)) return { reason: 'bad-value' };
-  // C7-13: the fold never writes a file its schema rejects, so a required field is never unset.
-  if (raw.op === 'unset' && where.registration.required === true) return { reason: 'bad-value' };
   return { op: raw, ...where };
 }
 
