@@ -334,39 +334,6 @@ describe('trip settings reset', () => {
     expectResolved(await get(dir, KEY), 4, 'built-in');
   });
 
-  it('clears a setting with no default (calendar.home_tz): an unset op, then nothing resolves it (C25b COR-1)', async () => {
-    const dir = dataDir();
-    const cfg = configDir();
-    const tz = 'calendar.home_tz';
-    const set = await write('set', dir, cfg, [tz, '"America/Chicago"', dir]);
-    expect(set.code, JSON.stringify(set.out)).toBe(0);
-    await applyWrite(dir);
-    expectResolved(await get(dir, tz), 'America/Chicago', 'user');
-    const res = await settings(
-      'reset',
-      '--at',
-      '2026-11-01T00:01:00Z',
-      '--config-dir',
-      cfg,
-      tz,
-      dir,
-    );
-    expect(res.code, JSON.stringify(res.out)).toBe(0);
-    expect(res.out.op).toMatchObject({
-      target: { collection: 'settings', key: { file: 'user' } },
-      field: tz,
-      op: 'unset',
-    });
-    expect(res.out.op).not.toHaveProperty('value');
-    const fold = await run(['apply-ops', '--json', '--write', '--at', '2026-11-01T00:01:00Z', dir]);
-    expect(fold.code, fold.stdout).toBe(0);
-    const doc = JSON.parse(readFileSync(join(dir, '~demo/settings/user.json'), 'utf8')) as Record<
-      string,
-      unknown
-    >;
-    expect(doc).not.toHaveProperty(tz);
-  });
-
   it('--level catalog and --level device are refused like set; nothing written', async () => {
     const dir = dataDir();
     const before = snapshot(dir);

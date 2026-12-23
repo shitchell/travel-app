@@ -142,37 +142,6 @@ test.describe("C13's journeys, replayed through trip-drive journey", () => {
   }
 });
 
-/**
- * The region guard beyond C13 (chunk 46 S3; closes UX27-1): the screens outside the shell's
- * landmarks so far, each journey and the checkpoint whose page must keep all content in landmarks
- * (axe "region", moderate, so asserted here rather than by the gate's threshold).
- */
-const REGION_GUARD: Record<string, string> = {
-  'offline-render': 'not-paired',
-  'pair-screen': 'pair-screen',
-  'first-run': 'first-run-page',
-};
-
-test.describe('no axe "region" on the setup screens (chunk 46 S3, UX27-1)', () => {
-  for (const [name, checkpoint] of Object.entries(REGION_GUARD)) {
-    test(`journey ${name}.yaml: checkpoint ${checkpoint} has no axe "region" finding in any scheme or variant`, async () => {
-      const file = join(JOURNEYS, `${name}.yaml`);
-      expect(checkpointNames(file)).toContain(checkpoint);
-      const { code, report } = await replay(file);
-      expectPassed(code, report, file);
-      const at = report.checkpoints.filter((c) => c.name === checkpoint);
-      // Ran in light and dark at least (a matrix journey adds its theme variants).
-      expect(at.map((c) => c.scheme)).toEqual(expect.arrayContaining(SCHEMES));
-      for (const cp of at) {
-        expect(
-          cp.violations.filter((v) => v.id === 'region'),
-          `${cp.name} (${cp.scheme}): axe region`,
-        ).toEqual([]);
-      }
-    });
-  }
-});
-
 test.describe('the runner: open and data (C13 additions)', () => {
   test('open: <#hash> navigates the page to that hash route (open-hash.yaml)', async () => {
     const file = join(FIXTURES, 'open-hash.yaml');

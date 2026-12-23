@@ -348,13 +348,9 @@ export async function settingsCommand(opts: SettingsOptions): Promise<SettingsOu
   if (isWrite(opts)) {
     const decl = registry.get(opts.key);
     if (decl === undefined) return { ok: false, problems: [unknownKey(opts.key)] };
-    // reset checks only the key and level: the default stands in for the value. A setting with
-    // no default (calendar.home_tz; design:D164) has no value to check, so only its level is.
+    // reset checks only the key and level: the default stands in for the value.
     const value = opts.sub === 'set' ? opts.value : decl.default;
-    const valueChecked = opts.sub === 'set' || decl.default !== undefined;
-    const problems = validateSettingsChange(registry, 'user', { [opts.key]: value }).filter(
-      (p) => valueChecked || p.code === 'unknown-key' || p.code === 'level-not-allowed',
-    );
+    const problems = validateSettingsChange(registry, 'user', { [opts.key]: value });
     if (problems.length > 0) return { ok: false, problems };
     const out = setField({
       target: opts.target,

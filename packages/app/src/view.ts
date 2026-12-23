@@ -3,8 +3,8 @@
  * `trip resolve` splits them: `travel.json` is the data manifest, `catalog/…` mounts at
  * `/catalog` and `~<user>/…` at `/~<user>`, under core-plugins' built-in manifest.
  */
-import { load, memorySource, resolveSetting, resolveTrip } from '@trip/core';
-import type { LoadResult, Mount, ResolvedTrip, SettingsStack } from '@trip/core';
+import { load, memorySource, resolveTrip } from '@trip/core';
+import type { LoadResult, Mount, ResolvedTrip } from '@trip/core';
 import { meta } from '@trip/core-plugins';
 
 /** The overlay roots (`~name`) the files hold, sorted. */
@@ -46,36 +46,14 @@ export function deviceZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-/** The setting naming the home time zone (chunk 46 S1; DESIGN §5.5). */
-export const HOME_TZ_KEY = 'calendar.home_tz';
-
-/**
- * The resolved `calendar.home_tz` (chunk 46 S1): the resolver's `homeTz`, `zoneFor`'s step before
- * the device zone; undefined while no level sets it.
- */
-export function homeTzOf(stack: SettingsStack): string | undefined {
-  const value = resolveSetting(stack, HOME_TZ_KEY)?.value;
-  return typeof value === 'string' && value !== '' ? value : undefined;
-}
-
-/**
- * One trip resolved by core's resolver over a successful load, in the device zone and, when set,
- * the home zone (`calendar.home_tz`, chunk 46 S1).
- */
+/** One trip resolved by core's resolver over a successful load. */
 export function resolveOne(
   loaded: Extract<LoadResult, { ok: true }>,
   tripId: string,
   nowMs: number,
-  homeTz?: string,
 ): ResolvedTrip {
   return resolveTrip(
-    {
-      load: loaded,
-      nowMs,
-      deviceZone: deviceZone(),
-      ...(homeTz === undefined ? {} : { homeTz }),
-      builtinTasks: meta.tasks,
-    },
+    { load: loaded, nowMs, deviceZone: deviceZone(), builtinTasks: meta.tasks },
     tripId,
   );
 }

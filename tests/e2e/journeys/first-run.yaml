@@ -4,10 +4,7 @@
 # fake one, shorter than a real token, so the secrets gate doesn't match it), and enter the data
 # repo and bundle branch (the test build's config.json names no source, so nothing is prefilled),
 # then tap the screen's one primary action, Connect (chunk 30 UXP-1: there is no "Use token");
-# the demo data has one user, so none is picked. Pairing on screen ends at the first-run page
-# (chunk 46 S2; DESIGN §15.7), whose home time zone field is prefilled with the device zone (the
-# header's `timezone:` fixes it, so the checkpoint is the same on every host); Done goes home.
-# Home lists the trip; its link opens the trip
+# the demo data has one user, so none is picked. Home lists the trip; its link opens the trip
 # page, then the menu reaches every menu page (Home, Trips, Settings, and the built-in
 # Diagnostics), and `back` returns to the page before.
 #
@@ -20,8 +17,6 @@ app: demo
 # variants (aqua-light, aqua-dark, compact-light, big-light, big-dark), baselines
 # <checkpoint>-<variant>.png; why this journey: .ai/gates.md "Journey checkpoints".
 matrix: theme-variants
-# The device zone (chunk 46 S3): the first-run page's prefill, stable across hosts.
-timezone: Asia/Tokyo
 steps:
   - open: '#/'
   - expect:
@@ -34,14 +29,6 @@ steps:
   - fill: { role: textbox, name: Data repo, value: demo-owner/demo-data }
   - fill: { role: textbox, name: Bundle branch, value: bundle }
   - tap: { role: button, name: Connect }
-  # Chunk 46 S2: the first pairing on this device lands on the first-run page.
-  - expect:
-      visible: { role: heading, name: Set up this device }
-      within: 15000
-  - expect:
-      visible: { role: textbox, name: Home time zone }
-  - checkpoint: first-run-page
-  - tap: { role: button, name: Done }
   - expect:
       visible: { role: link, name: Harbor visit }
       within: 15000

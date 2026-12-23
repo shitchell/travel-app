@@ -41,8 +41,6 @@ steps:
   - fill: { role: textbox, name: Bundle branch, value: bundle }
   # The data has one user: Connect finishes with them, no pick (chunk 25).
   - tap: { role: button, name: Connect }
-  # The first pairing on this device lands on the first-run page (chunk 46 S2), skipped here.
-  - tap: { role: button, name: Skip setup }
   - expect:
       visible: { role: list, name: Trips }
       within: 15000

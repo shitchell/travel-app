@@ -498,26 +498,20 @@ export function notificationButtons(
  * "Turn off", or after an error (notifications are still switched on) "Try again" and "Turn off".
  * Read again whenever `seq` changes (a join code stored).
  */
-export function Notifications({
+function Notifications({
   hooks,
   seq,
-  absent,
 }: {
   hooks: NonNullable<PairingHooks['notifications']>;
   seq: number;
-  /** Shown in the group once the status reads null (no join code's push block); none: no group. */
-  absent?: ComponentChildren;
 }): ComponentChildren {
   const [status, setStatus] = useState<DoorbellStatus | null>(null);
-  const [read, setRead] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
     hooks.status().then(
       (next) => {
-        if (!live) return;
-        setStatus(next);
-        setRead(true);
+        if (live) setStatus(next);
       },
       () => undefined,
     );
@@ -525,13 +519,7 @@ export function Notifications({
       live = false;
     };
   }, [seq]);
-  if (status === null) {
-    if (!read || absent === undefined) return null;
-    return h('section', { role: 'group', 'aria-labelledby': 'pair-notifications' }, [
-      h('h3', { id: 'pair-notifications' }, 'Notifications'),
-      h('p', null, absent),
-    ]);
-  }
+  if (status === null) return null;
   const cannot = status.state === 'unavailable' || status.state === 'unsupported';
   const press = async (turn: 'on' | 'off'): Promise<void> => {
     setBusy(true);

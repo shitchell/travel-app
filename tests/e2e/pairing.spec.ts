@@ -145,11 +145,6 @@ async function expectTripList(page: Page): Promise<void> {
   await expect(items.first()).toContainText(TRIP_NAME, { timeout: 15_000 });
 }
 
-/** The first pairing on a device lands on the first-run page (chunk 46 S2); these tests skip it. */
-async function skipSetup(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Skip setup', exact: true }).click({ timeout: 15_000 });
-}
-
 test.describe('pairing journey (fake camera, no bridge-set source)', () => {
   test('scan the PAT QR with the fake camera (jsQR), enter repo and bundle branch, pick the user: the trip list renders, the source is stored, ops go to the default branch', async ({
     browserName,
@@ -197,7 +192,6 @@ test.describe('pairing journey (fake camera, no bridge-set source)', () => {
       await expect(page.getByRole('button', { name: OTHER_NAME })).toBeVisible();
       await page.getByRole('button', { name: DEMO_NAME }).click();
 
-      await skipSetup(page);
       await expectTripList(page);
       expect(await s.screen()).toContain(TRIP_NAME);
 
@@ -295,7 +289,6 @@ test.describe('pairing screen (page level)', () => {
       await enterRepoAndConnect(page);
       await expect(page.getByRole('alert')).toHaveCount(0);
       await page.getByRole('button', { name: DEMO_NAME }).click({ timeout: 15_000 });
-      await skipSetup(page);
       await expectTripList(page);
       expect(await storedSource(page)).toMatchObject({
         kind: 'github',
@@ -586,7 +579,6 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
     const token = 'github_pat_demo_test_auto';
     const { s, auth } = await openAt(browser, sole(), linkFor(sole(), token), { prefill: true });
     try {
-      await skipSetup(s.page);
       await expectTripList(s.page);
       expect(await storedSource(s.page)).toMatchObject({
         kind: 'github',
@@ -617,7 +609,6 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       expect(bearer(auth, token)).toBe(0);
       expect(await storedSource(page)).toBeNull();
       await page.getByRole('button', { name: 'Connect' }).click();
-      await skipSetup(page);
       await expectTripList(page);
       expect(await storedSource(page)).toMatchObject({ user: USER, repo: REPO });
       expect(bearer(auth, token)).toBeGreaterThan(0);
@@ -657,7 +648,6 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       await pasteRaw(page, RAW_TOKEN);
       await expect(page.getByRole('status')).toHaveText('Token ready (expiry unknown)');
       await enterRepoAndConnect(page);
-      await skipSetup(page);
       await expectTripList(page);
       expect(await storedSource(page)).toMatchObject({ user: USER, repo: REPO });
       expect(bearer(auth, RAW_TOKEN)).toBeGreaterThan(0);
@@ -785,7 +775,6 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       await page.getByRole('textbox', { name: 'Data repo' }).fill(`${OWNER}/${REPO}`);
       await page.getByRole('textbox', { name: 'Bundle branch' }).fill(BUNDLE_BRANCH);
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
-      await skipSetup(page);
       await expectTripList(page);
       expect(await storedSource(page)).toMatchObject({ user: USER, repo: REPO });
       expect(bearer(auth, token)).toBeGreaterThan(0);
@@ -807,7 +796,6 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       const page = s.page;
       await page.getByRole('textbox', { name: 'Token or code' }).fill(token);
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
-      await skipSetup(page);
       await expectTripList(page);
       expect(bearer(auth, token)).toBeGreaterThan(0);
     } finally {
@@ -891,7 +879,6 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       await pasteRaw(page, 'github_pat_demo_test_sole');
       await enterRepoAndConnect(page);
       // No button is tapped after Connect.
-      await skipSetup(page);
       await expectTripList(page);
       await expect(page.getByRole('heading', { name: TEXT.whoAreYou })).toHaveCount(0);
       expect(await storedSource(page)).toMatchObject({ user: USER });
@@ -917,7 +904,6 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       expect(await storedSource(page)).toBeNull();
       // Demo is the user with trips, so the trip list proves the pick finished (L0 ruling).
       await page.getByRole('button', { name: DEMO_NAME }).click();
-      await skipSetup(page);
       await expectTripList(page);
       expect(await storedSource(page)).toMatchObject({ user: USER });
       expect(bearer(auth, token)).toBeGreaterThan(0);
@@ -937,7 +923,6 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
     try {
       const page = s.page;
       // Paired by the first link (no tap).
-      await skipSetup(page);
       await expectTripList(page);
       const paired = await storedSource(page);
       expect(paired).toMatchObject({ user: USER });
@@ -1023,7 +1008,6 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
     const { s, auth } = await openAt(browser, a, linkFor(a, first), { prefill: true });
     try {
       const page = s.page;
-      await skipSetup(page);
       await expectTripList(page);
       const paired = await storedSource(page);
       await page.goto(new URL('#/pair', a.url).href);
@@ -1117,7 +1101,6 @@ test.describe('the pairing link and the reworked screen (chunk 25, spec Part B)'
       await expectLinkStripped(page, late);
       await page.waitForTimeout(1_000);
       release();
-      await skipSetup(page);
       await expectTripList(page);
       expect(bearer(auth, token)).toBeGreaterThan(0);
       expect(bearer(auth, late)).toBe(0);

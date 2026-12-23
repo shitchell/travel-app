@@ -3,10 +3,8 @@
  * v0.1 C13; spec-gate digest `.ai/c13-spec.md` S1, S8, GAP-S1, GAP-S5, GAP-SF1).
  *
  * - `createSettingsRegistry()`: `registerSettings(namespace, fragment)` takes a fragment of
- *   declarations `{type, default?, tier, description?, levels, section, qualifiers?, enum?,
- *   format?, …}`, all or nothing. A declaration without `default` is unset until a level sets it
- *   (chunk 46: `calendar.home_tz`); `format: "iana-zone"` checks a string as a time zone `Intl`
- *   knows.
+ *   declarations `{type, default, tier, description?, levels, section, qualifiers?, enum?, …}`,
+ *   all or nothing.
  * - `buildSettingsStack({registry, levels, profiles, safe})`: the stored levels and the profiles
  *   they select, as the 8 layers `built-in → catalog → user's profiles → user → trip's profiles →
  *   trip → device's profiles → device`; what a layer can't hold becomes a warning.
@@ -62,9 +60,6 @@ const SETTING_TYPES: readonly string[] = [
   'css-token',
 ];
 
-export type SettingFormat = 'iana-zone';
-const SETTING_FORMATS: readonly string[] = ['iana-zone'];
-
 /** The key that selects profiles; its values concatenate across levels. */
 export const PROFILES_KEY = 'ui.profiles';
 
@@ -76,8 +71,7 @@ export interface SettingDeclaration {
   key: string;
   namespace: string;
   type: SettingType;
-  /** Absent: the setting has no value until some level sets it (chunk 46; design:D164). */
-  default?: unknown;
+  default: unknown;
   tier: 'basic' | 'advanced';
   description?: string;
   levels: readonly Level[];
@@ -90,8 +84,6 @@ export interface SettingDeclaration {
   enum_labels?: Readonly<Record<string, string>>;
   qualifiers?: readonly string[];
   enum?: readonly unknown[];
-  /** A further check on a string's value: `iana-zone`, a time zone `Intl` accepts (chunk 46). */
-  format?: SettingFormat;
   /** css-token members (DESIGN §15.8): `token_kind`, `layer`, `var`, `label`, … */
   [extra: string]: unknown;
 }
@@ -134,24 +126,9 @@ function fieldFor(decl: SettingDeclaration): FieldRegistration {
   return reg;
 }
 
-/**
- * Whether `zone` names a time zone the runtime's `Intl` accepts, as written (no surrounding
- * whitespace, which `Intl` would forgive).
- */
-export function isIanaZone(zone: unknown): boolean {
-  if (typeof zone !== 'string' || zone === '' || zone.trim() !== zone) return false;
-  try {
-    new Intl.DateTimeFormat(undefined, { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Whether a value fits a declaration's type, enum and format. */
+/** Whether a value fits a declaration's type and enum. */
 function fits(decl: SettingDeclaration, value: unknown): boolean {
-  if (value === null || !fitsType(fieldFor(decl), value)) return false;
-  return decl.format !== 'iana-zone' || isIanaZone(value);
+  return value !== null && fitsType(fieldFor(decl), value);
 }
 
 /**
@@ -176,8 +153,7 @@ function readDeclaration(
   if (typeof type !== 'string' || !SETTING_TYPES.includes(type)) {
     return `type is one of ${SETTING_TYPES.join(', ')}`;
   }
-  // An absent default is an unset setting; a present one must be a value (and fit, below).
-  if (Object.hasOwn(raw, 'default') && raw['default'] === undefined) return 'no default';
+  if (!Object.hasOwn(raw, 'default') || raw['default'] === undefined) return 'no default';
   if (tier !== 'basic' && tier !== 'advanced') return 'tier is basic or advanced';
   if (
     !Array.isArray(levels) ||
@@ -210,21 +186,12 @@ function readDeclaration(
     return 'qualifiers is a list of names';
   }
   if (raw['enum'] !== undefined && !Array.isArray(raw['enum'])) return 'enum is a list';
-  const { format } = raw;
-  if (format !== undefined) {
-    if (typeof format !== 'string' || !SETTING_FORMATS.includes(format)) {
-      return `format is one of ${SETTING_FORMATS.join(', ')}`;
-    }
-    if (type !== 'string') return 'format applies to a string';
-  }
   const decl = {
     ...structuredClone(raw),
     key,
     namespace,
   } as SettingDeclaration;
-  if (Object.hasOwn(decl, 'default') && !fits(decl, decl.default)) {
-    return `the default is not a valid ${type}`;
-  }
+  if (!fits(decl, decl.default)) return `the default is not a valid ${type}`;
   return decl;
 }
 
@@ -622,20 +589,13 @@ export function resolveSetting(stack: SettingsStack, key: string): ResolvedSetti
     if (entry.profile !== undefined) out.profile = entry.profile;
     return out;
   }
-  // No default: the built-in level declares the key and sets no value.
   return { key, value: structuredClone(decl.default), layer: 'built-in' };
 }
 
-/**
- * Every registered key's winning value, flat by key (what CEL reads as `settings`; D160). A key
- * with no default that no level sets has no value, so it is left out.
- */
+/** Every registered key's winning value, flat by key (what CEL reads as `settings`; D160). */
 export function resolvedSettings(stack: SettingsStack): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const key of stack.registry.keys()) {
-    const value = resolveSetting(stack, key)?.value;
-    if (value !== undefined) out[key] = value;
-  }
+  for (const key of stack.registry.keys()) out[key] = resolveSetting(stack, key)?.value;
   return out;
 }
 
@@ -829,11 +789,10 @@ export function validateSettingsChange(
       });
     } else if (!fits(decl, value)) {
       const allowed = decl.enum === undefined ? '' : ` (one of ${JSON.stringify(decl.enum)})`;
-      const what = decl.format === 'iana-zone' ? 'an IANA time zone' : `a ${decl.type}${allowed}`;
       problems.push({
         code: 'wrong-type',
         key,
-        message: `${key} takes ${what}, not ${JSON.stringify(value)}`,
+        message: `${key} takes a ${decl.type}${allowed}, not ${JSON.stringify(value)}`,
       });
     } else if (outOfRange(decl, value)) {
       problems.push({

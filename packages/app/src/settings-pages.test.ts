@@ -105,13 +105,12 @@ describe('S3: the stock registry declares the three theme selector keys', () => 
 
 // ---------- S2: sections and placement ----------
 
-describe('S2: the stock registry gives the theme, layout, location, notifications & calendar and Data & sync pages', () => {
-  it('lists exactly UI › Theme, UI › Layout, Location & check-ins, Notifications & calendar and Data & sync, in that order', () => {
+describe('S2: the stock registry gives the theme, layout, location and Data & sync pages', () => {
+  it('lists exactly UI › Theme, UI › Layout, Location & check-ins and Data & sync, in that order', () => {
     expect(sectionsOf(stock())).toEqual([
       'UI › Theme',
       'UI › Layout',
       'Location & check-ins',
-      'Notifications & calendar',
       'Data & sync',
     ]);
   });
@@ -253,7 +252,6 @@ describe('S2: View and scorer params go to Stuff To Do, grouped by owner, advanc
       'UI › Layout',
       'Stuff To Do',
       'Location & check-ins',
-      'Notifications & calendar',
       'Data & sync',
     ]);
   });

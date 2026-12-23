@@ -937,20 +937,3 @@ describe('the core index re-exports check-ins', () => {
       expect(typeof core[name], name).toBe('function');
   });
 });
-
-describe('checkinCandidates: homeTz (chunk 46; design:D164)', () => {
-  it('a catalog candidate with no trip reads its times in homeTz when given, else the device zone', async () => {
-    const nowMs = Date.UTC(2026, 10, 20, 15, 0);
-    const load = await demoLoad();
-    const without = checkinCandidates(load, { scope: 'catalog', nowMs, deviceZone: NY });
-    const home = checkinCandidates(load, {
-      scope: 'catalog',
-      nowMs,
-      deviceZone: NY,
-      homeTz: 'Asia/Tokyo',
-    });
-    expect(without.map((c) => c.zone)).toEqual(without.map(() => NY));
-    expect(home.map((c) => c.zone)).toEqual(home.map(() => 'Asia/Tokyo'));
-    expect(home.length).toBeGreaterThan(0);
-  });
-});

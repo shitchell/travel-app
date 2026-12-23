@@ -10,9 +10,6 @@
 #   notification.txt  `dumpsys notification --noredact`
 #   package.txt       `dumpsys package <pkg>`
 #   screen.png        `exec-out screencap -p`: its bytes, as is (missing: exit 1)
-#   packages.txt      `shell pm list packages`, until an `input tap` is in the call log; then
-#                     packages-after-tap.txt when it exists (a WebAPK an accepted dialog installed);
-#   packages-taps     the number of `input tap`s needed first (default 1), for a multi-step path
 # Any other call succeeds with no output.
 set -u
 dir=${ADAPTER_STUB_DIR:?stub adb: ADAPTER_STUB_DIR unset}
@@ -73,16 +70,6 @@ case $line in
     'exec-out screencap -p')
         [[ -f $dir/screen.png ]] || { echo 'screencap: no screen' >&2; exit 1; }
         cat "$dir/screen.png"
-        ;;
-    'shell pm list packages')
-        need=1
-        [[ -f $dir/packages-taps ]] && need=$(<"$dir/packages-taps")
-        taps=$(grep -c '^shell input tap ' "$dir/calls")
-        if [[ -f $dir/packages-after-tap.txt ]] && ((taps >= need)); then
-            cat "$dir/packages-after-tap.txt"
-        else
-            cat "$dir/packages.txt" 2>/dev/null
-        fi
         ;;
     'shell dumpsys package '*)
         cat "$dir/package.txt" 2>/dev/null

@@ -15,7 +15,6 @@ import {
 import type { LoadOk, SettingsStack, ViewResult, ViewRow } from '@trip/core';
 import { meta } from '@trip/core-plugins';
 import { collectionLabel } from './names.js';
-import { homeTzOf } from './view.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -196,18 +195,7 @@ export function tripPage(input: {
   const { loaded, files, user, views, id, nowMs, deviceZone, stack } = input;
   const trips = loaded.collections['trips'] ?? {};
   if (!Object.hasOwn(trips, id)) return undefined;
-  // The home zone (chunk 46 S1): `zoneFor`'s step before the device zone, when set.
-  const homeTz = homeTzOf(stack);
-  const resolved = resolveTrip(
-    {
-      load: loaded,
-      nowMs,
-      deviceZone,
-      ...(homeTz === undefined ? {} : { homeTz }),
-      builtinTasks: meta.tasks,
-    },
-    id,
-  );
+  const resolved = resolveTrip({ load: loaded, nowMs, deviceZone, builtinTasks: meta.tasks }, id);
   const ownName = (collection: string, rid: string): string | undefined => {
     const n = child(child(loaded.collections[collection], rid), 'name');
     return typeof n === 'string' && n !== '' ? n : undefined;
@@ -244,7 +232,7 @@ export function tripPage(input: {
       return evaluateView(views[viewName], {
         sources,
         evaluator: tripEvaluator(loaded, meta.tasks),
-        scope: { ctx: tripTimeContext(loaded, id, deviceZone, homeTz), nowMs },
+        scope: { ctx: tripTimeContext(loaded, id, deviceZone), nowMs },
         params: isObj(declared) ? paramValues(stack, 'view', viewName, declared) : {},
       });
     },

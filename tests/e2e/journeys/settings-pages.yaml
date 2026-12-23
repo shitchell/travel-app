@@ -204,23 +204,6 @@ steps:
   - expect:
       screen: Soap
       within: 5000
-  # Notifications & calendar (C25b UX-05): its page links to the pairing screen, where a join
-  # code (and with it notifications) is added, as the index does.
-  - open: '#/p/settings'
-  - tap: { role: link, name: Notifications & calendar }
-  - expect:
-      visible: { role: heading, name: Notifications & calendar }
-      within: 5000
-  - expect:
-      visible: { role: textbox, name: Home time zone }
-      within: 5000
-  - expect:
-      visible: { role: link, name: Pair or add live updates }
-  - checkpoint: settings-notifications-calendar
-  - tap: { role: link, name: Pair or add live updates }
-  - expect:
-      visible: { role: heading, name: Pair this device }
-      within: 5000
   # Data & sync: export, import, and the raw view under Advanced.
   - open: '#/p/settings'
   - tap: { role: link, name: Data & sync }
