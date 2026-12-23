@@ -51,6 +51,16 @@ export { SCHEMES } from './theme-matrix.js';
 /** The axe impacts that fail a checkpoint (the a11y gate's threshold, `scripts/gates/a11y`). */
 export const BLOCKING_IMPACTS = ['serious', 'critical'];
 
+/**
+ * Chunk 46 (L0): an init script swallowing the browser's own `beforeinstallprompt` before the app
+ * sees it (a capture listener on `window`, registered before any page script). Whether Chrome fires
+ * it depends on the host (headless CI likely never does), so a journey never shows the install
+ * button and its checkpoints are the same everywhere; `tests/e2e/first-run-page.spec.ts` tests the
+ * button with a synthetic event, outside the journey runner.
+ */
+export const SWALLOW_INSTALL_PROMPT =
+  "window.addEventListener('beforeinstallprompt', (e) => e.stopImmediatePropagation(), true);";
+
 /** The workspace root, from this package's built (or source) module. */
 const WORKSPACE = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -770,6 +780,7 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
           deviceScaleFactor,
           ...(timezoneId === undefined ? {} : { timezoneId }),
         });
+        await context.addInitScript(SWALLOW_INSTALL_PROMPT);
         for (const p of context.pages()) await p.close();
         await context.grantPermissions(['background-sync']);
         // Face B `world.expirePat` (design:D109; plan v0.1 C15): a binding, not a request, so it
