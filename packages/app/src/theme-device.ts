@@ -257,3 +257,6 @@ export function applyTheme(root: HTMLElement, t: ThemeState): void {
  * where the change was made, as the page's other failed saves do (review SC-2).
  */
 export const THEME_NOT_SAVED = 'This theme change could not be saved on this device. Try again.';
+
+/** UI › Theme's one line in `#/safe` (review SC-R2-2). */
+export const THEME_SAFE_TEXT = 'Safe mode shows the default theme. Theme edits are off here.';

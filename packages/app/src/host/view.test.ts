@@ -434,3 +434,30 @@ describe('B4: home has no page-title h2; other pages keep theirs', () => {
     expect(all([main], (e) => e.tag === 'h2').map(text)).toContain('Coast walk');
   });
 });
+
+describe('SC-R2-3: safe mode resolves theme profiles from the built-ins only', () => {
+  const files = {
+    'catalog/profiles/p.json': {
+      base: { name: 'Catalog base' },
+      extra: { name: 'Catalog extra' },
+    },
+    '~demo/profiles/p.json': { mine: { name: 'User profile' } },
+  };
+
+  it('a normal start merges catalog and user profiles over the built-ins', () => {
+    const { profiles } = resolveFor(host(), files, '~demo', false);
+    expect(profiles['base']?.name).toBe('Catalog base');
+    expect(profiles['extra']).toBeDefined();
+    expect(profiles['mine']).toBeDefined();
+  });
+
+  it('#/safe keeps only the built-in profiles', () => {
+    const h = host();
+    const builtIn = h.defaults('profiles');
+    const { profiles } = resolveFor(h, files, '~demo', true);
+    expect(Object.keys(profiles).sort()).toEqual(Object.keys(builtIn).sort());
+    expect(profiles['base']).toEqual(builtIn['base']);
+    expect(profiles['extra']).toBeUndefined();
+    expect(profiles['mine']).toBeUndefined();
+  });
+});

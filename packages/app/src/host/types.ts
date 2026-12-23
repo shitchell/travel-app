@@ -50,6 +50,11 @@ export interface SettingsPagesContext {
 export interface ThemePageContext {
   /** The theme in effect. */
   now: ThemeNow;
+  /**
+   * `#/safe`: the defaults are shown, so the picks and the token editor are read-only (review
+   * SC-R2-2); `device` reads nothing and `overrides` is empty there.
+   */
+  readOnly: boolean;
   /** The edited scheme's shown name. */
   schemeName: string;
   /** The device level's value of a selector key (`ui.theme.*`), if set. */

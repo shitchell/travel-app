@@ -348,6 +348,30 @@ test.describe('themes (S9)', () => {
       expect(Object.values(safe.sources)).not.toContain('override');
       expect(await readCache(s.page)).toEqual(cache);
 
+      // SC-R2-2: the page agrees with what is applied, and nothing on it can be changed.
+      const main = s.page.getByRole('main');
+      await expect(
+        main.getByText('Safe mode shows the default theme. Theme edits are off here.', {
+          exact: true,
+        }),
+      ).toHaveCount(1, { timeout: 5_000 });
+      for (const pick of [SCHEME, MODE, DENSITY]) {
+        await expect(main.getByRole('combobox', { name: pick.name, exact: true })).toBeDisabled();
+      }
+      await expect(
+        main.getByRole('button', { name: 'Make this my default', exact: true }),
+      ).toHaveCount(0);
+      await openAdvanced(s);
+      const bar = main.getByRole('textbox', { name: 'Bar background value', exact: true });
+      await expect(bar).toBeDisabled({ timeout: 5_000 });
+      expect(await bar.inputValue()).not.toBe(OVERRIDE);
+      await expect(main.getByRole('checkbox', { name: 'Contrast warnings' })).toBeDisabled();
+      await expect(main.getByRole('button', { name: /^Reset .* to scheme default$/ })).toHaveCount(
+        0,
+      );
+      await expect(main.getByRole('button', { name: /^Reset all edits/ })).toHaveCount(0);
+      await expect(main.getByRole('button', { name: 'Import theme', exact: true })).toHaveCount(0);
+
       // A reload on #/safe: the boot script leaves the cached theme out.
       await s.page.reload();
       await bridge(s.page, 'state.ready');
@@ -378,6 +402,29 @@ test.describe('themes (S9)', () => {
           timeout: 5_000,
         })
         .toEqual({ scheme: 'aqua' });
+    } finally {
+      await s.close();
+    }
+  });
+
+  test('SC-R2-1: two theme writes issued together both land (they run one after the other)', async ({
+    browser,
+  }) => {
+    const s = await fresh(browser, served());
+    try {
+      await open(s.page, THEME);
+      await s.page.evaluate(async () => {
+        const t = (
+          window as unknown as {
+            __trip: { state: { theme: { set(x: Record<string, string>): Promise<void> } } };
+          }
+        ).__trip.state.theme;
+        await Promise.all([t.set({ scheme: 'aqua' }), t.set({ mode: 'dark' })]);
+      });
+      await s.page.reload();
+      await bridge(s.page, 'state.ready');
+      const t = await current(s.page);
+      expect([t.scheme, t.modeSetting]).toEqual(['aqua', 'dark']);
     } finally {
       await s.close();
     }

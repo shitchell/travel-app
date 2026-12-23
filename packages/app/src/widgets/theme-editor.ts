@@ -147,6 +147,8 @@ function TokenView({
 }: TokenProps): ComponentChildren {
   const label = labelOf(decl, decl.key);
   const kind = typeof decl['token_kind'] === 'string' ? decl['token_kind'] : 'text';
+  // `#/safe` (review SC-R2-2): the defaults shown, nothing changeable.
+  const disabled = theme.readOnly;
   const [draft, setDraft] = useState(value);
   const [invalid, setInvalid] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -199,6 +201,7 @@ function TokenView({
       type: 'text',
       id: fieldId,
       value: draft,
+      disabled,
       spellcheck: false,
       autocomplete: 'off',
       'aria-label': named,
@@ -220,6 +223,7 @@ function TokenView({
         h('input', {
           type: 'color',
           id,
+          disabled,
           value: hexOf(draft) ?? hexOf(value) ?? '#000000',
           onInput: onText(true),
           onChange: onText(false),
@@ -235,6 +239,7 @@ function TokenView({
         h('input', {
           type: 'range',
           id,
+          disabled,
           min: min.n,
           max: max.n,
           step: 1,
@@ -256,6 +261,7 @@ function TokenView({
         key: 'n',
         type: 'number',
         id,
+        disabled,
         step: 'any',
         value: draft,
         'aria-invalid': invalid ? 'true' : 'false',
@@ -274,6 +280,7 @@ function TokenView({
           key: 's',
           id,
           value,
+          disabled,
           onChange: (e: Event) => {
             edit((e.currentTarget as HTMLSelectElement).value, false);
           },
@@ -301,7 +308,7 @@ function TokenView({
           warnings.map((w) => h('p', { key: w }, w)),
         )
       : null,
-    overridden
+    overridden && !disabled
       ? h(
           'button',
           {
@@ -559,6 +566,7 @@ export function ThemeEditor({
         type: 'checkbox',
         id: `${id}-contrast`,
         checked: theme.contrastWarnings,
+        disabled: theme.readOnly,
         onChange: (e: Event) => {
           theme.setContrastWarnings((e.currentTarget as HTMLInputElement).checked).then(
             () => {
@@ -606,7 +614,8 @@ export function ThemeEditor({
         ),
       ]);
     }),
-    h(ResetEdits, { key: 'reset', id, editing, overridden, theme }),
-    h(ThemeTransfer, { key: 'transfer', registry, theme }),
+    // `#/safe`: no reset and no import (review SC-R2-2).
+    theme.readOnly ? null : h(ResetEdits, { key: 'reset', id, editing, overridden, theme }),
+    theme.readOnly ? null : h(ThemeTransfer, { key: 'transfer', registry, theme }),
   ]);
 }

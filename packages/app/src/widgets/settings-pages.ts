@@ -38,7 +38,7 @@ import { SETTINGS_TARGET } from '../settings-raw.js';
 import type { SettingIntent } from '../settings-raw.js';
 import { importSummary, refusalText } from '../settings-transfer.js';
 import type { ImportPlan } from '../settings-transfer.js';
-import { SELECTOR_KEYS, THEME_NOT_SAVED, selectorOf } from '../theme-device.js';
+import { SELECTOR_KEYS, THEME_NOT_SAVED, THEME_SAFE_TEXT, selectorOf } from '../theme-device.js';
 import { ThemeEditor } from './theme-editor.js';
 
 type Obj = Record<string, unknown>;
@@ -219,7 +219,15 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
     more === undefined ? null : h('p', { id: descId, class: 'muted setting-more' }, more),
     row.stale === true || row.control === 'switch'
       ? null
-      : h(Control, { row, id, value, described, commit, setProblems }),
+      : h(Control, {
+          row,
+          id,
+          value,
+          described,
+          commit,
+          setProblems,
+          disabled: theme?.readOnly === true,
+        }),
     source === undefined ? null : h('p', { class: 'muted setting-source' }, source),
     deviceActions,
     userSet || onDevice !== undefined
@@ -252,6 +260,8 @@ interface ControlProps {
   described: Obj;
   commit: (v: unknown) => void;
   setProblems: (p: string[]) => void;
+  /** A theme pick in `#/safe` (review SC-R2-2): shown, not changeable. */
+  disabled?: boolean;
 }
 
 /** A row's control by its kind (S4): select, text, slider and number, number, or JSON. */
@@ -262,6 +272,7 @@ function Control({
   described,
   commit,
   setProblems,
+  disabled = false,
 }: ControlProps): ComponentChildren {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const later = (fn: () => void): void => {
@@ -290,6 +301,7 @@ function Control({
         {
           id,
           value: String(value),
+          disabled,
           ...described,
           onChange: (e: Event) => {
             const picked = (e.currentTarget as HTMLSelectElement).value;
@@ -848,6 +860,7 @@ function SectionView({
       h('a', { href: routeHref(settingsRoute(ctx.route.safe, { view: 'index' })) }, 'All settings'),
     ),
     h('h3', { id: headId }, page.section),
+    themed?.readOnly === true ? h('p', null, THEME_SAFE_TEXT) : null,
     dataSync ? h(Transfer, { sp }) : null,
     rowList(basic, sp, user, `${id}-basic`, 'h4'),
     advanced.length > 0 || dataSync || themed !== undefined

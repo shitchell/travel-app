@@ -898,20 +898,29 @@ export function startShell(root: HTMLElement): Shell {
    * Changes the device theme record and redraws (which applies it and writes the cache): a
    * read-modify-write (review SC-2), so another tab's selectors and overrides survive. The record
    * is read again here; when that read fails, nothing is written and the call rejects (as a failed
-   * `setKv` does), so a failed read never overwrites the stored record.
+   * `setKv` does), so a failed read never overwrites the stored record. Writes run one at a time
+   * in call order (SC-R2-1), so two overlapping writes in this tab both land; a failed write
+   * rejects its own call and the next one still runs.
    */
-  async function writeTheme(change: (fresh: DeviceTheme) => DeviceTheme): Promise<void> {
-    await themeLoaded;
-    const next = change(asDeviceTheme(await getKv(THEME_KV)));
-    await setKv(THEME_KV, next);
-    deviceTheme = next;
-    draw();
+  let themeWrites: Promise<unknown> = Promise.resolve();
+  function writeTheme(change: (fresh: DeviceTheme) => DeviceTheme): Promise<void> {
+    const run = themeWrites.then(async () => {
+      await themeLoaded;
+      const next = change(asDeviceTheme(await getKv(THEME_KV)));
+      await setKv(THEME_KV, next);
+      deviceTheme = next;
+      draw();
+    });
+    themeWrites = run.catch(() => undefined);
+    return run;
   }
 
   /** UI › Theme's calls (S5, S6) for the drawn data and theme. */
   function themePage(d: Data, r: Resolved, t: ThemeState): ThemePageContext {
     const pair = pairOf(t.scheme, t.mode);
     const name = r.profiles[t.scheme]?.name;
+    // `#/safe` applies no device picks or overrides, so the page shows none (review SC-R2-2).
+    const safe = safeNow();
     const selector = (key: string): Selector => {
       const s = selectorOf(key);
       if (s === undefined) throw new Error(`${key} is not a theme selector`);
@@ -919,18 +928,19 @@ export function startShell(root: HTMLElement): Shell {
     };
     return {
       now: publicTheme(t),
+      readOnly: safe,
       schemeName:
         typeof name === 'string' && name !== ''
           ? name
           : (registryOf(d).get(SELECTOR_KEYS.scheme)?.enum_labels?.[t.scheme] ?? t.scheme),
       device: (key) => {
         const s = selectorOf(key);
-        return s === undefined ? undefined : deviceTheme.selectors[s];
+        return s === undefined || safe ? undefined : deviceTheme.selectors[s];
       },
       synced: (key) => r.stack.layers.some((l) => SYNCED_LAYERS.has(l.layer) && l.values.has(key)),
       setSelector: (key, value) => writeTheme((f) => withSelector(f, selector(key), value)),
       clearSelectors: () => writeTheme((f) => ({ ...f, selectors: {} })),
-      overrides: { ...(deviceTheme.overrides[pair] ?? {}) },
+      overrides: safe ? {} : { ...(deviceTheme.overrides[pair] ?? {}) },
       setOverride: (key, value) => writeTheme((f) => withOverride(f, pair, key, value)),
       resetOverrides: () => writeTheme((f) => withoutPair(f, pair)),
       contrastWarnings: deviceTheme.contrastWarnings !== false,

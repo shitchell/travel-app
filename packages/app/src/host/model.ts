@@ -118,6 +118,9 @@ export function resolveFor(
     const stem = path.slice(prefix.length, -'.json'.length);
     if (stem !== '' && !stem.includes('/')) userLayouts[stem] = files[path];
   }
-  const profiles = { ...homes['built-in'], ...homes.catalog, ...homes.user };
+  // Safe mode resolves the theme from built-in profiles only, as the settings stack does (SC-R2-3).
+  const profiles = safe
+    ? { ...homes['built-in'] }
+    : { ...homes['built-in'], ...homes.catalog, ...homes.user };
   return { stack, layout, userSettings, userLayouts, profiles };
 }
