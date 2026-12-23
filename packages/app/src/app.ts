@@ -57,6 +57,8 @@ import { BUILTIN_PAGES, DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
 import { buildNameIndex, displayName } from './names.js';
 import type { NameIndex } from './names.js';
 import { PAIR_HASH, isFramed, pairingVNode, parseRepo, splitPairLink } from './pairing.js';
+import { FIRST_RUN_KV, FIRST_RUN_PAGE, afterPairingHash, homeTzPrefill } from './first-run.js';
+import { firstRunVNode } from './first-run-page.js';
 import type { PairingHooks } from './pairing.js';
 import { Live } from './live.js';
 import {
@@ -73,6 +75,7 @@ import {
   PUSH_SUB_KEY,
   askInGesture,
   background,
+  browserInstallPrompt,
   doorbellCalls,
   pagePermission,
   pagePushManager,
@@ -113,6 +116,8 @@ import type { ThemePageContext } from './host/types.js';
 import { ratingFiles, tripPage } from './trip-data.js';
 import { deviceZone, homeTzOf, loadFiles, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
+
+const HOME_TZ_KEY = 'calendar.home_tz';
 
 /** The pairing route, or a pairing link to it (`#/pair/<text>`, chunk 25). */
 function isPairHash(hash: string): boolean {
@@ -467,6 +472,20 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     return text;
   };
   mountApp(root);
+  /**
+   * The browser's install offer (chunk 46 S2 step 5; BUILD §5.4), captured from the start: the
+   * event fires before pairing. The not-paired guide and the first-run page offer it.
+   */
+  const installPrompt = browserInstallPrompt(window);
+  installPrompt.onChange(() => {
+    drawSoon();
+  });
+  const installNow = (): (() => void) | undefined =>
+    installPrompt.available()
+      ? () => {
+          void installPrompt.prompt().catch(() => undefined);
+        }
+      : undefined;
   /** The device theme record (S3), read once at start; this tab's writes keep it current. */
   let deviceTheme: DeviceTheme = { selectors: {}, overrides: {} };
   const themeLoaded = getKv(THEME_KV).then(
@@ -698,10 +717,43 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       );
       return;
     }
+    // The first-run page (chunk 46 S2) stands alone too: a setup step after pairing on screen.
+    if (route.kind === 'page' && route.page === FIRST_RUN_PAGE && current.status !== 'not-paired') {
+      const install = installNow();
+      render(
+        firstRunVNode({
+          location: {
+            permission: locationService.permissionNow(),
+            enabled: resolveSetting(stack, 'location.enabled')?.value === true,
+            request: () => {
+              void locationService.request();
+            },
+          },
+          ...(pairingHooks.notifications === undefined
+            ? {}
+            : { notifications: pairingHooks.notifications }),
+          steppers: resolveSetting(stack, 'ui.rating_steppers')?.value === true,
+          homeTz: {
+            prefill: homeTzPrefill(resolveSetting(stack, HOME_TZ_KEY)?.value, deviceZone()),
+            userSet: Object.hasOwn(userSettings, HOME_TZ_KEY),
+          },
+          ...(install === undefined ? {} : { install }),
+          apply: (intents) => applySettings(intents),
+          setKv: (key, value) => setKv(key, value),
+          go: (hash) => {
+            location.hash = hash;
+          },
+        }),
+        root,
+      );
+      return;
+    }
+    const guideInstall = current.status === 'not-paired' ? installNow() : undefined;
     render(
       shellVNode({
         status: current.status,
         ...(guideRepo === null ? {} : { repo: guideRepo }),
+        ...(guideInstall === undefined ? {} : { install: guideInstall }),
         route,
         layout,
         widgets: host.widgets(),
@@ -974,7 +1026,8 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       const device = await ensureDevice();
       await refreshBundle(device, true);
       await paint();
-      location.hash = '#/';
+      // The first pairing on this device goes on to the first-run page (chunk 46 S2).
+      location.hash = afterPairingHash(await getKv(FIRST_RUN_KV));
       void flushPending().catch(() => undefined);
     },
   };

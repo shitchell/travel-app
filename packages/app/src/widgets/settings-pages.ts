@@ -851,7 +851,7 @@ const LOCATION_KEY = 'location.enabled';
 const LOCATION_SECTION = 'Location & check-ins';
 
 /** How to allow location again where the browser blocks it (chunk 45 S4; DESIGN §16.1). */
-const ALLOW_STEPS: readonly (readonly [string, string])[] = [
+export const ALLOW_STEPS: readonly (readonly [string, string])[] = [
   ['Chrome Android', 'tap the icon left of the address, then Permissions, Location, Allow.'],
   ['Chrome desktop', 'click the icon left of the address, then Site settings, Location, Allow.'],
   ['Firefox', 'click the icon left of the address and clear the blocked location permission.'],

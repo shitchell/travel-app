@@ -41,6 +41,8 @@ export interface ShellModel {
   notice?: string;
   /** The data repo `config.json` names (C16-R10), once it has arrived: the first-run guide's. */
   repo?: { owner: string; repo: string };
+  /** The not-paired guide's "Install the app" (chunk 46 S2): set when the browser offered it. */
+  install?: () => void;
 }
 
 /** The built-in diagnostics page's id: `#/p/diagnostics` (DESIGN §21 phase 1). */
@@ -276,7 +278,10 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
  * The not-paired shell's first-run guide (chunk 25, spec Part C.2; ruling R5): what the app needs
  * and three steps, create a token (GitHub's form, prefilled), pick the repo, pair this device.
  */
-function firstRunGuide(repo?: { owner: string; repo: string }): ComponentChildren {
+function firstRunGuide(
+  repo?: { owner: string; repo: string },
+  install?: () => void,
+): ComponentChildren {
   const which = repo === undefined ? 'your data repository' : `${repo.owner}/${repo.repo}`;
   return h('main', null, [
     h('h2', null, 'Not paired yet'),
@@ -285,6 +290,14 @@ function firstRunGuide(repo?: { owner: string; repo: string }): ComponentChildre
       null,
       'This app keeps your trips in a GitHub repository. To connect this device, create a GitHub token that can read and write that repository, then tap Pair this device and paste it there.',
     ),
+    // Before the steps (chunk 46 S2 step 5): a fresh device can install before it pairs.
+    install === undefined
+      ? null
+      : h(
+          'p',
+          null,
+          h('button', { type: 'button', class: 'secondary', onClick: install }, 'Install the app'),
+        ),
     h('ol', null, [
       h('li', null, [
         h(
@@ -312,7 +325,7 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
   // "region"). The host's alert and status banners are live regions, which axe counts as regions.
   const nodes: ComponentChildren[] = [h('header', null, h('h1', null, 'Trip'))];
   if (model.status === 'not-paired') {
-    nodes.push(firstRunGuide(model.repo));
+    nodes.push(firstRunGuide(model.repo, model.install));
     return h('div', null, nodes);
   }
   const { route, layout, widgets } = model;
