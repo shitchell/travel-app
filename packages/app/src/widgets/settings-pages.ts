@@ -22,6 +22,7 @@ import { routeHref, settingsRoute, settingsSubRoute } from '../host/route.js';
 import type { LocationPageContext, SettingsPagesContext, WidgetProps } from '../host/types.js';
 import {
   DATA_SYNC,
+  RowWrites,
   controlStep,
   emptySectionText,
   enumText,
@@ -114,7 +115,10 @@ interface RowProps {
 function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChildren {
   const [problems, setProblems] = useState<string[]>([]);
   const resolved = row.stale === true ? undefined : sp.resolve(row.key);
-  const value = resolved?.value;
+  // A write not yet drawn rules what the row shows and compares a change with (C25a).
+  const writes = useRef(new RowWrites()).current;
+  writes.drawn(resolved?.value);
+  const value = writes.base(resolved?.value);
   const id = idOf(at, row.key);
   const more = row.more;
   const descId = `${id}-desc`;
@@ -123,6 +127,20 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
   const onDevice = theme?.device(row.key);
   const write = (intents: SettingIntent[]): void => {
     void sp.apply(intents).then(setProblems);
+  };
+  /** A value's write, tracked until it's drawn. */
+  const writeValue = (next: unknown): void => {
+    writes.sent(next);
+    void sp.apply([setIntent(row.key, next)]).then(
+      (p) => {
+        writes.settled(next, p.length > 0);
+        setProblems(p);
+      },
+      (e: unknown) => {
+        writes.settled(next, true);
+        throw e;
+      },
+    );
   };
   /** A theme pick's write; a failed one says so here (review SC-2). */
   const pick = (value: string | undefined): void => {
@@ -136,7 +154,8 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
     );
   };
   const commit = (next: unknown): void => {
-    if (sameValue(next, value)) {
+    // Read at the tap, not at the draw: a write sent since the draw counts.
+    if (sameValue(next, writes.base(resolved?.value))) {
       setProblems([]);
       return;
     }
@@ -148,7 +167,7 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
     // "Use location" turning on is the user gesture the browser's permission prompt needs
     // (chunk 45 S4): ask before anything is awaited.
     if (row.key === LOCATION_KEY && next === true) sp.location?.request();
-    write([setIntent(row.key, next)]);
+    writeValue(next);
   };
   const reset = (): void => {
     // The device's pick first (the level the picker writes), then the user level.
@@ -156,6 +175,7 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
       pick(undefined);
       return;
     }
+    writes.reset();
     write([unsetOf(setIntent(row.key, undefined))]);
   };
   const helpId = `${id}-default-help`;

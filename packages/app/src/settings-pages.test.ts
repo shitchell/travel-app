@@ -37,6 +37,7 @@ import {
   foldRefusals,
   modifiedRows,
   problemText,
+  RowWrites,
   resetIntents,
   searchSettings,
   searchTools,
@@ -644,5 +645,91 @@ describe('COR-1: foldRefusals names each intent the fold would refuse', () => {
   it('a value the fold refuses is refused', () => {
     const [text] = foldRefusals([set('ui.tab_cap', 'many')], fields(), stock());
     expect(text).toMatch(/can't be saved with that value/);
+  });
+});
+
+describe("C25a: RowWrites, a row's writes not yet drawn", () => {
+  /** A row as the widget runs it: a tap compares with `base`, a change is sent, draws follow. */
+  const row = (drawn: unknown) => {
+    const w = new RowWrites();
+    const sent: unknown[] = [];
+    const state = { drawn };
+    const draw = (v: unknown): void => {
+      state.drawn = v;
+      w.drawn(v);
+    };
+    const tap = (next: unknown): boolean => {
+      w.drawn(state.drawn);
+      if (JSON.stringify(next) === JSON.stringify(w.base(state.drawn))) return false;
+      w.sent(next);
+      sent.push(next);
+      return true;
+    };
+    return { w, sent, state, draw, tap, shown: () => w.base(state.drawn) };
+  };
+
+  it('off then on before either write is drawn: both taps are written, the last one shown', () => {
+    const r = row(true);
+    expect(r.tap(false)).toBe(true);
+    expect(r.shown()).toBe(false);
+    // The draw still shows "on" (the off write hasn't landed): "on" is still a change.
+    expect(r.tap(true)).toBe(true);
+    expect(r.sent).toEqual([false, true]);
+    expect(r.shown()).toBe(true);
+  });
+
+  it('the off write lands and is drawn after the on tap: the row keeps showing on', () => {
+    const r = row(true);
+    r.tap(false);
+    r.tap(true);
+    r.w.settled(false, false);
+    r.draw(false);
+    expect(r.shown()).toBe(true);
+    r.w.settled(true, false);
+    r.draw(true);
+    expect(r.shown()).toBe(true);
+    // Settled and drawn: the drawn value rules again.
+    r.draw(false);
+    expect(r.shown()).toBe(false);
+  });
+
+  it('a stale draw equal to the last value written does not end the wait while writes are in flight', () => {
+    const r = row(true);
+    r.tap(false);
+    r.tap(true);
+    // The original "on" drawn again (any re-render) while both writes are in flight.
+    r.draw(true);
+    expect(r.tap(false)).toBe(true);
+    expect(r.sent).toEqual([false, true, false]);
+  });
+
+  it('the same value tapped again with nothing pending is no change', () => {
+    const r = row(true);
+    expect(r.tap(true)).toBe(false);
+    expect(r.sent).toEqual([]);
+  });
+
+  it('a refused write hands the row back to the drawn value', () => {
+    const r = row(true);
+    r.tap(false);
+    r.w.settled(false, true);
+    expect(r.shown()).toBe(true);
+  });
+
+  it('a refusal of an earlier value keeps the later one', () => {
+    const r = row(true);
+    r.tap(false);
+    r.tap(true);
+    r.w.settled(false, true);
+    expect(r.shown()).toBe(true);
+    r.draw(false);
+    expect(r.shown()).toBe(true);
+  });
+
+  it('a reset hands the row back to the drawn value', () => {
+    const r = row(true);
+    r.tap(false);
+    r.w.reset();
+    expect(r.shown()).toBe(true);
   });
 });
