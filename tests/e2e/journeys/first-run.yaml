@@ -36,8 +36,10 @@ steps:
       visible: { role: heading, name: Harbor visit }
   - checkpoint: trip-from-home
   - tap: { role: link, name: Diagnostics }
+  # The table renders after the page's async reads; check it with a retry, not once at the tap.
   - expect:
       visible: { role: table, name: Diagnostics }
+      within: 5000
   - tap: { role: link, name: Trips }
   - expect:
       visible: { role: heading, name: Trips }
