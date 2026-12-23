@@ -153,7 +153,11 @@ export async function waitFor(fn, timeoutMs, what) {
   throw new Error(`${what}: not within ${String(timeoutMs)} ms (last: ${JSON.stringify(last)})`);
 }
 
-/** A CDP session on `origin`'s page whose display mode is standalone (the WebAPK's). */
+/**
+ * A CDP session on `origin`'s page whose display mode is standalone (the WebAPK's) and which is
+ * visible: a relaunch can leave an earlier WebAPK page behind as a hidden target, which Chrome
+ * freezes once in the background (every evaluate on it then hangs; C25b location-checkin).
+ */
 export async function standalonePage(timeoutMs, { origin, cdpPort = CDP_PORT }) {
   const isOurs = (t) => t.type === 'page' && String(t.url).startsWith(`${origin}/`);
   return waitFor(
@@ -161,7 +165,10 @@ export async function standalonePage(timeoutMs, { origin, cdpPort = CDP_PORT }) 
       for (const t of (await listTargets(cdpPort)).filter(isOurs)) {
         const s = await connect(t.webSocketDebuggerUrl);
         const standalone = await s
-          .evaluate(`matchMedia('(display-mode: standalone)').matches`, 5_000)
+          .evaluate(
+            `matchMedia('(display-mode: standalone)').matches && document.visibilityState === 'visible'`,
+            5_000,
+          )
           .catch(() => false);
         if (standalone) return s;
         s.close();
@@ -176,11 +183,13 @@ export async function standalonePage(timeoutMs, { origin, cdpPort = CDP_PORT }) 
 /**
  * Installs the WebAPK from Chrome's menu (spike 3 §4) and returns its package: the first
  * `org.chromium.webapk.*` package not in `before`. `save(name, value)` keeps the menu's evidence.
+ * Never the "Create shortcut" path: a shortcut is no WebAPK, and only a new package resolves.
+ * `timeoutMs` is for tests (on trip-main the package lands ~10 s after the dialog's Install).
  */
-export async function installWebApk(before, save = () => undefined) {
+export async function installWebApk(before, save = () => undefined, { timeoutMs = 180_000 } = {}) {
   const dumps = [];
   let asked = false;
-  const deadline = Date.now() + 180_000;
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const added = (await webapks()).filter((p) => !before.includes(p));
     if (added.length > 0) {
@@ -189,7 +198,10 @@ export async function installWebApk(before, save = () => undefined) {
     }
     const xml = await uiDump();
     const confirm = asked ? findNodes(xml, /^(Install|Add)$/) : [];
-    const item = findNodes(xml, /^(Install app|Add to home screen)$/i);
+    // Chrome 159 (trip-main, 2026-12-17) names the item "Install and create shortcut" and opens a
+    // sheet (Install / Create shortcut) before the "Install app" dialog: `confirm` taps Install on
+    // both. Older Chrome: "Add to Home screen" or "Install app", then the dialog.
+    const item = findNodes(xml, /^(Install and create shortcut|Install app|Add to home screen)$/i);
     // Chrome prefixes the menu button's label when it has news ("Update available. More options").
     const menu = findNodes(xml, /(Customize and control Google Chrome|More options)$/);
     // A WebAPK left by an earlier run and uninstalled leaves Chrome asking "Trip also has data
@@ -218,7 +230,7 @@ export async function installWebApk(before, save = () => undefined) {
     await sleep(step === 'wait' ? 3_000 : 1_500);
   }
   save('install-ui.json', dumps);
-  throw new Error('no new org.chromium.webapk.* package within 180 s');
+  throw new Error(`no new org.chromium.webapk.* package within ${String(timeoutMs / 1000)} s`);
 }
 
 export async function launchWebApk(pkg) {

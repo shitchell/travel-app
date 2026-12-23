@@ -35,16 +35,18 @@ js() {
     [ "${lines[-1]}" = '["first-run"]' ]
 }
 
-@test "selectItems: no --items runs the default list, which has location-checkin and not first-run (throwaway only)" {
-    run js items.mjs <<<"out({ sel: m.selectItems([]), def: m.DEFAULT_ITEMS });"
+@test "selectItems: no --items runs the default list: the paired items, then first-run last" {
+    run js items.mjs <<<"out({ sel: m.selectItems([]), def: m.DEFAULT_ITEMS, paired: m.PAIRED_ITEMS });"
     [ "$status" -eq 0 ]
     node -e '
-      const { sel, def } = JSON.parse(process.argv[1]);
+      const { sel, def, paired } = JSON.parse(process.argv[1]);
       if (JSON.stringify(sel) !== JSON.stringify(def)) throw new Error("no --items is not the default: " + JSON.stringify(sel));
       for (const i of ["offline-render", "flush-on-reconnect", "push-notify", "location-checkin"]) {
         if (!def.includes(i)) throw new Error("default lacks " + i);
+        if (!paired.includes(i)) throw new Error("paired lacks " + i);
       }
-      if (def.includes("first-run")) throw new Error("first-run is in the default list");
+      if (def.at(-1) !== "first-run") throw new Error("first-run is not the last default item: " + JSON.stringify(def));
+      if (paired.includes("first-run")) throw new Error("first-run is a paired item");
     ' "${lines[-1]}"
 }
 

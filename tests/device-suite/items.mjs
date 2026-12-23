@@ -2,20 +2,24 @@
  * The device suite's items and which of them a run takes (plan v0.2 C25b; spec S7), pure so that
  * `tests/device/device-suite-items.bats` can test it without an emulator (run.mjs runs on import).
  *
- * `DEFAULT_ITEMS` run on trip-main when no `--items` is given. `first-run` needs a fresh device,
- * so it runs only when named (`scripts/test-device`'s throwaway leg:
- * `node tests/device-suite/run.mjs --items first-run`).
+ * `DEFAULT_ITEMS` run on trip-main when no `--items` is given. `first-run` goes last: it resets
+ * the device to a fresh state (the paired items' WebAPK uninstalled, the origin cleared) and
+ * installs and pairs the way a new user does (L0 ruling: one leg, no throwaway AVD, whose Chrome
+ * can't mint a WebAPK without a Google account).
  */
 
-export const DEFAULT_ITEMS = Object.freeze([
+/** The items that share the sender and the installed, paired app. */
+export const PAIRED_ITEMS = Object.freeze([
   'offline-render',
   'flush-on-reconnect',
   'push-notify',
   'location-checkin',
 ]);
 
-/** Every item the suite knows, the throwaway-only ones included. */
-export const ALL_ITEMS = Object.freeze([...DEFAULT_ITEMS, 'first-run']);
+export const DEFAULT_ITEMS = Object.freeze([...PAIRED_ITEMS, 'first-run']);
+
+/** Every item the suite knows. */
+export const ALL_ITEMS = DEFAULT_ITEMS;
 
 /**
  * The items `argv` selects: `--items a,b` (or `--items=a,b`) those, in the order given and without

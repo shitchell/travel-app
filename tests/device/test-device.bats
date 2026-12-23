@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
-# scripts/test-device's two legs (plan v0.2 C25b; spec S7): the trip-main run, then the throwaway
-# leg `scripts/avd-throwaway -- node tests/device-suite/run.mjs --items first-run`, without an
-# emulator. The script runs from a copy in a temp root whose scripts/avd-run and
-# scripts/avd-throwaway are stubs (the script finds both relative to its own root), so no real
-# device owner can start, even before the leg exists. `pnpm` is a stub on PATH and `node` a
-# wrapper that answers the keygen and push-config steps and passes everything else to the real
-# node. Each stub leg logs `<name> <argv>` and its TRIP_DEVICE_BUILD to $TD_LOG, prints its
-# `device:` line and exits with $TD_MAIN_EXIT / $TD_THROWAWAY_EXIT (default 0).
+# scripts/test-device's one leg (plan v0.2 C25b; spec S7, L0 ruling: first-run runs on trip-main as
+# the last item, no throwaway AVD), without an emulator. The script runs from a copy in a temp root
+# whose scripts/avd-run and scripts/avd-throwaway are stubs (the script finds both relative to its
+# own root), so no real device owner can start. `pnpm` is a stub on PATH and `node` a wrapper that
+# answers the keygen and push-config steps and passes everything else to the real node. The
+# avd-run stub logs `avd-run <argv>` and its TRIP_DEVICE_BUILD to $TD_LOG, prints its `device:`
+# lines and exits with $TD_MAIN_EXIT (default 0); an avd-throwaway call is logged, so a test can
+# assert there is none.
 
 setup() {
     ROOT=$(cd "$BATS_TEST_DIRNAME/../.." && pwd)
@@ -20,22 +20,25 @@ setup() {
     mkdir -p "$FAKE/scripts" "$TMP/bin"
     cp "$ROOT/scripts/test-device" "$FAKE/scripts/test-device"
 
-    # The legs. avd-run is trip-main's; avd-throwaway the fresh AVD's.
+    # trip-main's leg; avd-throwaway only to show it is never called.
     cat >"$FAKE/scripts/avd-run" <<'EOF'
 #!/usr/bin/env bash
 printf 'avd-run %s\n' "$*" >>"$TD_LOG"
 printf 'avd-run build=%s\n' "${TRIP_DEVICE_BUILD-}" >>"$TD_LOG"
 code=${TD_MAIN_EXIT:-0}
-if ((code == 0)); then echo 'device: offline-render pass'; elif ((code != 75)); then echo 'device: offline-render fail'; fi
+if ((code == 0)); then
+    echo 'device: offline-render pass'
+    echo 'device: first-run pass'
+elif ((code != 75)); then
+    echo 'device: offline-render pass'
+    echo 'device: first-run fail'
+fi
 exit "$code"
 EOF
     cat >"$FAKE/scripts/avd-throwaway" <<'EOF'
 #!/usr/bin/env bash
 printf 'avd-throwaway %s\n' "$*" >>"$TD_LOG"
-printf 'avd-throwaway build=%s\n' "${TRIP_DEVICE_BUILD-}" >>"$TD_LOG"
-code=${TD_THROWAWAY_EXIT:-0}
-if ((code == 0)); then echo 'device: first-run pass'; elif ((code != 75)); then echo 'device: first-run fail'; fi
-exit "$code"
+exit 0
 EOF
     cat >"$TMP/bin/pnpm" <<'EOF'
 #!/usr/bin/env bash
@@ -63,69 +66,54 @@ EOF
 test_device() { bash "$FAKE/scripts/test-device" "$@"; }
 line_of() { grep -n "$1" "$TD_LOG" | head -n 1 | cut -d: -f1; }
 
-@test "test-device: both legs pass -> exit 0, both legs' device: lines shown, the throwaway leg after trip-main" {
+@test "test-device: every item passes -> exit 0, the device: lines shown, one avd-run trip-main call" {
     run test_device
     [ "$status" -eq 0 ]
     [[ $output == *'device: offline-render pass'* ]]
     [[ $output == *'device: first-run pass'* ]]
-    main=$(line_of '^avd-run trip-main ')
-    leg=$(line_of '^avd-throwaway ')
-    [ -n "$main" ]
-    [ -n "$leg" ]
-    ((main < leg))
+    run grep -c '^avd-run trip-main ' "$TD_LOG"
+    [ "$output" = 1 ]
 }
 
-@test "test-device: the throwaway leg runs avd-throwaway -- node tests/device-suite/run.mjs --items first-run" {
+@test "test-device: runs avd-run trip-main -- node tests/device-suite/run.mjs with no --items (first-run is a default item)" {
     run test_device
     [ "$status" -eq 0 ]
-    grep -qE '^avd-throwaway (.* )?-- node (\S*/)?tests/device-suite/run\.mjs --items first-run$' "$TD_LOG"
+    grep -qE '^avd-run trip-main (.* )?-- node (\S*/)?tests/device-suite/run\.mjs$' "$TD_LOG"
 }
 
-@test "test-device: both legs get the same built test bundle (TRIP_DEVICE_BUILD)" {
+@test "test-device: no throwaway leg (no avd-throwaway call)" {
+    run test_device
+    [ "$status" -eq 0 ]
+    run grep -c '^avd-throwaway ' "$TD_LOG"
+    [ "$output" = 0 ]
+}
+
+@test "test-device: the leg gets the built test bundle (TRIP_DEVICE_BUILD)" {
     run test_device
     [ "$status" -eq 0 ]
     main=$(sed -n 's/^avd-run build=//p' "$TD_LOG")
-    leg=$(sed -n 's/^avd-throwaway build=//p' "$TD_LOG")
     [ -n "$main" ]
-    [ "$main" = "$leg" ]
 }
 
-@test "test-device: the throwaway leg failing -> non-zero, and its device: first-run fail line shown" {
-    TD_THROWAWAY_EXIT=1 run test_device
-    [ "$status" -ne 0 ]
-    [[ $output == *'device: first-run fail'* ]]
-    [[ $output == *'device: offline-render pass'* ]]
-}
-
-@test "test-device: trip-main failing -> non-zero, and the throwaway leg still runs and shows its line" {
-    TD_MAIN_EXIT=1 run test_device
-    [ "$status" -eq 1 ]
-    grep -q '^avd-throwaway ' "$TD_LOG"
-    [[ $output == *'device: first-run pass'* ]]
-}
-
-@test "test-device: both legs failing -> the first non-zero code (trip-main's) wins" {
-    TD_MAIN_EXIT=3 TD_THROWAWAY_EXIT=1 run test_device
+@test "test-device: a failed item -> the leg's code, its device: first-run fail line and a fail line shown" {
+    TD_MAIN_EXIT=3 run test_device
     [ "$status" -eq 3 ]
     [[ $output == *'device: first-run fail'* ]]
+    [[ $output == *'device: fail (exit 3)'* ]]
+    [[ $output != *'skipped'* ]]
 }
 
-@test "test-device: the throwaway leg's exit 75 prints device: skipped (device-busy) and never exits 0" {
-    TD_THROWAWAY_EXIT=75 run test_device
-    [ "$status" -eq 75 ]
-    [[ $output == *'device: skipped (device-busy)'* ]]
-}
-
-@test "test-device: trip-main's exit 75 prints device: skipped (device-busy) and never exits 0" {
+@test "test-device: exit 75 prints device: skipped (device-busy) and never exits 0" {
     TD_MAIN_EXIT=75 run test_device
     [ "$status" -eq 75 ]
     [[ $output == *'device: skipped (device-busy)'* ]]
+    [[ $output != *'device: fail'* ]]
 }
 
-@test "test-device --no-throwaway: the leg is skipped (no avd-throwaway call), trip-main still runs" {
+@test "test-device: an argument (the old --no-throwaway) is a usage error, exit 2, nothing run" {
     run test_device --no-throwaway
-    [ "$status" -eq 0 ]
-    grep -q '^avd-run trip-main ' "$TD_LOG"
-    run grep -c '^avd-throwaway ' "$TD_LOG"
+    [ "$status" -eq 2 ]
+    [[ $output == *'usage: test-device'* ]]
+    run grep -c '^avd-run ' "$TD_LOG"
     [ "$output" = 0 ]
 }

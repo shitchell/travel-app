@@ -343,6 +343,19 @@ out(await a.acceptInstallPrompt(cdp, { timeoutMs: 5000, pollMs: 100 }));"
     grep -qx 'shell pm list packages' "$ADAPTER_STUB_DIR/calls"
 }
 
+@test "acceptInstallPrompt: a follow-up sheet after the dialog (Chrome 159's Install / Create shortcut) gets its Install tapped, never Create shortcut" {
+    dump_queue ui-home.xml ui-install-prompt.xml ui-install-shortcut-sheet.xml ui-home.xml
+    install_packages
+    printf '2\n' >"$ADAPTER_STUB_DIR/packages-taps"
+    run js <<<"$FAKE_CDP_CLICK
+out(await a.acceptInstallPrompt(cdp, { timeoutMs: 5000, pollMs: 100 }));"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"webapk":"org.chromium.webapk.f00dfeed01_v2"}' ]
+    grep -qx 'shell input tap 800 1560' "$ADAPTER_STUB_DIR/calls"
+    grep -qx 'shell input tap 540 1700' "$ADAPTER_STUB_DIR/calls"
+    [ "$(grep -c '^shell input tap ' "$ADAPTER_STUB_DIR/calls")" = 2 ]
+}
+
 @test "acceptInstallPrompt: the default expression clicks the app's \"Install the app\" button, evaluated with a user gesture" {
     dump_queue ui-home.xml ui-install-prompt.xml ui-home.xml
     install_packages
@@ -462,6 +475,32 @@ await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 5000, pollMs: 100 }); out('
     done
 }
 
+@test "grantLocation: Chrome 159's site prompt: 'Allow while visiting the site' tapped, never 'Allow this time' or 'Never allow'" {
+    dump_queue ui-home.xml ui-location-site-chrome159.xml ui-location-android.xml ui-home.xml
+    cp "$FIX/package-location-granted.txt" "$ADAPTER_STUB_DIR/package.txt"
+    run js <<<"$FAKE_CDP_GEO
+out(await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 5000, pollMs: 100 }));"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"permission":"granted","packageGranted":true}' ]
+    run grep '^shell input tap ' "$ADAPTER_STUB_DIR/calls"
+    [ "${lines[0]}" = 'shell input tap 540 1700' ]
+    [ "${lines[1]}" = 'shell input tap 540 1566' ]
+    [ "${#lines[@]}" -eq 2 ]
+}
+
+@test "grantLocation: Chrome 159's site prompt without the visiting-the-site button falls back to 'Allow this time'" {
+    dump_queue ui-home.xml
+    sed 's/"Allow while visiting the site"/""/g' "$FIX/ui-location-site-chrome159.xml" >"$ADAPTER_STUB_DIR/dumps/02.xml"
+    cp "$FIX/ui-home.xml" "$ADAPTER_STUB_DIR/dumps/03.xml"
+    cp "$FIX/package-location-granted.txt" "$ADAPTER_STUB_DIR/package.txt"
+    LOCATION_TAPS=1 run js <<<"$FAKE_CDP_GEO
+out(await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 5000, pollMs: 100 }));"
+    [ "$status" -eq 0 ]
+    grep -qx 'shell input tap 540 1840' "$ADAPTER_STUB_DIR/calls"
+    run grep -c 'shell input tap 540 1980' "$ADAPTER_STUB_DIR/calls"
+    [ "$output" = 0 ]
+}
+
 @test "grantLocation: Android's dialog without 'While using the app' falls back to 'Only this time'" {
     dump_queue ui-home.xml
     sed 's/text="While using the app"/text=""/' "$FIX/ui-location-android.xml" >"$ADAPTER_STUB_DIR/dumps/02.xml"
@@ -528,4 +567,45 @@ process.exit(0);"
     [[ ${lines[-1]} == '"rejected: no location permission dialog within 1500'* ]]
     run grep -c 'input tap' "$ADAPTER_STUB_DIR/calls"
     [ "$output" = 0 ]
+}
+
+@test "grantLocation bites: a dialog that keeps showing Allow (never granted) rejects at the deadline naming its taps (COR-3)" {
+    dump_queue ui-home.xml ui-location-site.xml
+    LOCATION_TAPS=1000 run js <<<"$FAKE_CDP_GEO
+try { await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 1500, pollMs: 100 }); out('resolved'); }
+catch (e) { out('rejected: ' + e.message); }
+process.exit(0);"
+    [ "$status" -eq 0 ]
+    [[ ${lines[-1]} == '"rejected: location permission prompt after tapping Allow'* ]]
+    [[ ${lines[-1]} == *'(within 1500 ms)"' ]]
+    run grep -c 'shell input tap 770 1760' "$ADAPTER_STUB_DIR/calls"
+    [ "$output" -ge 1 ]
+}
+
+# ---------------------------------------------------------------- installWebApk (install-pair.mjs)
+
+@test "installWebApk: Chrome 159's path: menu, 'Install and create shortcut', the sheet's Install (never Create shortcut), the dialog's Install; the new WebAPK returned" {
+    dump_queue ui-chrome-page.xml ui-chrome-menu-install-shortcut.xml ui-install-shortcut-sheet.xml ui-install-prompt.xml ui-home.xml
+    install_packages
+    echo 4 >"$ADAPTER_STUB_DIR/packages-taps"
+    run js <<<"const ip = await import('$ROOT/tests/device-suite/install-pair.mjs');
+out(await ip.installWebApk(['org.chromium.webapk.a1b2c3d4e5_v2'], () => undefined, { timeoutMs: 15000 }));"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '"org.chromium.webapk.f00dfeed01_v2"' ]
+    run grep '^shell input tap ' "$ADAPTER_STUB_DIR/calls"
+    [ "${lines[0]}" = 'shell input tap 1020 130' ]
+    [ "${lines[1]}" = 'shell input tap 730 1310' ]
+    [ "${lines[2]}" = 'shell input tap 540 1700' ]
+    [ "${lines[3]}" = 'shell input tap 800 1560' ]
+    [ "${#lines[@]}" -eq 4 ]
+}
+
+@test "installWebApk bites: the path walked but no new WebAPK (a shortcut only) rejects, never resolving" {
+    dump_queue ui-chrome-page.xml ui-chrome-menu-install-shortcut.xml ui-install-shortcut-sheet.xml ui-install-prompt.xml ui-home.xml
+    cp "$FIX/packages-before.txt" "$ADAPTER_STUB_DIR/packages.txt"
+    run js <<<"const ip = await import('$ROOT/tests/device-suite/install-pair.mjs');
+try { await ip.installWebApk(['org.chromium.webapk.a1b2c3d4e5_v2'], () => undefined, { timeoutMs: 9000 }); out('resolved'); }
+catch (e) { out('rejected: ' + e.message); }"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '"rejected: no new org.chromium.webapk.* package within 9 s"' ]
 }

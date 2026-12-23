@@ -13,34 +13,25 @@
 # prints `device: <item> pass|fail` per item and a summary, and keeps its evidence under
 # .ai/reports/device/.
 #
-# Exit: 0 every item passed · 75 device-busy, printed as `device: skipped (device-busy)` (D4: a
-# skip, never a pass) · anything else a failure (a build failure, a failed item, avd-run's own
-# boot failure or timeout).
-#
-# Then the throwaway leg (plan v0.2 C25b): `scripts/avd-throwaway -- node
-# tests/device-suite/run.mjs --items first-run` on a fresh AVD, with the same built bundle and env
-# (no VAPID private key: the first-run item sends no push). It runs even when trip-main failed or
-# was busy, so one run shows both results. `--no-throwaway` skips it (a quick trip-main rerun).
+# The items (tests/device-suite/items.mjs): the paired ones, then first-run last, which resets the
+# device to a fresh state (the WebAPK uninstalled, the origin's data and permissions cleared) and
+# installs and pairs the way a new user does (plan v0.2 C25b, L0 ruling: one leg on trip-main; the
+# earlier throwaway-AVD leg is gone, its Chrome can't mint a WebAPK without a Google account).
 # The test build is built with TRIP_REAL_GEO=1, so the app reads the emulator's real geolocation
 # (`adb emu geo fix`) instead of the test build's fake one.
 #
-# Exit: the first non-zero leg code wins; a leg's 75 prints `device: skipped (device-busy)` for
-# that leg.
+# Exit: 0 every item passed · 75 device-busy, printed as `device: skipped (device-busy)` (D4: a
+# skip, never a pass) · anything else a failure (a build failure, a failed item, avd-run's own
+# boot failure or timeout), printed as `device: fail (exit <code>)`.
 #
 # Settings (environment): TEST_DEVICE_WAIT (avd-run --wait, default 900 s), TEST_DEVICE_TIMEOUT
-# (avd-run --timeout, default 1500 s); both go to the throwaway leg too.
+# (avd-run --timeout, default 1500 s).
 set -uo pipefail
 
-throwaway=1
-for arg in "$@"; do
-    case $arg in
-        --no-throwaway) throwaway=0 ;;
-        *)
-            echo "usage: test-device [--no-throwaway]" >&2
-            exit 2
-            ;;
-    esac
-done
+if (($# > 0)); then
+    echo "usage: test-device" >&2
+    exit 2
+fi
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root" || exit 1
@@ -87,23 +78,9 @@ TRIP_VAPID_PRIVATE_KEY=$vapid_private \
 code=$?
 unset vapid_private
 
-# leg_result <code>: prints the busy line or the failure line for one leg.
-leg_result() {
-    if [[ $1 -eq 75 ]]; then
-        echo "device: skipped (device-busy)"
-    elif [[ $1 -ne 0 ]]; then
-        echo "device: fail (exit $1)"
-    fi
-}
-leg_result "$code"
-
-if ((throwaway)); then
-    scripts/avd-throwaway --task 'test:device' --wait "$wait_s" --timeout "$timeout_s" \
-        -- node "$root/tests/device-suite/run.mjs" --items first-run
-    leg=$?
-    leg_result "$leg"
-    if [[ $code -eq 0 ]]; then
-        code=$leg
-    fi
+if [[ $code -eq 75 ]]; then
+    echo "device: skipped (device-busy)"
+elif [[ $code -ne 0 ]]; then
+    echo "device: fail (exit $code)"
 fi
 exit "$code"

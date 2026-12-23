@@ -317,7 +317,8 @@ function texts(xml) {
  * evaluated over `cdp` with a user gesture, then Chrome's native install dialog found by polling
  * `uiautomator dump` (a button `Install`, or `Add` on older Chrome, in a dump that also shows a
  * node whose text is `appName`), its button tapped, and `webapks()` polled until a package not
- * there before the tap lands. Resolves `{webapk}`. Throws, tapping nothing, when no dialog shows
+ * there before the tap lands, tapping a follow-up Install or Keep data on the way (Chrome 159's
+ * install sheet). Resolves `{webapk}`. Throws, tapping nothing, when no dialog shows
  * within `timeoutMs`; throws when the dialog was accepted but no WebAPK landed within `timeoutMs`
  * of the tap; throws the expression's own exception when it threw before any dialog showed.
  */
@@ -357,13 +358,29 @@ export async function acceptInstallPrompt(
   }
   await tap(button.x, button.y);
   const landBy = Date.now() + timeoutMs;
+  // Chrome can ask once more after the dialog (Chrome 159's Install / Create shortcut sheet, or
+  // "keep data" for an origin a removed WebAPK used): its Install or Keep data tapped too, a few
+  // times at most, never Create shortcut. The last screen's labels go into the error.
+  let taps = 1;
+  let labels = [];
   for (;;) {
     const added = (await webapks()).filter((p) => !before.includes(p));
     if (added.length > 0) return { webapk: added[0] };
     if (Date.now() >= landBy) {
-      throw new Error(`install dialog accepted but no WebAPK within ${String(timeoutMs)} ms`);
+      throw new Error(
+        `install dialog accepted but no WebAPK within ${String(timeoutMs)} ms (screen: ${labels.join(' | ')})`,
+      );
     }
-    await sleep(pollMs);
+    const xml = await uiDump();
+    labels = texts(xml);
+    const [more] = taps < 4 ? findNodes(xml, /^(Install|Keep data)$/i) : [];
+    if (more) {
+      taps++;
+      await tap(more.x, more.y);
+      await sleep(Math.max(pollMs, 1_000));
+    } else {
+      await sleep(pollMs);
+    }
   }
 }
 
@@ -372,14 +389,18 @@ const GEO_PERMISSION = `navigator.permissions.query({ name: 'geolocation' }).the
 
 /**
  * The buttons that grant location, in preference order: Android's runtime dialog ("While using
- * the app", older Android's "Allow only while using the app"), Chrome's site prompt ("Allow"),
- * and Android's "Only this time" only when neither shows. Never Block or Don't allow.
+ * the app", older Android's "Allow only while using the app"), Chrome's site prompt ("Allow";
+ * Chrome 159's "Allow while visiting the site"), and the one-time grants ("Only this time",
+ * Chrome 159's "Allow this time") only when none of those shows. Never Block, Don't allow or
+ * Never allow.
  */
 const GRANT_BUTTONS = [
   /^While using the app$/i,
   /^Allow only while using the app$/i,
   /^Allow$/,
+  /^Allow while visiting the site$/i,
   /^Only this time$/i,
+  /^Allow this time$/i,
 ];
 
 /**
@@ -417,6 +438,7 @@ export async function grantLocation(
     );
   const tapped = [];
   let permission;
+  let lastXml;
   for (;;) {
     if (failed) throw failed;
     const d = settled?.exceptionDetails;
@@ -430,7 +452,21 @@ export async function grantLocation(
     });
     permission = res?.result?.value ?? null;
     if (permission === 'granted') break;
+    // Checked on every pass, tap or not: a granting button that keeps showing ends at the deadline.
+    if (Date.now() >= deadline) {
+      if (tapped.length === 0) {
+        // What showed instead (labels only), so a renamed button reads off the failure.
+        const seen = lastXml === undefined ? [] : findNodes(lastXml, /\S/).map((n) => n.label);
+        throw new Error(
+          `no location permission dialog within ${String(timeoutMs)} ms (permission ${String(permission)}; the screen: ${JSON.stringify(seen.slice(0, 40))})`,
+        );
+      }
+      throw new Error(
+        `location permission ${String(permission)} after tapping ${tapped.join(', ')} (within ${String(timeoutMs)} ms)`,
+      );
+    }
     const xml = await uiDump();
+    lastXml = xml;
     let button;
     for (const re of GRANT_BUTTONS) {
       [button] = findNodes(xml, re);
@@ -442,14 +478,6 @@ export async function grantLocation(
       // The dialog animates out before the next dump: never tap the same one twice.
       await sleep(Math.max(pollMs, 1_000));
       continue;
-    }
-    if (Date.now() >= deadline) {
-      if (tapped.length === 0) {
-        throw new Error(`no location permission dialog within ${String(timeoutMs)} ms`);
-      }
-      throw new Error(
-        `location permission ${String(permission)} after tapping ${tapped.join(', ')} (within ${String(timeoutMs)} ms)`,
-      );
     }
     await sleep(pollMs);
   }
