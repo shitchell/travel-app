@@ -10,7 +10,10 @@
  * - Its "Advanced" disclosure (a button): a heading "Editing: <scheme name> · <Light|Dark>"; per
  *   colour token, a colour input named by the token's label and a textbox "<label> value" (the
  *   C23a slider + "<label> value" convention); a button "Reset <label> to scheme default" when
- *   overridden; a checkbox "Contrast warnings"; buttons "Export theme" and "Import theme".
+ *   overridden; a checkbox "Contrast warnings"; buttons "Export theme" and "Import theme"; a
+ *   button "Reset all edits for <scheme name> · <Light|Dark>" that opens a dialog of that name with
+ *   "?" (buttons "Reset all edits" and "Cancel"). An import shows its plan (a list "Changes", and
+ *   a list "Skipped" when some is refused) and applies only on "Apply theme".
  * - The contrast warning: text "Low contrast: <r>:1 against <label> (needs <min>:1)" inside an
  *   element of role status.
  *
@@ -50,6 +53,7 @@ interface ThemeNow {
   density: string;
   vars: Record<string, string>;
   sources: Record<string, unknown>;
+  warnings: unknown[];
 }
 
 /** The boot script's cache, `localStorage['trip.theme.v1']` (S3). */
@@ -248,6 +252,27 @@ test.describe('themes (S9)', () => {
       await expect(
         s.page.getByRole('heading', { name: 'Editing: Aqua · Dark', exact: true }),
       ).toBeVisible({ timeout: 5_000 });
+      // UX-08: in each colour and size row, the swatch or slider sits level with the value field
+      // (same top, same height), read from the laid-out boxes.
+      const misaligned = await s.page.evaluate(() => {
+        const out: string[] = [];
+        const rows = document.querySelectorAll('.theme-color, .theme-token .setting-range');
+        for (const row of rows) {
+          const field = row.querySelector('input[type="text"]');
+          const other = row.querySelector('input[type="color"], input[type="range"]');
+          if (field === null || other === null) continue;
+          const a = field.getBoundingClientRect();
+          const b = other.getBoundingClientRect();
+          if (Math.abs(a.top - b.top) > 1 || Math.abs(a.height - b.height) > 1) {
+            out.push(
+              `${field.id}: field ${String(a.top)}+${String(a.height)}, control ${String(b.top)}+${String(b.height)}`,
+            );
+          }
+        }
+        return { rows: rows.length, out };
+      });
+      expect(misaligned.rows).toBeGreaterThan(0);
+      expect(misaligned.out).toEqual([]);
       const OVERRIDE = '#2a0f3d';
       await s.fill({ role: 'textbox', name: 'Bar background value' }, OVERRIDE);
       await expect
@@ -291,6 +316,68 @@ test.describe('themes (S9)', () => {
       await expect(
         s.page.getByRole('button', { name: 'Reset Bar background to scheme default', exact: true }),
       ).toHaveCount(0);
+    } finally {
+      await s.close();
+    }
+  });
+
+  test('SC-1: #/safe shows the defaults: no device override applied, the boot cache left alone, and the boot script applies nothing there; UX-05: "Reset all edits" asks first', async ({
+    browser,
+  }) => {
+    const s = await fresh(browser, served());
+    try {
+      await open(s.page, THEME);
+      await s.select(SCHEME, 'aqua');
+      await s.select(MODE, 'dark');
+      await expect.poll(async () => (await current(s.page)).mode, { timeout: 5_000 }).toBe('dark');
+      await openAdvanced(s);
+      const OVERRIDE = '#2a0f3d';
+      await s.fill({ role: 'textbox', name: 'Bar background value' }, OVERRIDE);
+      await expect
+        .poll(async () => (await readCache(s.page))?.dark['--color-surface-raised'], {
+          timeout: 5_000,
+        })
+        .toBe(OVERRIDE);
+      const cache = await readCache(s.page);
+
+      await open(s.page, '#/safe/p/settings/ui-theme');
+      await expect
+        .poll(async () => (await current(s.page)).scheme, { timeout: 5_000 })
+        .toBe('base');
+      const safe = await current(s.page);
+      expect(Object.values(safe.sources)).not.toContain('override');
+      expect(await readCache(s.page)).toEqual(cache);
+
+      // A reload on #/safe: the boot script leaves the cached theme out.
+      await s.page.reload();
+      await bridge(s.page, 'state.ready');
+      expect(
+        await s.page.evaluate(() =>
+          document.documentElement.style.getPropertyValue('--color-surface-raised'),
+        ),
+      ).toBe('');
+      expect(await readCache(s.page)).toEqual(cache);
+
+      // Back to normal: the override is still there; "Reset all edits" asks before it resets.
+      await open(s.page, THEME);
+      await expect
+        .poll(async () => (await current(s.page)).vars['--color-surface-raised'], {
+          timeout: 5_000,
+        })
+        .toBe(OVERRIDE);
+      await openAdvanced(s);
+      await s.tap({ role: 'button', name: 'Reset all edits for Aqua · Dark' });
+      const dialog = s.page.getByRole('dialog', { name: 'Reset all edits for Aqua · Dark?' });
+      await expect(dialog).toBeVisible({ timeout: 5_000 });
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      expect((await current(s.page)).sources['theme.color.surface-raised']).toBe('override');
+      await s.tap({ role: 'button', name: 'Reset all edits for Aqua · Dark' });
+      await dialog.getByRole('button', { name: 'Reset all edits', exact: true }).click();
+      await expect
+        .poll(async () => (await current(s.page)).sources['theme.color.surface-raised'], {
+          timeout: 5_000,
+        })
+        .toEqual({ scheme: 'aqua' });
     } finally {
       await s.close();
     }
@@ -615,6 +702,12 @@ test.describe('themes (S9)', () => {
       const chooser = b.page.waitForEvent('filechooser');
       await b.tap({ role: 'button', name: 'Import theme' });
       await (await chooser).setFiles(path);
+      // UX-03: the plan is shown first (what changes), and applied only on "Apply theme".
+      const changes = b.page.getByRole('list', { name: 'Changes', exact: true });
+      await expect(changes).toContainText('Color scheme: Aqua', { timeout: 5_000 });
+      await expect(changes).toContainText('Aqua · Dark: 1 edit replaces');
+      expect((await current(b.page)).scheme).toBe('base');
+      await b.tap({ role: 'button', name: 'Apply theme' });
       const inA = await current(a.page);
       await expect.poll(() => current((b as AppSession).page), { timeout: 5_000 }).toEqual(inA);
       expect(inA.vars['--color-surface-raised']).toBe(OVERRIDE);

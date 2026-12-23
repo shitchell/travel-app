@@ -2,7 +2,6 @@
 :root {
   --color-surface: #fff;
   --color-text: #1a1a1a;
-  --space-page: 16px;
   --color-surface-raised: #f1f3f5;
   --color-muted: #545b64;
   --color-border: #d0d5db;
@@ -22,6 +21,7 @@
   --space-1: 0.5rem;
   --space-2: 1rem;
   --space-3: 1.5rem;
+  --space-page: 16px;
   --radius: 6px;
   --content-max: 720px;
   --size-hit-target: 44px;

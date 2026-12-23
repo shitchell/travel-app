@@ -14,7 +14,7 @@
  * Pure, no `node:` imports: the app runs it (`travel-app:P24`).
  */
 import { isObject } from './registry.js';
-import { profileChain } from './settings.js';
+import { isThemeProfile, profileChain, themeProfileKeyWarnings } from './settings.js';
 import type { ProfileRecord, SettingsRegistry, SettingsWarning } from './settings.js';
 import { tokenDeclarations } from './tokens.js';
 import type { TokenDeclaration } from './tokens.js';
@@ -37,6 +37,47 @@ export interface ThemeWarning {
   message: string;
   key?: string;
   profile?: string;
+  /** Where in the profile record the key sits: `settings` (absent) or `variants/<mode>`. */
+  at?: string;
+}
+
+/**
+ * The problems of every scheme and density in `profiles` (S1; review SC-3), for `trip validate`:
+ * keys that aren't css-tokens (`themeProfileKeyWarnings`), and token values the breakout refusal
+ * drops (`refused-value`). Ordinary profiles are left to the settings stack.
+ */
+export function themeProfileWarnings(
+  registry: SettingsRegistry,
+  profiles: Record<string, ProfileRecord>,
+): ThemeWarning[] {
+  const out: ThemeWarning[] = [];
+  for (const [id, record] of Object.entries(profiles)) {
+    if (!isObject(record) || !isThemeProfile(record)) continue;
+    out.push(...themeProfileKeyWarnings(registry, id, record));
+    const parts: [string | undefined, unknown][] = [[undefined, record.settings]];
+    if (isObject(record.variants)) {
+      for (const [mode, part] of Object.entries(record.variants)) {
+        parts.push([`variants/${mode}`, part]);
+      }
+    }
+    for (const [at, part] of parts) {
+      if (!isObject(part)) continue;
+      const where = at === undefined ? `profile ${id}` : `profile ${id}, ${at}`;
+      for (const [key, raw] of Object.entries(part)) {
+        if (registry.get(key)?.type !== 'css-token') continue;
+        const values = isObject(raw) ? Object.values(raw) : [raw];
+        if (values.every((v) => themeValue(v) !== undefined)) continue;
+        out.push({
+          code: 'refused-value',
+          key,
+          profile: id,
+          ...(at === undefined ? {} : { at }),
+          message: `${key} (${where}): ${JSON.stringify(raw)} is not a CSS value it can take, so it is ignored`,
+        });
+      }
+    }
+  }
+  return out;
 }
 
 export interface ResolveThemeInput {

@@ -9,14 +9,23 @@
  *   shadows: a textbox; number: a number input; font: a select of system stacks.
  * - A refused value (the breakout refusal, core's `themeValue`) is marked invalid and not stored.
  * - A contrast warning (role status) on an overridden colour whose registry pair falls short.
- * - "Contrast warnings", "Reset all", "Export theme" and "Import theme".
+ * - Where each value comes from ("From Aqua", "Default"…), and a length's format hint.
+ * - "Contrast warnings", "Reset all edits for <scheme> · <mode>" (asked first), "Export theme"
+ *   and "Import theme" (its plan shown, applied on "Apply theme").
  */
 import { contrastProblems, themeValue } from '@trip/core';
-import type { ContrastProblem, SettingDeclaration, SettingsRegistry } from '@trip/core';
+import type {
+  ContrastProblem,
+  SettingDeclaration,
+  SettingsRegistry,
+  ThemeSource,
+} from '@trip/core';
 import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ThemePageContext } from '../host/types.js';
+import { THEME_NOT_SAVED } from '../theme-device.js';
+import { themeImportChanges, themeRefusalText } from '../theme-transfer.js';
 import type { ThemeImportPlan } from '../theme-transfer.js';
 
 /** How long typing waits before it is written (as the settings rows). */
@@ -46,6 +55,30 @@ export function contrastText(
   const other = problem.key === key ? problem.against : problem.key;
   return `Low contrast: ${ratioText(problem.ratio)}:1 against ${labelOf(registry.get(other), other)} (needs ${String(problem.min)}:1)`;
 }
+
+/** A choice's shown label for a `ui.theme.*` selector, else the value itself. */
+const choiceOf = (registry: SettingsRegistry, key: string, value: string): string =>
+  registry.get(key)?.enum_labels?.[value] ?? value;
+
+/**
+ * Where a token's value comes from, in plain words (review UX-06): "Default", "Set by your data",
+ * "From Aqua", "From Density: Big", "Changed on this device".
+ */
+export function tokenSourceText(
+  registry: SettingsRegistry,
+  source: ThemeSource | undefined,
+): string {
+  if (source === undefined || source === 'built-in') return 'Default';
+  if (source === 'catalog') return 'Set by your data';
+  if (source === 'override') return 'Changed on this device';
+  if ('scheme' in source) return `From ${choiceOf(registry, 'ui.theme.scheme', source.scheme)}`;
+  const density = registry.get('ui.theme.density');
+  const name = typeof density?.['label'] === 'string' ? density['label'] : 'Density';
+  return `From ${name}: ${choiceOf(registry, 'ui.theme.density', source.density)}`;
+}
+
+/** The format hint of a length's text field (review UX-06). */
+export const LENGTH_HINT = 'A size such as 1rem or 16px';
 
 /** `#rgb`, `#rrggbb` or `rgb()` as `#rrggbb` for a colour input; undefined for anything else. */
 export function hexOf(value: string): string | undefined {
@@ -93,6 +126,8 @@ interface TokenProps {
   id: string;
   value: string;
   overridden: boolean;
+  /** Where the value comes from, in words. */
+  source: string;
   warnings: string[];
   /** Whether this token's warnings are shown (colours, with the toggle on). */
   warns: boolean;
@@ -105,6 +140,7 @@ function TokenView({
   id,
   value,
   overridden,
+  source,
   warnings,
   warns,
   theme,
@@ -113,6 +149,18 @@ function TokenView({
   const kind = typeof decl['token_kind'] === 'string' ? decl['token_kind'] : 'text';
   const [draft, setDraft] = useState(value);
   const [invalid, setInvalid] = useState(false);
+  const [failed, setFailed] = useState(false);
+  /** An override's write; a failed one says so under the token (review SC-2). */
+  const save = (next: string | undefined): void => {
+    theme.setOverride(decl.key, next).then(
+      () => {
+        setFailed(false);
+      },
+      () => {
+        setFailed(true);
+      },
+    );
+  };
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     setDraft(value);
@@ -125,6 +173,8 @@ function TokenView({
     [],
   );
   const errId = `${id}-error`;
+  const hintId = `${id}-hint`;
+  const hinted = kind === 'length';
   /** Writes `text` (now, or after the typing pause); a refused value is marked, not stored. */
   const edit = (text: string, wait: boolean): void => {
     setDraft(text);
@@ -136,7 +186,7 @@ function TokenView({
     }
     setInvalid(false);
     const write = (): void => {
-      if (clean !== value) void theme.setOverride(decl.key, clean);
+      if (clean !== value) save(clean);
     };
     if (wait) timer.current = setTimeout(write, TYPING_MS);
     else write();
@@ -153,7 +203,9 @@ function TokenView({
       autocomplete: 'off',
       'aria-label': named,
       'aria-invalid': invalid ? 'true' : 'false',
-      ...(invalid ? { 'aria-describedby': errId } : {}),
+      ...(invalid || hinted
+        ? { 'aria-describedby': [hinted ? hintId : '', invalid ? errId : ''].join(' ').trim() }
+        : {}),
       onInput: onText(true),
       onChange: onText(false),
     });
@@ -237,10 +289,11 @@ function TokenView({
   }
   return h('li', { class: 'setting-row theme-token', 'data-token': decl.key }, [
     control,
+    hinted ? h('p', { id: hintId, class: 'muted' }, LENGTH_HINT) : null,
     invalid
       ? h('p', { id: errId, class: 'theme-error' }, `${label}: that value can't be used`)
       : null,
-    overridden ? h('p', { class: 'muted setting-source' }, 'Changed on this device') : null,
+    h('p', { class: 'muted setting-source' }, source),
     warns
       ? h(
           'div',
@@ -256,25 +309,39 @@ function TokenView({
             class: 'secondary',
             onClick: () => {
               clearTimeout(timer.current);
-              void theme.setOverride(decl.key, undefined);
+              save(undefined);
             },
           },
           `Reset ${label} to scheme default`,
         )
       : null,
+    failed ? h('p', { role: 'alert' }, THEME_NOT_SAVED) : null,
   ]);
 }
 
-/** The theme file's import: plan, then apply at once, or after a confirm when some is refused. */
-function ThemeTransfer({ theme }: { theme: ThemePageContext }): ComponentChildren {
+/** The theme file's import: its plan (what changes, what is skipped), applied only on a confirm. */
+function ThemeTransfer({
+  registry,
+  theme,
+}: {
+  registry: SettingsRegistry;
+  theme: ThemePageContext;
+}): ComponentChildren {
   const picker = useRef<HTMLInputElement>(null);
   const [plan, setPlan] = useState<ThemeImportPlan | undefined>(undefined);
   const [done, setDone] = useState(false);
+  const [failed, setFailed] = useState(false);
   const apply = (p: ThemeImportPlan): void => {
-    void theme.applyImport(p).then(() => {
-      setPlan(undefined);
-      setDone(true);
-    });
+    setFailed(false);
+    theme.applyImport(p).then(
+      () => {
+        setPlan(undefined);
+        setDone(true);
+      },
+      () => {
+        setFailed(true);
+      },
+    );
   };
   const onFile = (e: Event): void => {
     const input = e.currentTarget as HTMLInputElement;
@@ -282,39 +349,50 @@ function ThemeTransfer({ theme }: { theme: ThemePageContext }): ComponentChildre
     input.value = '';
     if (file === undefined) return;
     setDone(false);
+    setFailed(false);
     void file.text().then((text) => {
-      const p = theme.planImport(text);
-      if (p.error === undefined && p.refused.length === 0) apply(p);
-      else setPlan(p);
+      setPlan(theme.planImport(text));
     });
   };
   let summary: ComponentChildren = null;
   if (plan?.error !== undefined) {
     summary = h('p', { role: 'alert' }, `Theme not imported: ${plan.error}`);
   } else if (plan !== undefined) {
-    summary = h('div', { role: 'status' }, [
-      h('p', null, 'Some of this theme file can’t be used and will be skipped:'),
-      h(
-        'ul',
-        { 'aria-label': 'Skipped' },
-        plan.refused.map((r) =>
-          h(
-            'li',
-            { key: `${r.pair} ${r.key}` },
-            `${r.key === '' ? r.pair : `${r.pair}: ${r.key}`} (${r.reason.replace(/-/g, ' ')})`,
-          ),
-        ),
-      ),
+    const changes = themeImportChanges(registry, plan);
+    summary = h('div', { role: 'status', class: 'theme-import' }, [
+      changes.length === 0
+        ? h('p', null, 'This theme file changes nothing on this device.')
+        : [
+            h('p', { key: 'changes-intro' }, 'Importing this theme file changes:'),
+            h(
+              'ul',
+              { key: 'changes', 'aria-label': 'Changes' },
+              changes.map((c) => h('li', { key: c }, c)),
+            ),
+          ],
+      plan.refused.length === 0
+        ? null
+        : [
+            h('p', { key: 'skipped-intro' }, 'Some of it can’t be used and will be skipped:'),
+            h(
+              'ul',
+              { key: 'skipped', 'aria-label': 'Skipped' },
+              plan.refused.map((r) =>
+                h('li', { key: `${r.pair} ${r.key}` }, themeRefusalText(registry, r)),
+              ),
+            ),
+          ],
       h('div', { class: 'dialog-actions' }, [
         h(
           'button',
           {
             type: 'button',
+            disabled: changes.length === 0,
             onClick: () => {
               apply(plan);
             },
           },
-          'Import the rest',
+          'Apply theme',
         ),
         h(
           'button',
@@ -365,7 +443,87 @@ function ThemeTransfer({ theme }: { theme: ThemePageContext }): ComponentChildre
       onChange: onFile,
     }),
     summary,
+    failed ? h('p', { key: 'failed', role: 'alert' }, THEME_NOT_SAVED) : null,
     done ? h('p', { key: 'done', role: 'status' }, 'Theme imported') : null,
+  ];
+}
+
+/**
+ * "Reset all edits for <scheme> · <mode>", asked first in an in-app dialog (review UX-05; the
+ * page's "Reset all settings" pattern, never `confirm()`). Disabled while nothing is edited.
+ */
+function ResetEdits({
+  id,
+  editing,
+  overridden,
+  theme,
+}: {
+  id: string;
+  editing: string;
+  overridden: boolean;
+  theme: ThemePageContext;
+}): ComponentChildren {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [done, setDone] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const headId = `${id}-theme-reset-heading`;
+  const close = (): void => {
+    dialog.current?.close();
+  };
+  return [
+    h('p', { key: 'open' }, [
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'secondary',
+          disabled: !overridden,
+          onClick: () => {
+            setDone(false);
+            setFailed(false);
+            dialog.current?.showModal();
+            cancel.current?.focus();
+          },
+        },
+        `Reset all edits for ${editing}`,
+      ),
+    ]),
+    h('dialog', { key: 'dialog', ref: dialog, 'aria-labelledby': headId }, [
+      h('h3', { id: headId }, `Reset all edits for ${editing}?`),
+      h(
+        'p',
+        null,
+        `Every color and size you changed for ${editing} goes back to the scheme's value. Other schemes and modes keep their edits.`,
+      ),
+      h('div', { class: 'dialog-actions' }, [
+        h(
+          'button',
+          {
+            type: 'button',
+            onClick: () => {
+              close();
+              theme.resetOverrides().then(
+                () => {
+                  setDone(true);
+                },
+                () => {
+                  setFailed(true);
+                },
+              );
+            },
+          },
+          'Reset all edits',
+        ),
+        h(
+          'button',
+          { type: 'button', class: 'secondary', ref: cancel, autofocus: true, onClick: close },
+          'Cancel',
+        ),
+      ]),
+    ]),
+    done ? h('p', { key: 'done', role: 'status' }, `Edits for ${editing} reset`) : null,
+    failed ? h('p', { key: 'failed', role: 'alert' }, THEME_NOT_SAVED) : null,
   ];
 }
 
@@ -392,23 +550,29 @@ export function ThemeEditor({
   const problems = theme.contrastWarnings ? contrastProblems(now.vars, registry) : [];
   const headId = `${id}-theme-editing`;
   const overridden = Object.keys(theme.overrides).length > 0;
+  const editing = `${theme.schemeName} · ${now.mode === 'dark' ? 'Dark' : 'Light'}`;
+  const [failed, setFailed] = useState(false);
   return h('div', { class: 'theme-editor', role: 'group', 'aria-labelledby': headId }, [
-    h(
-      'h4',
-      { id: headId },
-      `Editing: ${theme.schemeName} · ${now.mode === 'dark' ? 'Dark' : 'Light'}`,
-    ),
+    h('h4', { id: headId }, `Editing: ${editing}`),
     h('div', { class: 'setting-switch' }, [
       h('input', {
         type: 'checkbox',
         id: `${id}-contrast`,
         checked: theme.contrastWarnings,
         onChange: (e: Event) => {
-          void theme.setContrastWarnings((e.currentTarget as HTMLInputElement).checked);
+          theme.setContrastWarnings((e.currentTarget as HTMLInputElement).checked).then(
+            () => {
+              setFailed(false);
+            },
+            () => {
+              setFailed(true);
+            },
+          );
         },
       }),
       h('label', { for: `${id}-contrast` }, 'Contrast warnings'),
     ]),
+    failed ? h('p', { role: 'alert' }, THEME_NOT_SAVED) : null,
     ...groups.map((g) => {
       const gid = idOf(`${id}-tokens`, g);
       return h('div', { key: g }, [
@@ -433,6 +597,7 @@ export function ThemeEditor({
                 id: idOf(`${id}-token`, d.key),
                 value: now.vars[String(d['var'])] ?? '',
                 overridden: isOverride,
+                source: tokenSourceText(registry, now.sources[d.key]),
                 warnings,
                 warns: isColor && theme.contrastWarnings,
                 theme,
@@ -441,22 +606,7 @@ export function ThemeEditor({
         ),
       ]);
     }),
-    h(
-      'p',
-      { key: 'reset' },
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'secondary',
-          disabled: !overridden,
-          onClick: () => {
-            void theme.resetOverrides();
-          },
-        },
-        'Reset all',
-      ),
-    ),
-    h(ThemeTransfer, { key: 'transfer', theme }),
+    h(ResetEdits, { key: 'reset', id, editing, overridden, theme }),
+    h(ThemeTransfer, { key: 'transfer', registry, theme }),
   ]);
 }

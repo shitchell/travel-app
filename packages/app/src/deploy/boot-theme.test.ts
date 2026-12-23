@@ -54,6 +54,8 @@ interface Opts {
   blocked?: boolean;
   /** Leave out localStorage, matchMedia and performance entirely (the old stubs' shape). */
   bare?: boolean;
+  /** `location.hash` (default `#/`). */
+  hash?: string;
 }
 
 /** Runs BOOT_SCRIPT on fakes; returns what it did. Throws if the script throws. */
@@ -99,7 +101,7 @@ function boot(opts: Opts = {}): Env {
   let onError: ((e: { target: unknown }) => void) | undefined;
   const ctx: Record<string, unknown> = {
     document,
-    location: { hash: '#/', pathname: '/', search: '' },
+    location: { hash: opts.hash ?? '#/', pathname: '/', search: '' },
     history: { replaceState: (): void => undefined },
     addEventListener: (_type: string, fn: (e: { target: unknown }) => void): void => {
       onError = fn;
@@ -250,6 +252,31 @@ describe('S7: what the boot script refuses (never throws)', () => {
       env = boot({ blocked: true, stored: JSON.stringify(CACHE) });
     }).not.toThrow();
     expect(env?.set).toEqual([]);
+  });
+
+  it.each(['#/safe', '#/safe/', '#/safe/p/settings/ui-theme', '#/safe/t/a'])(
+    'on the safe route %j: applies nothing from the cache (review SC-1)',
+    (hash) => {
+      const env = boot({ hash, stored: JSON.stringify(CACHE) });
+      expect(env.set).toEqual([]);
+      expect(mode(env)).toBeUndefined();
+      expect(env.style.colorScheme).toBeUndefined();
+      expect(themeMark(env)).toBeUndefined();
+    },
+  );
+
+  it.each(['#/p/settings', '#/safety', '#/t/safe'])(
+    'on the route %j (not safe mode): applies the cache',
+    (hash) => {
+      const env = boot({ hash, stored: JSON.stringify(CACHE) });
+      expect(vars(env)).toEqual(CACHE.dark);
+    },
+  );
+
+  it('on the safe route, the module-load error handler is still installed', () => {
+    const env = boot({ hash: '#/safe', stored: JSON.stringify(CACHE) });
+    env.fireError({ tagName: 'SCRIPT', type: 'module' });
+    expect(env.replaced).toHaveLength(1);
   });
 
   it('no localStorage, matchMedia or performance at all: does not throw', () => {

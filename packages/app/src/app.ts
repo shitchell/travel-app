@@ -84,8 +84,10 @@ import {
   publicTheme,
   selectorOf,
   themeNow,
+  withImport,
   withOverride,
   withSelector,
+  withoutPair,
 } from './theme-device.js';
 import type { DeviceTheme, Selector, ThemeNow, ThemeState } from './theme-device.js';
 import { exportTheme, planThemeImport } from './theme-transfer.js';
@@ -445,18 +447,24 @@ export function startShell(root: HTMLElement): Shell {
     prefersDark: darkQuery?.matches === true,
   });
   const resolved = (d: Data): Resolved => resolvedNow(d, deviceInput());
+  const safeNow = (): boolean => parseRoute(location.hash).safe;
+  /** The theme for the drawn data; `#/safe` shows the defaults, so no device overrides (SC-1). */
   const themeOf = (d: Data, r: Resolved): ThemeState =>
     themeNow({
       registry: registryOf(d),
       stack: r.stack,
       profiles: r.profiles,
-      overrides: deviceTheme.overrides,
+      overrides: safeNow() ? {} : deviceTheme.overrides,
       prefersDark: darkQuery?.matches === true,
     });
   let lastCache: string | undefined;
-  /** Applies the theme to the page and writes the boot script's cache when it changed (S3). */
+  /**
+   * Applies the theme to the page and writes the boot script's cache when it changed (S3). Safe
+   * mode writes no cache (SC-1): the device's own theme comes back on the next normal start.
+   */
   const applyNow = (t: ThemeState): void => {
     applyTheme(document.documentElement, t);
+    if (safeNow()) return;
     const cache = bootCache(t);
     if (cache === lastCache) return;
     try {
@@ -886,11 +894,17 @@ export function startShell(root: HTMLElement): Shell {
     return plan;
   }
 
-  /** Stores the device theme record and redraws (which applies it and writes the cache). */
-  async function writeTheme(next: DeviceTheme): Promise<void> {
+  /**
+   * Changes the device theme record and redraws (which applies it and writes the cache): a
+   * read-modify-write (review SC-2), so another tab's selectors and overrides survive. The record
+   * is read again here; when that read fails, nothing is written and the call rejects (as a failed
+   * `setKv` does), so a failed read never overwrites the stored record.
+   */
+  async function writeTheme(change: (fresh: DeviceTheme) => DeviceTheme): Promise<void> {
     await themeLoaded;
-    deviceTheme = next;
+    const next = change(asDeviceTheme(await getKv(THEME_KV)));
     await setKv(THEME_KV, next);
+    deviceTheme = next;
     draw();
   }
 
@@ -914,18 +928,13 @@ export function startShell(root: HTMLElement): Shell {
         return s === undefined ? undefined : deviceTheme.selectors[s];
       },
       synced: (key) => r.stack.layers.some((l) => SYNCED_LAYERS.has(l.layer) && l.values.has(key)),
-      setSelector: (key, value) => writeTheme(withSelector(deviceTheme, selector(key), value)),
-      clearSelectors: () => writeTheme({ ...deviceTheme, selectors: {} }),
+      setSelector: (key, value) => writeTheme((f) => withSelector(f, selector(key), value)),
+      clearSelectors: () => writeTheme((f) => ({ ...f, selectors: {} })),
       overrides: { ...(deviceTheme.overrides[pair] ?? {}) },
-      setOverride: (key, value) => writeTheme(withOverride(deviceTheme, pair, key, value)),
-      resetOverrides: () => {
-        const overrides = Object.fromEntries(
-          Object.entries(deviceTheme.overrides).filter(([p]) => p !== pair),
-        );
-        return writeTheme({ ...deviceTheme, overrides });
-      },
+      setOverride: (key, value) => writeTheme((f) => withOverride(f, pair, key, value)),
+      resetOverrides: () => writeTheme((f) => withoutPair(f, pair)),
       contrastWarnings: deviceTheme.contrastWarnings !== false,
-      setContrastWarnings: (on) => writeTheme({ ...deviceTheme, contrastWarnings: on }),
+      setContrastWarnings: (on) => writeTheme((f) => ({ ...f, contrastWarnings: on })),
       exportFile: () => {
         const out = exportTheme({
           selectors: { scheme: t.scheme, mode: t.modeSetting, density: t.density },
@@ -935,14 +944,8 @@ export function startShell(root: HTMLElement): Shell {
         download(out.fileName, out.text);
       },
       planImport: (text) => planThemeImport({ text, registry: registryOf(d) }),
-      applyImport: (plan: ThemeImportPlan) => {
-        // The file's (scheme, mode) pairs replace this device's; the others stay.
-        return writeTheme({
-          ...deviceTheme,
-          selectors: { ...deviceTheme.selectors, ...plan.selectors },
-          overrides: { ...deviceTheme.overrides, ...plan.overrides },
-        });
-      },
+      // The file's (scheme, mode) pairs replace this device's; the others stay.
+      applyImport: (plan: ThemeImportPlan) => writeTheme((f) => withImport(f, plan)),
     };
   }
 
@@ -1008,12 +1011,16 @@ export function startShell(root: HTMLElement): Shell {
         },
         async set(selectors): Promise<void> {
           await settled();
-          let next = deviceTheme;
-          for (const [s, v] of Object.entries(selectors)) {
+          for (const s of Object.keys(selectors)) {
             if (!Object.hasOwn(SELECTOR_KEYS, s)) throw new Error(`no theme selector ${s}`);
-            next = withSelector(next, s as Selector, v ?? undefined);
           }
-          await writeTheme(next);
+          await writeTheme((f) => {
+            let next = f;
+            for (const [s, v] of Object.entries(selectors)) {
+              next = withSelector(next, s as Selector, v ?? undefined);
+            }
+            return next;
+          });
         },
       },
       async resolvedTrip(id: string) {

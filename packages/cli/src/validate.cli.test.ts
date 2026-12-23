@@ -57,6 +57,7 @@ interface Finding {
   file: string;
   path: string;
   message: string;
+  code?: string;
 }
 interface Report {
   ok: boolean;
@@ -687,6 +688,47 @@ describe('trip validate: a user settings file is checked against the settings re
     const w = report.warnings[0] as Finding;
     expect(mentions(w, 'theme.color.surface'), JSON.stringify(w)).toBe(true);
     expect(w.message, JSON.stringify(w)).toContain('desk');
+  });
+
+  // Review SC-3: a scheme or density sets only css-tokens; validate reports its other keys and its
+  // refused token values, selected or not, each once, at the key's place in the record.
+  it('an unselected scheme setting a non-token key and a refused token value: one warning each, exit 0', async () => {
+    const { code, report } = await validateWith({
+      'catalog/profiles/demo-scheme.json': {
+        $schema: 'urn:trip:schema:profiles',
+        'demo-scheme': {
+          name: 'Demo scheme',
+          kind: 'scheme',
+          settings: { 'ui.tab_cap': 3 },
+          variants: { dark: { 'theme.color.surface': 'red; }' } },
+        },
+      },
+    });
+    expectClean(code, report);
+    expect(report.warnings.map((w) => [w.code, w.file, w.path])).toEqual([
+      ['not-a-token', 'catalog/profiles/demo-scheme.json', '/demo-scheme/settings/ui.tab_cap'],
+      [
+        'refused-value',
+        'catalog/profiles/demo-scheme.json',
+        '/demo-scheme/variants/dark/theme.color.surface',
+      ],
+    ]);
+  });
+
+  it('a selected scheme with a non-token key: the warning is reported once', async () => {
+    const { code, report } = await validateWith({
+      [USER_SETTINGS]: { $schema: SETTINGS, 'ui.profiles': ['demo-scheme'] },
+      'catalog/profiles/demo-scheme.json': {
+        $schema: 'urn:trip:schema:profiles',
+        'demo-scheme': { name: 'Demo scheme', kind: 'scheme', settings: { 'ui.tab_cap': 3 } },
+      },
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+    expect(report.warnings[0]).toMatchObject({
+      code: 'not-a-token',
+      path: '/demo-scheme/settings/ui.tab_cap',
+    });
   });
 
   it("a catalog View's param, set in the user settings file, is a registered key: no warning", async () => {

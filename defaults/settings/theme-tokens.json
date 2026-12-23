@@ -30,17 +30,6 @@
       "dark": "#ececec"
     }
   },
-  "theme.space.page": {
-    "type": "css-token",
-    "token_kind": "length",
-    "layer": "semantic",
-    "var": "--space-page",
-    "label": "Page margin",
-    "section": "Theme › Sizing",
-    "tier": "advanced",
-    "levels": ["built-in", "catalog", "device"],
-    "default": "16px"
-  },
   "theme.color.surface-raised": {
     "type": "css-token",
     "token_kind": "color",
@@ -287,6 +276,17 @@
     "tier": "advanced",
     "levels": ["built-in", "catalog", "device"],
     "default": "1.5rem"
+  },
+  "theme.space.page": {
+    "type": "css-token",
+    "token_kind": "length",
+    "layer": "semantic",
+    "var": "--space-page",
+    "label": "Page margin",
+    "section": "Theme › Sizing",
+    "tier": "advanced",
+    "levels": ["built-in", "catalog", "device"],
+    "default": "16px"
   },
   "theme.size.radius": {
     "type": "css-token",

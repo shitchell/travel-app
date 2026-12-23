@@ -93,7 +93,8 @@ main p > a:only-child {
 
 h2,
 h3,
-h4 {
+h4,
+h5 {
   font-weight: var(--font-weight-strong);
   line-height: var(--line-height);
 }
@@ -110,6 +111,13 @@ h3 {
 
 h4 {
   margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--font-size-body);
+}
+
+/* A group under an h4 (the theme editor's token groups, chunk 44 UX-02): body size, muted. */
+h5 {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--color-muted);
   font-size: var(--font-size-body);
 }
 
@@ -394,18 +402,37 @@ dialog h3 {
  */
 .theme-color {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: var(--space-2);
+}
+
+/* The swatch and the slider take the value field's height, tops level with it (UX-08). */
+.theme-token .setting-range {
+  align-items: stretch;
+}
+
+/* The browser's own slider margin would leave it short of the field (UX-08). */
+.theme-token .setting-range input[type='range'] {
+  margin: 0;
 }
 
 .theme-color input[type='color'] {
   flex: 0 0 auto;
   width: calc(var(--size-hit-target) * 1.5);
+  height: auto;
   padding: 0;
 }
 
 .theme-color input[type='text'] {
   flex: 1 1 auto;
+}
+
+/* The contrast warning's live region stays in the DOM, drawn only when it holds a warning (UX-01). */
+.theme-warning:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
 }
 
 .theme-error,

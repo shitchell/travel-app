@@ -239,6 +239,7 @@ export {
   resolveSetting,
   resolvedSettings,
   settingsFields,
+  themeProfileKeyWarnings,
   validateSettingsChange,
   withParamSettings,
 } from './settings.js';
@@ -375,6 +376,7 @@ export {
   contrastProblems,
   contrastRatio,
   resolveTheme,
+  themeProfileWarnings,
   themeValue,
 } from './theme.js';
 export type {

@@ -22,8 +22,16 @@
  * core-plugins' `theme-profiles.test.ts`.
  */
 import { describe, expect, it } from 'vitest';
-import { contrastProblems, contrastRatio, createSettingsRegistry, resolveTheme } from './index.js';
-import type { SettingsRegistry } from './index.js';
+import {
+  buildSettingsStack,
+  contrastProblems,
+  contrastRatio,
+  createSettingsRegistry,
+  resolveTheme,
+  themeProfileKeyWarnings,
+  themeProfileWarnings,
+} from './index.js';
+import type { ProfileRecord, SettingsRegistry } from './index.js';
 
 type Obj = Record<string, unknown>;
 
@@ -489,6 +497,77 @@ describe('S1: a scheme or density profile may set only css-token keys', () => {
     expect(r.warnings).toContainEqual(
       expect.objectContaining({ code: 'unknown-key', key: 'theme.nope' }),
     );
+  });
+});
+
+// Review SC-3: `trip validate` reports a scheme's or density's bad keys and refused values whether
+// or not anything selects it, and the settings stack reports a selected one's bad keys.
+describe('SC-3: theme profile problems are reported outside the theme resolution', () => {
+  const S: ProfileRecord = {
+    name: 'S',
+    kind: 'scheme',
+    settings: { 'ui.other': 'smuggled', 'theme.c.fg': '#333333', 'theme.nope': '#abcdef' },
+    variants: { dark: { 'ui.other': 'again', 'theme.c.bg': 'red; }' } },
+  };
+
+  it('themeProfileKeyWarnings: each non-token key, in settings and in each variant, with where it sits', () => {
+    const ws = themeProfileKeyWarnings(REG, 's', S);
+    expect(ws.map((w) => [w.code, w.key, w.at])).toEqual([
+      ['not-a-token', 'ui.other', undefined],
+      ['unknown-key', 'theme.nope', undefined],
+      ['not-a-token', 'ui.other', 'variants/dark'],
+    ]);
+    expect(ws.every((w) => w.profile === 's')).toBe(true);
+    expect(ws[2]?.message).toContain('variants/dark');
+  });
+
+  it("themeProfileWarnings: an unselected scheme's bad keys and refused values; ordinary profiles skipped", () => {
+    const ws = themeProfileWarnings(REG, {
+      s: S,
+      plain: { name: 'Plain', settings: { 'ui.other': 'fine', 'theme.nope': 'x' } },
+      d: {
+        name: 'D',
+        kind: 'density',
+        settings: { 'theme.size.gap': { light: '4px', dark: '{' } },
+      },
+    });
+    expect(ws.map((w) => [w.code, w.profile, w.key, w.at])).toEqual([
+      ['not-a-token', 's', 'ui.other', undefined],
+      ['unknown-key', 's', 'theme.nope', undefined],
+      ['not-a-token', 's', 'ui.other', 'variants/dark'],
+      ['refused-value', 's', 'theme.c.bg', 'variants/dark'],
+      ['refused-value', 'd', 'theme.size.gap', undefined],
+    ]);
+  });
+
+  it('themeProfileWarnings: a clean scheme has none', () => {
+    const clean = { s: { name: 'S', kind: 'scheme', settings: { 'theme.c.fg': '#333333' } } };
+    expect(themeProfileWarnings(REG, clean)).toEqual([]);
+  });
+
+  it('buildSettingsStack: a selected scheme contributes no values but its non-token keys warn', () => {
+    const reg = registry();
+    reg.registerSettings('sel', {
+      'ui.profiles': {
+        type: 'array',
+        default: [],
+        tier: 'basic',
+        levels: ['built-in', 'catalog', 'user', 'trip', 'device'],
+        section: 'UI',
+      },
+    });
+    const stack = buildSettingsStack({
+      registry: reg,
+      levels: { user: { 'ui.profiles': ['s'] } },
+      profiles: { catalog: { s: S } },
+    });
+    const mine = stack.warnings.filter((w) => w.profile === 's');
+    expect(mine.map((w) => [w.code, w.key, w.at])).toEqual([
+      ['not-a-token', 'ui.other', undefined],
+      ['unknown-key', 'theme.nope', undefined],
+      ['not-a-token', 'ui.other', 'variants/dark'],
+    ]);
+    expect(mine.every((w) => w.layer !== undefined)).toBe(true);
   });
 });
 

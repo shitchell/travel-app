@@ -20,8 +20,9 @@ import type {
   SettingsStack,
   ThemeMode,
   ThemeSource,
+  ThemeWarning,
 } from '@trip/core';
-import type { ThemeOverrides, ThemeSelectors } from './theme-transfer.js';
+import type { ThemeImportPlan, ThemeOverrides, ThemeSelectors } from './theme-transfer.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -116,6 +117,20 @@ export function withOverride(
   return { ...theme, overrides };
 }
 
+/** The record without the overrides of one (scheme, mode) pair (the editor's "Reset all"). */
+export function withoutPair(theme: DeviceTheme, pair: string): DeviceTheme {
+  return { ...theme, overrides: without(theme.overrides, pair) };
+}
+
+/** The record with an import plan applied: its selectors set, its pairs' overrides replaced. */
+export function withImport(theme: DeviceTheme, plan: ThemeImportPlan): DeviceTheme {
+  return {
+    ...theme,
+    selectors: { ...theme.selectors, ...plan.selectors },
+    overrides: { ...theme.overrides, ...plan.overrides },
+  };
+}
+
 /** What `state.theme.current()` returns (S9). */
 export interface ThemeNow {
   scheme: string;
@@ -124,6 +139,11 @@ export interface ThemeNow {
   density: string;
   vars: Record<string, string>;
   sources: Record<string, ThemeSource>;
+  /**
+   * What the resolution dropped or fell back from (core's `resolveTheme` warnings: a profile key
+   * that isn't a token, a refused value, an unknown scheme or density; review SC-3).
+   */
+  warnings: ThemeWarning[];
 }
 
 /** The theme in effect, with the other mode's vars for the boot cache. */
@@ -191,6 +211,7 @@ export function themeNow(input: {
     density,
     vars: here.vars,
     sources: here.sources,
+    warnings: here.warnings,
     otherVars: other.vars,
     inline,
   };
@@ -205,6 +226,7 @@ export function publicTheme(t: ThemeState): ThemeNow {
     density: t.density,
     vars: { ...t.vars },
     sources: structuredClone(t.sources),
+    warnings: structuredClone(t.warnings),
   };
 }
 
@@ -229,3 +251,9 @@ export function applyTheme(root: HTMLElement, t: ThemeState): void {
   root.dataset['mode'] = t.mode;
   root.style.colorScheme = t.modeSetting === t.mode ? t.mode : '';
 }
+
+/**
+ * What a failed theme write (a picker, an edit, an import, a reset) shows, in a `role="alert"`
+ * where the change was made, as the page's other failed saves do (review SC-2).
+ */
+export const THEME_NOT_SAVED = 'This theme change could not be saved on this device. Try again.';

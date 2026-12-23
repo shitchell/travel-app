@@ -38,7 +38,7 @@ import { SETTINGS_TARGET } from '../settings-raw.js';
 import type { SettingIntent } from '../settings-raw.js';
 import { importSummary, refusalText } from '../settings-transfer.js';
 import type { ImportPlan } from '../settings-transfer.js';
-import { SELECTOR_KEYS, selectorOf } from '../theme-device.js';
+import { SELECTOR_KEYS, THEME_NOT_SAVED, selectorOf } from '../theme-device.js';
 import { ThemeEditor } from './theme-editor.js';
 
 type Obj = Record<string, unknown>;
@@ -124,6 +124,17 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
   const write = (intents: SettingIntent[]): void => {
     void sp.apply(intents).then(setProblems);
   };
+  /** A theme pick's write; a failed one says so here (review SC-2). */
+  const pick = (value: string | undefined): void => {
+    theme?.setSelector(row.key, value).then(
+      () => {
+        setProblems([]);
+      },
+      () => {
+        setProblems([THEME_NOT_SAVED]);
+      },
+    );
+  };
   const commit = (next: unknown): void => {
     if (sameValue(next, value)) {
       setProblems([]);
@@ -131,7 +142,7 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
     }
     if (theme !== undefined) {
       setProblems([]);
-      void theme.setSelector(row.key, String(next));
+      pick(String(next));
       return;
     }
     write([setIntent(row.key, next)]);
@@ -139,7 +150,7 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
   const reset = (): void => {
     // The device's pick first (the level the picker writes), then the user level.
     if (theme !== undefined && onDevice !== undefined) {
-      void theme.setSelector(row.key, undefined);
+      pick(undefined);
       return;
     }
     write([unsetOf(setIntent(row.key, undefined))]);
@@ -159,7 +170,7 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
               onClick: () => {
                 void sp.apply([setIntent(row.key, onDevice)]).then((p) => {
                   setProblems(p);
-                  if (p.length === 0) void theme.setSelector(row.key, undefined);
+                  if (p.length === 0) pick(undefined);
                 });
               },
             },
@@ -178,7 +189,7 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
                   type: 'button',
                   class: 'secondary',
                   onClick: () => {
-                    void theme.setSelector(row.key, undefined);
+                    pick(undefined);
                   },
                 },
                 'Use my default',
@@ -459,7 +470,13 @@ async function resetWith(
   clearPicks: boolean,
   intents: SettingIntent[],
 ): Promise<string[]> {
-  if (clearPicks && sp.theme !== undefined) await sp.theme.clearSelectors();
+  if (clearPicks && sp.theme !== undefined) {
+    try {
+      await sp.theme.clearSelectors();
+    } catch {
+      return [THEME_NOT_SAVED];
+    }
+  }
   return intents.length === 0 ? [] : sp.apply(intents);
 }
 

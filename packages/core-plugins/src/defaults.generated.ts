@@ -247,21 +247,6 @@ export const defaultFiles = JSON.parse(`[
           "dark": "#ececec"
         }
       },
-      "theme.space.page": {
-        "type": "css-token",
-        "token_kind": "length",
-        "layer": "semantic",
-        "var": "--space-page",
-        "label": "Page margin",
-        "section": "Theme › Sizing",
-        "tier": "advanced",
-        "levels": [
-          "built-in",
-          "catalog",
-          "device"
-        ],
-        "default": "16px"
-      },
       "theme.color.surface-raised": {
         "type": "css-token",
         "token_kind": "color",
@@ -614,6 +599,21 @@ export const defaultFiles = JSON.parse(`[
         ],
         "default": "1.5rem"
       },
+      "theme.space.page": {
+        "type": "css-token",
+        "token_kind": "length",
+        "layer": "semantic",
+        "var": "--space-page",
+        "label": "Page margin",
+        "section": "Theme › Sizing",
+        "tier": "advanced",
+        "levels": [
+          "built-in",
+          "catalog",
+          "device"
+        ],
+        "default": "16px"
+      },
       "theme.size.radius": {
         "type": "css-token",
         "token_kind": "length",
@@ -710,7 +710,7 @@ export const defaultFiles = JSON.parse(`[
           "aqua": "Aqua"
         },
         "tier": "basic",
-        "description": "Color scheme.",
+        "description": "The set of colors the app uses on this device.",
         "levels": [
           "built-in",
           "catalog",
@@ -735,7 +735,7 @@ export const defaultFiles = JSON.parse(`[
           "dark": "Dark"
         },
         "tier": "basic",
-        "description": "Light, dark, or auto to follow the system.",
+        "description": "Whether the app uses its light or dark colors. Match the system follows this device's own setting.",
         "levels": [
           "built-in",
           "catalog",
@@ -760,7 +760,7 @@ export const defaultFiles = JSON.parse(`[
           "big": "Big"
         },
         "tier": "basic",
-        "description": "Spacing and target size.",
+        "description": "How much room sits around text, and how big buttons are to tap.",
         "levels": [
           "built-in",
           "catalog",

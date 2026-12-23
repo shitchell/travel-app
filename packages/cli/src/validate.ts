@@ -23,6 +23,7 @@ import {
   lintSchemas,
   newerSchemaRefusal,
   settingsFindings,
+  themeProfileWarnings,
   validateDocuments,
 } from '@trip/core';
 import type {
@@ -297,7 +298,7 @@ function profileWarnings(stack: SettingsStack, layer: LayerName, files: Map<stri
       check: 'data',
       code: w.code,
       file: files.get(w.profile ?? '') ?? '',
-      path: w.key === undefined ? '' : `/${w.profile ?? ''}/settings/${w.key}`,
+      path: w.key === undefined ? '' : `/${w.profile ?? ''}/${w.at ?? 'settings'}/${w.key}`,
       message: w.message,
     }));
 }
@@ -330,6 +331,19 @@ function settingsPass(
   const input = datasetStackInput(data, user, registry);
   const files = profileFiles(data, user);
   out.push(...profileWarnings(buildSettingsStack(input), 'user-profiles', files));
+  // Every catalog and user scheme or density, selected or not: keys that aren't css-tokens and
+  // token values the theme resolution refuses (review SC-3). A selected one's key warnings repeat
+  // the stack's above; `loadFindings` keeps one.
+  const themeProfiles = { ...input.profiles?.catalog, ...input.profiles?.user };
+  for (const w of themeProfileWarnings(registry, themeProfiles)) {
+    out.push({
+      check: 'data',
+      code: w.code,
+      file: files.get(w.profile ?? '') ?? '',
+      path: w.key === undefined ? '' : `/${w.profile ?? ''}/${w.at ?? 'settings'}/${w.key}`,
+      message: w.message,
+    });
+  }
   // The trip's selection as `trip settings --trip` reads it: the settings block's `ui.profiles`
   // and the profiles list (C23b review F4). The block's other keys are not checked yet: the
   // valid/trip-settings fixture sets todo.prep_horizon_days, which C26 registers.

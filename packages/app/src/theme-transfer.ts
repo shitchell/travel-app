@@ -9,6 +9,7 @@
  */
 import { themeValue } from '@trip/core';
 import type { SettingsRegistry } from '@trip/core';
+import { settingLabel } from './settings-pages.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -47,7 +48,10 @@ export function exportTheme(input: {
 export type ThemeImportRefusal = 'unknown-key' | 'not-a-token' | 'refused-value' | 'bad-pair';
 
 export interface ThemeRefused {
-  /** The `"<scheme>/<mode>"` pair; `selectors` for a selector the file sets wrongly. */
+  /**
+   * The `"<scheme>/<mode>"` pair; `selectors` for a selector the file sets wrongly; `''` for a
+   * top-level key the envelope doesn't have.
+   */
   pair: string;
   key: string;
   reason: ThemeImportRefusal;
@@ -63,6 +67,8 @@ export interface ThemeImportPlan {
 }
 
 const PAIR = /^[A-Za-z0-9_-]+\/(light|dark)$/;
+/** The envelope's own top-level keys. */
+const TOP_KEYS: ReadonlySet<string> = new Set(['kind', 'version', ...SELECTOR_KEYS, 'overrides']);
 
 export function planThemeImport(input: {
   text: string;
@@ -86,6 +92,10 @@ export function planThemeImport(input: {
   if (doc['version'] !== VERSION) return refuse(`theme export version ${String(doc['version'])}`);
 
   const plan: ThemeImportPlan = { selectors: {}, overrides: {}, refused: [] };
+  // Top-level keys the envelope doesn't have are listed and skipped (S6; review SC-4).
+  for (const key of Object.keys(doc)) {
+    if (!TOP_KEYS.has(key)) plan.refused.push({ pair: '', key, reason: 'unknown-key' });
+  }
   for (const key of SELECTOR_KEYS) {
     const value = doc[key];
     if (value === undefined) continue;
@@ -115,4 +125,66 @@ export function planThemeImport(input: {
     plan.overrides[pair] = kept;
   }
   return plan;
+}
+
+/** A selector's setting key (`ui.theme.<selector>`). */
+const selectorKey = (key: string): string => `ui.theme.${key}`;
+
+/** A setting's shown name: its label (settings pages' rule), or `key` when it isn't registered. */
+function nameOf(registry: SettingsRegistry, key: string): string {
+  const decl = registry.get(key);
+  return decl === undefined ? key : settingLabel(decl);
+}
+
+/** A `"<scheme>/<mode>"` pair in words: "Aqua · Dark" (the scheme's choice label), else as is. */
+export function pairWords(registry: SettingsRegistry, pair: string): string {
+  const m = /^([A-Za-z0-9_-]+)\/(light|dark)$/.exec(pair);
+  if (m === null) return pair;
+  const scheme = m[1] ?? '';
+  const name = registry.get(selectorKey('scheme'))?.enum_labels?.[scheme] ?? scheme;
+  return `${name} · ${m[2] === 'dark' ? 'Dark' : 'Light'}`;
+}
+
+const THEME_REFUSAL: Record<ThemeImportRefusal, string> = {
+  'unknown-key': 'not a known setting',
+  'not-a-token': 'not part of a theme',
+  'refused-value': 'not a value it can take',
+  'bad-pair': 'not a color scheme with light or dark',
+};
+
+/**
+ * A skipped entry in plain words (review UX-04, as `refusalText` for settings): a token by its
+ * label, a selector by its setting label, with the scheme and mode it was for.
+ */
+export function themeRefusalText(registry: SettingsRegistry, r: ThemeRefused): string {
+  if (r.pair === '') return `${r.key}: not part of a theme file`;
+  if (r.pair === 'selectors') {
+    return `${nameOf(registry, selectorKey(r.key))}: ${THEME_REFUSAL[r.reason]}`;
+  }
+  if (r.reason === 'bad-pair') return `${r.pair}: ${THEME_REFUSAL['bad-pair']}`;
+  return `${nameOf(registry, r.key)} (${pairWords(registry, r.pair)}): ${THEME_REFUSAL[r.reason]}`;
+}
+
+/**
+ * What applying a plan changes, in plain words (review UX-03): each selector it sets ("Color
+ * scheme: Aqua"), and each (scheme, mode) whose edits it replaces.
+ */
+export function themeImportChanges(registry: SettingsRegistry, plan: ThemeImportPlan): string[] {
+  const out: string[] = [];
+  for (const key of SELECTOR_KEYS) {
+    const value = plan.selectors[key];
+    if (value === undefined) continue;
+    const decl = registry.get(selectorKey(key));
+    out.push(`${nameOf(registry, selectorKey(key))}: ${decl?.enum_labels?.[value] ?? value}`);
+  }
+  for (const [pair, entries] of Object.entries(plan.overrides)) {
+    const n = Object.keys(entries).length;
+    const where = pairWords(registry, pair);
+    out.push(
+      n === 0
+        ? `${where}: this device's edits are cleared`
+        : `${where}: ${String(n)} ${n === 1 ? 'edit replaces' : 'edits replace'} this device's edits`,
+    );
+  }
+  return out;
 }

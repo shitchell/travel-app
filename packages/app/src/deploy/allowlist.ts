@@ -75,7 +75,8 @@ export function buildCsp(allowlist: readonly AllowlistEntry[], bootScriptHash: s
  * `style.setProperty`, only a `--name` var and a string value with none of `;{}` (the cache is
  * read before any validation code runs); then `data-mode`, `color-scheme` and the
  * `trip:theme-boot` performance mark (`{mode, surface}`). Anything wrong (no cache, bad JSON, the
- * wrong `v`, storage blocked) does nothing; it never throws.
+ * wrong `v`, storage blocked) does nothing; it never throws. On a `#/safe` route it does nothing
+ * (review SC-1): safe mode shows the defaults, so a damaged theme can't follow it there.
  *
  * Then, when a module script fails to load, it replaces `#app`'s content with a plain message
  * pointing at `#/safe`. It only listens for that load error, so a normal boot never meets it. No
@@ -84,7 +85,8 @@ export function buildCsp(allowlist: readonly AllowlistEntry[], bootScriptHash: s
  * payload in Back.
  */
 export const BOOT_SCRIPT =
-  "try{var t=JSON.parse(localStorage.getItem('trip.theme.v1')),m,d,h,k,v,c=null;" +
+  "try{var s=location.hash,t=s==='#/safe'||s.indexOf('#/safe/')===0?null:" +
+  "JSON.parse(localStorage.getItem('trip.theme.v1')),m,d,h,k,v,c=null;" +
   "if(t&&t.v===1){m=t.mode;if(m!=='light'&&m!=='dark')" +
   "m=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';" +
   "d=t[m];if(d&&typeof d==='object'){h=document.documentElement;" +
