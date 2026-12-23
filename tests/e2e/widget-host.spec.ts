@@ -245,8 +245,16 @@ function shownName(id: string, record: unknown): string {
 /** The collections the app writes itself, listed under "System" on All data (chunk 31 B3). */
 const MACHINE = ['ops', 'quarantine', 'watermark', 'clock'];
 
-/** A collection's label with none registered (chunk 26 B2): `-`/`.`/`_` as spaces, capitalised. */
+/** The app's own labels for its built-in collections (C25a UX-08), written out here, not imported. */
+const APP_LABELS: Readonly<Record<string, string>> = { 'checkin-state': 'Check-in preferences' };
+
+/**
+ * A collection's label with none registered (chunk 26 B2): the app's own if it has one, else
+ * `-`/`.`/`_` as spaces, capitalised.
+ */
 function labelOf(collection: string): string {
+  const own = APP_LABELS[collection];
+  if (own !== undefined) return own;
   const words = collection.replace(/[-._]/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

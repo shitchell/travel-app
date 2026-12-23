@@ -6,6 +6,7 @@
  */
 import type { ResolvedSetting, SettingsRegistry } from '@trip/core';
 import type { ComponentChildren } from 'preact';
+import type { CheckinActions } from '../checkin-ui.js';
 import type { SettingIntent } from '../settings-raw.js';
 import type { ImportPlan } from '../settings-transfer.js';
 import type { ThemeNow } from '../theme-device.js';
@@ -44,6 +45,22 @@ export interface SettingsPagesContext {
   importText(text: string): Promise<ImportPlan>;
   /** The device's theme: the picker's device level and the token editor (chunk 44 S5, S6). */
   theme?: ThemePageContext;
+  /** Location & check-ins' device side (chunk 45 S2, S4). */
+  location?: LocationPageContext;
+}
+
+/** What Settings › Location & check-ins reads and does beyond its rows (chunk 45). */
+export interface LocationPageContext {
+  /** This device's location permission as last read; undefined until read. */
+  permission: 'granted' | 'prompt' | 'denied' | 'unsupported' | undefined;
+  /** From the "Use location" tap turning it on: asks the browser (inside the gesture). */
+  request(): void;
+  /** "Check again" with the permission blocked: reads it again. */
+  checkAgain(): void;
+  /** The places set to "Don't ask", by name. */
+  muted: readonly { activity: string; name: string }[];
+  /** "Ask again": unsets a place's "Don't ask"; `[]` once queued, else the problems. */
+  askAgain(activity: string): Promise<string[]>;
 }
 
 /** What UI › Theme reads and writes through (chunk 44 S5, S6): the device theme record. */
@@ -107,6 +124,8 @@ export interface HostContext {
   setting(key: string): unknown;
   /** Enqueues one intent through the outbox (stamped, stored, flush asked, repainted). */
   enqueue(intent: unknown): Promise<void>;
+  /** The Activity record page's Check in and Add visit… (chunk 45 S6); absent where none. */
+  checkins?: CheckinActions;
   /** The host's own rendering of child instances (containers) and of the empty state. */
   renderInstances(page: string, items: readonly InstanceRef[]): ComponentChildren;
   empty(): ComponentChildren;

@@ -1,0 +1,99 @@
+# Chunk 45's check-in journey (plan-v0.2 C25a; spec .ai/reports/45-checkins-spec.md S7, S8;
+# DESIGN §5.4, §16.1-16.3; design:D53, design:D119, design:D164). The `checkin` overlay puts the
+# Activity "Lighthouse lookout" (example.harbor.lookout, geo 10.0, -40.0, radius_m 150) on the
+# optional list of the base trip 2026-11-harbor-visit (2026-11-06..12); the bridge clock is frozen
+# inside the trip, after pairing (a reload drops the page's clock).
+#
+# Location is turned on by a tap on Settings › Location & check-ins' checkbox "Use location", with
+# the permission granted through the bridge (world.setLocationPermission). A route through the
+# bridge's fake geolocation (world.setLocation, world.advance): one fix ~1.1 km away, then two
+# fixes ~56 m from the centre five minutes apart (the defaults: dwell 5 min, 2 fixes) opens the
+# sheet, a dialog "Check in at Lighthouse lookout?". A rating of 4 and Check in queue the visit
+# (source geo-prompt); synced and folded, the record page says "Visited 1 time · last <date>".
+# The fuller checks (thresholds, snooze, don't ask, permissions, manual, diagnostics) are in
+# tests/e2e/checkins.spec.ts. Checkpoints: settings-location, checkin-sheet, activity-checkin
+# (.ai/gates.md "Journey checkpoints"). The step forms are listed in tests/e2e/journeys.spec.ts.
+journey: checkins
+app: demo
+data: ../fixtures/data-overlays/checkin
+steps:
+  - pair
+  - call: world.setClock
+    args: ['2026-11-08T15:00:00.000Z']
+  - call: world.setLocationPermission
+    args: [granted]
+  - open: '#/p/settings/location-check-ins'
+  - expect:
+      visible: { role: heading, name: Location & check-ins }
+      within: 5000
+  - tap: { role: checkbox, name: Use location }
+  - expect:
+      bridge: state.settings.resolve
+      args: [location.enabled]
+      match: { key: location.enabled, value: true, layer: user }
+      within: 5000
+  - expect:
+      bridge: state.location.current
+      match: { enabled: true, permissionState: granted, watching: true, sheet: null }
+      within: 5000
+  - checkpoint: settings-location
+  - open: '#/'
+  - call: world.setLocation
+    args: [{ lat: 10.01, lon: -40.0, acc_m: 20 }]
+  - call: world.advance
+    args: [60000]
+  - call: world.setLocation
+    args: [{ lat: 10.0005, lon: -40.0, acc_m: 20 }]
+  - call: world.advance
+    args: [300000]
+  - call: world.setLocation
+    args: [{ lat: 10.0005, lon: -40.0, acc_m: 20 }]
+  - expect:
+      visible: { role: dialog, name: Check in at Lighthouse lookout? }
+      within: 5000
+  - expect:
+      bridge: state.location.current
+      match: { sheet: { activity: example.harbor.lookout } }
+  - checkpoint: checkin-sheet
+  - tap: { role: radio, name: '4' }
+  - tap: { role: button, name: Check in }
+  - expect:
+      screen: Checked in at Lighthouse lookout
+      within: 5000
+  - expect:
+      bridge: state.location.current
+      match: { sheet: null }
+  - fire-sync: outbox
+  - expect:
+      bridge: state.outbox
+      # one record per op: the location.enabled setting, then the visit's 7 field ops
+      match:
+        - { delivered: true }
+        - { delivered: true }
+        - { delivered: true }
+        - { delivered: true }
+        - { delivered: true }
+        - { delivered: true }
+        - { delivered: true }
+        - { delivered: true }
+      within: 30000
+  - fold
+  - reload
+  - expect:
+      bridge: state.outbox
+      equals: []
+      within: 10000
+  - call: world.setClock
+    args: ['2026-11-08T15:00:00.000Z']
+  - open: '#/c/activities/example.harbor.lookout'
+  - expect:
+      visible: { role: heading, name: Lighthouse lookout }
+      within: 5000
+  - expect:
+      visible: { role: button, name: Check in }
+  - expect:
+      visible: { role: button, name: Add visit… }
+  - expect:
+      screen: Visited 1 time
+      within: 5000
+  - checkpoint: activity-checkin

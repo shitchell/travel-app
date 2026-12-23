@@ -1,0 +1,103 @@
+{
+  "location.enabled": {
+    "label": "Use location",
+    "type": "boolean",
+    "default": false,
+    "tier": "basic",
+    "description": "Lets the app read where you are while it is open, to offer a check-in when you stay at a place on your trip. The browser asks for permission on this device the first time.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Location & check-ins"
+  },
+  "checkin.prompts": {
+    "label": "Check-in prompts",
+    "type": "boolean",
+    "default": true,
+    "tier": "basic",
+    "description": "Asks whether to check in when you have stayed at a place for a while.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Location & check-ins"
+  },
+  "location.high_accuracy": {
+    "label": "High accuracy",
+    "type": "boolean",
+    "default": true,
+    "tier": "advanced",
+    "description": "Asks the device for its most exact position, which can use more battery.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Location & check-ins"
+  },
+  "checkin.candidates": {
+    "label": "Places to check in at",
+    "type": "string",
+    "default": "trip",
+    "enum": ["trip", "catalog"],
+    "enum_labels": {
+      "trip": "The current trip's places",
+      "catalog": "Every place with a location"
+    },
+    "tier": "advanced",
+    "description": "Which places a check-in prompt can be for.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Location & check-ins"
+  },
+  "checkin.dwell_min": {
+    "label": "Minutes before asking",
+    "type": "number",
+    "default": 5,
+    "min": 0,
+    "tier": "advanced",
+    "description": "How many minutes you stay at a place before the app asks.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Location & check-ins"
+  },
+  "checkin.min_fixes": {
+    "label": "Position readings before asking",
+    "type": "number",
+    "default": 2,
+    "min": 1,
+    "tier": "advanced",
+    "description": "How many position readings at a place the app needs before it asks.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Location & check-ins"
+  },
+  "checkin.max_accuracy_m": {
+    "label": "Least accurate reading used (meters)",
+    "type": "number",
+    "default": 100,
+    "min": 1,
+    "tier": "advanced",
+    "description": "Readings less accurate than this, or than the place's own radius if larger, are ignored.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Location & check-ins"
+  },
+  "checkin.snooze_h": {
+    "label": "Wait after Not now (hours)",
+    "type": "number",
+    "default": 4,
+    "min": 0,
+    "tier": "advanced",
+    "description": "After Not now, how many hours before the app asks about that place again.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Location & check-ins"
+  },
+  "checkin.dated_before_h": {
+    "label": "Hours before a planned time",
+    "type": "number",
+    "default": 1,
+    "min": 0,
+    "tier": "advanced",
+    "description": "For a place planned at a time, how many hours early a check-in prompt can come.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Location & check-ins"
+  },
+  "checkin.dated_after_h": {
+    "label": "Hours after a planned time",
+    "type": "number",
+    "default": 1,
+    "min": 0,
+    "tier": "advanced",
+    "description": "For a place planned at a time, how many hours after it ends a check-in prompt can come.",
+    "levels": ["built-in", "catalog", "user", "trip", "device"],
+    "section": "Location & check-ins"
+  }
+}

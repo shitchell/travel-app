@@ -4,6 +4,11 @@
  * dead-code-eliminates, and `BRIDGE_MARKER` is how a bundle is checked for it.
  */
 
+import type { FakeGeolocation, FakePermission, FakeReading } from './geolocation.js';
+
+export { fakeGeolocation } from './geolocation.js';
+export type { FakeGeolocation, FakePermission, FakeReading } from './geolocation.js';
+
 /** Package identity for `@trip/test-bridge`. */
 export const packageName = '@trip/test-bridge';
 
@@ -95,6 +100,11 @@ export interface AppHooks {
     resolvedTrip(id: string): Promise<unknown>;
     /** The app's own setting resolution: `{key, value, layer}` (spec-gate digest S3). */
     settings: { resolve: (key: string) => Promise<unknown> };
+    /**
+     * The Location Service (chunk 45 S7): `{enabled, permissionState, watching, watchCount,
+     * fixes: [{atMs, acc_m, nearest?: {activity, dist_m}}], sheet: null | {activity}}`.
+     */
+    location?: { current: () => Promise<unknown> };
   };
   /** The app's outbox flush, the UI's own; rejects when the ops stay unsent. */
   sync: { flush(): Promise<unknown> };
@@ -120,6 +130,10 @@ export interface WorldCalls {
    * `EXPIRE_PAT_BINDING`, after which the GitHub mock answers 401 to it.
    */
   expirePat(): Promise<void>;
+  /** One fix to the fake geolocation's active watches (chunk 45 S7; test builds only). */
+  setLocation(reading: FakeReading): Promise<void>;
+  /** The fake geolocation's permission; under `prompt`, a request acts as accepting (S7). */
+  setLocationPermission(state: FakePermission): Promise<void>;
 }
 
 /**
@@ -249,7 +263,15 @@ async function freezeWorkerClock(
   });
 }
 
-function worldCalls(win: BridgeHost, token: () => Promise<string | null>): WorldCalls {
+function worldCalls(
+  win: BridgeHost,
+  token: () => Promise<string | null>,
+  geo: FakeGeolocation | undefined,
+): WorldCalls {
+  const fake = (call: string): FakeGeolocation => {
+    if (geo === undefined) throw new Error(`${call}: this page has no fake geolocation`);
+    return geo;
+  };
   const set = async (at: number): Promise<void> => {
     freezeClock(win, at);
     await freezeWorkerClock(win.navigator.serviceWorker, at);
@@ -271,6 +293,14 @@ function worldCalls(win: BridgeHost, token: () => Promise<string | null>): World
       if (typeof hook !== 'function') throw new Error('expirePat: no test harness to expire it');
       await (hook as (token: string) => Promise<void>)(value);
     },
+    async setLocation(reading: FakeReading): Promise<void> {
+      fake('setLocation').setLocation(reading);
+      await Promise.resolve();
+    },
+    async setLocationPermission(state: FakePermission): Promise<void> {
+      fake('setLocationPermission').setPermission(state);
+      await Promise.resolve();
+    },
   };
 }
 
@@ -290,8 +320,11 @@ function ownTokenStore(idb: IDBFactory): TokenCalls {
   };
 }
 
-/** Installs `window.__trip` on `win` and returns it; with `app`, its calls are the shell's. */
-export function installBridge(win: BridgeHost, app?: AppHooks): TripBridge {
+/**
+ * Installs `window.__trip` on `win` and returns it; with `app`, its calls are the shell's; with
+ * `geo`, the world's location calls drive that fake geolocation (the one the app reads).
+ */
+export function installBridge(win: BridgeHost, app?: AppHooks, geo?: FakeGeolocation): TripBridge {
   const token = app?.token ?? ownTokenStore(win.indexedDB);
   const bridge: TripBridge = {
     version: BRIDGE_VERSION,
@@ -300,7 +333,7 @@ export function installBridge(win: BridgeHost, app?: AppHooks): TripBridge {
     sw: {
       startInfo: () => askStartInfo(win.navigator.serviceWorker),
     },
-    world: worldCalls(win, () => token.get()),
+    world: worldCalls(win, () => token.get(), geo),
     ...(app === undefined
       ? {}
       : {

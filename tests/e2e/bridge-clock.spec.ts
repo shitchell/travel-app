@@ -41,6 +41,7 @@ const SHIPPED = [
   'state.bundle', // C20 (H14)
   'state.device',
   'state.diagnostics', // C15
+  'state.location.current', // chunk 45 (S7)
   'state.outbox',
   'state.ready',
   'state.resolvedTrip',
@@ -57,6 +58,8 @@ const SHIPPED = [
   'world.advance',
   'world.expirePat', // C15 (design:D109)
   'world.setClock',
+  'world.setLocation', // chunk 45 (S7)
+  'world.setLocationPermission', // chunk 45 (S7)
 ];
 
 const CLOCK = '2026-11-08T09:30:00.000Z';

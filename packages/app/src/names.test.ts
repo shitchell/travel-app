@@ -146,6 +146,10 @@ describe('collection labels (B2)', () => {
     );
   });
 
+  it('the check-in collection reads "Check-in preferences" (review UX-08)', () => {
+    expect(collectionLabel('checkin-state')).toBe('Check-in preferences');
+  });
+
   it('a registered label for another collection does not apply', () => {
     expect(collectionLabel('rating-dimensions', { 'phrase-categories': 'Phrases' })).toBe(
       'Rating dimensions',

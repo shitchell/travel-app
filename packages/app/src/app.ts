@@ -7,6 +7,9 @@
 import {
   MqttTransport,
   bundleOrderKey,
+  dontAskIntent,
+  nextUlid,
+  visitIntents,
   loadPlugins,
   resolveSetting,
   staleTicks,
@@ -14,18 +17,32 @@ import {
   withParamSettings,
 } from '@trip/core';
 import type {
+  ImportOpIntent,
   LayoutInstance,
   LoadOk,
   Op,
   PluginHost,
   ResolvedLayout,
+  CheckinCandidate,
+  Fix,
   ResolvedSetting,
   SettingsRegistry,
   StaleTick,
 } from '@trip/core';
 import { register as corePlugins } from '@trip/core-plugins';
-import { render } from 'preact';
+import { h, render } from 'preact';
 import { checkBundle } from './bundle-check.js';
+import {
+  CheckinSheet,
+  localInstant,
+  locationBlock,
+  locationContext,
+  locationDiagnostics,
+  mutedPlaces,
+} from './checkin-ui.js';
+import type { CheckinActions, CheckinPrompt, ManualVisit } from './checkin-ui.js';
+import { LocationService, browserLocation } from './location.js';
+import type { LocationParts, LocationSnapshot } from './location.js';
 import { combineView, outboxOps } from './combine.js';
 import { getKv, getStoredBundle, outboxRecords, readJoinCode, setKv, storeJoinCode } from './db.js';
 import { fieldRegistry } from './builtins.js';
@@ -37,7 +54,7 @@ import type { DeviceInput, Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
 import type { TripRow } from './host/types.js';
 import { BUILTIN_PAGES, DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
-import { buildNameIndex } from './names.js';
+import { buildNameIndex, displayName } from './names.js';
 import type { NameIndex } from './names.js';
 import { PAIR_HASH, isFramed, pairingVNode, parseRepo, splitPairLink } from './pairing.js';
 import type { PairingHooks } from './pairing.js';
@@ -137,6 +154,8 @@ export interface Shell {
       id: string,
     ): Promise<{ id: string; resolved: unknown; ticks: unknown; ratings: Record<string, unknown> }>;
     settings: { resolve(key: string): Promise<ResolvedSetting | null> };
+    /** The Location Service's state (chunk 45 S7). */
+    location: { current(): Promise<LocationSnapshot> };
     /** The device's theme (chunk 44 S9): what is applied, and the device selectors' writer. */
     theme: {
       current(): Promise<ThemeNow>;
@@ -400,7 +419,12 @@ async function exportNow(): Promise<void> {
 }
 
 /** Starts the shell in `root` and returns its calls. */
-export function startShell(root: HTMLElement): Shell {
+export interface ShellOptions {
+  /** The geolocation the location provider reads (a fake in test builds; else `navigator`'s). */
+  location?: LocationParts;
+}
+
+export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
   /**
    * A pairing link's text (spec Part B.1), in memory only until the pairing screen takes it; the
    * screen hands it to `finish` alone. Never logged, stored or put in an attribute.
@@ -484,6 +508,149 @@ export function startShell(root: HTMLElement): Shell {
   let prefill: PairingHooks['prefill'];
   /** The first-run guide's data repo, split from the prefill's (null until it names one). */
   let guideRepo: { owner: string; repo: string } | null = null;
+  /** An activity's shown name in the drawn data. */
+  const activityName = (activity: string): string => {
+    const rec =
+      data?.collections['activities']?.[activity] ?? appPlugins().defaults('activities')[activity];
+    return displayName(rec) ?? activity;
+  };
+  /** The open check-in prompt (S5), if any. */
+  let checkin: CheckinPrompt | undefined;
+  let drawQueued = false;
+  /** A redraw after the current task (the Location Service reports from inside a draw too). */
+  const drawSoon = (): void => {
+    if (drawQueued) return;
+    drawQueued = true;
+    queueMicrotask(() => {
+      drawQueued = false;
+      draw();
+    });
+  };
+  /**
+   * The Location Service (S4): its context is the drawn data (the cached view, so visits and
+   * "Don't ask" include ops still in the outbox).
+   */
+  const locationService = new LocationService({
+    provider: browserLocation(opts.location),
+    kv: { get: getKv, set: setKv },
+    visibility: document,
+    context: () => {
+      if (data === undefined) return undefined;
+      return locationContext(data, resolved(data).stack, Date.now(), deviceZone());
+    },
+    onPrompt: (candidate, fix) => {
+      openCheckinSheet(candidate, fix);
+    },
+    onChange: drawSoon,
+  });
+  /**
+   * The hook the service calls when a prompt is due (S5): holds the prompt and draws the sheet.
+   * Closing it must call `locationService.closeSheet()` (or `snooze`, which closes).
+   */
+  function openCheckinSheet(candidate: CheckinCandidate, fix: Fix): void {
+    checkin = { candidate, fix, name: activityName(candidate.activity) };
+    drawSoon();
+  }
+  const checkinNotNow = (): void => {
+    const open = checkin;
+    checkin = undefined;
+    if (open !== undefined) void locationService.snooze(open.candidate);
+    drawSoon();
+  };
+  /** The check-in confirmation (role status above main), cleared on the next route change. */
+  let notice: string | undefined;
+  /** The last visit id made here, so ids made in one ms still increase. */
+  let lastVisitId: string | null = null;
+  /**
+   * Queues one visit through the multi-intent check-then-enqueue path (COR-1): the visit lands
+   * whole or not at all. `[]` once queued, else the problems.
+   */
+  const queueVisit = async (
+    activity: string,
+    fields: { at: string; source: string; trip?: string; fix?: Fix } & Omit<ManualVisit, 'at'>,
+    /** The confirmation once queued (UX-12: each path sets its own, once). */
+    confirm: string,
+  ): Promise<string[]> => {
+    const user = data?.user;
+    if (user === undefined) return ['Not paired'];
+    lastVisitId = nextUlid(lastVisitId, Date.now());
+    const { fix, ...rest } = fields;
+    const problems = await enqueueChecked(
+      visitIntents({
+        id: lastVisitId,
+        activity,
+        user,
+        ...rest,
+        ...(fix === undefined ? {} : { fix: { lat: fix.lat, lon: fix.lon, acc_m: fix.acc_m } }),
+      }),
+    );
+    if (problems.length === 0) {
+      notice = confirm;
+      drawSoon();
+    }
+    return problems;
+  };
+  const checkinCheckIn = async (enjoyment: number | undefined): Promise<string[]> => {
+    const open = checkin;
+    if (open === undefined) return [];
+    const { candidate, fix } = open;
+    const problems = await queueVisit(
+      candidate.activity,
+      {
+        at: localInstant(Date.now()),
+        source: 'geo-prompt',
+        ...(candidate.trip === undefined ? {} : { trip: candidate.trip }),
+        fix,
+        ...(enjoyment === undefined ? {} : { enjoyment }),
+      },
+      `Checked in at ${activityName(candidate.activity)}`,
+    );
+    if (problems.length === 0) closeCheckin();
+    return problems;
+  };
+  const checkinDontAsk = async (): Promise<string[]> => {
+    const open = checkin;
+    const user = data?.user;
+    if (open === undefined) return [];
+    if (user === undefined) return ['Not paired'];
+    const problems = await enqueueChecked([dontAskIntent(user, open.candidate.activity, true)]);
+    if (problems.length === 0) {
+      // UX-07: the close is confirmed, with where to undo it.
+      notice = `Won't ask about ${open.name} again. Change this in Settings › Location & check-ins.`;
+      closeCheckin();
+    }
+    return problems;
+  };
+  /** Closes the sheet without a snooze (after Check in or Don't ask). */
+  function closeCheckin(): void {
+    checkin = undefined;
+    locationService.closeSheet();
+    drawSoon();
+  }
+  const checkinActions: CheckinActions = {
+    checkIn: (activity) =>
+      queueVisit(
+        activity,
+        { at: localInstant(Date.now()), source: 'manual' },
+        `Checked in at ${activityName(activity)}`,
+      ),
+    addVisit: (activity, visit) =>
+      queueVisit(
+        activity,
+        { ...visit, source: 'manual' },
+        `Added a visit to ${activityName(activity)}`,
+      ),
+  };
+  const askAgain = async (activity: string): Promise<string[]> => {
+    const user = data?.user;
+    if (user === undefined) return ['Not paired'];
+    try {
+      await enqueueOne(dontAskIntent(user, activity, false));
+      return [];
+    } catch (err) {
+      return [err instanceof Error ? err.message : String(err)];
+    }
+  };
   /** Draws the cached data on the current route, synchronously (a hash change only redraws). */
   const draw = (): void => {
     if (data === undefined) return;
@@ -499,6 +666,10 @@ export function startShell(root: HTMLElement): Shell {
       ...(current.collections[c] ?? {}),
     });
     const names = namesOf(current, records);
+    locationService.setSettings({
+      enabled: resolveSetting(stack, 'location.enabled')?.value === true,
+      highAccuracy: resolveSetting(stack, 'location.high_accuracy')?.value !== false,
+    });
     if (!mounted) {
       root.textContent = '';
       mounted = true;
@@ -539,6 +710,23 @@ export function startShell(root: HTMLElement): Shell {
             },
             importText: (text) => importSettings(text),
             theme: themePage(current, now, theme),
+            location: {
+              permission: locationService.permissionNow(),
+              request: () => {
+                void locationService.request();
+              },
+              checkAgain: () => {
+                void locationService.checkAgain();
+              },
+              muted:
+                current.user === undefined
+                  ? []
+                  : mutedPlaces(current.files, current.user).map((activity) => ({
+                      activity,
+                      name: activityName(activity),
+                    })),
+              askAgain,
+            },
           },
           pushPaired: current.pushPaired,
           trip: (id) => {
@@ -559,12 +747,29 @@ export function startShell(root: HTMLElement): Shell {
           enqueue: async (intent) => {
             await enqueueOne(intent);
           },
+          checkins: checkinActions,
         },
         onExport,
         authFailed: current.authFailed,
         ...(diagnostics === undefined
           ? {}
-          : { diagnostics: diagnosticsRows(diagnostics, Date.now()) }),
+          : {
+              diagnostics: diagnosticsRows(diagnostics, Date.now()),
+              locationBlock: locationBlock(
+                locationDiagnostics(locationService, activityName, deviceZone()),
+              ),
+            }),
+        ...(notice === undefined ? {} : { notice }),
+        overlay:
+          checkin === undefined
+            ? null
+            : h(CheckinSheet, {
+                key: `checkin:${checkin.candidate.activity}:${String(checkin.fix.atMs)}`,
+                prompt: checkin,
+                onCheckIn: checkinCheckIn,
+                onNotNow: checkinNotNow,
+                onDontAsk: checkinDontAsk,
+              }),
       }),
       root,
     );
@@ -596,6 +801,8 @@ export function startShell(root: HTMLElement): Shell {
     draw();
   });
   window.addEventListener('hashchange', () => {
+    // UX-02: a confirmation belongs to the route it was made on.
+    notice = undefined;
     intakeLink();
     draw();
     void readDiagnosticsPage();
@@ -827,6 +1034,26 @@ export function startShell(root: HTMLElement): Shell {
     return [];
   }
 
+  /**
+   * The multi-intent check-then-enqueue path (COR-1): any intent the fold would refuse refuses
+   * them all and nothing is enqueued; else all are enqueued. `[]` once queued, else the problems.
+   */
+  async function enqueueChecked(intents: readonly ImportOpIntent[]): Promise<string[]> {
+    await ready;
+    // The check-in ops' keys are all strings (a visit's ULID; a user and an activity).
+    const ops = intents.map((i) => ({
+      ...i,
+      target: {
+        collection: i.target.collection,
+        key: Object.fromEntries(Object.entries(i.target.key).map(([k, v]) => [k, String(v)])),
+      },
+    }));
+    const refused = foldRefusals(ops, fieldRegistry(), registryOf(await readData()));
+    if (refused.length > 0) return refused;
+    await enqueueAll(ops);
+    return [];
+  }
+
   /** Enqueues intents in order, then one flush request and one repaint. */
   async function enqueueAll(intents: readonly unknown[]): Promise<void> {
     for (const intent of intents) await enqueue(intent);
@@ -1014,6 +1241,7 @@ export function startShell(root: HTMLElement): Shell {
           return resolveSetting(resolved(await settled()).stack, key) ?? null;
         },
       },
+      location: { current: () => locationService.current() },
       theme: {
         async current(): Promise<ThemeNow> {
           const d = await settled();

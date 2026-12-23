@@ -250,6 +250,8 @@ describe('EDITABLE_FIELDS (C7-03, as amended by C7-13)', () => {
       'visits note string editable lww',
       'visits enjoyment number editable lww',
       'visits fix object editable lww',
+      // chunk 45 (spec S2): "Don't ask for this place", keyed per user and Activity.
+      'state/checkin dont_ask boolean editable lww',
       'trips name string authored lww',
       'trips notes string authored lww',
       'trips start date authored lww',
@@ -1539,5 +1541,124 @@ describe('schema/watermark.json admits the generation (C19, R7-11)', () => {
     expect(validate({ ...base, generation: -1 })).toBe(false);
     expect(validate({ ...base, generation: 1.5 })).toBe(false);
     expect(validate({ ...base, generation: '1' })).toBe(false);
+  });
+});
+
+// ---------- state/checkin: "Don't ask for this place" (chunk 45, spec S2) ----------
+
+describe('state/checkin: dont_ask per user and Activity (chunk 45, S2)', () => {
+  const CHECKIN = 'state/checkin.json';
+  const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
+  function dontAsk(n: number, key: Obj, over: Obj = {}): Obj {
+    return {
+      v: 1,
+      id: id(n),
+      ...by(DEV_A, T0),
+      actor: USER,
+      target: { collection: 'state/checkin', key },
+      field: 'dont_ask',
+      op: 'set',
+      value: true,
+      ...over,
+    };
+  }
+  const PIER = { user: USER, activity: 'demo.pier' };
+  const QUAY = { user: USER, activity: 'demo.quay' };
+
+  it('is registered as an editable lww boolean whose unset removes the record', () => {
+    const reg = EDITABLE_FIELDS.find(
+      (r: FieldRegistration) => r.collection === 'state/checkin' && r.field === 'dont_ask',
+    );
+    expect(reg).toMatchObject({ type: 'boolean', kind: 'editable', policy: 'lww' });
+    expect(reg?.unsetRemovesRecord).toBe(true);
+  });
+
+  it('locates at state/checkin.json /<user>/<activity>/dont_ask', () => {
+    expect(locate(dontAsk(1, PIER) as unknown as Op)).toMatchObject({
+      file: CHECKIN,
+      pointer: `/${USER.replace(/~/g, '~0')}/demo.pier/dont_ask`, // RFC 6901 escapes ~ as ~0
+      registration: { collection: 'state/checkin', field: 'dont_ask' },
+    });
+  });
+
+  it('a set lands in a new table with its $schema', () => {
+    const { state, outcomes } = fold(emptyState(), [dontAsk(1, PIER)]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'applied' });
+    expect(state.tables[CHECKIN]).toEqual({
+      $schema: 'urn:trip:schema:checkin-state',
+      [USER]: { 'demo.pier': { dont_ask: true } },
+    });
+  });
+
+  it('two places muted (as from two devices) both stay', () => {
+    const { state } = fold(emptyState(), [dontAsk(1, PIER), dontAsk(2, QUAY, by(DEV_B, T0 + 5))]);
+    expect(state.tables[CHECKIN]).toEqual({
+      $schema: 'urn:trip:schema:checkin-state',
+      [USER]: { 'demo.pier': { dont_ask: true }, 'demo.quay': { dont_ask: true } },
+    });
+  });
+
+  it('an unset ("Ask again") removes that record; the sibling stays', () => {
+    const s1 = fold(emptyState(), [dontAsk(1, PIER), dontAsk(2, QUAY)]).state;
+    const { state, outcomes } = fold(s1, [asUnset(dontAsk(3, PIER, by(DEV_A, T0 + 10)))]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'applied' });
+    expect(state.tables[CHECKIN]).toEqual({
+      $schema: 'urn:trip:schema:checkin-state',
+      [USER]: { 'demo.quay': { dont_ask: true } },
+    });
+  });
+
+  it("an unset of the table's only record prunes to the top level", () => {
+    const s1 = fold(emptyState(), [dontAsk(1, PIER)]).state;
+    const { state } = fold(s1, [asUnset(dontAsk(2, PIER, by(DEV_A, T0 + 10)))]);
+    expect(state.tables[CHECKIN]).toEqual({ $schema: 'urn:trip:schema:checkin-state' });
+  });
+
+  it.each([
+    ['no activity', { user: USER }],
+    ['no user', { activity: 'demo.pier' }],
+    ['an empty activity', { user: USER, activity: '' }],
+    ['a non-string activity', { user: USER, activity: 7 }],
+    ['an activity named __proto__', { user: USER, activity: '__proto__' }],
+    ['a user named constructor', { user: 'constructor', activity: 'demo.pier' }],
+  ])('a key with %s is bad-key, and nothing is written', (_label, key) => {
+    expect(locate(dontAsk(1, key) as unknown as Op)).toEqual({ reason: 'bad-key' });
+    const { state, outcomes } = fold(emptyState(), [dontAsk(1, key)]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'quarantined', reason: 'bad-key' });
+    expect(state.tables).toEqual({});
+  });
+
+  it.each(['yes', 1, null])('a dont_ask value %j is bad-value', (value) => {
+    const { state, outcomes } = fold(emptyState(), [dontAsk(1, PIER, { value })]);
+    expect(outcomes[0]).toMatchObject({ outcome: 'quarantined', reason: 'bad-value' });
+    expect(state.tables).toEqual({});
+  });
+
+  it('schema/checkin-state.json admits the folded table and refuses a non-boolean dont_ask', () => {
+    const ajv = createAjv();
+    const schema = JSON.parse(readFileSync(join(ROOT, 'schema', 'checkin-state.json'), 'utf8')) as {
+      $id?: string;
+    };
+    expect(schema.$id).toBe('urn:trip:schema:checkin-state');
+    const { state } = fold(emptyState(), [dontAsk(1, PIER), dontAsk(2, QUAY)]);
+    expect(ajv.validate(schema, state.tables[CHECKIN])).toBe(true);
+    const bad = {
+      $schema: 'urn:trip:schema:checkin-state',
+      [USER]: { 'demo.pier': { dont_ask: 'yes' } },
+    };
+    expect(ajv.validate(schema, bad)).toBe(false);
+  });
+
+  it('defaults/manifest.json declares state/checkin.json under the user root with that schema', () => {
+    const manifest = JSON.parse(readFileSync(join(ROOT, 'defaults', 'manifest.json'), 'utf8')) as {
+      collections: Record<string, { paths: string[]; schema: string; roots: string[] }>;
+    };
+    const entries = Object.values(manifest.collections).filter((c) => c.paths.includes(CHECKIN));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      schema: 'urn:trip:schema:checkin-state',
+      roots: ['user'],
+    });
   });
 });

@@ -16,6 +16,7 @@ import { pageDrawsTitle, routeHref } from '../host/route.js';
 import { inline, plain } from '../inline.js';
 import { KEY_FIELDS, MACHINE_COLLECTIONS, collectionLabel, displayName } from '../names.js';
 import type { InstanceRef, WidgetProps } from '../host/types.js';
+import { ActivityVisits } from '../checkin-ui.js';
 import type { RatedItem, Stepper, TripPage } from '../trip-data.js';
 import { RawSettingsForm, SettingsPages, pairLinkText } from './settings-pages.js';
 
@@ -231,6 +232,15 @@ function RecordDetail({ props, ctx }: WidgetProps): ComponentChildren {
     h('h2', null, inline(title)),
     // The id, which data entries refer to (chunk 31 UX31-2: e.g. a trip's `{template: <id>}`).
     h('dl', null, [h('dt', null, 'ID'), h('dd', null, id)]),
+    // An Activity's visits, Check in and Add visit… (chunk 45 S6).
+    collection === 'activities' && record !== undefined && ctx.checkins !== undefined
+      ? h(ActivityVisits, {
+          activity: id,
+          name: plain(title),
+          visits: ctx.records('visits'),
+          actions: ctx.checkins,
+        })
+      : null,
     body,
     // The way to the record's collection (not named as the collection alone: the menu may be;
     // ruling R-B2).

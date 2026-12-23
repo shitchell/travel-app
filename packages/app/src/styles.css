@@ -204,7 +204,7 @@ button:disabled {
   opacity: 0.6;
 }
 
-input:not([type='checkbox']),
+input:not([type='checkbox'], [type='radio']),
 textarea,
 select {
   width: 100%;
@@ -394,6 +394,56 @@ dialog h3 {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
+}
+
+/*
+ * The sheet (chunk 45 S5): a modal dialog anchored to the bottom of the viewport. Its own box is
+ * the tap-to-dismiss area, so the padding sits on `.sheet-body`.
+ */
+dialog.sheet {
+  width: 100%;
+  margin: auto auto 0;
+  padding: 0;
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.sheet-body {
+  padding: var(--space-2);
+}
+
+.sheet-body h2 {
+  margin-top: 0;
+}
+
+.sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* The 1-5 rating: one row of radio and number pairs, each a full hit target. */
+.rating-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.rating-options label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-hit-target);
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+/* Every radio one size, as a task row's checkbox, however long its label (C25a). */
+.rating-options input[type='radio'] {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  margin: 0;
+  accent-color: var(--color-accent);
 }
 
 /*

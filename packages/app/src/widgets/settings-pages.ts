@@ -19,9 +19,10 @@ import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { routeHref, settingsRoute, settingsSubRoute } from '../host/route.js';
-import type { SettingsPagesContext, WidgetProps } from '../host/types.js';
+import type { LocationPageContext, SettingsPagesContext, WidgetProps } from '../host/types.js';
 import {
   DATA_SYNC,
+  RowWrites,
   controlStep,
   emptySectionText,
   enumText,
@@ -114,7 +115,10 @@ interface RowProps {
 function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChildren {
   const [problems, setProblems] = useState<string[]>([]);
   const resolved = row.stale === true ? undefined : sp.resolve(row.key);
-  const value = resolved?.value;
+  // A write not yet drawn rules what the row shows and compares a change with (C25a).
+  const writes = useRef(new RowWrites()).current;
+  writes.drawn(resolved?.value);
+  const value = writes.base(resolved?.value);
   const id = idOf(at, row.key);
   const more = row.more;
   const descId = `${id}-desc`;
@@ -123,6 +127,20 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
   const onDevice = theme?.device(row.key);
   const write = (intents: SettingIntent[]): void => {
     void sp.apply(intents).then(setProblems);
+  };
+  /** A value's write, tracked until it's drawn. */
+  const writeValue = (next: unknown): void => {
+    writes.sent(next);
+    void sp.apply([setIntent(row.key, next)]).then(
+      (p) => {
+        writes.settled(next, p.length > 0);
+        setProblems(p);
+      },
+      (e: unknown) => {
+        writes.settled(next, true);
+        throw e;
+      },
+    );
   };
   /** A theme pick's write; a failed one says so here (review SC-2). */
   const pick = (value: string | undefined): void => {
@@ -136,7 +154,8 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
     );
   };
   const commit = (next: unknown): void => {
-    if (sameValue(next, value)) {
+    // Read at the tap, not at the draw: a write sent since the draw counts.
+    if (sameValue(next, writes.base(resolved?.value))) {
       setProblems([]);
       return;
     }
@@ -145,7 +164,10 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
       pick(String(next));
       return;
     }
-    write([setIntent(row.key, next)]);
+    // "Use location" turning on is the user gesture the browser's permission prompt needs
+    // (chunk 45 S4): ask before anything is awaited.
+    if (row.key === LOCATION_KEY && next === true) sp.location?.request();
+    writeValue(next);
   };
   const reset = (): void => {
     // The device's pick first (the level the picker writes), then the user level.
@@ -153,6 +175,7 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
       pick(undefined);
       return;
     }
+    writes.reset();
     write([unsetOf(setIntent(row.key, undefined))]);
   };
   const helpId = `${id}-default-help`;
@@ -824,6 +847,117 @@ function Transfer({ sp }: { sp: SettingsPagesContext }): ComponentChildren {
   ];
 }
 
+const LOCATION_KEY = 'location.enabled';
+const LOCATION_SECTION = 'Location & check-ins';
+
+/** How to allow location again where the browser blocks it (chunk 45 S4; DESIGN §16.1). */
+const ALLOW_STEPS: readonly (readonly [string, string])[] = [
+  ['Chrome Android', 'tap the icon left of the address, then Permissions, Location, Allow.'],
+  ['Chrome desktop', 'click the icon left of the address, then Site settings, Location, Allow.'],
+  ['Firefox', 'click the icon left of the address and clear the blocked location permission.'],
+  [
+    'Safari',
+    'on a Mac, Safari, Settings, Websites, Location; on iPhone or iPad, Settings, Apps, Safari, Location. Choose Allow.',
+  ],
+];
+
+/**
+ * Location & check-ins beyond its rows (chunk 45): the setting on but this device not yet asked
+ * (review UX-01), a blocked permission's steps, muted places.
+ */
+function LocationExtras({
+  loc,
+  enabled,
+}: {
+  loc: LocationPageContext;
+  enabled: boolean;
+}): ComponentChildren {
+  const [problems, setProblems] = useState<string[]>([]);
+  return h('div', { class: 'location-extras' }, [
+    enabled && loc.permission === 'prompt'
+      ? h('div', { class: 'location-prompt' }, [
+          h('p', null, "Location is on, but this device hasn't been allowed yet."),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'secondary',
+              // The tap is the user gesture the browser's permission prompt needs.
+              onClick: () => {
+                loc.request();
+              },
+            },
+            'Allow on this device',
+          ),
+        ])
+      : null,
+    loc.permission === 'denied'
+      ? h('div', { class: 'location-blocked' }, [
+          h('p', null, 'This browser blocks location for this app. To allow it:'),
+          h(
+            'ul',
+            null,
+            ALLOW_STEPS.map(([browser, steps]) =>
+              h('li', { key: browser }, [h('strong', null, browser), `: ${steps}`]),
+            ),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'secondary',
+              onClick: () => {
+                loc.checkAgain();
+              },
+            },
+            'Check again',
+          ),
+        ])
+      : null,
+    loc.permission === 'unsupported'
+      ? h('p', { class: 'muted' }, "This browser can't share your location.")
+      : null,
+    [
+      h('h4', null, 'Places you asked not to be prompted about'),
+      loc.muted.length === 0
+        ? h(
+            'p',
+            { class: 'muted' },
+            'None. Use "Don\'t ask for this place" on a check-in prompt to add one.',
+          )
+        : h(
+            'ul',
+            null,
+            loc.muted.map((m) =>
+              h('li', { key: m.activity }, [
+                h('span', null, m.name),
+                ' ',
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'secondary',
+                    'aria-label': `Ask again about ${m.name}`,
+                    onClick: () => {
+                      void loc.askAgain(m.activity).then(setProblems);
+                    },
+                  },
+                  'Ask again',
+                ),
+              ]),
+            ),
+          ),
+    ],
+    problems.length > 0
+      ? h(
+          'div',
+          { role: 'alert' },
+          problems.map((p) => h('p', { key: p }, p)),
+        )
+      : null,
+  ]);
+}
+
 /** A section page (S2, S4, S5): basic rows, the Advanced disclosure, Reset this section. */
 function SectionView({
   id,
@@ -863,6 +997,12 @@ function SectionView({
     themed?.readOnly === true ? h('p', null, THEME_SAFE_TEXT) : null,
     dataSync ? h(Transfer, { sp }) : null,
     rowList(basic, sp, user, `${id}-basic`, 'h4'),
+    page.section === LOCATION_SECTION && sp.location !== undefined
+      ? h(LocationExtras, {
+          loc: sp.location,
+          enabled: sp.resolve(LOCATION_KEY)?.value === true,
+        })
+      : null,
     advanced.length > 0 || dataSync || themed !== undefined
       ? [
           h(

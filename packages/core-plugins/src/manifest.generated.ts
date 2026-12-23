@@ -233,6 +233,15 @@ export const manifest = JSON.parse(`{
         "user"
       ]
     },
+    "checkin-state": {
+      "paths": [
+        "state/checkin.json"
+      ],
+      "schema": "urn:trip:schema:checkin-state",
+      "roots": [
+        "user"
+      ]
+    },
     "ops": {
       "paths": [
         "ops/*/*.jsonl"

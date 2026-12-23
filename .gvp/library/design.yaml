@@ -8810,3 +8810,32 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D229
+    name: '"Don''t ask for this place" is a keyed state/checkin collection, not a list setting'
+    status: active
+    tags:
+      - claude-call
+      - edits
+      - location
+    maps_to:
+      - design:D53
+      - design:D126
+      - travel-app:C13
+    summary: The check-in prompt's "Don't ask for this place" is an editable op on a new collection state/checkin (file state/checkin.json under the user root, schema urn:trip:schema:checkin-state), keyed {user, activity} at /<user>/<activity>, one field dont_ask (boolean, lww, registered in EDITABLE_FIELDS; its unset removes the record). On is a set of true; "Ask again" in Settings is an unset. Detection reads the set of activities with dont_ask true for the paired user. Refines design:D126; DESIGN §16.2 step 5.
+    rationale: 'Claude''s call (chunk 45-checkins, spec S2, residue C25a-01): a list-valued setting is one lww field, so two devices muting different places offline would lose one mute to the other; a record per (user, activity) makes each mute its own field and both survive the fold, and the unset prunes cleanly. Snoozes stay device-local (not synced). Cost if wrong: a migration of state/checkin.json into a setting, and the registry entry removed.'
+    refs:
+      - file: schema/checkin-state.json
+        identifier: dont_ask
+        role: defines
+      - file: packages/core/src/registry.ts
+        identifier: EDITABLE_FIELDS
+        role: implements
+      - file: packages/core/src/checkin.ts
+        identifier: dontAskIntent
+        role: implements
+    origin:
+      - id: c0ed0677-b02c-4d57-bae3-7979e879335c
+        date: '2026-12-23T13:15:30.686Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com

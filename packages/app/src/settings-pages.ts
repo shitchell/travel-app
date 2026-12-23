@@ -392,3 +392,49 @@ export function resetIntents(
       return set.map(unset);
   }
 }
+
+/**
+ * One setting row's writes in flight (chunk 45, C25a): the value the row shows and compares a
+ * change with. From a write until every write sent has settled and the draw shows the last value
+ * written, that is the last value written, not the drawn one: a quick off-then-on compared the "on"
+ * with the stale drawn "on", took it for no change and dropped it, leaving the setting off.
+ */
+export class RowWrites {
+  private pending: { value: unknown; inFlight: number } | undefined;
+
+  /** The row's value: the last one written while writes are pending, else the drawn one. */
+  base(drawn: unknown): unknown {
+    return this.pending === undefined ? drawn : this.pending.value;
+  }
+
+  /** Each draw: once every write settled and the draw shows the last value written, it rules. */
+  drawn(value: unknown): void {
+    const p = this.pending;
+    if (p !== undefined && p.inFlight === 0 && sameJson(p.value, value)) this.pending = undefined;
+  }
+
+  /** A value was sent to be written. */
+  sent(value: unknown): void {
+    this.pending = { value, inFlight: (this.pending?.inFlight ?? 0) + 1 };
+  }
+
+  /**
+   * A write sent with `value` settled: `refused` when it was refused, which hands the row back to
+   * the drawn value if it was the last one written.
+   */
+  settled(value: unknown, refused: boolean): void {
+    const p = this.pending;
+    if (p === undefined) return;
+    p.inFlight = Math.max(0, p.inFlight - 1);
+    if (refused && sameJson(p.value, value)) this.pending = undefined;
+  }
+
+  /** A reset was sent (its value is the next layer's): the drawn value rules again. */
+  reset(): void {
+    this.pending = undefined;
+  }
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
