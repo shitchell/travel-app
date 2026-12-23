@@ -111,7 +111,7 @@ import { exportTheme, planThemeImport } from './theme-transfer.js';
 import type { ThemeImportPlan } from './theme-transfer.js';
 import type { ThemePageContext } from './host/types.js';
 import { ratingFiles, tripPage } from './trip-data.js';
-import { deviceZone, loadFiles, resolveOne } from './view.js';
+import { deviceZone, homeTzOf, loadFiles, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
 
 /** The pairing route, or a pairing link to it (`#/pair/<text>`, chunk 25). */
@@ -214,6 +214,14 @@ async function currentView(): Promise<CurrentView> {
   return { kind: 'view', user: src.user, files: view.files, loaded };
 }
 
+/**
+ * The resolved `calendar.home_tz` for a view's files (chunk 46 S1), as the drawn data resolves it
+ * (`#/safe`: the defaults, so none): the resolver's `homeTz`.
+ */
+function homeTzFor(files: Record<string, unknown>, user: string): string | undefined {
+  return homeTzOf(resolveFor(appPlugins(), files, user, parseRoute(location.hash).safe).stack);
+}
+
 function tripRows(collections: Record<string, Record<string, unknown>>): TripRow[] {
   const trips = collections['trips'] ?? {};
   return Object.keys(trips)
@@ -240,9 +248,12 @@ async function readStaleTicks(): Promise<StaleTick[]> {
   const loaded = v.loaded;
   const ticks = loaded.collections['ticks'] ?? {};
   const nowMs = Date.now();
+  const homeTz = homeTzFor(v.files, v.user);
   return Object.keys(loaded.collections['trips'] ?? {})
     .sort()
-    .flatMap((id) => staleTicks(id, resolveOne(loaded, id, nowMs).derived.tasks, ticks[id]));
+    .flatMap((id) =>
+      staleTicks(id, resolveOne(loaded, id, nowMs, homeTz).derived.tasks, ticks[id]),
+    );
 }
 
 /** The live transport as diagnostics reads it: its dropped count, and a refusal at start. */
@@ -1273,7 +1284,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
         }
         return {
           id,
-          resolved: resolveOne(v.loaded, id, Date.now()),
+          resolved: resolveOne(v.loaded, id, Date.now(), homeTzFor(v.files, v.user)),
           ticks: isObj(ticks) ? (ticks[id] ?? null) : null,
           ratings,
         };

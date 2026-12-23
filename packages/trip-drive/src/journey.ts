@@ -661,7 +661,7 @@ function headerProblem(doc: Record<string, unknown>): string | undefined {
   const { journey, app, page, steps } = doc;
   const { data } = doc;
   const extra = Object.keys(doc).filter(
-    (k) => !['journey', 'app', 'page', 'data', 'matrix', 'steps'].includes(k),
+    (k) => !['journey', 'app', 'page', 'data', 'matrix', 'timezone', 'steps'].includes(k),
   );
   if (extra.length > 0) return `unexpected key(s) ${extra.join(', ')}`;
   if (typeof journey !== 'string' || journey === '') return 'journey: needs a name';
@@ -675,6 +675,11 @@ function headerProblem(doc: Record<string, unknown>): string | undefined {
       return 'data: is a directory relative to the journey file';
     }
     if (app === undefined) return 'data: overlays the demo data, so it needs app: demo';
+  }
+  const { timezone } = doc;
+  if (timezone !== undefined) {
+    if (typeof timezone !== 'string' || timezone === '') return 'timezone: is an IANA zone name';
+    if (app === undefined) return 'timezone: sets the app context, so it needs app: demo';
   }
   if (!Array.isArray(steps) || steps.length === 0) return 'steps: needs a list of steps';
   try {
@@ -715,6 +720,8 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
   if (problem !== undefined) return fail(0, 'journey file', problem);
   const app = doc['app'] !== undefined;
   const variants = parseMatrix(doc['matrix'], app);
+  // Chunk 46 S3: the context's zone, so a checkpoint showing the device zone is host-independent.
+  const timezoneId = typeof doc['timezone'] === 'string' ? doc['timezone'] : undefined;
   let overlay: string | undefined;
   if (typeof doc['data'] === 'string') {
     overlay = resolve(dirname(resolve(file)), doc['data']);
@@ -761,6 +768,7 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
           viewport,
           userAgent,
           deviceScaleFactor,
+          ...(timezoneId === undefined ? {} : { timezoneId }),
         });
         for (const p of context.pages()) await p.close();
         await context.grantPermissions(['background-sync']);

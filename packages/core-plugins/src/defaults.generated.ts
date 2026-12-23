@@ -199,6 +199,25 @@ export const defaultFiles = JSON.parse(`[
   },
   {
     "dir": "settings",
+    "name": "calendar",
+    "doc": {
+      "calendar.home_tz": {
+        "label": "Home time zone",
+        "type": "string",
+        "format": "iana-zone",
+        "tier": "basic",
+        "description": "The time zone times are shown in when a trip names no place for them, such as Europe/Lisbon.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user"
+        ],
+        "section": "Notifications & calendar"
+      }
+    }
+  },
+  {
+    "dir": "settings",
     "name": "location",
     "doc": {
       "location.enabled": {

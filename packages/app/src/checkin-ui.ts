@@ -50,8 +50,11 @@ export function locationContext(
   if (loaded === undefined || user === undefined) return undefined;
   const flat = resolvedSettings(stack);
   const scope = flat['checkin.candidates'] === 'catalog' ? 'catalog' : 'trip';
+  // The home zone (chunk 46 S1), the zone chain's step before the device zone.
+  const home = flat['calendar.home_tz'];
+  const homeTz = typeof home === 'string' && home !== '' ? home : undefined;
   return {
-    candidates: checkinCandidates(loaded, { scope, nowMs, deviceZone }),
+    candidates: checkinCandidates(loaded, { scope, nowMs, deviceZone, homeTz }),
     settingsFor: () => flat,
     deviceZone,
     user,
