@@ -312,3 +312,72 @@ dd {
 .pair-camera {
   max-width: 100%;
 }
+
+/*
+ * The generated settings pages (chunk 43): a row is its label, description, control, where the
+ * value comes from and its reset, stacked.
+ */
+.setting-row > p {
+  margin: 0 0 var(--space-1);
+}
+
+.setting-row > button {
+  margin-top: var(--space-1);
+}
+
+/* A boolean setting: the checkbox beside its label, as a task row's. */
+.setting-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.setting-switch input[type='checkbox'] {
+  width: var(--space-3);
+  height: var(--space-3);
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.setting-switch label {
+  margin: 0;
+}
+
+/* A bounded number: the slider fills the row, its numeric readout beside it. */
+.setting-range {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.setting-range input[type='range'] {
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  accent-color: var(--color-accent);
+}
+
+.setting-range input[type='number'] {
+  flex: 0 0 auto;
+  width: calc(var(--space-3) * 4);
+}
+
+/* The in-app confirm (never alert() or confirm()). */
+dialog {
+  max-width: var(--content-max);
+  padding: var(--space-2);
+  border: var(--size-border) solid var(--color-border);
+  border-radius: var(--radius);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+dialog h3 {
+  margin-top: 0;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

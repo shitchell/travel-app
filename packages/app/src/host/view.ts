@@ -195,6 +195,12 @@ function noTrip(safe: boolean): ComponentChildren {
   ]);
 }
 
+/** The route without a page's sub-path. */
+function pageRoute(route: Route): Route {
+  if (route.kind !== 'page' || route.sub === undefined) return route;
+  return { kind: 'page', safe: route.safe, page: route.page };
+}
+
 /** The route's page: its title and its instances. */
 function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
   const { route, layout, widgets } = model;
@@ -206,7 +212,9 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
     under: ComponentChildren = null,
   ): ComponentChildren =>
     // Names render inline emphasis; the region's name drops the markers (chunk 31 A5).
-    h('section', { key: `${page}:${routeHref(route)}`, 'aria-label': plain(label) }, [
+    // Keyed by route, less a page's sub-path: the settings page's widget keeps its state (the
+    // search box's focus) across its own sub-routes (chunk 43 S10).
+    h('section', { key: `${page}:${routeHref(pageRoute(route))}`, 'aria-label': plain(label) }, [
       title === null ? null : h('h2', null, inline(title)),
       under,
       instances(page, items, widgets, ctx),

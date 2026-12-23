@@ -1,0 +1,798 @@
+/**
+ * The generated settings pages, the layout widget `SettingsPages` on `#/p/settings` (chunk 43,
+ * plan C23a; spec `.ai/reports/43-settings-pages-spec.md` S2-S6, S9, S10; DESIGN §15.5, §15.9).
+ *
+ * - `#/p/settings`: the index. A search box, a "Modified only" filter, a link per section page,
+ *   "Reset all settings" (asked first, in an in-app dialog) and the pairing link.
+ * - `#/p/settings/search/<query>`: the index with that query's results, rows with live controls.
+ * - `#/p/settings/<slug>`: a section page. Its basic rows, then an "Advanced" disclosure holding
+ *   the advanced ones; "Reset this section". Data & sync adds export, import and, under Advanced,
+ *   the raw-JSON editor (C13's, unchanged).
+ *
+ * Every write goes through `ctx.settingsPages.apply` (the user level, the outbox; checked against
+ * the param-extended registry). Shapes come from `settings-pages.ts`.
+ */
+import type { ResolvedSetting } from '@trip/core';
+import { h } from 'preact';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { routeHref, settingsRoute, settingsSubRoute } from '../host/route.js';
+import type { SettingsPagesContext, WidgetProps } from '../host/types.js';
+import {
+  DATA_SYNC,
+  modifiedRows,
+  resetIntents,
+  searchSettings,
+  settingsPages,
+} from '../settings-pages.js';
+import type { ResetScope, SectionPage, SettingRow } from '../settings-pages.js';
+import { SETTINGS_TARGET } from '../settings-raw.js';
+import type { SettingIntent } from '../settings-raw.js';
+import type { ImportPlan } from '../settings-transfer.js';
+
+type Obj = Record<string, unknown>;
+type Ctx = WidgetProps['ctx'];
+
+/** Settings' link to the pairing screen, naming notifications once a push block is stored. */
+export function pairLinkText(pushPaired: boolean): string {
+  return pushPaired ? 'Pair, live updates and notifications' : 'Pair or add live updates';
+}
+
+/** How long a typed number or text waits before it is written. */
+const TYPING_MS = 700;
+
+const setIntent = (field: string, value: unknown): SettingIntent => ({
+  target: { collection: SETTINGS_TARGET.collection, key: { file: SETTINGS_TARGET.key.file } },
+  field,
+  op: 'set',
+  value,
+});
+
+/** Where a resolved value comes from, in words; nothing for the built-in default (S4). */
+export function sourceText(r: ResolvedSetting | undefined): string | undefined {
+  if (r === undefined) return undefined;
+  const profile = r.profile === undefined ? '' : ` (profile ${r.profile})`;
+  switch (r.layer) {
+    case 'built-in':
+      return undefined;
+    case 'catalog':
+      return 'Set by your data';
+    case 'user':
+      return 'Changed by you';
+    case 'user-profiles':
+      return `Set by your profile${profile}`;
+    case 'trip':
+      return 'Set for this trip';
+    case 'trip-profiles':
+      return `Set by this trip's profile${profile}`;
+    case 'device':
+      return 'Set on this device';
+    case 'device-profiles':
+      return `Set by this device's profile${profile}`;
+  }
+}
+
+/** The description after the label's sentence, or undefined when there is no more. */
+function moreText(row: SettingRow): string | undefined {
+  const d = (row.description ?? '').trim();
+  if (d === '') return undefined;
+  const rest = d.startsWith(row.label) ? d.slice(row.label.length).replace(/^\.\s*/, '') : d;
+  return rest === '' ? undefined : rest;
+}
+
+/** An id-safe form of a setting key. */
+const idOf = (prefix: string, key: string): string =>
+  `${prefix}-${key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+
+const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** A draft that follows the resolved value whenever that changes. */
+function useDraft(value: unknown, show: (v: unknown) => string): [string, (s: string) => void] {
+  const [draft, setDraft] = useState(() => show(value));
+  const shown = JSON.stringify(value);
+  useEffect(() => {
+    // `shown` stands for `value`: the draft follows a change of the value, not of its identity.
+    setDraft(show(value));
+  }, [shown]);
+  return [draft, setDraft];
+}
+
+interface RowProps {
+  row: SettingRow;
+  sp: SettingsPagesContext;
+  userSet: boolean;
+  /** The id prefix, unique per place a row is drawn. */
+  at: string;
+}
+
+/** One setting: its label, more description, control, source and Reset (S4, S5). */
+function SettingRowView({ row, sp, userSet, at }: RowProps): ComponentChildren {
+  const [problems, setProblems] = useState<string[]>([]);
+  const resolved = row.stale === true ? undefined : sp.resolve(row.key);
+  const value = resolved?.value;
+  const id = idOf(at, row.key);
+  const more = moreText(row);
+  const descId = `${id}-desc`;
+  const write = (intents: SettingIntent[]): void => {
+    void sp.apply(intents).then(setProblems);
+  };
+  const commit = (next: unknown): void => {
+    if (sameValue(next, value)) {
+      setProblems([]);
+      return;
+    }
+    write([setIntent(row.key, next)]);
+  };
+  const reset = (): void => {
+    write([unsetOf(setIntent(row.key, undefined))]);
+  };
+  const described = more === undefined ? {} : { 'aria-describedby': descId };
+  const source = row.stale === true ? 'Not a known setting (stale)' : sourceText(resolved);
+  return h('li', { class: 'setting-row', 'data-setting': row.key }, [
+    row.stale === true
+      ? h('p', { class: 'setting-label' }, row.key)
+      : row.control === 'switch'
+        ? h('div', { class: 'setting-switch' }, [
+            h('input', {
+              type: 'checkbox',
+              id,
+              checked: value === true,
+              ...described,
+              onChange: (e: Event) => {
+                commit((e.currentTarget as HTMLInputElement).checked);
+              },
+            }),
+            h('label', { for: id }, row.label),
+          ])
+        : h('label', { for: id }, row.label),
+    more === undefined ? null : h('p', { id: descId, class: 'muted setting-more' }, more),
+    row.stale === true || row.control === 'switch'
+      ? null
+      : h(Control, { row, id, value, described, commit, setProblems }),
+    source === undefined ? null : h('p', { class: 'muted setting-source' }, source),
+    userSet
+      ? h(
+          'button',
+          { type: 'button', class: 'secondary', onClick: reset },
+          `Reset ${row.stale === true ? row.key : row.label}`,
+        )
+      : null,
+    problems.length > 0
+      ? h(
+          'div',
+          { role: 'alert' },
+          problems.map((p) => h('p', { key: p }, p)),
+        )
+      : null,
+  ]);
+}
+
+const unsetOf = (i: SettingIntent): SettingIntent => ({
+  target: i.target,
+  field: i.field,
+  op: 'unset',
+});
+
+interface ControlProps {
+  row: SettingRow;
+  id: string;
+  value: unknown;
+  described: Obj;
+  commit: (v: unknown) => void;
+  setProblems: (p: string[]) => void;
+}
+
+/** A row's control by its kind (S4): select, text, slider and number, number, or JSON. */
+function Control({
+  row,
+  id,
+  value,
+  described,
+  commit,
+  setProblems,
+}: ControlProps): ComponentChildren {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const later = (fn: () => void): void => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(fn, TYPING_MS);
+  };
+  const now = (fn: () => void): void => {
+    clearTimeout(timer.current);
+    fn();
+  };
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+    },
+    [],
+  );
+  const isJson = row.control === 'json';
+  const [draft, setDraft] = useDraft(value, (v) =>
+    isJson ? JSON.stringify(v) : typeof v === 'string' || typeof v === 'number' ? String(v) : '',
+  );
+  const decl = row.decl;
+  switch (row.control) {
+    case 'select':
+      return h(
+        'select',
+        {
+          id,
+          value: String(value),
+          ...described,
+          onChange: (e: Event) => {
+            const picked = (e.currentTarget as HTMLSelectElement).value;
+            commit((decl?.enum ?? []).find((o) => String(o) === picked) ?? picked);
+          },
+        },
+        (decl?.enum ?? []).map((o) => h('option', { key: String(o), value: String(o) }, String(o))),
+      );
+    case 'text':
+      return h('input', {
+        type: 'text',
+        id,
+        value: draft,
+        ...described,
+        onInput: (e: Event) => {
+          const v = (e.currentTarget as HTMLInputElement).value;
+          setDraft(v);
+          later(() => {
+            commit(v);
+          });
+        },
+        onChange: (e: Event) => {
+          const v = (e.currentTarget as HTMLInputElement).value;
+          now(() => {
+            commit(v);
+          });
+        },
+      });
+    case 'range':
+    case 'number': {
+      const min = typeof decl?.['min'] === 'number' ? decl['min'] : undefined;
+      const max = typeof decl?.['max'] === 'number' ? decl['max'] : undefined;
+      const whole = [value, min, max].every((n) => n === undefined || Number.isInteger(n));
+      const step = whole ? 1 : 'any';
+      const bounds = {
+        ...(min === undefined ? {} : { min }),
+        ...(max === undefined ? {} : { max }),
+      };
+      /** The draft as a number in range, or the reason it isn't one. */
+      const read = (text: string): number | string => {
+        const n = text.trim() === '' ? Number.NaN : Number(text);
+        if (!Number.isFinite(n)) return `${row.label} takes a number`;
+        if ((min !== undefined && n < min) || (max !== undefined && n > max)) {
+          return `${row.label} takes a number from ${String(min ?? '')} to ${String(max ?? '')}`;
+        }
+        return n;
+      };
+      const settle = (text: string, loud: boolean): void => {
+        const n = read(text);
+        if (typeof n === 'number') commit(n);
+        else if (loud) setProblems([n]);
+      };
+      const field = h('input', {
+        type: 'number',
+        id: row.control === 'range' ? `${id}-value` : id,
+        value: draft,
+        step,
+        ...bounds,
+        ...(row.control === 'range' ? { 'aria-label': `${row.label} value` } : described),
+        onInput: (e: Event) => {
+          const v = (e.currentTarget as HTMLInputElement).value;
+          setDraft(v);
+          later(() => {
+            settle(v, false);
+          });
+        },
+        onChange: (e: Event) => {
+          const v = (e.currentTarget as HTMLInputElement).value;
+          now(() => {
+            settle(v, true);
+          });
+        },
+      });
+      if (row.control === 'number') return field;
+      return h('div', { class: 'setting-range' }, [
+        h('input', {
+          type: 'range',
+          id,
+          value: draft,
+          step,
+          ...bounds,
+          ...described,
+          onInput: (e: Event) => {
+            setDraft((e.currentTarget as HTMLInputElement).value);
+          },
+          onChange: (e: Event) => {
+            const v = (e.currentTarget as HTMLInputElement).value;
+            now(() => {
+              settle(v, true);
+            });
+          },
+        }),
+        field,
+      ]);
+    }
+    default:
+      // Arrays and objects: a small JSON field, written when it is left (S4).
+      return h('textarea', {
+        id,
+        rows: 2,
+        spellcheck: false,
+        value: draft,
+        ...described,
+        onInput: (e: Event) => {
+          setDraft((e.currentTarget as HTMLTextAreaElement).value);
+        },
+        onChange: (e: Event) => {
+          const text = (e.currentTarget as HTMLTextAreaElement).value;
+          try {
+            commit(JSON.parse(text) as unknown);
+          } catch (err) {
+            const why = err instanceof Error ? err.message : String(err);
+            setProblems([`${row.label}: invalid JSON: ${why}`]);
+          }
+        },
+      });
+  }
+}
+
+/** Rows as a list, ungrouped first, then each group under its own heading. */
+function rowList(
+  rows: readonly SettingRow[],
+  sp: SettingsPagesContext,
+  user: Obj,
+  at: string,
+  groupTag: 'h4' | 'h5',
+): ComponentChildren {
+  const groups: string[] = [];
+  for (const r of rows)
+    if (r.group !== undefined && !groups.includes(r.group)) groups.push(r.group);
+  const list = (rs: readonly SettingRow[], label?: string): ComponentChildren =>
+    h(
+      'ul',
+      { class: 'setting-list', ...(label === undefined ? {} : { 'aria-labelledby': label }) },
+      rs.map((row) =>
+        h(SettingRowView, {
+          key: row.key,
+          row,
+          sp,
+          userSet: Object.hasOwn(user, row.key),
+          at,
+        }),
+      ),
+    );
+  const loose = rows.filter((r) => r.group === undefined);
+  return [
+    loose.length === 0 ? null : list(loose),
+    ...groups.map((g) => {
+      const headId = idOf(`${at}-group`, g);
+      return h('div', { key: g }, [
+        h(groupTag, { id: headId }, g),
+        list(
+          rows.filter((r) => r.group === g),
+          headId,
+        ),
+      ]);
+    }),
+  ];
+}
+
+const plural = (n: number, one: string, many: string): string =>
+  `${String(n)} ${n === 1 ? one : many}`;
+
+/** Goes to a settings sub-route, replacing the history entry when asked. */
+function go(href: string, replace: boolean): void {
+  if (replace) location.replace(href);
+  else location.hash = href;
+}
+
+/** The in-app confirm before resetting everything (S5; never `confirm()`). */
+function ResetAll({ sp, user }: { sp: SettingsPagesContext; user: Obj }): ComponentChildren {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [problems, setProblems] = useState<string[]>([]);
+  const close = (): void => {
+    dialog.current?.close();
+  };
+  return [
+    h('p', { key: 'open' }, [
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'secondary',
+          onClick: () => {
+            dialog.current?.showModal();
+          },
+        },
+        'Reset all settings',
+      ),
+    ]),
+    h('dialog', { key: 'dialog', ref: dialog, 'aria-labelledby': 'settings-reset-all-heading' }, [
+      h('h3', { id: 'settings-reset-all-heading' }, 'Reset all settings?'),
+      h(
+        'p',
+        null,
+        'Every setting you changed goes back to its default. Settings from your data stay.',
+      ),
+      h('div', { class: 'dialog-actions' }, [
+        h(
+          'button',
+          {
+            type: 'button',
+            onClick: () => {
+              close();
+              void sp
+                .apply(resetIntents(sp.registry, user, { kind: 'everything' }))
+                .then(setProblems);
+            },
+          },
+          'Reset all',
+        ),
+        h('button', { type: 'button', class: 'secondary', onClick: close }, 'Cancel'),
+      ]),
+    ]),
+    problems.length > 0
+      ? h(
+          'div',
+          { key: 'problems', role: 'alert' },
+          problems.map((p) => h('p', { key: p }, p)),
+        )
+      : null,
+  ];
+}
+
+/** A row without its group: search results list flat, under no group headings. */
+function ungrouped(row: SettingRow): SettingRow {
+  const out = { ...row };
+  delete out.group;
+  return out;
+}
+
+/** The index and the search results (S5): one view, so the search box keeps its focus. */
+function IndexView({
+  ctx,
+  sp,
+  pages,
+  query: routed,
+}: {
+  ctx: Ctx;
+  sp: SettingsPagesContext;
+  pages: SectionPage[];
+  query: string;
+}): ComponentChildren {
+  const [query, setQuery] = useState(routed);
+  const [modifiedOnly, setModifiedOnly] = useState(false);
+  useEffect(() => {
+    setQuery(routed);
+  }, [routed]);
+  const safe = ctx.route.safe;
+  const user = ctx.userSettings;
+  const q = query.trim();
+  const onSearch = (e: Event): void => {
+    const text = (e.currentTarget as HTMLInputElement).value;
+    setQuery(text);
+    const view =
+      text.trim() === ''
+        ? { view: 'index' as const }
+        : { view: 'search' as const, query: text.trim() };
+    // The first letter opens the results as a page; later ones replace it (one Back leaves).
+    go(routeHref(settingsRoute(safe, view)), routed !== '');
+  };
+  let results: SettingRow[] | undefined;
+  let status: string | undefined;
+  if (q !== '') {
+    results = searchSettings(sp.registry, q);
+    if (modifiedOnly) {
+      const stale = modifiedRows(sp.registry, user).filter(
+        (r) => r.stale === true && r.key.toLowerCase().includes(q.toLowerCase()),
+      );
+      results = [...results.filter((r) => Object.hasOwn(user, r.key)), ...stale];
+    }
+    status =
+      modifiedOnly && results.length === 0
+        ? 'No changed settings'
+        : `${plural(results.length, 'result', 'results')} for ${q}`;
+  } else if (modifiedOnly) {
+    results = modifiedRows(sp.registry, user);
+    status =
+      results.length === 0
+        ? 'No changed settings'
+        : plural(results.length, 'changed setting', 'changed settings');
+  }
+  return [
+    h('search', { key: 'search', class: 'settings-search' }, [
+      h('label', { for: 'settings-search' }, 'Search settings'),
+      h('input', {
+        type: 'search',
+        id: 'settings-search',
+        value: query,
+        autocomplete: 'off',
+        onInput: onSearch,
+      }),
+      h('div', { class: 'setting-switch' }, [
+        h('input', {
+          type: 'checkbox',
+          id: 'settings-modified-only',
+          checked: modifiedOnly,
+          onChange: (e: Event) => {
+            setModifiedOnly((e.currentTarget as HTMLInputElement).checked);
+          },
+        }),
+        h('label', { for: 'settings-modified-only' }, 'Modified only'),
+      ]),
+    ]),
+    results === undefined
+      ? h(
+          'ul',
+          { key: 'sections', 'aria-label': 'Settings pages' },
+          pages.map((p) =>
+            h(
+              'li',
+              { key: p.slug },
+              h(
+                'a',
+                { href: routeHref(settingsRoute(safe, { view: 'section', slug: p.slug })) },
+                p.section,
+              ),
+            ),
+          ),
+        )
+      : h('div', { key: 'results' }, [
+          h('p', { role: 'status' }, status),
+          rowList(results.map(ungrouped), sp, user, 'settings-found', 'h4'),
+        ]),
+    h(ResetAll, { key: 'reset-all', sp, user }),
+    // C20-UX2: a paired device's tap path to the pairing screen (re-pair, or add a join code);
+    // with a push block stored, where notifications are turned on too (C22b round 1, UX-05).
+    h('p', { key: 'pair' }, h('a', { href: '#/pair' }, pairLinkText(ctx.pushPaired === true))),
+  ];
+}
+
+/** The raw-JSON settings editor (C13; S4, S5), unchanged; under Data & sync › Advanced (S9). */
+export function RawSettingsForm({ id, ctx }: { id: string; ctx: Ctx }): ComponentChildren {
+  const [text, setText] = useState(() => JSON.stringify(ctx.userSettings, null, 2));
+  const [problems, setProblems] = useState<string[]>([]);
+  const [saved, setSaved] = useState(false);
+  const field = `${id}-json`;
+  const save = (): void => {
+    setSaved(false);
+    void ctx.saveSettings(text).then((p) => {
+      setProblems(p);
+      setSaved(p.length === 0);
+    });
+  };
+  return h(
+    'form',
+    {
+      'aria-label': 'Raw settings',
+      onSubmit: (e: Event) => {
+        e.preventDefault();
+      },
+    },
+    [
+      h('label', { for: field }, 'Settings JSON'),
+      h('textarea', {
+        id: field,
+        rows: 8,
+        spellcheck: false,
+        value: text,
+        onInput: (e: Event) => {
+          setText((e.currentTarget as HTMLTextAreaElement).value);
+        },
+      }),
+      h('button', { type: 'button', onClick: save }, 'Save'),
+      problems.length > 0
+        ? h(
+            'div',
+            { role: 'alert' },
+            problems.map((p) => h('p', { key: p }, p)),
+          )
+        : null,
+      saved ? h('p', { role: 'status' }, 'Saved') : null,
+    ],
+  );
+}
+
+const REFUSAL_TEXT: Record<string, string> = {
+  'unknown-key': 'not a known setting',
+  'wrong-type': 'not a valid value',
+  'level-not-allowed': "can't be set by you",
+  'layout-not-importable': "a layout part that can't be imported",
+};
+
+/** Data & sync's export and import (S6). */
+function Transfer({ sp }: { sp: SettingsPagesContext }): ComponentChildren {
+  const picker = useRef<HTMLInputElement>(null);
+  const [plan, setPlan] = useState<ImportPlan | undefined>(undefined);
+  const onFile = (e: Event): void => {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file === undefined) return;
+    void file
+      .text()
+      .then((text) => sp.importText(text))
+      .then(setPlan);
+  };
+  let summary: ComponentChildren = null;
+  if (plan?.error !== undefined) {
+    summary = h('p', { role: 'alert' }, plan.error);
+  } else if (plan !== undefined) {
+    summary = h('div', { role: 'status' }, [
+      h('p', null, `${plural(plan.applied, 'setting', 'settings')} applied`),
+      plan.refused.length === 0
+        ? null
+        : [
+            h('p', null, 'Not imported:'),
+            h(
+              'ul',
+              { 'aria-label': 'Not imported' },
+              plan.refused.map((r) =>
+                h('li', { key: r.key }, `${r.key}: ${REFUSAL_TEXT[r.reason] ?? r.reason}`),
+              ),
+            ),
+          ],
+    ]);
+  }
+  return [
+    h(
+      'p',
+      { key: 'about' },
+      'Save your settings and layout changes to a file, or bring them in from one. An import changes only the settings the file holds.',
+    ),
+    h('div', { key: 'actions', class: 'dialog-actions' }, [
+      h(
+        'button',
+        {
+          type: 'button',
+          onClick: () => {
+            sp.exportFile();
+          },
+        },
+        'Export settings',
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'secondary',
+          onClick: () => {
+            picker.current?.click();
+          },
+        },
+        'Import settings',
+      ),
+    ]),
+    h('input', {
+      key: 'picker',
+      ref: picker,
+      type: 'file',
+      accept: 'application/json,.json',
+      hidden: true,
+      tabIndex: -1,
+      'aria-hidden': 'true',
+      onChange: onFile,
+    }),
+    summary,
+  ];
+}
+
+/** A section page (S2, S4, S5): basic rows, the Advanced disclosure, Reset this section. */
+function SectionView({
+  id,
+  ctx,
+  sp,
+  page,
+}: {
+  id: string;
+  ctx: Ctx;
+  sp: SettingsPagesContext;
+  page: SectionPage;
+}): ComponentChildren {
+  const [open, setOpen] = useState(false);
+  const [problems, setProblems] = useState<string[]>([]);
+  const user = ctx.userSettings;
+  const basic = page.rows.filter((r) => r.tier === 'basic');
+  const advanced = page.rows.filter((r) => r.tier !== 'basic');
+  const dataSync = page.section === DATA_SYNC;
+  const scope: ResetScope = { kind: 'section', slug: page.slug };
+  const userSetHere = resetIntents(sp.registry, user, scope).length > 0;
+  const advId = `${id}-advanced`;
+  const headId = `${id}-section-heading`;
+  return h('div', { 'aria-labelledby': headId, role: 'group' }, [
+    h(
+      'p',
+      null,
+      h('a', { href: routeHref(settingsRoute(ctx.route.safe, { view: 'index' })) }, 'All settings'),
+    ),
+    h('h3', { id: headId }, page.section),
+    dataSync ? h(Transfer, { sp }) : null,
+    rowList(basic, sp, user, `${id}-basic`, 'h4'),
+    advanced.length > 0 || dataSync
+      ? [
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'secondary disclosure',
+              'aria-expanded': open ? 'true' : 'false',
+              'aria-controls': advId,
+              onClick: () => {
+                setOpen(!open);
+              },
+            },
+            'Advanced',
+          ),
+          h(
+            'div',
+            { id: advId, hidden: !open },
+            open
+              ? [
+                  rowList(advanced, sp, user, `${id}-advanced`, 'h4'),
+                  dataSync ? h(RawSettingsForm, { id, ctx }) : null,
+                ]
+              : null,
+          ),
+        ]
+      : null,
+    page.rows.length === 0
+      ? null
+      : h(
+          'p',
+          null,
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'secondary',
+              disabled: !userSetHere,
+              onClick: () => {
+                void sp.apply(resetIntents(sp.registry, user, scope)).then(setProblems);
+              },
+            },
+            'Reset this section',
+          ),
+        ),
+    problems.length > 0
+      ? h(
+          'div',
+          { role: 'alert' },
+          problems.map((p) => h('p', { key: p }, p)),
+        )
+      : null,
+  ]);
+}
+
+/** The `SettingsPages` widget: the index, the search results or a section page, by route. */
+export function SettingsPages({ id, ctx }: WidgetProps): ComponentChildren {
+  const sp = ctx.settingsPages;
+  if (sp === undefined) return h('p', { role: 'alert' }, 'Settings are not available here.');
+  const sub = settingsSubRoute(ctx.route) ?? { view: 'index' as const };
+  const pages = settingsPages(sp.registry);
+  if (sub.view === 'section') {
+    const page = pages.find((p) => p.slug === sub.slug);
+    if (page === undefined) {
+      return [
+        h('p', { key: 'none' }, `No settings page ${sub.slug}`),
+        h(
+          'p',
+          { key: 'all' },
+          h(
+            'a',
+            { href: routeHref(settingsRoute(ctx.route.safe, { view: 'index' })) },
+            'All settings',
+          ),
+        ),
+      ];
+    }
+    return h(SectionView, { key: `section:${page.slug}`, id, ctx, sp, page });
+  }
+  return h(IndexView, {
+    key: 'index',
+    ctx,
+    sp,
+    pages,
+    query: sub.view === 'search' ? sub.query : '',
+  });
+}

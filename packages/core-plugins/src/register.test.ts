@@ -165,6 +165,8 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     'TaskList',
     // Chunk 26 C3: the trip page's ratings.
     'TripRatings',
+    // Chunk 43 (C23a): the generated settings pages, the stock layout's settings page.
+    'SettingsPages',
   ];
 
   it('is a layouts document the schema accepts', () => {

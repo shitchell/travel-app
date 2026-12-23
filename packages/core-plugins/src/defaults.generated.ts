@@ -53,8 +53,8 @@ export const defaultFiles = JSON.parse(`[
           "title": "Settings",
           "widgets": [
             {
-              "id": "settings-raw",
-              "w": "SettingsRaw",
+              "id": "settings",
+              "w": "SettingsPages",
               "props": {}
             }
           ]
@@ -575,10 +575,65 @@ export const defaultFiles = JSON.parse(`[
     "dir": "settings",
     "name": "ui",
     "doc": {
+      "ui.theme.scheme": {
+        "type": "string",
+        "default": "base",
+        "enum": [
+          "base"
+        ],
+        "tier": "basic",
+        "description": "Color scheme. Takes effect with the theme work.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "UI › Theme"
+      },
+      "ui.theme.mode": {
+        "type": "string",
+        "default": "auto",
+        "enum": [
+          "auto",
+          "light",
+          "dark"
+        ],
+        "tier": "basic",
+        "description": "Light, dark, or auto to follow the system. Takes effect with the theme work.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "UI › Theme"
+      },
+      "ui.theme.density": {
+        "type": "string",
+        "default": "comfortable",
+        "enum": [
+          "compact",
+          "comfortable",
+          "big"
+        ],
+        "tier": "basic",
+        "description": "Spacing and target size. Takes effect with the theme work.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "UI › Theme"
+      },
       "ui.tab_cap": {
         "type": "number",
         "default": 4,
-        "tier": "basic",
+        "tier": "advanced",
         "description": "How many pages the tab bar shows; the menu always lists every page.",
         "levels": [
           "built-in",
@@ -587,7 +642,7 @@ export const defaultFiles = JSON.parse(`[
           "trip",
           "device"
         ],
-        "section": "Layout"
+        "section": "UI › Layout"
       },
       "ui.profiles": {
         "type": "array",
@@ -601,12 +656,12 @@ export const defaultFiles = JSON.parse(`[
           "trip",
           "device"
         ],
-        "section": "Profiles"
+        "section": "UI › Layout"
       },
       "ui.rating_steppers": {
         "type": "boolean",
         "default": false,
-        "tier": "basic",
+        "tier": "advanced",
         "description": "Show the rating steppers on each packed item of the trip page.",
         "levels": [
           "built-in",
@@ -615,7 +670,7 @@ export const defaultFiles = JSON.parse(`[
           "trip",
           "device"
         ],
-        "section": "Trip page"
+        "section": "UI › Layout"
       }
     }
   },

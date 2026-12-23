@@ -4,8 +4,15 @@
  * `.ai/c14-spec.md` GAP-B5-GAP-B8). Pure: the combined view's files and their load in, the trip's
  * Views, Tasks (with their ticks) and rating steppers out. The UI and the bridge both read it.
  */
-import { evaluateView, resolveTrip, tripEvaluator, tripTimeContext, viewSources } from '@trip/core';
-import type { LoadOk, ViewResult, ViewRow } from '@trip/core';
+import {
+  evaluateView,
+  paramValues,
+  resolveTrip,
+  tripEvaluator,
+  tripTimeContext,
+  viewSources,
+} from '@trip/core';
+import type { LoadOk, SettingsStack, ViewResult, ViewRow } from '@trip/core';
 import { meta } from '@trip/core-plugins';
 import { collectionLabel } from './names.js';
 
@@ -179,8 +186,13 @@ export function tripPage(input: {
   id: string;
   nowMs: number;
   deviceZone: string;
+  /**
+   * The current settings stack, over the param-extended registry (`withParamSettings`): a View's
+   * params resolve through it (C23a S8; C23b-07).
+   */
+  stack: SettingsStack;
 }): TripPage | undefined {
-  const { loaded, files, user, views, id, nowMs, deviceZone } = input;
+  const { loaded, files, user, views, id, nowMs, deviceZone, stack } = input;
   const trips = loaded.collections['trips'] ?? {};
   if (!Object.hasOwn(trips, id)) return undefined;
   const resolved = resolveTrip({ load: loaded, nowMs, deviceZone, builtinTasks: meta.tasks }, id);
@@ -216,10 +228,12 @@ export function tripPage(input: {
     ownName,
     view(viewName) {
       const sources = viewSources(loaded, resolved);
+      const declared = child(views[viewName], 'params');
       return evaluateView(views[viewName], {
         sources,
         evaluator: tripEvaluator(loaded, meta.tasks),
         scope: { ctx: tripTimeContext(loaded, id, deviceZone), nowMs },
+        params: isObj(declared) ? paramValues(stack, 'view', viewName, declared) : {},
       });
     },
     steppers(row) {

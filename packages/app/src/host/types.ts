@@ -4,7 +4,10 @@
  * and the page context. The host renders loading, empty and error states; a widget renders only
  * its data.
  */
+import type { ResolvedSetting, SettingsRegistry } from '@trip/core';
 import type { ComponentChildren } from 'preact';
+import type { SettingIntent } from '../settings-raw.js';
+import type { ImportPlan } from '../settings-transfer.js';
 import type { NameIndex } from '../names.js';
 import type { TripPage } from '../trip-data.js';
 import type { Route } from './route.js';
@@ -25,6 +28,20 @@ export interface InstanceRef {
   props: Obj;
 }
 
+/** What the generated settings pages read and write through (chunk 43). */
+export interface SettingsPagesContext {
+  /** The param-extended registry (S1): the pages' schema and their writes' validation. */
+  registry: SettingsRegistry;
+  /** A setting's resolved value and the layer it comes from. */
+  resolve(key: string): ResolvedSetting | undefined;
+  /** Checks and enqueues user-level intents: `[]` once enqueued, else every problem (none queued). */
+  apply(intents: readonly SettingIntent[]): Promise<string[]>;
+  /** Downloads the settings export (S6). */
+  exportFile(): void;
+  /** Imports a settings export's text (S6): what was applied and refused, or why not at all. */
+  importText(text: string): Promise<ImportPlan>;
+}
+
 /** The page context (signals `route`, `trips`, the loaded collections, the settings). */
 export interface HostContext {
   route: Route;
@@ -40,6 +57,8 @@ export interface HostContext {
   userSettings: Obj;
   /** Saves the raw-JSON edit: `[]` once its ops are enqueued, else every problem (none queued). */
   saveSettings(text: string): Promise<string[]>;
+  /** The generated settings pages' calls (chunk 43); absent where a host has none. */
+  settingsPages?: SettingsPagesContext;
   /** The stored join code has a push block (Settings' pairing link then names notifications). */
   pushPaired?: boolean;
   /** A trip's page data (`#/t/<trip>`), or undefined when there is no such trip (C14). */

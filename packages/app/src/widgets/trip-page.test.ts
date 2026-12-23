@@ -8,7 +8,7 @@
  * data (`tripPage`), so the widgets read the trip the way the app hands it to them. The vnode tree
  * is read as text and elements, the way the a11y tree reads the DOM.
  */
-import { loadPlugins } from '@trip/core';
+import { buildSettingsStack, loadPlugins } from '@trip/core';
 import type { LoadOk } from '@trip/core';
 import { register as corePlugins } from '@trip/core-plugins';
 import type { ComponentChildren, VNode } from 'preact';
@@ -212,6 +212,7 @@ function fakeCtx(load: LoadOk, trip: string, opts: RenderOpts = {}): HostContext
         id,
         nowMs: Date.parse('2026-12-12T00:00:00Z'),
         deviceZone: 'UTC',
+        stack: buildSettingsStack({ registry: plugins().settings }),
       }),
     setting: (key: string) => settings[key],
     enqueue: () => Promise.resolve(),

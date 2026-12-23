@@ -223,6 +223,8 @@ export {
   LAYERS,
   LEVELS,
   PARAM_COLLECTIONS,
+  PARAM_FIELDS,
+  PARAM_SECTION,
   PROFILES_KEY,
   SettingsError,
   buildSettingsStack,

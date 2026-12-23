@@ -1,0 +1,205 @@
+# The generated settings pages (chunk 43, plan C23a acceptance; DESIGN §15.5, §15.9; spec
+# .ai/reports/43-settings-pages-spec.md S2-S6, S9, S10). `#/p/settings` is the settings index (the
+# layout widget SettingsPages): a searchbox "Search settings", a checkbox "Modified only", a link
+# per section page named after its section, "Reset all settings" and the "Pair or add live
+# updates" link. Section pages are `#/p/settings/<slug>` (ui-theme, ui-layout, stuff-to-do,
+# location-check-ins, notifications-calendar, data-sync, privacy, other), headed by the section's
+# name; search results are `#/p/settings/search/<query>`, so a reload keeps them.
+#
+# A row's label is its description's first sentence (ui.theme.density: "Spacing and target
+# size"); a select row is a combobox of that name, a boolean a checkbox, its reset a button
+# "Reset <label>". Searching "density" on the stock registry gives one row (status "1 result for
+# density"); changing it writes the user level, resolved as layer "user"; Modified only lists it;
+# Reset gives the built-in back, and Modified only then shows "No changed settings". "Reset this
+# section" resets a page's user-set keys; "Reset all settings" asks first, in the page (a dialog
+# "Reset all settings?" with buttons "Reset all" and "Cancel"; never alert() or confirm()).
+#
+# The View-param leg: the overlay adds a View bulk-items over the loadout, `row.qty >=
+# params.least` with least {default 4, min 1, max 5}, shown on the trip page as "Bulk items". At
+# 4 nothing matches (the empty text); its generated setting view.bulk-items.least sits on Stuff To
+# Do under the group "View: bulk-items", inside Advanced, as a slider "Smallest quantity shown"
+# (the param's own description) with a number field "Smallest quantity shown value". Set to 2,
+# the trip page lists the soap (qty 3).
+#
+# Data & sync holds "Export settings", "Import settings" and, under its Advanced disclosure, the
+# raw view (textbox "Settings JSON", button "Save"). The export/import round trip across two
+# contexts is tests/e2e/settings-transfer.spec.ts. The step forms are listed in
+# tests/e2e/journeys.spec.ts (`select:` added by chunk 43).
+journey: settings pages
+app: demo
+data: ../fixtures/data-overlays/settings-pages
+steps:
+  - pair
+  # The View's on-screen output before its param changes: nothing has qty 4 or more.
+  - open: '#/t/2026-12-bulk-check'
+  - expect:
+      visible: { role: heading, name: Bulk items }
+  - expect:
+      screen: No packing list yet
+  - open: '#/p/settings'
+  - expect:
+      visible: { role: heading, name: Settings }
+  - expect:
+      visible: { role: searchbox, name: Search settings }
+  - expect:
+      visible: { role: checkbox, name: Modified only }
+  - expect:
+      visible: { role: link, name: UI › Theme }
+  - expect:
+      visible: { role: link, name: UI › Layout }
+  - expect:
+      visible: { role: link, name: Stuff To Do }
+  - expect:
+      visible: { role: link, name: Data & sync }
+  - expect:
+      visible: { role: button, name: Reset all settings }
+  - expect:
+      visible: { role: link, name: Pair or add live updates }
+  - checkpoint: settings-index
+  # Search: one result, in place, and the route keeps it over a reload.
+  - fill: { role: searchbox, name: Search settings, value: density }
+  - expect:
+      screen: 1 result for density
+      within: 5000
+  - expect:
+      visible: { role: combobox, name: Spacing and target size }
+  - reload
+  - expect:
+      screen: 1 result for density
+      within: 5000
+  - expect:
+      visible: { role: combobox, name: Spacing and target size }
+  - checkpoint: settings-search
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.theme.density]
+      equals: { key: ui.theme.density, value: comfortable, layer: built-in }
+  - select: { role: combobox, name: Spacing and target size, value: compact }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.theme.density]
+      equals: { key: ui.theme.density, value: compact, layer: user }
+      within: 5000
+  - expect:
+      screen: Changed by you
+      within: 5000
+  - expect:
+      bridge: state.outbox
+      match:
+        - op:
+            target: { collection: settings, key: { file: user } }
+            field: ui.theme.density
+            op: set
+            value: compact
+  - tap: { role: checkbox, name: Modified only }
+  - expect:
+      visible: { role: combobox, name: Spacing and target size }
+      within: 5000
+  - tap: { role: button, name: Reset Spacing and target size }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.theme.density]
+      equals: { key: ui.theme.density, value: comfortable, layer: built-in }
+      within: 5000
+  - expect:
+      screen: No changed settings
+      within: 5000
+  - tap: { role: checkbox, name: Modified only }
+  # The route form: the query in the hash opens the results directly.
+  - open: '#/p/settings/search/density'
+  - expect:
+      screen: 1 result for density
+      within: 5000
+  # A section page, and its reset.
+  - open: '#/p/settings'
+  - tap: { role: link, name: UI › Theme }
+  - expect:
+      visible: { role: heading, name: UI › Theme }
+      within: 5000
+  - expect:
+      visible: { role: combobox, name: Spacing and target size }
+  - checkpoint: settings-ui-theme
+  - select: { role: combobox, name: Spacing and target size, value: big }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.theme.density]
+      equals: { key: ui.theme.density, value: big, layer: user }
+      within: 5000
+  - tap: { role: button, name: Reset this section }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.theme.density]
+      equals: { key: ui.theme.density, value: comfortable, layer: built-in }
+      within: 5000
+  # Everything, after an in-app confirm.
+  - select: { role: combobox, name: Spacing and target size, value: compact }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.theme.density]
+      equals: { key: ui.theme.density, value: compact, layer: user }
+      within: 5000
+  - open: '#/p/settings'
+  - tap: { role: button, name: Reset all settings }
+  - expect:
+      visible: { role: dialog, name: Reset all settings? }
+      within: 5000
+  - tap: { role: button, name: Reset all }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.theme.density]
+      equals: { key: ui.theme.density, value: comfortable, layer: built-in }
+      within: 5000
+  # UI › Layout: its entries are all advanced, behind the disclosure.
+  - tap: { role: link, name: UI › Layout }
+  - expect:
+      visible: { role: heading, name: UI › Layout }
+      within: 5000
+  - tap: { role: button, name: Advanced }
+  - expect:
+      visible:
+        { role: checkbox, name: Show the rating steppers on each packed item of the trip page }
+      within: 5000
+  - checkpoint: settings-ui-layout
+  # The View-param leg: Stuff To Do, the View's group, its slider's number field.
+  - open: '#/p/settings'
+  - tap: { role: link, name: Stuff To Do }
+  - expect:
+      visible: { role: heading, name: Stuff To Do }
+      within: 5000
+  - tap: { role: button, name: Advanced }
+  - expect:
+      visible: { role: heading, name: 'View: bulk-items' }
+      within: 5000
+  - expect:
+      visible: { role: slider, name: Smallest quantity shown }
+  - checkpoint: settings-stuff-to-do
+  - fill: { role: spinbutton, name: Smallest quantity shown value, value: '2' }
+  - expect:
+      bridge: state.settings.resolve
+      args: [view.bulk-items.least]
+      equals: { key: view.bulk-items.least, value: 2, layer: user }
+      within: 5000
+  - open: '#/t/2026-12-bulk-check'
+  - expect:
+      visible: { role: heading, name: Bulk items }
+  - expect:
+      screen: Soap
+      within: 5000
+  # Data & sync: export, import, and the raw view under Advanced.
+  - open: '#/p/settings'
+  - tap: { role: link, name: Data & sync }
+  - expect:
+      visible: { role: heading, name: Data & sync }
+      within: 5000
+  - expect:
+      visible: { role: button, name: Export settings }
+  - expect:
+      visible: { role: button, name: Import settings }
+  - checkpoint: settings-data-sync
+  - tap: { role: button, name: Advanced }
+  - expect:
+      visible: { role: textbox, name: Settings JSON }
+      within: 5000
+  - expect:
+      visible: { role: button, name: Save }
+  - checkpoint: settings-data-sync-raw

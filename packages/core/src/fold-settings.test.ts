@@ -121,11 +121,14 @@ function schemaErrors(doc: unknown): string | null {
 describe('settingsFields: the settings registrations (GAP-S1)', () => {
   it('one registration per user-level key, typed from its fragment, in collection settings', () => {
     const regs = registrations();
+    // Plus the two param-key patterns every settingsFields carries (C23a S7, C23b-05).
     expect(regs.map((r) => r.field).sort()).toEqual([
       'demo.count',
       'demo.flag',
       'demo.label',
       'demo.mode',
+      'scorer.*.*',
+      'view.*.*',
     ]);
     expect(regs.find((r) => r.field === 'demo.count')).toMatchObject({
       collection: 'settings',

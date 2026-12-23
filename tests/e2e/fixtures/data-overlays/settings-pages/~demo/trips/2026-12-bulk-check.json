@@ -1,0 +1,10 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-12-bulk-check": {
+    "name": "Bulk check",
+    "start": "2026-12-14",
+    "end": "2026-12-16",
+    "legs": [{ "location": "example.harbor", "from": "2026-12-14", "to": "2026-12-16" }],
+    "kits": ["basics"]
+  }
+}

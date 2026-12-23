@@ -1,0 +1,5 @@
+{
+  "$schema": "urn:trip:schema:models",
+  "generic.lamp-small": { "name": "Small lamp", "roles": ["lamp"] },
+  "generic.soap-bar": { "name": "Soap bar", "roles": ["soap"] }
+}

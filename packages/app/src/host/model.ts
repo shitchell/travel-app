@@ -9,7 +9,13 @@
  * skipped (no page in phase 1 sets a trip context); device storage holds no settings yet.
  */
 import { buildSettingsStack, resolveLayout } from '@trip/core';
-import type { PluginHost, ProfileRecord, ResolvedLayout, SettingsStack } from '@trip/core';
+import type {
+  PluginHost,
+  ProfileRecord,
+  ResolvedLayout,
+  SettingsRegistry,
+  SettingsStack,
+} from '@trip/core';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -32,21 +38,28 @@ export interface Resolved {
   layout: ResolvedLayout;
   /** The user level's settings as stored (`$schema`, `v` dropped): the raw editor's text. */
   userSettings: Obj;
+  /** The user layout files as held, by file stem (the settings export's `layouts`; chunk 43). */
+  userLayouts: Obj;
 }
 
-/** The stack and layout for `files` (the combined view; `{}` with none) under `user`. */
+/**
+ * The stack and layout for `files` (the combined view; `{}` with none) under `user`. `registry` is
+ * the stack's registry: the host's built-ins unless given (the app passes the param-extended one,
+ * chunk 43 S1).
+ */
 export function resolveFor(
   host: PluginHost,
   files: Obj,
   user: string | undefined,
   safe: boolean,
+  registry: SettingsRegistry = host.settings,
 ): Resolved {
   const userDir = (dir: string): Obj =>
     user === undefined ? {} : mergedDir(files, `${user}/${dir}`);
   const userSettings = userDir('settings');
   delete userSettings['v'];
   const stack = buildSettingsStack({
-    registry: host.settings,
+    registry,
     levels: { catalog: mergedDir(files, 'catalog/settings'), user: userSettings },
     profiles: {
       'built-in': host.defaults('profiles') as Record<string, ProfileRecord>,
@@ -61,5 +74,12 @@ export function resolveFor(
     levels: { catalog: mergedDir(files, 'catalog/layouts'), user: userDir('layouts') },
     safe,
   });
-  return { stack, layout, userSettings };
+  const userLayouts: Obj = {};
+  const prefix = user === undefined ? undefined : `${user}/layouts/`;
+  for (const path of Object.keys(files).sort()) {
+    if (prefix === undefined || !path.startsWith(prefix) || !path.endsWith('.json')) continue;
+    const stem = path.slice(prefix.length, -'.json'.length);
+    if (stem !== '' && !stem.includes('/')) userLayouts[stem] = files[path];
+  }
+  return { stack, layout, userSettings, userLayouts };
 }

@@ -16,7 +16,8 @@
  *   steps: [ ... ]       # run in order; the first failing step fails the journey
  *
  * Steps (a bare word, or a one-key map):
- * - verbs: `tap: {role, name}`, `fill: {role, name, value}`, `tab`, `back`, `scroll-to: {role,
+ * - verbs: `tap: {role, name}`, `fill: {role, name, value}`, `select: {role, name, value}` (chunk
+ *   43: picks the option `value` of a `<select>`, role combobox), `tab`, `back`, `scroll-to: {role,
  *   name}`, `swipe: {role, name, direction}`, `long-press: {role, name}`, `drag: {from: {role,
  *   name}, to: {role, name}}`, `pull-to-refresh`
  * - world: `offline`, `online`, `kill`, `clear-storage`, `reload` (with `app`, waits for the

@@ -76,6 +76,8 @@ export interface SettingDeclaration {
   description?: string;
   levels: readonly Level[];
   section: string;
+  /** A sub-heading within the section's page (C23a S2), e.g. `View: <name>`. */
+  group?: string;
   qualifiers?: readonly string[];
   enum?: readonly unknown[];
   /** css-token members (DESIGN §15.8): `token_kind`, `layer`, `var`, `label`, … */
@@ -143,7 +145,7 @@ function readDeclaration(
   raw: unknown,
 ): SettingDeclaration | string {
   if (!isObject(raw)) return 'a declaration is an object';
-  const { type, tier, levels, section, description, qualifiers } = raw;
+  const { type, tier, levels, section, group, description, qualifiers } = raw;
   if (typeof type !== 'string' || !SETTING_TYPES.includes(type)) {
     return `type is one of ${SETTING_TYPES.join(', ')}`;
   }
@@ -157,6 +159,9 @@ function readDeclaration(
     return `levels is a non-empty list of ${LEVELS.join(', ')}`;
   }
   if (typeof section !== 'string' || section === '') return 'no section';
+  if (group !== undefined && (typeof group !== 'string' || group === '')) {
+    return 'group is a non-empty string';
+  }
   if (description !== undefined && typeof description !== 'string') {
     return 'description is a string';
   }
@@ -523,12 +528,16 @@ function typeOf(value: unknown): SettingType | undefined {
   return undefined;
 }
 
+/** The settings page the generated param settings go on (DESIGN §15.9; C23a S2). */
+export const PARAM_SECTION = 'Stuff To Do';
+
 /**
  * The generated settings of a scorer's or View's `params` (DESIGN §15.5 "Scorers and Views own
  * their parameters"; design:D159): one declaration per param, keyed `<kind>.<name>.<param>`, typed
- * by its default, settable at every level, an advanced setting in the section `<Kind>: <name>`; a
- * `{default, min?, max?}` param keeps its range (the slider's). A param with no usable default
- * (null) gives no setting. Register it under the namespace `<kind>.<name>`.
+ * by its default, settable at every level, an advanced setting in the section `Stuff To Do`, group
+ * `<Kind>: <name>` (C23a S2); a `{default, min?, max?, description?}` param keeps its range (the
+ * slider's) and its own description. A param with no usable default (null) gives no setting.
+ * Register it under the namespace `<kind>.<name>`.
  */
 export function paramSettings(
   kind: ParamKind,
@@ -536,7 +545,7 @@ export function paramSettings(
   params: Record<string, unknown>,
 ): Record<string, unknown> {
   const fragment: Record<string, unknown> = {};
-  const section = `${kind === 'scorer' ? 'Scorer' : 'View'}: ${name}`;
+  const group = `${kind === 'scorer' ? 'Scorer' : 'View'}: ${name}`;
   for (const [param, declared] of Object.entries(params)) {
     const value = paramDefault(declared);
     const type = typeOf(value);
@@ -547,12 +556,15 @@ export function paramSettings(
       tier: 'advanced',
       description: `The ${param} param of the ${kind} ${name}.`,
       levels: [...LEVELS],
-      section,
+      section: PARAM_SECTION,
+      group,
     };
     if (isObject(declared) && Object.hasOwn(declared, 'default')) {
       for (const bound of ['min', 'max'] as const) {
         if (typeof declared[bound] === 'number') decl[bound] = declared[bound];
       }
+      const own = declared['description'];
+      if (typeof own === 'string' && own.trim() !== '') decl['description'] = own;
     }
     fragment[`${kind}.${name}.${param}`] = decl;
   }
@@ -663,14 +675,33 @@ export function validateSettingsChange(
 }
 
 /**
+ * The data-independent registrations of the generated param keys (C23b-05; C23a S7): any
+ * `view.<name>.<param>` or `scorer.<name>.<param>`, each a plain id, holding a JSON scalar. So the
+ * fold accepts a param key whatever Views and scorers a device has loaded, and devices converge;
+ * the typed check is `validateSettingsChange` against the param-extended registry.
+ */
+export const PARAM_FIELDS: readonly FieldRegistration[] = Object.freeze(
+  (Object.keys(PARAM_COLLECTIONS) as ParamKind[]).map((kind): FieldRegistration => ({
+    collection: 'settings',
+    field: `${kind}.*.*`,
+    type: 'scalar',
+    policy: 'lww',
+    kind: 'editable',
+  })),
+);
+
+/**
  * The editable-field registrations of the settings: one per key whose `levels` include `user`,
- * in collection `settings`, typed from its fragment (GAP-S1). The fold takes them beside
- * `EDITABLE_FIELDS`.
+ * in collection `settings`, typed from its fragment (GAP-S1), then the param-key patterns
+ * (`PARAM_FIELDS`). The fold takes them beside `EDITABLE_FIELDS`.
  */
 export function settingsFields(registry: SettingsRegistry): FieldRegistration[] {
-  return registry
-    .keys()
-    .map((key) => registry.get(key))
-    .filter((d): d is SettingDeclaration => d !== undefined && d.levels.includes('user'))
-    .map(fieldFor);
+  return [
+    ...registry
+      .keys()
+      .map((key) => registry.get(key))
+      .filter((d): d is SettingDeclaration => d !== undefined && d.levels.includes('user'))
+      .map(fieldFor),
+    ...PARAM_FIELDS,
+  ];
 }

@@ -107,6 +107,8 @@ export interface Session {
   tap(target: Target, opts?: VerbOptions): Promise<void>;
   /** Replaces a textbox's value. */
   fill(target: Target, value: string, opts?: VerbOptions): Promise<void>;
+  /** Picks the option `value` (its value or label) of a `<select>` (role combobox). */
+  select(target: Target, value: string, opts?: VerbOptions): Promise<void>;
   /** Presses Tab: focus moves on in document order. */
   tab(): Promise<void>;
   /** The browser's back (history). */
@@ -614,6 +616,13 @@ class DriveSession implements Session {
   async fill(target: Target, value: string, opts: VerbOptions = {}): Promise<void> {
     await this.on(target, 'fill', (l) =>
       l.fill(value, { timeout: opts.timeout ?? VERB_TIMEOUT_MS }),
+    );
+    await this.settle();
+  }
+
+  async select(target: Target, value: string, opts: VerbOptions = {}): Promise<void> {
+    await this.on(target, 'select', (l) =>
+      l.selectOption(value, { timeout: opts.timeout ?? VERB_TIMEOUT_MS }),
     );
     await this.settle();
   }

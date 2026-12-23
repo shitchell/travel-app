@@ -80,7 +80,7 @@ const EXPECT_KINDS = ['visible', 'screen', 'bridge', 'puts', 'served', 'controll
 
 type Step =
   | { kind: 'tap' | 'scroll-to' | 'long-press'; target: Target }
-  | { kind: 'fill'; target: Target; value: string }
+  | { kind: 'fill' | 'select'; target: Target; value: string }
   | { kind: 'swipe'; target: Target; direction: Direction }
   | { kind: 'drag'; from: Target; to: Target }
   | {
@@ -278,9 +278,10 @@ export function parseStep(raw: unknown, app: boolean): Parsed {
       case 'scroll-to':
       case 'long-press':
         return { kind, target: checkTarget(arg) };
-      case 'fill': {
+      case 'fill':
+      case 'select': {
         const value = isRecord(arg) ? arg['value'] : undefined;
-        if (typeof value !== 'string') throw new Error('fill: needs a string value');
+        if (typeof value !== 'string') throw new Error(`${kind}: needs a string value`);
         return { kind, target: targetOf(arg, ['value']), value };
       }
       case 'swipe': {
@@ -526,6 +527,8 @@ class Runner {
         return s.longPress(step.target);
       case 'fill':
         return s.fill(step.target, step.value);
+      case 'select':
+        return s.select(step.target, step.value);
       case 'swipe':
         return s.swipe(step.target, step.direction);
       case 'drag':

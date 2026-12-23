@@ -700,6 +700,38 @@ describe('trip validate: a user settings file is checked against the settings re
     expectClean(code, report);
     expect(report.warnings, JSON.stringify(report.warnings)).toEqual([]);
   });
+
+  // C23a S7: the fold takes any view|scorer.<name>.<param> key, so validate is where a stale one
+  // (its View, scorer or param gone) shows: one unknown warning naming it.
+  it.each([
+    ['a View that does not exist', 'view.gone.max_km'],
+    ['a param the View does not declare', 'view.near.no_such_param'],
+    ['a scorer that does not exist', 'scorer.gone.weight'],
+    ['a param the scorer does not declare', 'scorer.fit.no_such_param'],
+  ])('a param key naming %s: one unknown warning naming it, exit 0', async (_what, key) => {
+    const { code, report } = await validateWith({
+      'catalog/views.json': {
+        $schema: 'urn:trip:schema:views',
+        near: { source: 'loadout', where: 'true', params: { max_km: 2.5 } },
+      },
+      'catalog/scorers.json': {
+        $schema: 'urn:trip:schema:scorers',
+        fit: { params: { weight: 1 } },
+      },
+      [USER_SETTINGS]: {
+        $schema: SETTINGS,
+        'view.near.max_km': 5.5,
+        'scorer.fit.weight': 2,
+        [key]: 3,
+      },
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+    const w = report.warnings[0] as Finding;
+    expect(mentions(w, key), JSON.stringify(w)).toBe(true);
+    expect(saysUnknown(w), JSON.stringify(w)).toBe(true);
+    expect(w.file).toBe(USER_SETTINGS);
+  });
 });
 
 describe('trip validate --file: one settings file is checked against the registry too (C23b)', () => {

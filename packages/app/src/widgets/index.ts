@@ -4,7 +4,7 @@
  * design:D145; spec-gate digest `.ai/c13-spec.md` W1, GAP-W1, GAP-L2). Preact through `h()`.
  *
  * GAP-W1: `Stack`, `Columns`, `Banner`, `CollectionIndex` (Home), `CollectionList`, `RecordDetail`,
- * `SettingsRaw`, `TripList`; chunk 26 A4: `PageLink` (Home's "All data"). C14 (`.ai/c14-spec.md` GAP-B3-GAP-B7; design:D125, design:D146,
+ * `SettingsRaw`, `TripList`; chunk 43: `SettingsPages` (the generated settings pages); chunk 26 A4: `PageLink` (Home's "All data"). C14 (`.ai/c14-spec.md` GAP-B3-GAP-B7; design:D125, design:D146,
  * design:D163): `QueryList` (a View's sections, with the rating steppers behind
  * `ui.rating_steppers`) and `TaskList` (the trip's Tasks as ticks), both on the trip page; chunk 26
  * C3: `TripRatings` (the items the trip has ratings for).
@@ -12,12 +12,12 @@
 import type { PluginApi, WidgetSpec } from '@trip/core';
 import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
 import { pageDrawsTitle, routeHref } from '../host/route.js';
 import { inline, plain } from '../inline.js';
 import { KEY_FIELDS, MACHINE_COLLECTIONS, collectionLabel, displayName } from '../names.js';
 import type { InstanceRef, WidgetProps } from '../host/types.js';
 import type { RatedItem, Stepper, TripPage } from '../trip-data.js';
+import { RawSettingsForm, SettingsPages, pairLinkText } from './settings-pages.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -238,57 +238,19 @@ function RecordDetail({ props, ctx }: WidgetProps): ComponentChildren {
   ]);
 }
 
-/** Settings' link to the pairing screen, naming notifications once a push block is stored. */
-export function pairLinkText(pushPaired: boolean): string {
-  return pushPaired ? 'Pair, live updates and notifications' : 'Pair or add live updates';
-}
+export { pairLinkText };
 
+/**
+ * C13's raw-JSON settings widget, kept registered for layouts that name it: the pairing link and
+ * the raw editor. The stock layout uses `SettingsPages`, which holds the editor under Data & sync ›
+ * Advanced (chunk 43 S9).
+ */
 function SettingsRaw({ id, ctx }: WidgetProps): ComponentChildren {
-  const [text, setText] = useState(() => JSON.stringify(ctx.userSettings, null, 2));
-  const [problems, setProblems] = useState<string[]>([]);
-  const [saved, setSaved] = useState(false);
-  const field = `${id}-json`;
-  const save = (): void => {
-    setSaved(false);
-    void ctx.saveSettings(text).then((p) => {
-      setProblems(p);
-      setSaved(p.length === 0);
-    });
-  };
   return [
     // C20-UX2: a paired device's tap path to the pairing screen (re-pair, or add a join code);
     // with a push block stored, where notifications are turned on too (C22b round 1, UX-05).
     h('p', null, h('a', { href: '#/pair' }, pairLinkText(ctx.pushPaired === true))),
-    h(
-      'form',
-      {
-        'aria-label': 'Raw settings',
-        onSubmit: (e: Event) => {
-          e.preventDefault();
-        },
-      },
-      [
-        h('label', { for: field }, 'Settings JSON'),
-        h('textarea', {
-          id: field,
-          rows: 8,
-          spellcheck: false,
-          value: text,
-          onInput: (e: Event) => {
-            setText((e.currentTarget as HTMLTextAreaElement).value);
-          },
-        }),
-        h('button', { type: 'button', onClick: save }, 'Save'),
-        problems.length > 0
-          ? h(
-              'div',
-              { role: 'alert' },
-              problems.map((p) => h('p', { key: p }, p)),
-            )
-          : null,
-        saved ? h('p', { role: 'status' }, 'Saved') : null,
-      ],
-    ),
+    h(RawSettingsForm, { id, ctx }),
   ];
 }
 
@@ -630,6 +592,7 @@ const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
     RecordDetail,
   ],
   [{ name: 'SettingsRaw', version: 1, consumes: [], propsSchema: NONE }, SettingsRaw],
+  [{ name: 'SettingsPages', version: 1, consumes: ['route'], propsSchema: NONE }, SettingsPages],
   [
     {
       name: 'TripList',

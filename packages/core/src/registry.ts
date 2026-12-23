@@ -10,10 +10,19 @@ import { isUlid, ulidTime } from './ulid.js';
 /**
  * A field's value type. `array` and `css-token` come from settings fragments (`settingsFields`,
  * C13 GAP-S1); `position` is a widget's `widgets@.<id>` field: exactly one of `{after}`,
- * `{before}` (a non-empty string), `{first: true}` or `{last: true}` (C13 GAP-S4; design:D144).
+ * `{before}` (a non-empty string), `{first: true}` or `{last: true}` (C13 GAP-S4; design:D144);
+ * `scalar` is a boolean, a finite number or a string (a generated param key's value, C23b-05).
  */
 export type FieldType =
-  'boolean' | 'number' | 'string' | 'date' | 'object' | 'array' | 'css-token' | 'position';
+  | 'boolean'
+  | 'number'
+  | 'string'
+  | 'date'
+  | 'object'
+  | 'array'
+  | 'css-token'
+  | 'position'
+  | 'scalar';
 
 /** A number's allowed range, both ends inclusive (the table schema's `minimum`/`maximum`). */
 export interface NumberRange {
@@ -24,7 +33,10 @@ export interface NumberRange {
 export interface FieldRegistration {
   /** The op target's registered collection name; `ratings/*` matches `ratings/<dimension>`. */
   collection: string;
-  /** The field name; `<prefix>.*` matches `<prefix>.<part>` (`widgets@.*`, C13 GAP-S4). */
+  /**
+   * The field name; `<prefix>.*` matches `<prefix>.<part>` (`widgets@.*`, C13 GAP-S4), and
+   * `<prefix>.*.*` matches `<prefix>.<id>.<id>`, each a plain id (`view.*.*`, C23b-05).
+   */
   field: string;
   type: FieldType;
   /** A null value is allowed. */
@@ -151,6 +163,9 @@ const RESERVED_PARTS: ReadonlySet<string> = new Set(['__proto__', 'constructor',
 /** A key part usable as a path segment and a file name part (C7-13: never a reserved name). */
 const isPart = (value: unknown): value is string =>
   typeof value === 'string' && value !== '' && !RESERVED_PARTS.has(value);
+/** A plain id: letters, digits, `_` and `-`, and not a reserved name. */
+const PLAIN_ID = /^[A-Za-z0-9_-]+$/;
+const isPlainId = (value: string): boolean => PLAIN_ID.test(value) && !RESERVED_PARTS.has(value);
 const isFileName = (value: unknown): value is string =>
   isPart(value) && !value.includes('/') && value !== '.' && value !== '..';
 
@@ -251,10 +266,19 @@ export function newTable(registration: FieldRegistration): Record<string, unknow
   return table;
 }
 
-/** Whether a registration's field names this op field: exactly, or `<prefix>.*` by one part. */
+/**
+ * Whether a registration's field names this op field: exactly, `<prefix>.*.*` by two plain ids,
+ * or `<prefix>.*` by one part.
+ */
 function fieldMatches(registered: string, field: unknown): boolean {
   if (typeof field !== 'string') return false;
   if (registered === field) return true;
+  if (registered.endsWith('.*.*')) {
+    const prefix = registered.slice(0, -3);
+    if (!field.startsWith(prefix)) return false;
+    const parts = field.slice(prefix.length).split('.');
+    return parts.length === 2 && parts.every(isPlainId);
+  }
   if (!registered.endsWith('.*')) return false;
   const prefix = registered.slice(0, -1);
   return field.startsWith(prefix) && isPart(field.slice(prefix.length));
@@ -348,6 +372,12 @@ function fitsBaseType(type: FieldType, value: unknown): boolean {
       );
     case 'position':
       return isPosition(value);
+    case 'scalar':
+      return (
+        typeof value === 'boolean' ||
+        typeof value === 'string' ||
+        (typeof value === 'number' && Number.isFinite(value))
+      );
   }
 }
 
