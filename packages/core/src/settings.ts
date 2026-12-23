@@ -425,7 +425,10 @@ export function buildSettingsStack(input: SettingsStackInput): SettingsStack {
     if (profileLayer !== undefined) {
       const profileValues = new Map<string, Entry>();
       for (const id of pending) {
-        if (!qualifiersMatch(findProfile(input.profiles, id), input.qualifiers)) continue;
+        // Every selected profile is checked (level, keys, extends), qualified or not, so
+        // `trip validate` (no current qualifiers) sees them all; only a match contributes values
+        // (C23b review F2).
+        const applies = qualifiersMatch(findProfile(input.profiles, id), input.qualifiers);
         const found = profileSettings(input.profiles, id);
         if ('warning' in found) {
           warnings.push({ ...found.warning, layer: profileLayer });
@@ -448,7 +451,7 @@ export function buildSettingsStack(input: SettingsStackInput): SettingsStack {
             warnings.push(warning);
             continue;
           }
-          profileValues.set(key, { value: structuredClone(value), profile: id });
+          if (applies) profileValues.set(key, { value: structuredClone(value), profile: id });
         }
       }
       layers.push({ layer: profileLayer, values: profileValues });

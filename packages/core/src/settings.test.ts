@@ -624,3 +624,60 @@ describe('qualifiers: a qualifier-selected profile applies only under its scheme
     expect(resolveSetting(stack, 'demo.count')).toMatchObject({ value: 4, layer: 'built-in' });
   });
 });
+
+// C23b review F2: `trip validate` builds the stack with no current qualifiers, so a qualified
+// profile must still be checked (level, unknown key, extends cycle); only its values wait on a match.
+describe('a qualified profile is checked whatever the current qualifiers (C23b review F2)', () => {
+  const levels = { user: { 'ui.profiles': ['aqua-dark'] } };
+
+  it('a device-only key in a user-selected qualified profile warns with no qualifiers given', () => {
+    const stack = stackWith({
+      registry: registry(),
+      levels,
+      profiles: {
+        user: {
+          'aqua-dark': {
+            qualifiers: { scheme: 'aqua', mode: 'dark' },
+            settings: { 'demo.device_only': 'x', 'demo.no_such': 1 },
+          },
+        },
+      },
+    });
+    expect(stack.warnings.map((w) => [w.code, w.key, w.profile])).toEqual([
+      ['level-not-allowed', 'demo.device_only', 'aqua-dark'],
+      ['unknown-key', 'demo.no_such', 'aqua-dark'],
+    ]);
+  });
+
+  it('an extends cycle in a qualified profile warns under non-matching qualifiers', () => {
+    const stack = stackWith({
+      registry: registry(),
+      levels,
+      profiles: {
+        user: {
+          'aqua-dark': { qualifiers: { scheme: 'aqua', mode: 'dark' }, extends: 'loop' },
+          loop: { extends: 'aqua-dark' },
+        },
+      },
+      qualifiers: { scheme: 'paper', mode: 'light' },
+    });
+    expect(stack.warnings.map((w) => w.code)).toEqual(['profile-extends-cycle']);
+  });
+
+  it('checked but not matched, it still sets nothing', () => {
+    const stack = stackWith({
+      registry: registry(),
+      levels,
+      profiles: {
+        user: {
+          'aqua-dark': {
+            qualifiers: { scheme: 'aqua', mode: 'dark' },
+            settings: { 'demo.count': 42 },
+          },
+        },
+      },
+    });
+    expect(stack.warnings).toEqual([]);
+    expect(resolveSetting(stack, 'demo.count')).toMatchObject({ value: 4, layer: 'built-in' });
+  });
+});
