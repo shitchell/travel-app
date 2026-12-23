@@ -77,7 +77,7 @@ export function tripDay(nowMs: number, deviceZone: string): string {
  * A time literal as an instant, a wall-clock one read in `zone`; a date is its local midnight,
  * or with `dayEnd` the next day's (the end of that day, exclusive). Undefined when unparseable.
  */
-function instantOf(text: unknown, zone: string, dayEnd = false): number | undefined {
+export function instantOf(text: unknown, zone: string, dayEnd = false): number | undefined {
   if (typeof text !== 'string') return undefined;
   try {
     const p = parseTime(text);
@@ -118,14 +118,14 @@ function hoursSpan(h: { from: number; to: number }): number {
   return (span < 0 ? span + 24 * 60 : span) * MIN_MS;
 }
 
-interface Bounds {
+export interface Bounds {
   from?: number;
   to?: number;
   /** A date-only `to` ends at the next midnight, exclusive; an instant `to` is inclusive. */
   toExclusive: boolean;
 }
 
-function windowBounds(window: CheckinCandidate['window'], zone: string): Bounds {
+export function windowBounds(window: CheckinCandidate['window'], zone: string): Bounds {
   const from = instantOf(window?.from, zone);
   const to = instantOf(window?.to, zone, true);
   return {
@@ -219,7 +219,7 @@ export function visitedOnTripDay(
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-function geoOf(value: unknown): Geo | undefined {
+export function geoOf(value: unknown): Geo | undefined {
   if (!isObject(value)) return undefined;
   const { lat, lon, radius_m } = value;
   if (!finite(lat) || !finite(lon)) return undefined;
@@ -228,7 +228,7 @@ function geoOf(value: unknown): Geo | undefined {
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
-function windowOf(value: unknown): CheckinCandidate['window'] {
+export function windowOf(value: unknown): CheckinCandidate['window'] {
   if (!isObject(value)) return undefined;
   const from = str(value['from']);
   const to = str(value['to']);
@@ -237,7 +237,7 @@ function windowOf(value: unknown): CheckinCandidate['window'] {
 }
 
 /** The owner of an Activity or a calendar entry for the zone chain (§5.5). */
-function ownerOf(record: Obj, field: 'where' | 'location'): Owner {
+export function ownerOf(record: Obj, field: 'where' | 'location'): Owner {
   const loc = record[field];
   if (typeof loc === 'string') return { kind: 'place', location: loc };
   if (Array.isArray(loc)) {
@@ -248,7 +248,12 @@ function ownerOf(record: Obj, field: 'where' | 'location'): Owner {
 }
 
 /** The zone a candidate's wall-clock values are read in: by `at`'s date and time, else today. */
-function zoneOf(ctx: TimeContext, owner: Owner, at: string | undefined, today: string): string {
+export function zoneOf(
+  ctx: TimeContext,
+  owner: Owner,
+  at: string | undefined,
+  today: string,
+): string {
   if (at !== undefined) {
     try {
       const p = parseTime(at);
@@ -275,7 +280,10 @@ function activityTimes(record: Obj): Pick<CheckinCandidate, 'at' | 'window' | 'h
 
 const collectionOf = (load: LoadOk, name: string): Obj => load.collections[name] ?? {};
 
-/** The trip ids active on the device-local date of `nowMs` (`[start, end]` inclusive). */
+/**
+ * The active trips' time contexts: those whose `[start, end]` (inclusive) holds `day`, the
+ * device-local date (DESIGN §15.3 "Active trips"; one rule for check-ins and Stuff To Do, chunk 47).
+ */
 function activeTrips(
   load: LoadOk,
   day: string,
@@ -286,6 +294,15 @@ function activeTrips(
     .sort()
     .map((id) => tripTimeContext(load, id, deviceZone, homeTz))
     .filter((ctx) => ctx.trip.start !== '' && ctx.trip.start <= day && day <= ctx.trip.end);
+}
+
+/** The ids of the trips active on the device-local date of `nowMs`, sorted (chunk 47). */
+export function activeTripIds(
+  load: LoadOk,
+  opts: { nowMs: number; deviceZone: string; homeTz?: string | undefined },
+): string[] {
+  const day = tripDay(opts.nowMs, opts.deviceZone);
+  return activeTrips(load, day, opts.deviceZone, opts.homeTz).map((ctx) => ctx.trip.id ?? '');
 }
 
 function tripCandidates(load: LoadOk, ctx: TimeContext, today: string): CheckinCandidate[] {

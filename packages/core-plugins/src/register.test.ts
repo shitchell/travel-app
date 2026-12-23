@@ -18,6 +18,7 @@ import {
   createAjv,
   layoutInstances,
   loadPlugins,
+  paramFragments,
   resolveLayout,
   resolveSetting,
   validateLayout,
@@ -120,7 +121,17 @@ describe('core-plugins register(api) (design:D97; S2)', () => {
 
   it('every built-in fragment passes registration in core (no bad-declaration, no duplicate)', () => {
     const h = host();
-    expect(h.settings.keys().sort()).toEqual(Object.keys(expectedSettings()).sort());
+    // Plus the settings generated from the built-in Views' and scorers' params (C23b; chunk 47's
+    // now View is the first built-in with params).
+    const defaults = expectedDefaults();
+    const generated = [
+      ...paramFragments('view', defaults['views'] ?? {}),
+      ...paramFragments('scorer', defaults['scorers'] ?? {}),
+    ].flatMap((f) => Object.keys(f.fragment));
+    expect(generated.length).toBeGreaterThan(0);
+    expect(h.settings.keys().sort()).toEqual(
+      [...Object.keys(expectedSettings()), ...generated].sort(),
+    );
     expect(h.warnings).toEqual([]);
   });
 

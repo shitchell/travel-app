@@ -1,0 +1,33 @@
+{
+  "$schema": "urn:trip:schema:views",
+  "now": {
+    "name": "Stuff To Do",
+    "source": "things-to-do",
+    "where": "row.done != true && ((row.kind == 'scheduled' && (row.days_away != null ? (double(row.days_away) >= 0.0 && double(row.days_away) <= 1.0) : (row.distance_km != null && double(row.distance_km) < params.nearby_km))) || (row.kind == 'task' && (row.due_hours != null ? double(row.due_hours) < params.due_hours : (row.distance_km != null && double(row.distance_km) < params.nearby_km))) || (row.kind == 'optional' && ((row.distance_km != null && double(row.distance_km) < params.nearby_km) || row.in_window == true)))",
+    "order_by": [{ "scorer": "relevance" }],
+    "params": {
+      "nearby_km": 2.0,
+      "due_hours": 48.0,
+      "next_hours": 3.0,
+      "undated_last": true
+    },
+    "sections": [
+      {
+        "id": "now-next",
+        "label": "Now / next",
+        "where": "row.starts_hours != null && double(row.starts_hours) < params.next_hours"
+      },
+      {
+        "id": "due",
+        "label": "Due",
+        "where": "row.kind == 'task' && row.due_hours != null && double(row.due_hours) < params.due_hours"
+      },
+      {
+        "id": "nearby",
+        "label": "Nearby",
+        "where": "row.distance_km != null && double(row.distance_km) < params.nearby_km"
+      },
+      { "id": "optional", "label": "Optional", "where": "row.kind == 'optional'" }
+    ]
+  }
+}

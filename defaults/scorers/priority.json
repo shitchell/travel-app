@@ -1,0 +1,9 @@
+{
+  "$schema": "urn:trip:schema:scorers",
+  "priority": {
+    "name": "Priority",
+    "description": "Highest priority first; rows with no priority sort last.",
+    "dir": "desc",
+    "expression": "(has(row.priority) && row.priority != null) ? dyn(double(row.priority)) : null"
+  }
+}

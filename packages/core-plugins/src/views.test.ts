@@ -3,7 +3,7 @@
  * "`registerDefaults(collection, records)` at the built-in level (views, …)", §21 phase 1;
  * design:D97, design:D38; plan v0.1 C14 part A; `.ai/c14-spec.md` GAP-7).
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -38,12 +38,15 @@ describe('core-plugins registers the built-in loadout View (GAP-7)', () => {
 
   it('hands the file’s records, without $schema, to registerDefaults("views", …)', () => {
     const calls = viewCalls();
-    expect(calls).toHaveLength(1);
+    // One call per defaults/views/*.json file (chunk 47 adds now.json).
+    expect(calls).toHaveLength(
+      readdirSync(dirname(FILE)).filter((f) => f.endsWith('.json')).length,
+    );
     const records = Object.fromEntries(
       Object.entries(readJson(FILE)).filter(([k]) => k !== '$schema'),
     );
-    expect(calls[0]).toEqual(records);
-    expect(Object.keys(calls[0] ?? {})).not.toContain('$schema');
+    expect(calls).toContainEqual(records);
+    for (const c of calls) expect(Object.keys(c)).not.toContain('$schema');
   });
 
   it('the plugin host serves it as the built-in views default "loadout", with no warning', () => {
