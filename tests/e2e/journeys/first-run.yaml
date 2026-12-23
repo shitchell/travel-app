@@ -13,6 +13,10 @@
 # tests/e2e/journeys.spec.ts.
 journey: first run
 app: demo
+# The representative journey (chunk 44 S10; BUILD-v55 5.3): each checkpoint also runs in the theme
+# variants (aqua-light, aqua-dark, compact-light, big-light, big-dark), baselines
+# <checkpoint>-<variant>.png; why this journey: .ai/gates.md "Journey checkpoints".
+matrix: theme-variants
 steps:
   - open: '#/'
   - expect:

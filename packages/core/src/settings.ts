@@ -243,11 +243,14 @@ export interface SettingsWarning {
     | 'wrong-type'
     | 'unknown-profile'
     | 'profile-selects-profiles'
-    | 'profile-extends-cycle';
+    | 'profile-extends-cycle'
+    | 'not-a-token';
   message: string;
   key?: string;
   layer?: LayerName;
   profile?: string;
+  /** Where in the profile record the key sits: `settings` (absent) or `variants/<mode>`. */
+  at?: string;
 }
 
 export interface SettingsStack {
@@ -268,6 +271,15 @@ export interface ProfileRecord {
    * when each one named equals the current one (DESIGN §15.5 "Qualifiers"; L2 H1).
    */
   qualifiers?: Record<string, string>;
+  /**
+   * A theme profile's kind (`scheme` or `density`, DESIGN §15.8; chunk 44 S1); absent (or any
+   * other kind, e.g. `context`) is an ordinary settings profile.
+   */
+  kind?: string;
+  /** A scheme's per-mode settings: `{light?, dark?, …}`, each setting key → value. */
+  variants?: Record<string, Record<string, unknown>>;
+  /** A scheme's or density's shown name. */
+  name?: string;
   [extra: string]: unknown;
 }
 
@@ -331,17 +343,17 @@ function homeOf(
 }
 
 /**
- * A profile's settings with its `extends` chain applied (parent first, the child over it), or the
- * warning that skips it: `unknown-profile` or `profile-extends-cycle`.
+ * A profile's `extends` chain, ancestors first, or the warning that skips it: `unknown-profile`
+ * or `profile-extends-cycle`. `lookup` finds each id in turn (the settings stack's home-aware
+ * lookup, or the theme resolution's flat one).
  */
-function profileSettings(
-  profiles: SettingsStackInput['profiles'],
+export function profileChain(
   id: string,
-): { settings: Record<string, unknown> } | { warning: SettingsWarning } {
-  const chain: Record<string, unknown>[] = [];
+  lookup: (id: string) => ProfileRecord | undefined,
+): { chain: { id: string; record: ProfileRecord }[] } | { warning: SettingsWarning } {
+  const chain: { id: string; record: ProfileRecord }[] = [];
   const seen: string[] = [];
   let current: string | undefined = id;
-  let home: ProfileHome = 'user';
   while (current !== undefined) {
     if (seen.includes(current)) {
       return {
@@ -353,7 +365,7 @@ function profileSettings(
       };
     }
     seen.push(current);
-    const record = findProfile(profiles, current, home);
+    const record = lookup(current);
     if (record === undefined) {
       return {
         warning: {
@@ -366,11 +378,71 @@ function profileSettings(
         },
       };
     }
-    home = homeOf(profiles, current, home);
-    chain.unshift(isObject(record.settings) ? record.settings : {});
+    chain.unshift({ id: current, record });
     current = typeof record.extends === 'string' ? record.extends : undefined;
   }
+  return { chain };
+}
+
+/**
+ * A profile's settings with its `extends` chain applied (parent first, the child over it), or the
+ * warning that skips it: `unknown-profile` or `profile-extends-cycle`.
+ */
+function profileSettings(
+  profiles: SettingsStackInput['profiles'],
+  id: string,
+): { settings: Record<string, unknown> } | { warning: SettingsWarning } {
+  let home: ProfileHome = 'user';
+  const found = profileChain(id, (current) => {
+    const record = findProfile(profiles, current, home);
+    if (record !== undefined) home = homeOf(profiles, current, home);
+    return record;
+  });
+  if ('warning' in found) return found;
+  const chain = found.chain.map(({ record }) => (isObject(record.settings) ? record.settings : {}));
   return { settings: Object.assign({}, ...chain) as Record<string, unknown> };
+}
+
+/** Whether a profile is a theme profile (a scheme or a density), which the stack doesn't apply. */
+export function isThemeProfile(record: ProfileRecord | undefined): boolean {
+  return record?.kind === 'scheme' || record?.kind === 'density';
+}
+
+/**
+ * A scheme's or density's keys that aren't `css-token` settings (chunk 44 S1; review SC-3), in its
+ * own `settings` and each of its `variants`: each a warning, `unknown-key` or `not-a-token`. The
+ * theme resolution ignores those keys; `trip validate` reports them.
+ */
+export function themeProfileKeyWarnings(
+  registry: SettingsRegistry,
+  id: string,
+  record: ProfileRecord,
+): SettingsWarning[] {
+  const out: SettingsWarning[] = [];
+  const parts: [string | undefined, unknown][] = [[undefined, record.settings]];
+  if (isObject(record.variants)) {
+    for (const [mode, part] of Object.entries(record.variants))
+      parts.push([`variants/${mode}`, part]);
+  }
+  const kind = typeof record.kind === 'string' ? record.kind : 'theme profile';
+  for (const [at, part] of parts) {
+    if (!isObject(part)) continue;
+    const where = at === undefined ? `profile ${id}` : `profile ${id}, ${at}`;
+    for (const key of Object.keys(part)) {
+      const decl = registry.get(key);
+      const base = { key, profile: id, ...(at === undefined ? {} : { at }) };
+      if (decl === undefined) {
+        out.push({ code: 'unknown-key', ...base, message: `${key} (${where}) is not registered` });
+      } else if (decl.type !== 'css-token') {
+        out.push({
+          code: 'not-a-token',
+          ...base,
+          message: `${key} (${where}) is not a css-token; a ${kind} sets only theme tokens, so it is ignored`,
+        });
+      }
+    }
+  }
+  return out;
 }
 
 /** Whether a stored value at `level` can be used for `key`, or the warning that drops it. */
@@ -444,6 +516,15 @@ export function buildSettingsStack(input: SettingsStackInput): SettingsStack {
     if (profileLayer !== undefined) {
       const profileValues = new Map<string, Entry>();
       for (const id of pending) {
+        // A scheme or density is the theme resolution's (theme.ts), never a settings layer; its
+        // non-token keys are still reported (review SC-3).
+        const record = findProfile(input.profiles, id);
+        if (record !== undefined && isThemeProfile(record)) {
+          for (const w of themeProfileKeyWarnings(registry, id, record)) {
+            warnings.push({ ...w, layer: profileLayer });
+          }
+          continue;
+        }
         // Every selected profile is checked (level, keys, extends), qualified or not, so
         // `trip validate` (no current qualifiers) sees them all; only a match contributes values
         // (C23b review F2).

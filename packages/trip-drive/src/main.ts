@@ -32,7 +32,8 @@ const USAGE =
   'usage: trip-drive screen [--url <url>] | trip-drive serve-blank [--port N] |' +
   ' trip-drive journey <file.yaml> [--json] |\n' +
   '       trip-drive walk <data dir> [--user <~name>] [--json] |' +
-  ' trip-drive inspect <route> [--data <dir>] [--user <~name>] [--json]\n';
+  ' trip-drive inspect <route> [--data <dir>] [--user <~name>] [--json]\n' +
+  '       journey steps include the world verbs offline, online and throttle: slow-3g|fast-3g|none\n';
 
 /** The positional arguments: everything that is neither a flag nor a flag's value. */
 function positionals(args: string[], valued: string[]): string[] {

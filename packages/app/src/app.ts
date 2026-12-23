@@ -33,7 +33,7 @@ import { diagnosticsOf, diagnosticsRows } from './diagnostics.js';
 import type { Diagnostics, DiagnosticsTransport } from './diagnostics.js';
 import { exportOutbox } from './export.js';
 import { resolveFor } from './host/model.js';
-import type { Resolved } from './host/model.js';
+import type { DeviceInput, Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
 import type { TripRow } from './host/types.js';
 import { BUILTIN_PAGES, DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
@@ -72,6 +72,27 @@ import type { SettingIntent } from './settings-raw.js';
 import { exportSettings, planImport } from './settings-transfer.js';
 import type { ImportPlan } from './settings-transfer.js';
 import { toSource } from './source-github.js';
+import {
+  BOOT_CACHE_KEY,
+  SELECTOR_KEYS,
+  THEME_KV,
+  applyTheme,
+  asDeviceTheme,
+  bootCache,
+  deviceLevel,
+  pairOf,
+  publicTheme,
+  selectorOf,
+  themeNow,
+  withImport,
+  withOverride,
+  withSelector,
+  withoutPair,
+} from './theme-device.js';
+import type { DeviceTheme, Selector, ThemeNow, ThemeState } from './theme-device.js';
+import { exportTheme, planThemeImport } from './theme-transfer.js';
+import type { ThemeImportPlan } from './theme-transfer.js';
+import type { ThemePageContext } from './host/types.js';
 import { ratingFiles, tripPage } from './trip-data.js';
 import { deviceZone, loadFiles, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
@@ -116,6 +137,11 @@ export interface Shell {
       id: string,
     ): Promise<{ id: string; resolved: unknown; ticks: unknown; ratings: Record<string, unknown> }>;
     settings: { resolve(key: string): Promise<ResolvedSetting | null> };
+    /** The device's theme (chunk 44 S9): what is applied, and the device selectors' writer. */
+    theme: {
+      current(): Promise<ThemeNow>;
+      set(selectors: Partial<Record<Selector, string | null>>): Promise<void>;
+    };
   };
   sync: { flush(): Promise<unknown> };
   layout: {
@@ -329,11 +355,23 @@ function registryOf(data: Data): SettingsRegistry {
   return reg;
 }
 
-/** The settings stack and layout for `data` on the current route (`#/safe`: defaults only). */
-function resolvedNow(data: Data): Resolved {
+/**
+ * The settings stack and layout for `data` on the current route (`#/safe`: defaults only), with the
+ * device level's theme selectors (chunk 44 S3).
+ */
+function resolvedNow(data: Data, device: DeviceInput): Resolved {
   const safe = parseRoute(location.hash).safe;
-  return resolveFor(appPlugins(), data.files, data.user, safe, registryOf(data));
+  return resolveFor(appPlugins(), data.files, data.user, safe, registryOf(data), device);
 }
+
+/** The layers a synced value sits in (S5 "Use my default"): all but built-in and the device's. */
+const SYNCED_LAYERS: ReadonlySet<string> = new Set([
+  'catalog',
+  'user-profiles',
+  'user',
+  'trip-profiles',
+  'trip',
+]);
 
 function download(fileName: string, text: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
@@ -394,6 +432,48 @@ export function startShell(root: HTMLElement): Shell {
     return text;
   };
   mountApp(root);
+  /** The device theme record (S3), read once at start; this tab's writes keep it current. */
+  let deviceTheme: DeviceTheme = { selectors: {}, overrides: {} };
+  const themeLoaded = getKv(THEME_KV).then(
+    (raw) => {
+      deviceTheme = asDeviceTheme(raw);
+    },
+    () => undefined,
+  );
+  const darkQuery =
+    typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : undefined;
+  const deviceInput = (): DeviceInput => ({
+    values: deviceLevel(deviceTheme),
+    prefersDark: darkQuery?.matches === true,
+  });
+  const resolved = (d: Data): Resolved => resolvedNow(d, deviceInput());
+  const safeNow = (): boolean => parseRoute(location.hash).safe;
+  /** The theme for the drawn data; `#/safe` shows the defaults, so no device overrides (SC-1). */
+  const themeOf = (d: Data, r: Resolved): ThemeState =>
+    themeNow({
+      registry: registryOf(d),
+      stack: r.stack,
+      profiles: r.profiles,
+      overrides: safeNow() ? {} : deviceTheme.overrides,
+      prefersDark: darkQuery?.matches === true,
+    });
+  let lastCache: string | undefined;
+  /**
+   * Applies the theme to the page and writes the boot script's cache when it changed (S3). Safe
+   * mode writes no cache (SC-1): the device's own theme comes back on the next normal start.
+   */
+  const applyNow = (t: ThemeState): void => {
+    applyTheme(document.documentElement, t);
+    if (safeNow()) return;
+    const cache = bootCache(t);
+    if (cache === lastCache) return;
+    try {
+      localStorage.setItem(BOOT_CACHE_KEY, cache);
+      lastCache = cache;
+    } catch {
+      // Storage blocked: the boot script then finds no cache, and the app applies at start.
+    }
+  };
   const onExport = (): void => {
     void exportNow();
   };
@@ -409,8 +489,11 @@ export function startShell(root: HTMLElement): Shell {
     if (data === undefined) return;
     const route = parseRoute(location.hash);
     const host = appPlugins();
-    const { layout, userSettings, stack } = resolvedNow(data);
+    const now = resolved(data);
+    const { layout, userSettings, stack } = now;
     const current = data;
+    const theme = themeOf(current, now);
+    applyNow(theme);
     const records = (c: string): Record<string, unknown> => ({
       ...host.defaults(c),
       ...(current.collections[c] ?? {}),
@@ -455,6 +538,7 @@ export function startShell(root: HTMLElement): Shell {
               void exportSettingsNow();
             },
             importText: (text) => importSettings(text),
+            theme: themePage(current, now, theme),
           },
           pushPaired: current.pushPaired,
           trip: (id) => {
@@ -500,12 +584,17 @@ export function startShell(root: HTMLElement): Shell {
   const paint = async (): Promise<void> => {
     const mine = ++reading;
     const next = await readData();
+    await themeLoaded;
     // A later read supersedes this one.
     if (mine !== reading) return;
     data = next;
     draw();
     await readDiagnosticsPage();
   };
+  // Mode auto follows the system live (S3).
+  darkQuery?.addEventListener('change', () => {
+    draw();
+  });
   window.addEventListener('hashchange', () => {
     intakeLink();
     draw();
@@ -728,7 +817,7 @@ export function startShell(root: HTMLElement): Shell {
     const now = await readData();
     const plan = planRawEdit({
       text,
-      current: resolvedNow(now).userSettings,
+      current: resolved(now).userSettings,
       registry: registryOf(now),
     });
     if (!plan.ok) return plan.problems;
@@ -770,7 +859,7 @@ export function startShell(root: HTMLElement): Shell {
   async function exportSettingsNow(): Promise<void> {
     await ready;
     const device = await getKv('device');
-    const now = resolvedNow(await readData());
+    const now = resolved(await readData());
     const out = exportSettings({
       device: typeof device === 'string' ? device : '',
       settings: now.userSettings,
@@ -787,7 +876,7 @@ export function startShell(root: HTMLElement): Shell {
     const plan = planImport({
       text,
       registry: registryOf(now),
-      current: resolvedNow(now).userSettings,
+      current: resolved(now).userSettings,
     });
     if (plan.error !== undefined) return plan;
     // COR-1: an intent the fold would refuse refuses the import whole; nothing is enqueued.
@@ -803,6 +892,71 @@ export function startShell(root: HTMLElement): Shell {
     }
     await enqueueAll(plan.intents);
     return plan;
+  }
+
+  /**
+   * Changes the device theme record and redraws (which applies it and writes the cache): a
+   * read-modify-write (review SC-2), so another tab's selectors and overrides survive. The record
+   * is read again here; when that read fails, nothing is written and the call rejects (as a failed
+   * `setKv` does), so a failed read never overwrites the stored record. Writes run one at a time
+   * in call order (SC-R2-1), so two overlapping writes in this tab both land; a failed write
+   * rejects its own call and the next one still runs.
+   */
+  let themeWrites: Promise<unknown> = Promise.resolve();
+  function writeTheme(change: (fresh: DeviceTheme) => DeviceTheme): Promise<void> {
+    const run = themeWrites.then(async () => {
+      await themeLoaded;
+      const next = change(asDeviceTheme(await getKv(THEME_KV)));
+      await setKv(THEME_KV, next);
+      deviceTheme = next;
+      draw();
+    });
+    themeWrites = run.catch(() => undefined);
+    return run;
+  }
+
+  /** UI › Theme's calls (S5, S6) for the drawn data and theme. */
+  function themePage(d: Data, r: Resolved, t: ThemeState): ThemePageContext {
+    const pair = pairOf(t.scheme, t.mode);
+    const name = r.profiles[t.scheme]?.name;
+    // `#/safe` applies no device picks or overrides, so the page shows none (review SC-R2-2).
+    const safe = safeNow();
+    const selector = (key: string): Selector => {
+      const s = selectorOf(key);
+      if (s === undefined) throw new Error(`${key} is not a theme selector`);
+      return s;
+    };
+    return {
+      now: publicTheme(t),
+      readOnly: safe,
+      schemeName:
+        typeof name === 'string' && name !== ''
+          ? name
+          : (registryOf(d).get(SELECTOR_KEYS.scheme)?.enum_labels?.[t.scheme] ?? t.scheme),
+      device: (key) => {
+        const s = selectorOf(key);
+        return s === undefined || safe ? undefined : deviceTheme.selectors[s];
+      },
+      synced: (key) => r.stack.layers.some((l) => SYNCED_LAYERS.has(l.layer) && l.values.has(key)),
+      setSelector: (key, value) => writeTheme((f) => withSelector(f, selector(key), value)),
+      clearSelectors: () => writeTheme((f) => ({ ...f, selectors: {} })),
+      overrides: safe ? {} : { ...(deviceTheme.overrides[pair] ?? {}) },
+      setOverride: (key, value) => writeTheme((f) => withOverride(f, pair, key, value)),
+      resetOverrides: () => writeTheme((f) => withoutPair(f, pair)),
+      contrastWarnings: deviceTheme.contrastWarnings !== false,
+      setContrastWarnings: (on) => writeTheme((f) => ({ ...f, contrastWarnings: on })),
+      exportFile: () => {
+        const out = exportTheme({
+          selectors: { scheme: t.scheme, mode: t.modeSetting, density: t.density },
+          overrides: deviceTheme.overrides,
+          nowMs: Date.now(),
+        });
+        download(out.fileName, out.text);
+      },
+      planImport: (text) => planThemeImport({ text, registry: registryOf(d) }),
+      // The file's (scheme, mode) pairs replace this device's; the others stay.
+      applyImport: (plan: ThemeImportPlan) => writeTheme((f) => withImport(f, plan)),
+    };
   }
 
   /** The cached data once the start-up read settled (re-read when nothing is cached). */
@@ -857,7 +1011,26 @@ export function startShell(root: HTMLElement): Shell {
       },
       settings: {
         async resolve(key: string): Promise<ResolvedSetting | null> {
-          return resolveSetting(resolvedNow(await settled()).stack, key) ?? null;
+          return resolveSetting(resolved(await settled()).stack, key) ?? null;
+        },
+      },
+      theme: {
+        async current(): Promise<ThemeNow> {
+          const d = await settled();
+          return publicTheme(themeOf(d, resolved(d)));
+        },
+        async set(selectors): Promise<void> {
+          await settled();
+          for (const s of Object.keys(selectors)) {
+            if (!Object.hasOwn(SELECTOR_KEYS, s)) throw new Error(`no theme selector ${s}`);
+          }
+          await writeTheme((f) => {
+            let next = f;
+            for (const [s, v] of Object.entries(selectors)) {
+              next = withSelector(next, s as Selector, v ?? undefined);
+            }
+            return next;
+          });
         },
       },
       async resolvedTrip(id: string) {
@@ -880,8 +1053,8 @@ export function startShell(root: HTMLElement): Shell {
     },
     sync: { flush: () => flush() },
     layout: {
-      instances: async () => resolvedNow(await settled()).layout.instances,
-      source: async () => resolvedNow(await settled()).layout.source,
+      instances: async () => resolved(await settled()).layout.instances,
+      source: async () => resolved(await settled()).layout.source,
       builtinPages: () => Promise.resolve([...BUILTIN_PAGES]),
     },
     widgets: {

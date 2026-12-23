@@ -2,12 +2,16 @@
  * Settings export, then import into a fresh context (chunk 43, plan C23a acceptance 4; spec
  * `.ai/reports/43-settings-pages-spec.md` S6). A journey file holds one browser context, so this
  * round trip is its own spec. Context A (paired, offline so nothing reaches the shared repo)
- * changes ui.theme.density on UI › Theme (`#/p/settings/ui-theme`) and taps "Export settings" on
+ * turns on ui.rating_steppers ("Rating steppers", a user-level setting) on UI › Layout
+ * (`#/p/settings/ui-layout`, its Advanced open by default) and taps "Export settings" on
  * Data & sync (`#/p/settings/data-sync`): a download `trip-settings-<device>-<digits>.json` holding
  * `{kind: "trip-settings", v: 1, exportedAt, settings, layouts}`. Context B, a fresh profile
  * paired afresh, still resolves the built-in; it imports the file through "Import settings" (a
  * file picker) and then resolves the same value and layer as A. A file of the wrong `kind` is
  * refused whole, with a message in role alert, and changes nothing.
+ *
+ * Not a UI › Theme selector: from chunk 44 (C24, spec S5) those write the device level, and the
+ * settings export carries user-level settings only (the theme export carries device picks).
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,9 +24,9 @@ import { ROOT } from './support/spawn.js';
 
 test.describe.configure({ timeout: 240_000, mode: 'serial' });
 
-const KEY = 'ui.theme.density';
-const LABEL = 'Density';
-const THEME = '#/p/settings/ui-theme';
+const KEY = 'ui.rating_steppers';
+const LABEL = 'Rating steppers';
+const LAYOUT = '#/p/settings/ui-layout';
 const DATA_SYNC = '#/p/settings/data-sync';
 
 /** Calls `window.__trip.<path>(...args)` in the page and returns its result. */
@@ -91,14 +95,14 @@ test.describe('settings export and import across contexts (S6)', () => {
     let b: AppSession | undefined;
     try {
       await a.offline();
-      await open(a.page, THEME);
+      await open(a.page, LAYOUT);
       await a.page
         .getByRole('main')
-        .getByRole('combobox', { name: LABEL, exact: true })
-        .selectOption('compact', { timeout: 5_000 });
+        .getByRole('checkbox', { name: LABEL, exact: true })
+        .check({ timeout: 5_000 });
       await expect
         .poll(() => bridge(a.page, 'state.settings.resolve', KEY), { timeout: 5_000 })
-        .toEqual({ key: KEY, value: 'compact', layer: 'user' });
+        .toEqual({ key: KEY, value: true, layer: 'user' });
 
       const self = await device(a.page);
       await open(a.page, DATA_SYNC);
@@ -115,13 +119,13 @@ test.describe('settings export and import across contexts (S6)', () => {
       expect(doc['kind']).toBe('trip-settings');
       expect(doc['v']).toBe(1);
       expect(typeof doc['exportedAt']).toBe('string');
-      expect(doc['settings']).toEqual({ [KEY]: 'compact' });
+      expect(doc['settings']).toEqual({ [KEY]: true });
       expect(doc['layouts']).toEqual({});
 
       b = await fresh(browser, served());
       expect(await bridge(b.page, 'state.settings.resolve', KEY)).toEqual({
         key: KEY,
-        value: 'comfortable',
+        value: false,
         layer: 'built-in',
       });
       await importFile(b.page, path);
@@ -132,7 +136,7 @@ test.describe('settings export and import across contexts (S6)', () => {
       await expect
         .poll(() => bridge(b?.page as Page, 'state.settings.resolve', KEY), { timeout: 5_000 })
         .toEqual(inA);
-      expect(inA).toEqual({ key: KEY, value: 'compact', layer: 'user' });
+      expect(inA).toEqual({ key: KEY, value: true, layer: 'user' });
     } finally {
       await b?.close();
       await a.close();
@@ -147,14 +151,14 @@ test.describe('settings export and import across contexts (S6)', () => {
       const path = join(dir, 'wrong-kind.json');
       writeFileSync(
         path,
-        JSON.stringify({ kind: 'trip-outbox', v: 1, settings: { [KEY]: 'big' }, layouts: {} }),
+        JSON.stringify({ kind: 'trip-outbox', v: 1, settings: { [KEY]: true }, layouts: {} }),
       );
       const outbox = await bridge(s.page, 'state.outbox');
       await importFile(s.page, path);
       await expect(s.page.getByRole('alert')).toBeVisible({ timeout: 5_000 });
       expect(await bridge(s.page, 'state.settings.resolve', KEY)).toEqual({
         key: KEY,
-        value: 'comfortable',
+        value: false,
         layer: 'built-in',
       });
       expect(await bridge(s.page, 'state.outbox')).toEqual(outbox);

@@ -8,6 +8,8 @@ import type { ResolvedSetting, SettingsRegistry } from '@trip/core';
 import type { ComponentChildren } from 'preact';
 import type { SettingIntent } from '../settings-raw.js';
 import type { ImportPlan } from '../settings-transfer.js';
+import type { ThemeNow } from '../theme-device.js';
+import type { ThemeImportPlan } from '../theme-transfer.js';
 import type { NameIndex } from '../names.js';
 import type { TripPage } from '../trip-data.js';
 import type { Route } from './route.js';
@@ -40,6 +42,44 @@ export interface SettingsPagesContext {
   exportFile(): void;
   /** Imports a settings export's text (S6): what was applied and refused, or why not at all. */
   importText(text: string): Promise<ImportPlan>;
+  /** The device's theme: the picker's device level and the token editor (chunk 44 S5, S6). */
+  theme?: ThemePageContext;
+}
+
+/** What UI › Theme reads and writes through (chunk 44 S5, S6): the device theme record. */
+export interface ThemePageContext {
+  /** The theme in effect. */
+  now: ThemeNow;
+  /**
+   * `#/safe`: the defaults are shown, so the picks and the token editor are read-only (review
+   * SC-R2-2); `device` reads nothing and `overrides` is empty there.
+   */
+  readOnly: boolean;
+  /** The edited scheme's shown name. */
+  schemeName: string;
+  /** The device level's value of a selector key (`ui.theme.*`), if set. */
+  device(key: string): string | undefined;
+  /** Whether a synced level (catalog, user, trip) sets the selector key. */
+  synced(key: string): boolean;
+  /** Sets (or, with undefined, clears) a selector at the device level. */
+  setSelector(key: string, value: string | undefined): Promise<void>;
+  /** Clears every device selector. */
+  clearSelectors(): Promise<void>;
+  /** The overrides stored for the (scheme, mode) in effect: token key → value. */
+  overrides: Readonly<Record<string, string>>;
+  /** Stores (or, with undefined, removes) one override for the (scheme, mode) in effect. */
+  setOverride(key: string, value: string | undefined): Promise<void>;
+  /** Removes every override for the (scheme, mode) in effect. */
+  resetOverrides(): Promise<void>;
+  /** Whether the editor shows contrast warnings (the device's choice, default on). */
+  contrastWarnings: boolean;
+  setContrastWarnings(on: boolean): Promise<void>;
+  /** Downloads the theme export. */
+  exportFile(): void;
+  /** Plans a theme import (nothing written). */
+  planImport(text: string): ThemeImportPlan;
+  /** Applies a planned import's accepted part. */
+  applyImport(plan: ThemeImportPlan): Promise<void>;
 }
 
 /** The page context (signals `route`, `trips`, the loaded collections, the settings). */

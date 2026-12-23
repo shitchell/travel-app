@@ -9,9 +9,12 @@
 # A row's label is its declared label (ui.theme.density: "Density"), else its description's first
 # sentence; a select row is a combobox of that name, a boolean a checkbox, its reset a button
 # "Reset <label>". Searching "density" on the stock registry gives one row (status "1 result for
-# density"); changing it writes the user level, resolved as layer "user"; Changed only lists it;
-# Reset gives the built-in back, and Changed only then shows "No changed settings". "Reset this
-# section" resets a page's user-set keys; "Reset all settings" asks first, in the page (a dialog
+# density"). Density is a theme selector, so from chunk 44 (C24, spec S5) a pick writes this
+# device's level, not the user level: it resolves as layer "device", the row says "Set on this
+# device", and nothing reaches the outbox (the device theme record is never synced); Changed only
+# lists it; Reset gives the built-in back, and Changed only then shows "No changed settings".
+# "Reset this section" resets a page's user-set keys and its device picks; "Reset all settings"
+# (which clears the device picks too) asks first, in the page (a dialog
 # "Reset all settings?" with buttons "Reset all" and "Cancel", Cancel focused; never alert() or
 # confirm()), is disabled while nothing is changed and says "All settings reset" once done.
 #
@@ -76,23 +79,21 @@ steps:
       bridge: state.settings.resolve
       args: [ui.theme.density]
       equals: { key: ui.theme.density, value: comfortable, layer: built-in }
+  - call: state.outbox
+    save: outboxBefore
   - select: { role: combobox, name: Density, value: compact }
   - expect:
       bridge: state.settings.resolve
       args: [ui.theme.density]
-      equals: { key: ui.theme.density, value: compact, layer: user }
+      equals: { key: ui.theme.density, value: compact, layer: device }
       within: 5000
   - expect:
-      screen: Changed by you
+      screen: Set on this device
       within: 5000
+  # A device pick is device-only: the outbox is as it was.
   - expect:
       bridge: state.outbox
-      match:
-        - op:
-            target: { collection: settings, key: { file: user } }
-            field: ui.theme.density
-            op: set
-            value: compact
+      equals: $outboxBefore
   - tap: { role: checkbox, name: Changed only }
   - expect:
       visible: { role: combobox, name: Density }
@@ -141,7 +142,7 @@ steps:
   - expect:
       bridge: state.settings.resolve
       args: [ui.theme.density]
-      equals: { key: ui.theme.density, value: big, layer: user }
+      equals: { key: ui.theme.density, value: big, layer: device }
       within: 5000
   - tap: { role: button, name: Reset this section }
   - expect:
@@ -154,7 +155,7 @@ steps:
   - expect:
       bridge: state.settings.resolve
       args: [ui.theme.density]
-      equals: { key: ui.theme.density, value: compact, layer: user }
+      equals: { key: ui.theme.density, value: compact, layer: device }
       within: 5000
   - open: '#/p/settings'
   - tap: { role: button, name: Reset all settings }

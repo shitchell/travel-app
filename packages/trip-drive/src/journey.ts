@@ -2,7 +2,9 @@
  * `trip-drive journey <file.yaml>` (plan v0.1 C12; BUILD-v2 5.3; BUILD 5.3; design:D196): replays
  * a scripted session through one `trip-drive` session, asserting through faces A and B at each
  * step, and running axe at its named checkpoints (BUILD 6 deferred table, a11y; residue R-02) and
- * comparing a screenshot per colour scheme there with its baseline (visual, C13; `./visual.ts`).
+ * comparing a screenshot per colour scheme there with its baseline (visual, C13; `./visual.ts`);
+ * a journey naming `matrix: theme-variants` also runs each checkpoint in the theme variants
+ * (chunk 44 S10; `./theme-matrix.ts`).
  * The runner reports each screenshot's differing pixels; the visual gate (`scripts/gates/visual`)
  * holds them to its threshold, so a visual difference alone doesn't fail the journey.
  *
@@ -19,13 +21,33 @@ import { chromium, devices, type Browser, type Page } from '@playwright/test';
 import { parse } from 'yaml';
 import { EXPIRE_PAT_BINDING } from '@trip/test-bridge';
 import { appReady, pairApp, startDemoApp, type DemoApp } from './demo-app.js';
-import { BROWSER_ENV, attachSession, openSession, type Direction, type Session } from './index.js';
+import {
+  BROWSER_ENV,
+  THROTTLE_PROFILES,
+  attachSession,
+  isThrottleProfile,
+  openSession,
+  type Direction,
+  type Session,
+  type ThrottleProfile,
+} from './index.js';
 import { serveDir, type BlankServer } from './serve.js';
 import { checkTarget, describeTarget, type Target } from './target.js';
 import { VISUAL_ARGS, compareCheckpoint, visualEnv, type VisualResult } from './visual.js';
+import {
+  checkpointShots,
+  parseMatrix,
+  withThemeVariant,
+  type ThemeBridge,
+  type ThemeSnapshot,
+  type ThemeVariant,
+} from './theme-matrix.js';
 
-/** The colour schemes the build has (v0.1: light and dark, one density; BUILD 5.3). */
-export const SCHEMES = ['light', 'dark'] as const;
+/**
+ * The colour schemes every checkpoint runs in, default theme (BUILD 5.3); the theme variants a
+ * matrix journey adds: `./theme-matrix.ts`.
+ */
+export { SCHEMES } from './theme-matrix.js';
 /** The axe impacts that fail a checkpoint (the a11y gate's threshold, `scripts/gates/a11y`). */
 export const BLOCKING_IMPACTS = ['serious', 'critical'];
 
@@ -39,9 +61,12 @@ export interface Violation {
 }
 export interface CheckpointResult {
   name: string;
+  /** The `prefers-color-scheme` it ran in. */
   scheme: string;
+  /** The scheme for the default theme, else the theme variant's name (`aqua-dark`, ...). */
+  variant: string;
   violations: Violation[];
-  /** The screenshot against its baseline (`tests/e2e/visual/<journey>/<checkpoint>-<scheme>.png`). */
+  /** The screenshot against its baseline (`tests/e2e/visual/<journey>/<checkpoint>-<variant>.png`). */
   visual: VisualResult;
 }
 export interface StepResult {
@@ -97,6 +122,7 @@ type Step =
         | 'fold';
     }
   | { kind: 'fire-sync'; tag: string }
+  | { kind: 'throttle'; profile: ThrottleProfile }
   | { kind: 'open'; hash: string }
   | { kind: 'call'; path: string; args: unknown[]; save?: string }
   | { kind: 'expect'; expect: Expectation; within: number }
@@ -306,6 +332,13 @@ export function parseStep(raw: unknown, app: boolean): Parsed {
         if (typeof save !== 'string' || save === '') throw new Error('call: save is a name');
         return { kind, path: arg, args, save };
       }
+      case 'throttle':
+        if (!isThrottleProfile(arg)) {
+          throw new Error(
+            `throttle: the profile is one of ${Object.keys(THROTTLE_PROFILES).join(', ')}, not ${short(arg)}`,
+          );
+        }
+        return { kind, profile: arg };
       case 'open':
         if (typeof arg !== 'string' || !arg.startsWith('#')) {
           throw new Error(`open: takes a hash route (a string starting with #), not ${short(arg)}`);
@@ -388,6 +421,8 @@ class Runner {
     private readonly demoApp: DemoApp | undefined,
     private readonly root: string,
     private readonly file: string,
+    /** The theme variants each checkpoint also runs in (the header's `matrix:`). */
+    private readonly variants: readonly ThemeVariant[] = [],
   ) {
     this.start = this.counts();
   }
@@ -474,25 +509,52 @@ class Runner {
     }
   }
 
+  /** `window.__trip.state.theme`, for the theme variants. */
+  private themeBridge(): ThemeBridge {
+    return {
+      current: async () =>
+        (await callBridge(this.page, 'state.theme.current', [])) as ThemeSnapshot,
+      set: async (selectors) => {
+        await callBridge(this.page, 'state.theme.set', [selectors]);
+      },
+    };
+  }
+
   private async checkpoint(name: string): Promise<void> {
     const found: string[] = [];
     try {
-      for (const scheme of SCHEMES) {
-        await this.page.emulateMedia({ colorScheme: scheme });
-        const res = await new AxeBuilder({ page: this.page }).analyze();
-        const violations = res.violations.map((v) => ({
-          id: v.id,
-          impact: v.impact ?? 'unknown',
-          nodes: v.nodes.length,
-        }));
-        const png = await this.session.screenshot({ scheme });
-        const visual = compareCheckpoint(this.root, this.file, name, scheme, png);
-        this.checkpoints.push({ name, scheme, violations, visual });
-        for (const v of violations) {
-          if (BLOCKING_IMPACTS.includes(v.impact)) {
-            found.push(`${scheme}: ${v.id} (${v.impact}, ${String(v.nodes)} node(s))`);
+      for (const shot of checkpointShots(this.variants)) {
+        const scheme = shot.colorScheme;
+        const take = async (): Promise<void> => {
+          await this.page.emulateMedia({ colorScheme: scheme });
+          // Two frames, so the theme's restyle has painted.
+          await this.page.evaluate(
+            () =>
+              new Promise<void>((done) => {
+                requestAnimationFrame(() => {
+                  requestAnimationFrame(() => {
+                    done();
+                  });
+                });
+              }),
+          );
+          const res = await new AxeBuilder({ page: this.page }).analyze();
+          const violations = res.violations.map((v) => ({
+            id: v.id,
+            impact: v.impact ?? 'unknown',
+            nodes: v.nodes.length,
+          }));
+          const png = await this.session.screenshot({ scheme });
+          const visual = compareCheckpoint(this.root, this.file, name, shot.variant, png);
+          this.checkpoints.push({ name, scheme, variant: shot.variant, violations, visual });
+          for (const v of violations) {
+            if (BLOCKING_IMPACTS.includes(v.impact)) {
+              found.push(`${shot.variant}: ${v.id} (${v.impact}, ${String(v.nodes)} node(s))`);
+            }
           }
-        }
+        };
+        if (shot.theme === undefined) await take();
+        else await withThemeVariant(this.themeBridge(), shot.theme, take);
       }
     } finally {
       await this.page.emulateMedia({ colorScheme: 'light' });
@@ -543,6 +605,8 @@ class Runner {
         return s.offline();
       case 'online':
         return s.online();
+      case 'throttle':
+        return s.throttle(step.profile);
       case 'kill':
         await s.kill();
         if (this.demoApp !== undefined) await appReady(this.page);
@@ -597,7 +661,7 @@ function headerProblem(doc: Record<string, unknown>): string | undefined {
   const { journey, app, page, steps } = doc;
   const { data } = doc;
   const extra = Object.keys(doc).filter(
-    (k) => !['journey', 'app', 'page', 'data', 'steps'].includes(k),
+    (k) => !['journey', 'app', 'page', 'data', 'matrix', 'steps'].includes(k),
   );
   if (extra.length > 0) return `unexpected key(s) ${extra.join(', ')}`;
   if (typeof journey !== 'string' || journey === '') return 'journey: needs a name';
@@ -613,6 +677,11 @@ function headerProblem(doc: Record<string, unknown>): string | undefined {
     if (app === undefined) return 'data: overlays the demo data, so it needs app: demo';
   }
   if (!Array.isArray(steps) || steps.length === 0) return 'steps: needs a list of steps';
+  try {
+    parseMatrix(doc['matrix'], app !== undefined);
+  } catch (err) {
+    return message(err);
+  }
   return undefined;
 }
 
@@ -645,6 +714,7 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
   const problem = headerProblem(doc);
   if (problem !== undefined) return fail(0, 'journey file', problem);
   const app = doc['app'] !== undefined;
+  const variants = parseMatrix(doc['matrix'], app);
   let overlay: string | undefined;
   if (typeof doc['data'] === 'string') {
     overlay = resolve(dirname(resolve(file)), doc['data']);
@@ -717,7 +787,7 @@ export async function runJourney(file: string, opts: JourneyOptions = {}): Promi
       return fail(0, 'start', message(err));
     }
 
-    const runner = new Runner(session, demo, root, file);
+    const runner = new Runner(session, demo, root, file, variants);
     for (const [i, { step, label }] of parsed.entries()) {
       try {
         await runner.run(step);
@@ -751,7 +821,7 @@ export function formatReport(r: JourneyReport): string {
     const v = c.violations.map((x) => `${x.id} (${x.impact})`).join(', ') || 'no findings';
     const d =
       c.visual.diffPixels === null ? 'no baseline' : `${String(c.visual.diffPixels)} px differ`;
-    lines.push(`  checkpoint ${c.name} [${c.scheme}]: ${v}; visual: ${d}`);
+    lines.push(`  checkpoint ${c.name} [${c.variant}]: ${v}; visual: ${d}`);
   }
   return `${lines.join('\n')}\n`;
 }

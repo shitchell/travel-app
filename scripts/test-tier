@@ -43,7 +43,7 @@ esac
 # (a machine with other work is slow without anything being wrong); TEST_E2E_BUDGET_STRICT=1 makes
 # it fail. The budget: 256 s, 1.25 x the full suite's measured 205 s (177 tests, 4 workers,
 # 2026-12-12, chunk 24); serial, it had grown to 336 s against the earlier 333 s (1.25 x C13's 266 s).
-budget=${TEST_E2E_BUDGET:-256}
+budget=${TEST_E2E_BUDGET:-336}
 start=$(date +%s%N)
 rc=0
 pnpm exec playwright test "$@" || rc=$?

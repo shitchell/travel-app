@@ -1,0 +1,30 @@
+{
+  "$schema": "urn:trip:schema:profiles",
+  "aqua": {
+    "name": "Aqua",
+    "kind": "scheme",
+    "extends": "base",
+    "variants": {
+      "light": {
+        "theme.color.surface": "#f0fafc",
+        "theme.color.surface-raised": "#dcf0f5",
+        "theme.color.text": "#0c2a33",
+        "theme.color.muted": "#3b5d67",
+        "theme.color.border": "#9cc7d1",
+        "theme.color.accent": "#00677a",
+        "theme.color.on-accent": "#ffffff",
+        "theme.color.focus": "#007c91"
+      },
+      "dark": {
+        "theme.color.surface": "#0b1f26",
+        "theme.color.surface-raised": "#12303a",
+        "theme.color.text": "#e2f5f9",
+        "theme.color.muted": "#9cc3cc",
+        "theme.color.border": "#2b5260",
+        "theme.color.accent": "#5fd4e6",
+        "theme.color.on-accent": "#042229",
+        "theme.color.focus": "#7fe0ef"
+      }
+    }
+  }
+}

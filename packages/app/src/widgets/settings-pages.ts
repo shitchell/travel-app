@@ -10,7 +10,9 @@
  *   the raw-JSON editor (C13's, unchanged).
  *
  * Every write goes through `ctx.settingsPages.apply` (the user level, the outbox; checked against
- * the param-extended registry). Shapes come from `settings-pages.ts`.
+ * the param-extended registry), except the three theme selectors' picks, which write this device's
+ * level (chunk 44 S5), and the token editor under UI › Theme › Advanced (S6, `theme-editor.ts`).
+ * Shapes come from `settings-pages.ts`.
  */
 import type { ResolvedSetting } from '@trip/core';
 import { h } from 'preact';
@@ -36,6 +38,8 @@ import { SETTINGS_TARGET } from '../settings-raw.js';
 import type { SettingIntent } from '../settings-raw.js';
 import { importSummary, refusalText } from '../settings-transfer.js';
 import type { ImportPlan } from '../settings-transfer.js';
+import { SELECTOR_KEYS, THEME_NOT_SAVED, THEME_SAFE_TEXT, selectorOf } from '../theme-device.js';
+import { ThemeEditor } from './theme-editor.js';
 
 type Obj = Record<string, unknown>;
 type Ctx = WidgetProps['ctx'];
@@ -114,19 +118,84 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
   const id = idOf(at, row.key);
   const more = row.more;
   const descId = `${id}-desc`;
+  // A theme selector (chunk 44 S5): picks write this device's level.
+  const theme = selectorOf(row.key) === undefined ? undefined : sp.theme;
+  const onDevice = theme?.device(row.key);
   const write = (intents: SettingIntent[]): void => {
     void sp.apply(intents).then(setProblems);
+  };
+  /** A theme pick's write; a failed one says so here (review SC-2). */
+  const pick = (value: string | undefined): void => {
+    theme?.setSelector(row.key, value).then(
+      () => {
+        setProblems([]);
+      },
+      () => {
+        setProblems([THEME_NOT_SAVED]);
+      },
+    );
   };
   const commit = (next: unknown): void => {
     if (sameValue(next, value)) {
       setProblems([]);
       return;
     }
+    if (theme !== undefined) {
+      setProblems([]);
+      pick(String(next));
+      return;
+    }
     write([setIntent(row.key, next)]);
   };
   const reset = (): void => {
+    // The device's pick first (the level the picker writes), then the user level.
+    if (theme !== undefined && onDevice !== undefined) {
+      pick(undefined);
+      return;
+    }
     write([unsetOf(setIntent(row.key, undefined))]);
   };
+  const helpId = `${id}-default-help`;
+  const deviceActions =
+    theme === undefined || onDevice === undefined
+      ? null
+      : [
+          h(
+            'button',
+            {
+              key: 'make',
+              type: 'button',
+              class: 'secondary',
+              'aria-describedby': helpId,
+              onClick: () => {
+                void sp.apply([setIntent(row.key, onDevice)]).then((p) => {
+                  setProblems(p);
+                  if (p.length === 0) pick(undefined);
+                });
+              },
+            },
+            'Make this my default',
+          ),
+          h(
+            'p',
+            { key: 'help', id: helpId, class: 'muted' },
+            'Other devices keep their own choice until they choose “Use my default”.',
+          ),
+          theme.synced(row.key)
+            ? h(
+                'button',
+                {
+                  key: 'use',
+                  type: 'button',
+                  class: 'secondary',
+                  onClick: () => {
+                    pick(undefined);
+                  },
+                },
+                'Use my default',
+              )
+            : null,
+        ];
   const described = more === undefined ? {} : { 'aria-describedby': descId };
   const source = row.stale === true ? 'Not a known setting (stale)' : sourceText(resolved);
   return h('li', { class: 'setting-row', 'data-setting': row.key }, [
@@ -150,9 +219,18 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
     more === undefined ? null : h('p', { id: descId, class: 'muted setting-more' }, more),
     row.stale === true || row.control === 'switch'
       ? null
-      : h(Control, { row, id, value, described, commit, setProblems }),
+      : h(Control, {
+          row,
+          id,
+          value,
+          described,
+          commit,
+          setProblems,
+          disabled: theme?.readOnly === true,
+        }),
     source === undefined ? null : h('p', { class: 'muted setting-source' }, source),
-    userSet
+    deviceActions,
+    userSet || onDevice !== undefined
       ? h(
           'button',
           { type: 'button', class: 'secondary', onClick: reset },
@@ -182,6 +260,8 @@ interface ControlProps {
   described: Obj;
   commit: (v: unknown) => void;
   setProblems: (p: string[]) => void;
+  /** A theme pick in `#/safe` (review SC-R2-2): shown, not changeable. */
+  disabled?: boolean;
 }
 
 /** A row's control by its kind (S4): select, text, slider and number, number, or JSON. */
@@ -192,6 +272,7 @@ function Control({
   described,
   commit,
   setProblems,
+  disabled = false,
 }: ControlProps): ComponentChildren {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const later = (fn: () => void): void => {
@@ -220,6 +301,7 @@ function Control({
         {
           id,
           value: String(value),
+          disabled,
           ...described,
           onChange: (e: Event) => {
             const picked = (e.currentTarget as HTMLSelectElement).value;
@@ -388,6 +470,28 @@ function rowList(
   ];
 }
 
+/** Whether this device picks any of `keys` (theme selectors) at its own level (S5). */
+function devicePicked(sp: SettingsPagesContext, keys: readonly string[]): boolean {
+  const theme = sp.theme;
+  return theme !== undefined && keys.some((k) => theme.device(k) !== undefined);
+}
+
+/** Resets: the device's theme picks (when asked), then the user-level intents. */
+async function resetWith(
+  sp: SettingsPagesContext,
+  clearPicks: boolean,
+  intents: SettingIntent[],
+): Promise<string[]> {
+  if (clearPicks && sp.theme !== undefined) {
+    try {
+      await sp.theme.clearSelectors();
+    } catch {
+      return [THEME_NOT_SAVED];
+    }
+  }
+  return intents.length === 0 ? [] : sp.apply(intents);
+}
+
 const plural = (n: number, one: string, many: string): string =>
   `${String(n)} ${n === 1 ? one : many}`;
 
@@ -406,7 +510,7 @@ function ResetAll({ sp, user }: { sp: SettingsPagesContext; user: Obj }): Compon
   const cancel = useRef<HTMLButtonElement>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [done, setDone] = useState(false);
-  const changed = userKeys(user).length > 0;
+  const changed = userKeys(user).length > 0 || devicePicked(sp, Object.values(SELECTOR_KEYS));
   const close = (): void => {
     dialog.current?.close();
   };
@@ -441,7 +545,8 @@ function ResetAll({ sp, user }: { sp: SettingsPagesContext; user: Obj }): Compon
             type: 'button',
             onClick: () => {
               close();
-              void sp.apply(resetIntents(sp.registry, user, { kind: 'everything' })).then((p) => {
+              const intents = resetIntents(sp.registry, user, { kind: 'everything' });
+              void resetWith(sp, true, intents).then((p) => {
                 setProblems(p);
                 setDone(p.length === 0);
               });
@@ -514,7 +619,11 @@ function IndexView({
       const stale = modifiedRows(sp.registry, user).filter(
         (r) => r.stale === true && r.key.toLowerCase().includes(q.toLowerCase()),
       );
-      results = [...results.filter((r) => Object.hasOwn(user, r.key)), ...stale];
+      // A device theme pick counts as changed, as on the section and index pages.
+      results = [
+        ...results.filter((r) => Object.hasOwn(user, r.key) || devicePicked(sp, [r.key])),
+        ...stale,
+      ];
     } else {
       tools = searchTools(q);
     }
@@ -736,7 +845,11 @@ function SectionView({
   const [problems, setProblems] = useState<string[]>([]);
   const user = ctx.userSettings;
   const scope: ResetScope = { kind: 'section', slug: page.slug };
-  const userSetHere = resetIntents(sp.registry, user, scope).length > 0;
+  const pickKeys = page.rows.map((r) => r.key).filter((k) => selectorOf(k) !== undefined);
+  // UI › Theme: the device's picks count as changed, and the token editor is its Advanced part.
+  const themed = sp.theme !== undefined && pickKeys.length > 0 ? sp.theme : undefined;
+  const userSetHere =
+    resetIntents(sp.registry, user, scope).length > 0 || devicePicked(sp, pickKeys);
   const advId = `${id}-advanced`;
   const advAboutId = `${id}-advanced-about`;
   const headId = `${id}-section-heading`;
@@ -747,9 +860,10 @@ function SectionView({
       h('a', { href: routeHref(settingsRoute(ctx.route.safe, { view: 'index' })) }, 'All settings'),
     ),
     h('h3', { id: headId }, page.section),
+    themed?.readOnly === true ? h('p', null, THEME_SAFE_TEXT) : null,
     dataSync ? h(Transfer, { sp }) : null,
     rowList(basic, sp, user, `${id}-basic`, 'h4'),
-    advanced.length > 0 || dataSync
+    advanced.length > 0 || dataSync || themed !== undefined
       ? [
           h(
             'button',
@@ -776,6 +890,9 @@ function SectionView({
               ? [
                   rowList(advanced, sp, user, `${id}-advanced`, 'h4'),
                   dataSync ? h(RawSettingsForm, { id, ctx }) : null,
+                  themed === undefined
+                    ? null
+                    : h(ThemeEditor, { key: 'theme', id, registry: sp.registry, theme: themed }),
                 ]
               : null,
           ),
@@ -793,7 +910,8 @@ function SectionView({
               class: 'secondary',
               disabled: !userSetHere,
               onClick: () => {
-                void sp.apply(resetIntents(sp.registry, user, scope)).then(setProblems);
+                const intents = resetIntents(sp.registry, user, scope);
+                void resetWith(sp, pickKeys.length > 0, intents).then(setProblems);
               },
             },
             'Reset this section',

@@ -45,6 +45,8 @@ const SHIPPED = [
   'state.ready',
   'state.resolvedTrip',
   'state.settings.resolve', // C13
+  'state.theme.current', // C24 (S9)
+  'state.theme.set', // C24 (S9)
   'state.transport', // C20 (H14)
   'sw.startInfo',
   'sync.flush',

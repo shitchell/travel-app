@@ -3,12 +3,13 @@
     "label": "Color scheme",
     "type": "string",
     "default": "base",
-    "enum": ["base"],
+    "enum": ["base", "aqua"],
     "enum_labels": {
-      "base": "Default"
+      "base": "Default",
+      "aqua": "Aqua"
     },
     "tier": "basic",
-    "description": "Color scheme. Not active yet; arrives in a later update.",
+    "description": "The set of colors the app uses on this device.",
     "levels": ["built-in", "catalog", "user", "trip", "device"],
     "section": "UI › Theme"
   },
@@ -23,7 +24,7 @@
       "dark": "Dark"
     },
     "tier": "basic",
-    "description": "Light, dark, or auto to follow the system. Not active yet; arrives in a later update.",
+    "description": "Whether the app uses its light or dark colors. Match the system follows this device's own setting.",
     "levels": ["built-in", "catalog", "user", "trip", "device"],
     "section": "UI › Theme"
   },
@@ -38,7 +39,7 @@
       "big": "Big"
     },
     "tier": "basic",
-    "description": "Spacing and target size. Not active yet; arrives in a later update.",
+    "description": "How much room sits around text, and how big buttons are to tap.",
     "levels": ["built-in", "catalog", "user", "trip", "device"],
     "section": "UI › Theme"
   },

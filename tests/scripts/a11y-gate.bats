@@ -164,3 +164,13 @@ pnpm exec trip-drive journey tests/e2e/journeys/beta.yaml --json' ]
     [ "$status" -ne 0 ]
     [[ $output != *"blocking finding(s)"* ]]
 }
+
+@test "a11y: a finding at a theme variant (chunk 44 S10) blocks, naming the variant, not just the scheme" {
+    journey alpha
+    report alpha "[$(cp_json home light),$(jq -nc '{name: "home", scheme: "dark", variant: "big-dark",
+        violations: [{id: "color-contrast", impact: "serious", nodes: 2}]}')]"
+    run a11y_run
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $output == *"BLOCKING tests/e2e/journeys/alpha.yaml: checkpoint home (big-dark): color-contrast, serious, 2 node(s)"* ]]
+}
