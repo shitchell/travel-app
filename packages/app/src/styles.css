@@ -204,7 +204,7 @@ button:disabled {
   opacity: 0.6;
 }
 
-input:not([type='checkbox']),
+input:not([type='checkbox'], [type='radio']),
 textarea,
 select {
   width: 100%;
@@ -434,9 +434,15 @@ dialog.sheet {
   align-items: center;
   min-height: var(--size-hit-target);
   gap: var(--space-1);
+  white-space: nowrap;
 }
 
-.rating-options input {
+/* Every radio one size, as a task row's checkbox, however long its label (C25a). */
+.rating-options input[type='radio'] {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  margin: 0;
   accent-color: var(--color-accent);
 }
 
