@@ -8,7 +8,9 @@
  * - `validateDocuments` checks each data file against the schema whose `$id` is the file's own
  *   `$schema` (residue R3-01), compiled by Ajv 2020 in strict mode with the registered `x-*`
  *   keywords (R3-03) and the fixed formats from `ajv-formats` (R3-02, R3-11), and warns on unknown record fields
- *   (DESIGN §2.1: an `x-` prefix silences the warning).
+ *   (DESIGN §2.1: an `x-` prefix silences the warning). A `settings` file's keys are the settings
+ *   registry's, not its schema's: given a registry, `settingsFindings` checks them instead
+ *   (DESIGN §15.5; plan-v0.2 C23b).
  *
  * Runtime compilation is for Node (the CLI and CI); the browser's standalone validators are the
  * build's (DESIGN §9; residue R3-10).
@@ -19,6 +21,8 @@ import type { ErrorObject } from 'ajv/dist/2020.js';
 import { lintSchemaDialect } from './dialect.js';
 import { FORMAT_NAMES } from './formats.js';
 import { X_KEYWORD_RULES } from './keywords.js';
+import { validateSettingsChange } from './settings.js';
+import type { Level, SettingsRegistry } from './settings.js';
 
 /**
  * `load` and `refs` are the loader's and the dangling-refs check's (residue C3-08); `cel` is the
@@ -154,6 +158,56 @@ function unknownFields(root: unknown, node: unknown, data: unknown, path: string
   return out;
 }
 
+/** The `$id` of a stored settings file's schema. */
+export const SETTINGS_SCHEMA = 'urn:trip:schema:settings';
+
+const UNKNOWN_FIELD = 'unknown field (an x- prefix keeps it without a warning)';
+
+/**
+ * The level a settings file sits at, by its path: `catalog/settings/*.json` is the catalog's,
+ * `~<user>/settings/*.json` the user's; anything else (a lone `--file`) is unknown.
+ */
+export function settingsLevel(file: string): Level | undefined {
+  if (/(^|\/)catalog\/settings\/[^/]+$/.test(file)) return 'catalog';
+  if (/(^|\/)~[^/]+\/settings\/[^/]+$/.test(file)) return 'user';
+  return undefined;
+}
+
+/**
+ * A stored settings file checked against the settings registry (DESIGN §15.5; the queued v0.1
+ * defect): one warning per key the registry doesn't know (the unknown-field wording; an `x-`
+ * prefix keeps it quiet), per value of the wrong type, and, when the file's level is known, per
+ * key that level can't set. `$schema` and `v` are the file's own members.
+ */
+export function settingsFindings(
+  registry: SettingsRegistry,
+  file: string,
+  value: unknown,
+  level: Level | undefined = settingsLevel(file),
+): Finding[] {
+  if (!isObject(value)) return [];
+  const changes = Object.fromEntries(Object.entries(value).filter(([k]) => !k.startsWith('x-')));
+  return validateSettingsChange(registry, level ?? 'built-in', changes)
+    .filter((p) => level !== undefined || p.code !== 'level-not-allowed')
+    .map((p) => ({
+      check: 'data' as const,
+      code: p.code,
+      file,
+      path: `/${escape(p.key)}`,
+      message: p.code === 'unknown-key' ? UNKNOWN_FIELD : p.message,
+    }));
+}
+
+/** What `validateDocuments` takes beyond the schemas and documents. */
+export interface ValidateDocumentsOptions {
+  /**
+   * For a settings file: the registry its keys are checked against instead of the schema's
+   * unknown-field walk, or `undefined` when the caller checks them later (with a dataset's Views).
+   * Without this option a settings file gets the unknown-field walk, as before C23b.
+   */
+  settings?: (file: string) => SettingsRegistry | undefined;
+}
+
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -166,6 +220,7 @@ function errorMessage(err: unknown): string {
 export function validateDocuments(
   schemas: readonly SchemaFile[],
   documents: Readonly<Record<string, DataDocument>>,
+  opts: ValidateDocumentsOptions = {},
 ): Findings {
   const errors: Finding[] = [];
   const warnings: Finding[] = [];
@@ -225,6 +280,11 @@ export function validateDocuments(
       for (const e of validate.errors ?? []) {
         errors.push({ check: 'data', file, path: e.instancePath, message: ajvMessage(e) });
       }
+    }
+    if (id === SETTINGS_SCHEMA && opts.settings !== undefined) {
+      const registry = opts.settings(file);
+      if (registry !== undefined) warnings.push(...settingsFindings(registry, file, doc.value));
+      continue;
     }
     for (const path of unknownFields(source.schema, source.schema, doc.value, '')) {
       warnings.push({

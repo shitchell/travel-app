@@ -8,13 +8,20 @@
  * two plugins: the later replaces the earlier, no merge, and a warning names both),
  * `registerSettings(namespace, fragment)` reaches the host's settings registry, and
  * `registerWidget(spec, component)` collects widgets for the app's host, which owns their
- * rendering (core stays UI-free).
+ * rendering (core stays UI-free). Once every plugin has run, each built-in View's and scorer's
+ * `params` become generated settings, `view.<name>.<param>` and `scorer.<name>.<param>`
+ * (DESIGN §15.5; design:D146, design:D159).
  *
  * Pure, no `node:` imports: the app runs it too (`travel-app:P24`).
  */
 import { isObject } from './registry.js';
-import { SettingsError, createSettingsRegistry } from './settings.js';
-import type { SettingsRegistry } from './settings.js';
+import {
+  PARAM_COLLECTIONS,
+  SettingsError,
+  createSettingsRegistry,
+  paramFragments,
+} from './settings.js';
+import type { ParamKind, SettingsRegistry } from './settings.js';
 
 type Obj = Record<string, unknown>;
 
@@ -129,6 +136,27 @@ export function loadPlugins(plugins: readonly Plugin[]): PluginHost {
       },
     };
     plugin.register(api);
+  }
+
+  // After every plugin, so a record a later plugin replaced contributes only its replacement's.
+  for (const kind of Object.keys(PARAM_COLLECTIONS) as ParamKind[]) {
+    const table = records.get(PARAM_COLLECTIONS[kind]);
+    if (table === undefined) continue;
+    const byId = Object.fromEntries([...table].map(([id, { record }]) => [id, record]));
+    for (const { namespace, id, fragment } of paramFragments(kind, byId)) {
+      try {
+        settings.registerSettings(namespace, fragment);
+      } catch (e) {
+        if (!(e instanceof SettingsError)) throw e;
+        const plugin = table.get(id)?.plugin ?? '';
+        warnings.push({
+          code: 'bad-settings',
+          key: e.key,
+          plugins: [plugin],
+          message: `${plugin}: the params of ${PARAM_COLLECTIONS[kind]} ${id} refused (${e.code}): ${e.message}`,
+        });
+      }
+    }
   }
 
   return {

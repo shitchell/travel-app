@@ -444,3 +444,44 @@ describe('trip settings: command surface', () => {
     expect(res.stderr).toContain('trip settings');
   });
 });
+
+// ---------- C23b: the trip file's profiles list selects at the trip level ----------
+//
+// DESIGN-v25 §15.5 "Storage per level": trip is "a `settings` block and `profiles` list in the
+// trip file". C13 reads only the settings block; the trip's `profiles` are its `ui.profiles`
+// selection, so they sit in the trip-profiles layer and concatenate after the user's.
+
+describe("trip settings get --trip: the trip record's profiles list (C23b; design:D158)", () => {
+  const PROFILES = 'catalog/profiles/context.json';
+  const profileFile = {
+    $schema: 'urn:trip:schema:profiles',
+    harbor: { settings: { [KEY]: 7 } },
+    desk: { settings: {} },
+  };
+
+  const tripWithProfiles = (profiles: string[]): Record<string, unknown> => {
+    const trip = structuredClone(DEMO[UP_PATH]) as Record<string, unknown>;
+    (trip[UP] as Record<string, unknown>)['profiles'] = profiles;
+    return trip;
+  };
+
+  it("a profile in the trip's profiles list sets the value, layer trip-profiles", async () => {
+    const dir = dataDir({ [UP_PATH]: tripWithProfiles(['harbor']), [PROFILES]: profileFile });
+    const res = await get(dir, KEY, '--trip', UP);
+    expectResolved(res, 7, 'trip-profiles');
+    expectResolved(await get(dir, KEY), 4, 'built-in');
+  });
+
+  it("the trip's profiles concatenate after the user's ui.profiles", async () => {
+    const dir = dataDir({
+      [UP_PATH]: tripWithProfiles(['harbor']),
+      [PROFILES]: profileFile,
+      '~demo/settings/user.json': {
+        $schema: 'urn:trip:schema:settings',
+        v: 1,
+        'ui.profiles': ['desk'],
+      },
+    });
+    expectResolved(await get(dir, 'ui.profiles', '--trip', UP), ['desk', 'harbor'], 'trip');
+  });
+});

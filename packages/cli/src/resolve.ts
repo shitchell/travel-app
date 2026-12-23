@@ -26,6 +26,7 @@ import {
 } from '@trip/core';
 import type {
   Finding,
+  LoadOk,
   LoadResult,
   Mount,
   Refusal,
@@ -117,6 +118,8 @@ export async function loadFindings(
   data: Dataset,
   schemas: SchemaFile[],
   nowMs: number,
+  /** More warnings from each successful load (`trip validate`'s settings pass, C23b). */
+  more?: (user: string | undefined, load: LoadOk) => Finding[],
 ): Promise<{ errors: Finding[]; warnings: Finding[] }> {
   const users = data.overlays.size === 0 ? [undefined] : [...data.overlays.keys()].sort();
   const out: Finding[] = [];
@@ -147,6 +150,7 @@ export async function loadFindings(
       });
       for (const f of resolved.errors) add(f);
       for (const f of resolved.warnings) warn(f);
+      for (const f of more?.(user, res) ?? []) warn(f);
     } else if (res.refusal !== undefined) {
       add({
         check: 'load',

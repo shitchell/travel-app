@@ -9,16 +9,37 @@
  * target against the schema whose `$id` is the file's `$schema` (residue R3-01). `<target>` is
  * `demo` (`demoFiles`, residue R3-04, R4-19) or a data directory; a directory with no data file
  * is an error (R3-08), and a symlink under it is an error, not followed. `--file` checks one file,
- * and only if it is a trip data file (`isTripDataFile`, R3-07). The checks are core's
+ * and only if it is a trip data file (`isTripDataFile`, R3-07). A settings file's keys are checked
+ * against the settings registry, not its schema (C23b): the built-ins for `--file`; for a target,
+ * the built-ins plus the params of the loaded Views and scorers, and the profiles each level selects
+ * are checked for keys that level can't set (DESIGN §15.5). The checks are core's
  * (`travel-app:P24`); this module only reads files and formats the result.
  */
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { lintSchemas, newerSchemaRefusal, validateDocuments } from '@trip/core';
-import type { DataDocument, Finding, SchemaFile } from '@trip/core';
+import {
+  PROFILES_KEY,
+  buildSettingsStack,
+  lintSchemas,
+  newerSchemaRefusal,
+  settingsFindings,
+  validateDocuments,
+  withParamSettings,
+} from '@trip/core';
+import type {
+  DataDocument,
+  Finding,
+  LayerName,
+  LoadOk,
+  SchemaFile,
+  SettingsStack,
+} from '@trip/core';
+import { builtins } from './builtins.js';
 import { demoFiles } from './demo.js';
 import { readDataDir, readDataFile, readSchemaDir, readTree } from './files.js';
 import { dataset, loadFindings } from './resolve.js';
+import type { Dataset } from './resolve.js';
+import { datasetStackInput, profileFiles } from './settings.js';
 
 /** The repo-root `schema/` (DESIGN §2.5), the same distance from `src/` and `dist/`. */
 export const DEFAULT_SCHEMA_DIR = fileURLToPath(new URL('../../../schema', import.meta.url));
@@ -166,7 +187,10 @@ export async function validate(opts: ValidateOptions): Promise<ValidateReport> {
   // The schema pass has already reported any symlink (readDataDir), and found none.
   const files =
     opts.target === 'demo' ? demoFiles(opts.seed, opts.atMs) : readTree(opts.target).files;
-  const { errors, warnings } = await loadFindings(dataset(files), schemas, opts.atMs);
+  const data = dataset(files);
+  const { errors, warnings } = await loadFindings(data, schemas, opts.atMs, (user, load) =>
+    settingsPass(data, user, load),
+  );
   return { ok: errors.length === 0, errors, warnings: [...report.warnings, ...warnings] };
 }
 
@@ -211,13 +235,75 @@ function schemaReport(opts: ValidateOptions): ValidateReport {
     }
   }
 
-  const found = validateDocuments(schemas, documents);
+  // A target's settings files wait for the load pass, which knows the dataset's Views.
+  const builtinRegistry = opts.file === undefined ? undefined : builtins().settings;
+  const found = validateDocuments(schemas, documents, { settings: () => builtinRegistry });
   const errors: Finding[] = [
     ...unread.map((u) => ({ check: 'data' as const, path: '', ...u })),
     ...problems,
     ...found.errors,
   ];
   return { ok: errors.length === 0, errors, warnings: found.warnings };
+}
+
+type Obj = Record<string, unknown>;
+
+const decoder = new TextDecoder();
+
+/** A data-dir file's JSON (the schema pass has already reported one that isn't). */
+function parsed(value: unknown): unknown {
+  if (!(value instanceof Uint8Array)) return value;
+  try {
+    return JSON.parse(decoder.decode(value)) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The warnings of a stack's profile layer `layer`, each on the profile's file. */
+function profileWarnings(stack: SettingsStack, layer: LayerName, files: Map<string, string>) {
+  return stack.warnings
+    .filter((w) => w.profile !== undefined && w.layer === layer)
+    .map((w): Finding => ({
+      check: 'data',
+      code: w.code,
+      file: files.get(w.profile ?? '') ?? '',
+      path: w.key === undefined ? '' : `/${w.profile ?? ''}/settings/${w.key}`,
+      message: w.message,
+    }));
+}
+
+/**
+ * The settings pass of one load (C23b; DESIGN §15.5): the catalog's and `user`'s settings files
+ * against the registry (the built-ins plus the loaded Views' and scorers' params), then the
+ * profiles the user level selects and those each trip's `profiles` list selects, for keys their
+ * selecting level can't set.
+ */
+function settingsPass(data: Dataset, user: string | undefined, load: LoadOk): Finding[] {
+  const registry = withParamSettings(builtins().settings, {
+    view: load.collections['views'] ?? {},
+    scorer: load.collections['scorers'] ?? {},
+  });
+  const out: Finding[] = [];
+  const homes: [Obj, string][] = [[data.catalog, 'catalog/']];
+  if (user !== undefined) homes.push([data.overlays.get(user) ?? {}, `${user}/`]);
+  for (const [files, prefix] of homes) {
+    for (const path of Object.keys(files).sort()) {
+      const rest = path.startsWith('settings/') ? path.slice('settings/'.length) : undefined;
+      if (rest === undefined || rest.includes('/') || !rest.endsWith('.json')) continue;
+      out.push(...settingsFindings(registry, `${prefix}${path}`, parsed(files[path])));
+    }
+  }
+  const input = datasetStackInput(data, user, registry);
+  const files = profileFiles(data, user);
+  out.push(...profileWarnings(buildSettingsStack(input), 'user-profiles', files));
+  for (const trip of Object.values(load.collections['trips'] ?? {})) {
+    const profiles = isObject(trip) ? trip['profiles'] : undefined;
+    if (!Array.isArray(profiles) || profiles.length === 0) continue;
+    const levels = { ...input.levels, trip: { [PROFILES_KEY]: profiles } };
+    out.push(...profileWarnings(buildSettingsStack({ ...input, levels }), 'trip-profiles', files));
+  }
+  return out;
 }
 
 /** The report as human text: each finding as `file#path: message`. */

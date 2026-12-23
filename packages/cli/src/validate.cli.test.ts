@@ -580,3 +580,158 @@ describe('trip validate: usage errors exit 2', () => {
     expect(res.stderr).not.toMatch(/unknown command/);
   });
 });
+
+// ---------- C23b: `trip validate` reads the settings registry (DESIGN-v25 §15.5; the queued v0.1 defect) ----------
+//
+// A `settings`-schema file's keys are the registry's (core-plugins' built-in fragments, e.g.
+// `defaults/settings/ui.json`), not the schema's properties. L2 hypothesis H7 (`.l2/gaps.md`): a
+// registered key gives no warning; an unknown key gives exactly one warning, naming the key and
+// saying "unknown"; a wrong type or a level the key doesn't allow is a warning too (exit 0). The
+// data dir is the synthetic demo plus the files under test.
+
+const SETTINGS = 'urn:trip:schema:settings';
+const USER_SETTINGS = '~demo/settings/user.json';
+
+function demoDir(extra: Record<string, unknown>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'trip-c23b-'));
+  const files = { ...demoFiles(1, Date.parse(AT)), ...extra };
+  for (const [path, value] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), `${JSON.stringify(value, null, 2)}\n`);
+  }
+  return dir;
+}
+
+async function validateWith(
+  extra: Record<string, unknown>,
+  ...flags: string[]
+): Promise<{ code: number; report: Report }> {
+  const dir = demoDir(extra);
+  try {
+    return await validate(...flags, dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const mentions = (f: Finding, key: string): boolean =>
+  f.path.includes(key) || f.message.includes(key);
+const saysUnknown = (f: Finding & { code?: string }): boolean =>
+  /unknown/i.test(f.message) || /unknown/i.test(f.code ?? '');
+
+describe('trip validate: a user settings file is checked against the settings registry (C23b)', () => {
+  it('setting ui.rating_steppers (a registered key): exit 0, no warning', async () => {
+    const { code, report } = await validateWith({
+      [USER_SETTINGS]: { $schema: SETTINGS, v: 1, 'ui.rating_steppers': true },
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toEqual([]);
+  });
+
+  it('with ui.no_such_key beside it: exactly one warning, "unknown", naming ui.no_such_key', async () => {
+    const { code, report } = await validateWith({
+      [USER_SETTINGS]: {
+        $schema: SETTINGS,
+        v: 1,
+        'ui.rating_steppers': true,
+        'ui.no_such_key': 1,
+      },
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+    const [w] = report.warnings;
+    if (w === undefined) throw new Error('no warning');
+    expectFindingShape(w);
+    expect(mentions(w, 'ui.no_such_key'), JSON.stringify(w)).toBe(true);
+    expect(saysUnknown(w), JSON.stringify(w)).toBe(true);
+    expect(w.file).toBe(USER_SETTINGS);
+  });
+
+  it('a catalog settings file is checked the same way: one unknown warning, none for the known key', async () => {
+    const { code, report } = await validateWith({
+      'catalog/settings/ui.json': { $schema: SETTINGS, 'ui.tab_cap': 5, 'ui.no_such_key': 'x' },
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+    expect(mentions(report.warnings[0] as Finding, 'ui.no_such_key')).toBe(true);
+  });
+
+  it('a registered key of the wrong type: a warning naming it, exit 0', async () => {
+    const { code, report } = await validateWith({
+      [USER_SETTINGS]: { $schema: SETTINGS, 'ui.rating_steppers': 'yes' },
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+    expect(mentions(report.warnings[0] as Finding, 'ui.rating_steppers')).toBe(true);
+  });
+
+  it('a key whose levels exclude user (a theme token) in the user file: a warning naming it', async () => {
+    const { code, report } = await validateWith({
+      [USER_SETTINGS]: { $schema: SETTINGS, 'theme.color.surface': { light: '#fff' } },
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+    expect(mentions(report.warnings[0] as Finding, 'theme.color.surface')).toBe(true);
+  });
+
+  it('a profile the user selects may only set keys the user level allows: a warning naming key and profile', async () => {
+    const { code, report } = await validateWith({
+      [USER_SETTINGS]: { $schema: SETTINGS, 'ui.profiles': ['desk'] },
+      'catalog/profiles/desk.json': {
+        $schema: 'urn:trip:schema:profiles',
+        desk: { settings: { 'ui.tab_cap': 3, 'theme.color.surface': { light: '#eee' } } },
+      },
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+    const w = report.warnings[0] as Finding;
+    expect(mentions(w, 'theme.color.surface'), JSON.stringify(w)).toBe(true);
+    expect(w.message, JSON.stringify(w)).toContain('desk');
+  });
+
+  it("a catalog View's param, set in the user settings file, is a registered key: no warning", async () => {
+    const { code, report } = await validateWith({
+      'catalog/views.json': {
+        $schema: 'urn:trip:schema:views',
+        near: { source: 'loadout', where: 'true', params: { max_km: 2.5 } },
+      },
+      [USER_SETTINGS]: { $schema: SETTINGS, 'view.near.max_km': 5.5 },
+    });
+    expectClean(code, report);
+    expect(report.warnings, JSON.stringify(report.warnings)).toEqual([]);
+  });
+});
+
+describe('trip validate --file: one settings file is checked against the registry too (C23b)', () => {
+  function oneFile(body: unknown): string {
+    const dir = mkdtempSync(join(tmpdir(), 'trip-c23b-file-'));
+    const file = join(dir, 'user.json');
+    writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
+    return file;
+  }
+
+  it('ui.rating_steppers: exit 0, no warning', async () => {
+    const file = oneFile({ $schema: SETTINGS, v: 1, 'ui.rating_steppers': true });
+    try {
+      const { code, report } = await validate('--file', file);
+      expectClean(code, report);
+      expect(report.warnings, JSON.stringify(report.warnings)).toEqual([]);
+    } finally {
+      rmSync(dirname(file), { recursive: true, force: true });
+    }
+  });
+
+  it('ui.no_such_key beside it: exactly one unknown warning, naming it', async () => {
+    const file = oneFile({ $schema: SETTINGS, 'ui.rating_steppers': true, 'ui.no_such_key': 1 });
+    try {
+      const { code, report } = await validate('--file', file);
+      expectClean(code, report);
+      expect(report.warnings, JSON.stringify(report.warnings)).toHaveLength(1);
+      const w = report.warnings[0] as Finding;
+      expect(mentions(w, 'ui.no_such_key')).toBe(true);
+      expect(saysUnknown(w)).toBe(true);
+    } finally {
+      rmSync(dirname(file), { recursive: true, force: true });
+    }
+  });
+});

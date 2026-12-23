@@ -682,3 +682,83 @@ describe('@trip/core re-exports the C5 modules', () => {
     expect(Object.keys(core)).toContain(name);
   });
 });
+
+// ---------- C23b: CEL `settings` and `location` populated (DESIGN-v25 §15.5 "CEL context"; design:D160) ----------
+//
+// L2 hypothesis H5 (`.l2/gaps.md`): `CelScope` gains `settings` (the resolved values, flat dotted
+// keys) and `location` (the current Location, or null); CEL reads settings nested by the dots.
+// `resolvedSettings(stack)` (settings.ts, H3) gives every registered key's winning value. The new
+// scope members ride in through a spread, so this file typechecks before they exist. `location` itself
+// is filled by C25a's Location Service; C23b carries it from the scope into CEL.
+
+const scoped = (extra: Record<string, unknown>): CelScope => ({ ...SCOPE, ...extra });
+
+function resolvedSettings(stack: unknown): Record<string, unknown> {
+  const fn = (core as unknown as Record<string, unknown>)['resolvedSettings'];
+  if (typeof fn !== 'function') throw new Error('@trip/core does not export resolvedSettings yet');
+  return (fn as (s: unknown) => Record<string, unknown>)(stack);
+}
+
+describe('CEL settings: reads typed values from the scope (C23b acceptance)', () => {
+  const settings = { 'ui.rating_steppers': true, 'ui.tab_cap': 6, 'ui.label': 'compact' };
+
+  it('a boolean setting reads as a CEL bool', () => {
+    const v = evaluate('settings.ui.rating_steppers', scoped({ settings }));
+    expect(v).toBe(true);
+  });
+
+  it('a boolean setting drives a condition', () => {
+    expect(evaluate('settings.ui.rating_steppers && true', scoped({ settings }))).toBe(true);
+    expect(
+      evaluate(
+        '!settings.ui.rating_steppers',
+        scoped({ settings: { 'ui.rating_steppers': false } }),
+      ),
+    ).toBe(true);
+  });
+
+  it('a number setting compares as a number', () => {
+    expect(evaluate('settings.ui.tab_cap > 5', scoped({ settings }))).toBe(true);
+    expect(evaluate('settings.ui.tab_cap < 5', scoped({ settings }))).toBe(false);
+  });
+
+  it('a string setting reads as a string', () => {
+    expect(evaluate("settings.ui.label == 'compact'", scoped({ settings }))).toBe(true);
+  });
+
+  it('end to end: the stack’s winning value (user over built-in) is what CEL reads', () => {
+    const reg = core.createSettingsRegistry();
+    reg.registerSettings('ui', {
+      'ui.rating_steppers': {
+        type: 'boolean',
+        default: false,
+        tier: 'basic',
+        levels: ['built-in', 'user'],
+        section: 'S',
+      },
+      'ui.tab_cap': {
+        type: 'number',
+        default: 4,
+        tier: 'basic',
+        levels: ['built-in', 'user'],
+        section: 'S',
+      },
+    });
+    const stack = core.buildSettingsStack({
+      registry: reg,
+      levels: { user: { 'ui.rating_steppers': true } },
+    });
+    const flat = resolvedSettings(stack);
+    expect(flat).toEqual({ 'ui.rating_steppers': true, 'ui.tab_cap': 4 });
+    expect(evaluate('settings.ui.rating_steppers', scoped({ settings: flat }))).toBe(true);
+    expect(evaluate('settings.ui.tab_cap == 4', scoped({ settings: flat }))).toBe(true);
+  });
+});
+
+describe('CEL location: the current Location from the scope (C23b; filled by C25a)', () => {
+  it('reads the given location’s fields', () => {
+    const location = { id: 'harbor', country: 'XX' };
+    expect(evaluate("location.id == 'harbor'", scoped({ location }))).toBe(true);
+    expect(evaluate("location.country == 'XX'", scoped({ location }))).toBe(true);
+  });
+});
