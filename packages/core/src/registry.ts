@@ -127,6 +127,9 @@ export const EDITABLE_FIELDS: readonly FieldRegistration[] = Object.freeze([
   editable('visits', 'fix', 'object', {
     ranges: { lat: { min: -90, max: 90 }, lon: { min: -180, max: 180 }, acc_m: { min: 0 } },
   }),
+  // "Don't ask for this place" (chunk 45, S2): keyed per user and Activity, so two devices
+  // muting different places both keep theirs; "Ask again" is an unset (the record goes).
+  editable('state/checkin', 'dont_ask', 'boolean', { unsetRemovesRecord: true }),
   { collection: 'trips', field: 'name', type: 'string', policy: 'lww', kind: 'authored' },
   {
     collection: 'trips',
@@ -200,6 +203,15 @@ const LAYOUTS: Readonly<Record<string, Layout>> = {
       const { type, id, instance = '_', occurrence = '_' } = item;
       if (!isPart(type) || !isPart(id) || !isPart(instance) || !isPart(occurrence)) return null;
       return { file: 'state/ticks.json', path: [trip, type, id, instance, occurrence] };
+    },
+  },
+  // state/checkin.json at /<user>/<activity>/dont_ask (chunk 45, S2).
+  'state/checkin': {
+    schema: 'urn:trip:schema:checkin-state',
+    place: (_collection, key) => {
+      const { user, activity } = key;
+      if (!isPart(user) || !isPart(activity)) return null;
+      return { file: 'state/checkin.json', path: [user, activity] };
     },
   },
   // ratings/<dimension>.json at /<trip>/<role>/<model>/<instance|_>/<field>.

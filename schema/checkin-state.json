@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trip:schema:checkin-state",
+  "title": "Check-in state",
+  "description": "state/checkin.json: per user, then per Activity, the check-in prompt state materialized from ops (DESIGN §16.2 \"Don't ask for this place\"; chunk 45). A record is {dont_ask: true}; \"Ask again\" unsets it and the record goes.",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "format": "uri" }
+  },
+  "required": ["$schema"],
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": {
+      "type": "object",
+      "properties": {
+        "dont_ask": { "type": "boolean" }
+      }
+    }
+  }
+}

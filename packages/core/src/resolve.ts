@@ -355,7 +355,7 @@ export function tripTimeContext(load: LoadOk, tripId: string, deviceZone: string
 }
 
 /** Calendar entries dated in `[start, end]`, under a Leg's location or with none; by `at`, ID. */
-function eventsOf(ctx: TimeContext): string[] {
+export function eventsOf(ctx: TimeContext): string[] {
   const legs = (ctx.trip.legs ?? []).map((l) => l.location);
   const entries = Object.entries(ctx.scheduled ?? {}).flatMap(([id, entry]) => {
     const at = entry.at;

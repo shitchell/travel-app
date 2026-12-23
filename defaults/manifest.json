@@ -121,6 +121,11 @@
       "schema": "urn:trip:schema:ticks",
       "roots": ["user"]
     },
+    "checkin-state": {
+      "paths": ["state/checkin.json"],
+      "schema": "urn:trip:schema:checkin-state",
+      "roots": ["user"]
+    },
     "ops": {
       "paths": ["ops/*/*.jsonl"],
       "schema": "urn:trip:schema:ops",

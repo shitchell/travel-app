@@ -34,6 +34,27 @@ export type {
   BundleTail,
 } from './bundle.js';
 export {
+  checkinCandidates,
+  detect,
+  distanceM,
+  dontAskIntent,
+  duration,
+  initialDetectState,
+  timeMatch,
+  tripDay,
+  visitIntents,
+  visitedOnTripDay,
+} from './checkin.js';
+export type {
+  CheckinCandidate,
+  DetectContext,
+  DetectState,
+  Fix,
+  Geo,
+  LatLon,
+  VisitInput,
+} from './checkin.js';
+export {
   DEFAULT_TOPIC_ROOT,
   JOIN_CODE_PREFIX,
   checkJoinCodeHosts,
