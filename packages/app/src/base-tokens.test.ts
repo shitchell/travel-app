@@ -96,16 +96,43 @@ const COLORS = [
   '--color-alert-text',
 ];
 
-/** Text colour on background colour: every pair the base stylesheet draws text with. */
-const TEXT_PAIRS: [string, string][] = [
-  ['--color-text', '--color-surface'],
-  ['--color-text', '--color-surface-raised'],
-  ['--color-muted', '--color-surface'],
-  ['--color-muted', '--color-surface-raised'],
-  ['--color-accent', '--color-surface'],
-  ['--color-accent', '--color-surface-raised'],
-  ['--color-on-accent', '--color-accent'],
-  ['--color-alert-text', '--color-alert-bg'],
+/** The registry's entries by setting key. */
+function byKey(): Record<string, Obj> {
+  return JSON.parse(readFileSync(FILE, 'utf8')) as Record<string, Obj>;
+}
+
+/**
+ * The contrast pairs, read from the registry (chunk 44 S4, R7-04: one list, DRY): each colour
+ * token's `contrast_with` keys, at its `contrast_min` (default 4.5). As CSS vars, `[fg, bg, min]`.
+ */
+function pairs(): [string, string, number][] {
+  const reg = byKey();
+  const out: [string, string, number][] = [];
+  for (const t of Object.values(reg)) {
+    const against = t['contrast_with'];
+    if (against === undefined) continue;
+    const min = typeof t['contrast_min'] === 'number' ? t['contrast_min'] : 4.5;
+    for (const key of against as string[])
+      out.push([String(t['var']), String(reg[key]?.['var']), min]);
+  }
+  return out;
+}
+
+/**
+ * The pairs the registry must declare at least (spec S4; the old `TEXT_PAIRS` plus the focus
+ * ring), each with the highest minimum it may declare.
+ */
+const REQUIRED_PAIRS: [string, string, number][] = [
+  ['--color-text', '--color-surface', 4.5],
+  ['--color-text', '--color-surface-raised', 4.5],
+  ['--color-muted', '--color-surface', 4.5],
+  ['--color-muted', '--color-surface-raised', 4.5],
+  ['--color-accent', '--color-surface', 4.5],
+  ['--color-accent', '--color-surface-raised', 4.5],
+  ['--color-on-accent', '--color-accent', 4.5],
+  ['--color-alert-text', '--color-alert-bg', 4.5],
+  ['--color-focus', '--color-surface', 3],
+  ['--color-focus', '--color-surface-raised', 3],
 ];
 
 describe('D1: the base colour tokens', () => {
@@ -130,21 +157,52 @@ describe('D1: the base colour tokens', () => {
   });
 });
 
-describe('D1: every text/background pair reaches 4.5:1 in both modes', () => {
+describe('S4: the contrast pairs live in the registry (contrast_with, contrast_min)', () => {
+  it('every contrast_with names a registered color token', () => {
+    const reg = byKey();
+    let named = 0;
+    for (const [key, t] of Object.entries(reg)) {
+      const against = t['contrast_with'];
+      if (against === undefined) continue;
+      expect(t['token_kind'], `${key} declares contrast_with`).toBe('color');
+      expect(Array.isArray(against), `${key}.contrast_with is a list`).toBe(true);
+      for (const other of against as unknown[]) {
+        named++;
+        expect(typeof other, `${key} → ${String(other)}`).toBe('string');
+        expect(reg[String(other)]?.['type'], `${key} → ${String(other)}`).toBe('css-token');
+        expect(reg[String(other)]?.['token_kind'], `${key} → ${String(other)}`).toBe('color');
+      }
+    }
+    expect(named).toBeGreaterThan(0);
+  });
+
+  it('every contrast_min, where set, is a number of at least 3 (and the focus ring sets one)', () => {
+    const mins = Object.entries(byKey()).filter(([, t]) => t['contrast_min'] !== undefined);
+    expect(mins.map(([key]) => key)).toContain('theme.color.focus');
+    const bad = mins.filter(
+      ([, t]) => typeof t['contrast_min'] !== 'number' || t['contrast_min'] < 3,
+    );
+    expect(bad.map(([key]) => key)).toEqual([]);
+  });
+
+  it.each(REQUIRED_PAIRS)('the registry declares %s on %s (min at most %d)', (fg, bg, most) => {
+    const found = pairs().find(([f, b]) => f === fg && b === bg);
+    expect(found, `${fg} on ${bg}`).toBeDefined();
+    expect(found?.[2]).toBeLessThanOrEqual(most);
+  });
+});
+
+describe('D1/S4: every registry pair reaches its minimum in both modes', () => {
   for (const mode of MODES) {
-    it.each(TEXT_PAIRS)(`${mode}: %s on %s is at least 4.5:1`, (fg, bg) => {
-      expect(contrast(color(fg, mode), color(bg, mode))).toBeGreaterThanOrEqual(4.5);
+    it(`${mode}: every pair meets its contrast_min`, () => {
+      const all = pairs();
+      expect(all.length).toBeGreaterThanOrEqual(REQUIRED_PAIRS.length);
+      for (const [fg, bg, min] of all)
+        expect(contrast(color(fg, mode), color(bg, mode)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(
+          min,
+        );
     });
   }
-
-  it('the focus ring reaches 3:1 against the surface and the raised surface in both modes', () => {
-    for (const mode of MODES)
-      for (const bg of ['--color-surface', '--color-surface-raised'])
-        expect(
-          contrast(color('--color-focus', mode), color(bg, mode)),
-          `${mode} on ${bg}`,
-        ).toBeGreaterThanOrEqual(3);
-  });
 });
 
 describe('D1: font, type scale and line height', () => {

@@ -67,13 +67,33 @@ export function buildCsp(allowlist: readonly AllowlistEntry[], bootScriptHash: s
 }
 
 /**
- * The one inline script `index.html` carries (C16-R5): when a module script fails to load, it
- * replaces `#app`'s content with a plain message pointing at `#/safe`. It only listens for that
- * load error, so a normal boot never meets it. No host and no config value. A pairing link's
- * `#/pair/<payload>` is stripped to `#/pair` first (review SEC-2): the app's own intake never ran,
- * and the safe-mode link would otherwise leave the payload in Back.
+ * The one inline script `index.html` carries (C16-R5), in two parts.
+ *
+ * First, the no-flash theme (chunk 44 S7): it reads the theme cache the app writes,
+ * `localStorage['trip.theme.v1']` = `{v: 1, mode, light: {<var>: value}, dark: {…}}`, picks the
+ * stored mode (`matchMedia` for `auto`) and sets each entry on `<html>` through
+ * `style.setProperty`, only a `--name` var and a string value with none of `;{}` (the cache is
+ * read before any validation code runs); then `data-mode`, `color-scheme` and the
+ * `trip:theme-boot` performance mark (`{mode, surface}`). Anything wrong (no cache, bad JSON, the
+ * wrong `v`, storage blocked) does nothing; it never throws.
+ *
+ * Then, when a module script fails to load, it replaces `#app`'s content with a plain message
+ * pointing at `#/safe`. It only listens for that load error, so a normal boot never meets it. No
+ * host and no config value. A pairing link's `#/pair/<payload>` is stripped to `#/pair` first
+ * (review SEC-2): the app's own intake never ran, and the safe-mode link would otherwise leave the
+ * payload in Back.
  */
 export const BOOT_SCRIPT =
+  "try{var t=JSON.parse(localStorage.getItem('trip.theme.v1')),m,d,h,k,v,c=null;" +
+  "if(t&&t.v===1){m=t.mode;if(m!=='light'&&m!=='dark')" +
+  "m=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';" +
+  "d=t[m];if(d&&typeof d==='object'){h=document.documentElement;" +
+  'for(k in d)if(Object.prototype.hasOwnProperty.call(d,k)){v=d[k];' +
+  "if(/^--[A-Za-z0-9_-]+$/.test(k)&&typeof v==='string'&&!/[;{}]/.test(v)){" +
+  "h.style.setProperty(k,v);if(k==='--color-surface')c=v}}" +
+  "h.setAttribute('data-mode',m);h.style.colorScheme=m;" +
+  "if(window.performance&&performance.mark)performance.mark('trip:theme-boot',{detail:{mode:m,surface:c}})}}" +
+  '}catch(e){}' +
   "addEventListener('error',function(e){var s=e.target,a=document.getElementById('app');" +
   "if(!a||!s||s.tagName!=='SCRIPT'||s.type!=='module')return;" +
   "if(location.hash.indexOf('#/pair/')===0)" +

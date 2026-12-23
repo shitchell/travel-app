@@ -230,10 +230,12 @@ export {
   SettingsError,
   buildSettingsStack,
   createSettingsRegistry,
+  isThemeProfile,
   paramDefault,
   paramFragments,
   paramSettings,
   paramValues,
+  profileChain,
   resolveSetting,
   resolvedSettings,
   settingsFields,
@@ -366,3 +368,20 @@ export {
   zoneFor,
 } from './zones.js';
 export type { Owner, TimeContext } from './zones.js';
+export {
+  CONTRAST_MIN,
+  DEFAULT_DENSITY,
+  DEFAULT_SCHEME,
+  contrastProblems,
+  contrastRatio,
+  resolveTheme,
+  themeValue,
+} from './theme.js';
+export type {
+  ContrastProblem,
+  ResolveThemeInput,
+  ResolvedTheme,
+  ThemeMode,
+  ThemeSource,
+  ThemeWarning,
+} from './theme.js';

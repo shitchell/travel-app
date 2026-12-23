@@ -250,7 +250,7 @@ describe('built-in settings fragments (design:D155, design:D165; T1, GAP-T2)', (
   });
 
   it.each([
-    ['ui.theme.scheme', { base: 'Default' }],
+    ['ui.theme.scheme', { base: 'Default', aqua: 'Aqua' }],
     ['ui.theme.mode', { auto: 'Match the system', light: 'Light', dark: 'Dark' }],
     ['ui.theme.density', { compact: 'Compact', comfortable: 'Comfortable', big: 'Big' }],
   ])('%s labels every enum value (C23a review UX3)', (key, labels) => {
@@ -260,13 +260,20 @@ describe('built-in settings fragments (design:D155, design:D165; T1, GAP-T2)', (
   });
 
   it.each(['ui.theme.scheme', 'ui.theme.mode', 'ui.theme.density'])(
-    '%s says it is not active yet (C23a review UX4)',
+    '%s no longer says it is not active yet (chunk 44 S1: the selectors now apply)',
     (key) => {
       const text = String(host().settings.get(key)?.description);
-      expect(text).toContain('Not active yet; arrives in a later update.');
+      expect(text.length).toBeGreaterThan(0);
+      expect(text).not.toMatch(/not active yet|arrives in a later update/i);
       expect(text).not.toContain('theme work');
     },
   );
+
+  it('ui.theme.scheme offers exactly base and aqua, in that order, default base (chunk 44 S1)', () => {
+    const d = host().settings.get('ui.theme.scheme');
+    expect(d?.enum).toEqual(['base', 'aqua']);
+    expect(d?.default).toBe('base');
+  });
 
   it('ui.profiles: an array, default [], settable at user, trip and device', () => {
     const d = host().settings.get('ui.profiles');

@@ -12,9 +12,13 @@
 # `pnpm exec trip-drive journey <file> --json`, and reads each report's `checkpoints[].visual`
 # itself: {baseline, diffPixels}, one per checkpoint and colour scheme, the screenshot compared to
 # tests/e2e/visual/<journey>/<checkpoint>-<scheme>.png (packages/trip-drive/src/visual.ts, which
-# also pins the fonts and rendering so a baseline holds on any host). It fails on a snapshot over
-# the threshold, on a missing baseline, and closed when it sampled nothing: no journey files, a
-# journey that didn't run to a passing report, or no checkpoint at all. A differing or new
+# also pins the fonts and rendering so a baseline holds on any host), and, for the representative
+# journey's theme variants (chunk 44 S10; a result's `variant`), <checkpoint>-<variant>.png. It
+# fails on a snapshot over the threshold, on a missing baseline, on a committed baseline under
+# tests/e2e/visual/<journey>/ that no snapshot of a passing run produced (NOT RUN: a checkpoint or
+# variant that stopped running, so its absence isn't silently a pass), and closed when it sampled
+# nothing: no journey files, a journey that didn't run to a passing report, or no checkpoint at
+# all. A differing or new
 # screenshot is written under test-results/visual/ for review. It needs the built trip-drive and
 # the app's test build (ci-checks runs `build` and `test:e2e` first).
 #
@@ -50,7 +54,7 @@ if ((${#journeys[@]} == 0)); then
 fi
 mapfile -t journeys < <(printf '%s\n' "${journeys[@]}" | LC_ALL=C sort)
 
-failed=0 checkpoints=0 differing=0 missing=0
+failed=0 checkpoints=0 differing=0 missing=0 notrun=0
 
 for file in "${journeys[@]}"; do
     status=0
@@ -75,17 +79,32 @@ for file in "${journeys[@]}"; do
             differing=$((differing + 1))
         fi
     done < <(jq -r '.checkpoints[] |
-        [.name, .scheme, (.visual.baseline // "-"), (.visual.diffPixels // "-" | tostring),
+        [.name, (.variant // .scheme), (.visual.baseline // "-"), (.visual.diffPixels // "-" | tostring),
          (.visual.actual // "-")] | @tsv' <<<"$out")
     if [[ $(jq -r .ok <<<"$out") != true || $status -ne 0 ]]; then
         echo "visual: $file: the journey failed (exit $status): $(jq -r '.failed |
             if . == null then "no failed step reported" else "step \(.index) \(.step): \(.error)" end' <<<"$out")" >&2
         failed=1
+        continue
     fi
+    # Every committed baseline of this journey was produced by this run.
+    shopt -s nullglob
+    committed=("tests/e2e/visual/$(basename "$file" .yaml)"/*.png)
+    shopt -u nullglob
+    for png in "${committed[@]}"; do
+        if ! jq -e --arg b "$png" 'any(.checkpoints[]; .visual.baseline == $b)' >/dev/null <<<"$out"; then
+            echo "visual: NOT RUN $file: $png: no checkpoint snapshot of this run produced it (a checkpoint or theme variant that no longer runs; if intended, git rm it)" >&2
+            notrun=$((notrun + 1))
+        fi
+    done
 done
 
 if ((differing > 0 || missing > 0)); then
     echo "visual: $differing snapshot(s) over $VISUAL_MAX_DIFF_PIXELS differing pixel(s), $missing without a baseline (the lines above); an intended change: scripts/gates/visual --update and commit the PNGs" >&2
+    exit 1
+fi
+if ((notrun > 0)); then
+    echo "visual: $notrun committed baseline(s) that no snapshot of this run produced (the lines above)" >&2
     exit 1
 fi
 if ((failed)); then

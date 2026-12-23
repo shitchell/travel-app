@@ -12,7 +12,8 @@
 # checkpoint list: .ai/gates.md "Journey checkpoints"; residue R-02). It blocks on the impacts in
 # A11Y_BLOCKING_IMPACTS, prints lower ones, and fails closed when it sampled nothing: no journey
 # files, a journey that didn't run to a report or failed, or no checkpoint at all. A checkpoint
-# counts once per colour scheme it ran in. It needs the built trip-drive and the app's test build
+# counts once per colour scheme it ran in, and once per theme variant for the representative
+# journey (chunk 44 S10; a result's `variant`, named in place of the scheme). It needs the built trip-drive and the app's test build
 # (ci-checks runs `build` and `test:e2e` first).
 set -euo pipefail
 
@@ -55,7 +56,7 @@ for file in "${journeys[@]}"; do
         else
             echo "a11y: note $file: checkpoint $cp ($scheme): $id, $impact, $nodes node(s)"
         fi
-    done < <(jq -r '.checkpoints[] | .name as $n | .scheme as $s | .violations[] |
+    done < <(jq -r '.checkpoints[] | .name as $n | (.variant // .scheme) as $s | .violations[] |
         [$n, $s, .id, .impact, (.nodes | tostring)] | @tsv' <<<"$out")
     if [[ $(jq -r .ok <<<"$out") != true || $status -ne 0 ]]; then
         echo "a11y: $file: the journey failed (exit $status): $(jq -r '.failed |

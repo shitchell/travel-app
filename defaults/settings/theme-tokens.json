@@ -24,6 +24,7 @@
     "tier": "advanced",
     "levels": ["built-in", "catalog", "device"],
     "qualifiers": ["mode"],
+    "contrast_with": ["theme.color.surface", "theme.color.surface-raised"],
     "default": {
       "light": "#1a1a1a",
       "dark": "#ececec"
@@ -65,6 +66,7 @@
     "tier": "advanced",
     "levels": ["built-in", "catalog", "device"],
     "qualifiers": ["mode"],
+    "contrast_with": ["theme.color.surface", "theme.color.surface-raised"],
     "default": {
       "light": "#545b64",
       "dark": "#a9b1bb"
@@ -95,6 +97,7 @@
     "tier": "basic",
     "levels": ["built-in", "catalog", "device"],
     "qualifiers": ["mode"],
+    "contrast_with": ["theme.color.surface", "theme.color.surface-raised"],
     "default": {
       "light": "#1f5bb8",
       "dark": "#8ab4f8"
@@ -110,6 +113,7 @@
     "tier": "advanced",
     "levels": ["built-in", "catalog", "device"],
     "qualifiers": ["mode"],
+    "contrast_with": ["theme.color.accent"],
     "default": {
       "light": "#fff",
       "dark": "#0b1a33"
@@ -125,6 +129,8 @@
     "tier": "advanced",
     "levels": ["built-in", "catalog", "device"],
     "qualifiers": ["mode"],
+    "contrast_with": ["theme.color.surface", "theme.color.surface-raised"],
+    "contrast_min": 3,
     "default": {
       "light": "#2563eb",
       "dark": "#a8c7fa"
@@ -155,6 +161,7 @@
     "tier": "advanced",
     "levels": ["built-in", "catalog", "device"],
     "qualifiers": ["mode"],
+    "contrast_with": ["theme.color.alert-bg"],
     "default": {
       "light": "#8a1c1c",
       "dark": "#ffd6d6"

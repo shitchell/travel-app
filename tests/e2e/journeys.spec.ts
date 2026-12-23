@@ -13,6 +13,10 @@
  *   page: <path>         # or: serve the directory holding this page (path relative to the file)
  *   data: <dir>          # app only (C13): files laid over the demo data, path for path, before
  *                        # the first bundle (dir relative to the file; a missing one fails it)
+ *   matrix: theme-variants  # app only (chunk 44 S10): each checkpoint also runs in the theme
+ *                        # variants (packages/trip-drive/src/theme-matrix.ts), set through the
+ *                        # bridge's state.theme.set and restored after; the representative
+ *                        # journey, first-run.yaml, is the one that names it
  *   steps: [ ... ]       # run in order; the first failing step fails the journey
  *
  * Steps (a bare word, or a one-key map):
@@ -45,7 +49,8 @@
  * - `checkpoint: <name>`: axe on the page as it stands, in each colour scheme the build has
  *   (v0.1: light and dark), failing on any `serious` or `critical` finding; and a screenshot in
  *   each scheme compared with its baseline `tests/e2e/visual/<file basename>/<name>-<scheme>.png`
- *   (C13). The runner reports the differing pixels and doesn't fail on them: the visual gate
+ *   (C13); with `matrix`, then each theme variant, baseline `<name>-<variant>.png` (chunk 44).
+ *   The runner reports the differing pixels and doesn't fail on them: the visual gate
  *   (`scripts/gates/visual`) does. `TRIP_DRIVE_UPDATE_VISUAL=1` writes the baselines instead; a
  *   fixture journey's baselines are rewritten by hand that way (the gate's `--update` only
  *   replays tests/e2e/journeys/).
@@ -53,9 +58,11 @@
  * ## The report (`--json`, on stdout; exit 0 when the journey passed, 1 when it failed)
  *
  *   { journey, file, ok, steps: [{index, step, ok, error?}], failed: {index, step, error} | null,
- *     checkpoints: [{name, scheme, violations: [{id, impact, nodes}],
+ *     checkpoints: [{name, scheme, variant, violations: [{id, impact, nodes}],
  *                    visual: {baseline, diffPixels, actual?}}] }
  *
+ * `scheme` is the colour scheme it ran in; `variant` the baseline's suffix: the scheme for the
+ * default theme, else the theme variant's name (`aqua-dark`, ...).
  * `visual.baseline` is the baseline's path from the workspace root, `diffPixels` the pixels that
  * differ at Playwright's default per-pixel threshold (null: no baseline), and `actual` where this
  * run's screenshot was written (test-results/visual/...) when it differs or has no baseline.
@@ -66,6 +73,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { THEME_VARIANTS } from '../../packages/trip-drive/src/theme-matrix.js';
 import { ROOT, spawnRoot } from './support/spawn.js';
 
 test.describe.configure({ timeout: 240_000 });
@@ -83,6 +91,7 @@ interface Violation {
 interface Checkpoint {
   name: string;
   scheme: string;
+  variant: string;
   violations: Violation[];
   visual: { baseline: string; diffPixels: number | null; actual?: string };
 }
@@ -178,6 +187,18 @@ test.describe('the first run, by taps from the not-paired guide', () => {
     const text = readFileSync(FIRST_RUN, 'utf8');
     expect([...text.matchAll(/^ {2}- open: /gm)]).toHaveLength(1);
     expect(text).toMatch(/^steps:\n {2}- open: '#\/'\n/m);
+
+    // The representative journey (chunk 44 S10): each checkpoint in light and dark, then in each
+    // theme variant, run in that variant's mode, each with its own baseline.
+    expect(report.checkpoints.map((c) => [c.name, c.variant, c.scheme])).toEqual(
+      checkpointNames(FIRST_RUN).flatMap((n) => [
+        ...SCHEMES.map((s) => [n, s, s]),
+        ...THEME_VARIANTS.map((v) => [n, v.name, v.mode]),
+      ]),
+    );
+    for (const cp of report.checkpoints) {
+      expect(cp.visual.baseline).toBe(`tests/e2e/visual/first-run/${cp.name}-${cp.variant}.png`);
+    }
   });
 });
 
@@ -372,6 +393,24 @@ test.describe('a11y checkpoints (axe, serious+ blocks)', () => {
       .flatMap((f) => checkpointNames(join(JOURNEYS, f)));
     expect(names.length).toBeGreaterThan(0);
     for (const n of names) expect(gates, n).toContain(`\`${n}\``);
+  });
+
+  test('the theme matrix (chunk 44 S10): first-run.yaml alone names it, gates.md names it and every variant, and each of its checkpoints has a baseline per scheme and variant', () => {
+    const matrix = readdirSync(JOURNEYS)
+      .filter((f) => f.endsWith('.yaml'))
+      .filter((f) => /^matrix: theme-variants$/m.test(readFileSync(join(JOURNEYS, f), 'utf8')));
+    expect(matrix).toEqual(['first-run.yaml']);
+    const gates = readFileSync(join(ROOT, '.ai', 'gates.md'), 'utf8');
+    expect(gates).toContain('representative journey is `first-run`');
+    for (const v of THEME_VARIANTS) expect(gates, v.name).toContain(`\`${v.name}\``);
+    const names = checkpointNames(join(JOURNEYS, 'first-run.yaml'));
+    expect(names.length).toBeGreaterThan(0);
+    const missing = names
+      .flatMap((n) =>
+        [...SCHEMES, ...THEME_VARIANTS.map((v) => v.name)].map((v) => `${n}-${v}.png`),
+      )
+      .filter((f) => !existsSync(join(ROOT, 'tests', 'e2e', 'visual', 'first-run', f)));
+    expect(missing).toEqual([]);
   });
 });
 

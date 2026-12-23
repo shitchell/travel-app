@@ -196,40 +196,57 @@ column above), as part of its acceptance.
 
 ## Journey checkpoints
 
-C12's list, extended by C13 for its new screens, by C15 for the pairing screen and the diagnostics page, by chunk 26 for the first run's home, trip and settings pages, and by chunk 43 for the generated settings pages (BUILD §5.3; residue R-02: one checkpoint per
+C12's list, extended by C13 for its new screens, by C15 for the pairing screen and the diagnostics page, by chunk 26 for the first run's home, trip and settings pages, by chunk 43 for the generated settings pages, and by chunk 44 for the theme editor (BUILD §5.3; residue R-02: one checkpoint per
 screen a journey reaches; spec-gate digest `.ai/c13-spec.md` G4). The a11y gate
 (`scripts/gates/a11y`) runs axe at each, in light and dark (the schemes v0.1 has, one density),
 blocking on serious and critical. From v0.2 the matrix is not the full cross product (BUILD v55
 §5.3): every checkpoint runs in the default scheme and density, light and dark, and one
-representative journey (its checkpoints) also runs across Aqua and the other two densities; the
-chunk that lands the densities names that journey here, and L0 re-sets the `test:e2e` budget at
-that chunk's merge (still a warning; plan-v0.2 D2-25). The visual gate (`scripts/gates/visual`, C13) takes a
-screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file>/<checkpoint>-<scheme>.png`
-(46 snapshots for the 23 checkpoints below); the journeys' Chromium sees only the font in
+representative journey (its checkpoints) also runs across Aqua and the other two densities; L0
+re-sets the `test:e2e` budget at the merge of the chunk that lands the densities (chunk 44; still
+a warning; plan-v0.2 D2-25). The visual gate (`scripts/gates/visual`, C13) takes a
+screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file>/<checkpoint>-<scheme>.png`;
+the journeys' Chromium sees only the font in
 `packages/trip-drive/fonts/`, so the baselines hold on any Linux host with the same Playwright.
 
-| Checkpoint               | Journey file                                 | Screen                                                                                      |
-| ------------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `not-paired`             | `tests/e2e/journeys/offline-render.yaml`     | the shell with no source ("Not paired")                                                     |
-| `trips`                  | `tests/e2e/journeys/offline-render.yaml`     | the paired shell's trip list ("Trips")                                                      |
-| `layout-fallback`        | `tests/e2e/journeys/bad-layout.yaml`         | the default layout's start page under the invalid-layout banner                             |
-| `safe-mode`              | `tests/e2e/journeys/safe-route.yaml`         | the `#/safe` start page with "Safe mode: defaults only"                                     |
-| `collections`            | `tests/e2e/journeys/browse-collections.yaml` | the "All data" page's list of every collection ("Collections")                              |
-| `collection-list`        | `tests/e2e/journeys/browse-collections.yaml` | a collection's list page (`field-notes`)                                                    |
-| `record-detail`          | `tests/e2e/journeys/browse-collections.yaml` | a record's detail page (`note.harbor-fog`)                                                  |
-| `collection-empty`       | `tests/e2e/journeys/browse-collections.yaml` | an empty collection ("Nothing here yet")                                                    |
-| `settings-raw`           | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view under Data & sync › Advanced ("Settings JSON", "Save")                |
-| `settings-invalid`       | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view refusing invalid JSON (alert)                                         |
-| `trip-page`              | `tests/e2e/journeys/rate-trip-item.yaml`     | the trip page: loadout by kit, steppers on, Tasks                                           |
-| `pair-screen`            | `tests/e2e/journeys/pair-screen.yaml`        | the pairing screen, unpaired (`#/pair`, "Pair this device")                                 |
-| `diagnostics`            | `tests/e2e/journeys/diagnostics.yaml`        | the diagnostics page (`#/p/diagnostics`), clock frozen (R6-03)                              |
-| `home`                   | `tests/e2e/journeys/first-run.yaml`          | the paired home page, reached by taps from the not-paired guide                             |
-| `trip-from-home`         | `tests/e2e/journeys/first-run.yaml`          | the trip page ("Harbor visit"), opened from its home link                                   |
-| `settings`               | `tests/e2e/journeys/first-run.yaml`          | the menu's Settings page (the settings index, chunk 43)                                     |
-| `settings-index`         | `tests/e2e/journeys/settings-pages.yaml`     | the settings index (`#/p/settings`): search, Changed only, section links                    |
-| `settings-search`        | `tests/e2e/journeys/settings-pages.yaml`     | the search results for "density" (`#/p/settings/search/density`), one row, its section line |
-| `settings-ui-theme`      | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Theme section page (`#/p/settings/ui-theme`)                                       |
-| `settings-ui-layout`     | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Layout section page, Advanced open by default (no basic rows)                      |
-| `settings-stuff-to-do`   | `tests/e2e/journeys/settings-pages.yaml`     | the Stuff To Do section page, Advanced open by default (a View's param slider)              |
-| `settings-data-sync`     | `tests/e2e/journeys/settings-pages.yaml`     | the Data & sync section page (`#/p/settings/data-sync`): export, import, the Advanced line  |
-| `settings-data-sync-raw` | `tests/e2e/journeys/settings-pages.yaml`     | Data & sync with Advanced open: the raw settings view                                       |
+**The theme matrix** (chunk 44 S10; R7P-02): the representative journey is `first-run`
+(`tests/e2e/journeys/first-run.yaml`, header `matrix: theme-variants`), because its checkpoints
+`home`, `trip-from-home` and `settings` reach the three kinds of themed screen (home's list rows,
+the trip page's rows with ticks and steppers, the settings page), where a big hit target or
+clipped text shows first; `settings-pages` has more checkpoints, all of one kind. Each of its
+checkpoints also runs, after the default pair, in five variants: `aqua-light`, `aqua-dark`,
+`compact-light`, `big-light`, `big-dark` (compact dark adds no surface compact light lacks;
+`packages/trip-drive/src/theme-matrix.ts`). A variant is set through the bridge's
+`state.theme.set` with an explicit mode, the page's `prefers-color-scheme` emulated to match, and
+the checkpoint waits until `state.theme.current()` reports it; axe (serious+ blocks) and the
+screenshot run, baseline `<checkpoint>-<variant>.png`, then the theme is restored as it was. The
+a11y gate names the variant in place of the scheme; the visual gate also fails on a committed
+baseline the run didn't produce (NOT RUN), so a variant that stops running isn't a silent pass.
+Snapshots: 65 (the 25 checkpoints below × light and dark, plus `first-run`'s 3 × 5 variants).
+
+| Checkpoint                   | Journey file                                 | Screen                                                                                      |
+| ---------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `not-paired`                 | `tests/e2e/journeys/offline-render.yaml`     | the shell with no source ("Not paired")                                                     |
+| `trips`                      | `tests/e2e/journeys/offline-render.yaml`     | the paired shell's trip list ("Trips")                                                      |
+| `layout-fallback`            | `tests/e2e/journeys/bad-layout.yaml`         | the default layout's start page under the invalid-layout banner                             |
+| `safe-mode`                  | `tests/e2e/journeys/safe-route.yaml`         | the `#/safe` start page with "Safe mode: defaults only"                                     |
+| `collections`                | `tests/e2e/journeys/browse-collections.yaml` | the "All data" page's list of every collection ("Collections")                              |
+| `collection-list`            | `tests/e2e/journeys/browse-collections.yaml` | a collection's list page (`field-notes`)                                                    |
+| `record-detail`              | `tests/e2e/journeys/browse-collections.yaml` | a record's detail page (`note.harbor-fog`)                                                  |
+| `collection-empty`           | `tests/e2e/journeys/browse-collections.yaml` | an empty collection ("Nothing here yet")                                                    |
+| `settings-raw`               | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view under Data & sync › Advanced ("Settings JSON", "Save")                |
+| `settings-invalid`           | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view refusing invalid JSON (alert)                                         |
+| `trip-page`                  | `tests/e2e/journeys/rate-trip-item.yaml`     | the trip page: loadout by kit, steppers on, Tasks                                           |
+| `pair-screen`                | `tests/e2e/journeys/pair-screen.yaml`        | the pairing screen, unpaired (`#/pair`, "Pair this device")                                 |
+| `diagnostics`                | `tests/e2e/journeys/diagnostics.yaml`        | the diagnostics page (`#/p/diagnostics`), clock frozen (R6-03)                              |
+| `home`                       | `tests/e2e/journeys/first-run.yaml`          | the paired home page, reached by taps from the not-paired guide                             |
+| `trip-from-home`             | `tests/e2e/journeys/first-run.yaml`          | the trip page ("Harbor visit"), opened from its home link                                   |
+| `settings`                   | `tests/e2e/journeys/first-run.yaml`          | the menu's Settings page (the settings index, chunk 43)                                     |
+| `settings-index`             | `tests/e2e/journeys/settings-pages.yaml`     | the settings index (`#/p/settings`): search, Changed only, section links                    |
+| `settings-search`            | `tests/e2e/journeys/settings-pages.yaml`     | the search results for "density" (`#/p/settings/search/density`), one row, its section line |
+| `settings-ui-theme`          | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Theme section page (`#/p/settings/ui-theme`)                                       |
+| `settings-ui-layout`         | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Layout section page, Advanced open by default (no basic rows)                      |
+| `settings-stuff-to-do`       | `tests/e2e/journeys/settings-pages.yaml`     | the Stuff To Do section page, Advanced open by default (a View's param slider)              |
+| `settings-data-sync`         | `tests/e2e/journeys/settings-pages.yaml`     | the Data & sync section page (`#/p/settings/data-sync`): export, import, the Advanced line  |
+| `settings-data-sync-raw`     | `tests/e2e/journeys/settings-pages.yaml`     | Data & sync with Advanced open: the raw settings view                                       |
+| `settings-ui-theme-advanced` | `tests/e2e/journeys/themes.yaml`             | UI › Theme with Advanced open: the token editor on the default scheme, mode auto (chunk 44) |
+| `theme-contrast-warning`     | `tests/e2e/journeys/themes.yaml`             | the token editor with Focus ring at #aaaaaa: the low-contrast warning (role status)         |

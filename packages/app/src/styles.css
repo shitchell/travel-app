@@ -387,3 +387,32 @@ dialog h3 {
   flex-wrap: wrap;
   gap: var(--space-1);
 }
+
+/*
+ * The theme editor (chunk 44): a colour's swatch beside its exact value, a refused value's error,
+ * and a contrast warning (shown, never blocking).
+ */
+.theme-color {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.theme-color input[type='color'] {
+  flex: 0 0 auto;
+  width: calc(var(--size-hit-target) * 1.5);
+  padding: 0;
+}
+
+.theme-color input[type='text'] {
+  flex: 1 1 auto;
+}
+
+.theme-error,
+.theme-warning > p {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1);
+  border-radius: var(--radius);
+  background-color: var(--color-alert-bg);
+  color: var(--color-alert-text);
+}

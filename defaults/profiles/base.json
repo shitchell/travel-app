@@ -1,0 +1,7 @@
+{
+  "$schema": "urn:trip:schema:profiles",
+  "base": {
+    "name": "Default",
+    "kind": "scheme"
+  }
+}

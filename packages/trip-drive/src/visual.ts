@@ -12,10 +12,14 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { baselineFile } from './theme-matrix.js';
 
-/** Where the baselines live, under the workspace root: `<dir>/<journey>/<checkpoint>-<scheme>.png`. */
+/**
+ * Where the baselines live, under the workspace root: `<dir>/<journey>/<checkpoint>-<scheme>.png`
+ * for the default theme, `<checkpoint>-<variant>.png` for a theme variant (`./theme-matrix.ts`).
+ */
 export const VISUAL_DIR = 'tests/e2e/visual';
 /** Where a differing or unbaselined screenshot is written for review (gitignored). */
 export const VISUAL_ACTUAL_DIR = 'test-results/visual';
@@ -49,11 +53,6 @@ export interface VisualResult {
   diffPixels: number | null;
   /** Where this run's screenshot was written, when it differs or has no baseline. */
   actual?: string;
-}
-
-/** `<journey file's basename>/<checkpoint>-<scheme>.png`, the key both paths share. */
-function key(journeyFile: string, checkpoint: string, scheme: string): string {
-  return join(basename(journeyFile).replace(/\.ya?ml$/, ''), `${checkpoint}-${scheme}.png`);
 }
 
 type Comparator = (
@@ -94,7 +93,8 @@ export function diffPixels(actual: Buffer, expected: Buffer): number {
 }
 
 /**
- * Compares `png` with the checkpoint's baseline under `root`, or writes it as the baseline when
+ * Compares `png` with the baseline of the checkpoint in `variant` (the scheme, or a theme variant's
+ * name) under `root`, or writes it as the baseline when
  * `TRIP_DRIVE_UPDATE_VISUAL=1`. A differing or unbaselined screenshot is written under
  * VISUAL_ACTUAL_DIR for review.
  */
@@ -102,10 +102,10 @@ export function compareCheckpoint(
   root: string,
   journeyFile: string,
   checkpoint: string,
-  scheme: string,
+  variant: string,
   png: Buffer,
 ): VisualResult {
-  const k = key(journeyFile, checkpoint, scheme);
+  const k = baselineFile(journeyFile, checkpoint, variant);
   const baselineAbs = resolve(root, VISUAL_DIR, k);
   const baseline = relative(root, baselineAbs);
   if (process.env[UPDATE_ENV] === '1') {

@@ -1,0 +1,84 @@
+# The theme editor (chunk 44, plan v0.2 C24; spec .ai/reports/44-themes-spec.md S6, S10; DESIGN
+# §15.8, §15.9). UI › Theme (`#/p/settings/ui-theme`) holds the three selector comboboxes ("Color
+# scheme", "Light or dark", "Density"); its "Advanced" disclosure holds the token editor, generated
+# from the registry's css-token entries: a heading "Editing: <scheme name> · <Light|Dark>", and per
+# colour token a colour input named by its label plus a textbox "<label> value" (the exact value).
+#
+# Two checkpoints (R-02's rule, new screens; default matrix, light and dark):
+# - settings-ui-theme-advanced: the editor open on the default scheme, mode auto.
+# - theme-contrast-warning: the Focus ring set too low in each mode, so the warning shows in role
+#   status ("Low contrast: …") in both of the checkpoint's snapshots. An edit is stored for the
+#   (scheme, mode) being edited, so the journey picks "Light or dark" = Light and sets #aaaaaa
+#   (about 2.3:1 on #fff, under its 3:1 minimum), then Dark and sets #444444 (about 1.9:1 on
+#   #121212), then goes back to "Match the system": the checkpoint's light and dark snapshots
+#   (prefers-color-scheme) then each show their own mode's editor with its warning. The focus ring
+#   is the token edited because axe doesn't measure it: a low-contrast *text* colour here would
+#   fail the checkpoint's own axe run (color-contrast, serious). The edits are still applied (the
+#   warning never blocks): state.theme.current() carries each value.
+#
+# Replayed by tests/e2e/themes.spec.ts and by the visual and a11y gates like every journey here;
+# its checkpoints are listed in .ai/gates.md "Journey checkpoints".
+journey: themes
+app: demo
+steps:
+  - pair
+  - open: '#/p/settings/ui-theme'
+  - expect:
+      visible: { role: heading, name: UI › Theme }
+      within: 5000
+  - expect:
+      visible: { role: combobox, name: Color scheme }
+  - tap: { role: button, name: Advanced }
+  - expect:
+      visible: { role: heading, name: 'Editing: Default · Light' }
+      within: 5000
+  - expect:
+      visible: { role: textbox, name: Page background value }
+  - expect:
+      visible: { role: textbox, name: Focus ring value }
+  - expect:
+      visible: { role: checkbox, name: Contrast warnings }
+  - expect:
+      visible: { role: button, name: Export theme }
+  - expect:
+      visible: { role: button, name: Import theme }
+  - checkpoint: settings-ui-theme-advanced
+  # Light: the edit is stored for Default · Light.
+  - select: { role: combobox, name: Light or dark, value: light }
+  - expect:
+      visible: { role: heading, name: 'Editing: Default · Light' }
+      within: 5000
+  - fill: { role: textbox, name: Focus ring value, value: '#aaaaaa' }
+  - expect:
+      screen: 'Low contrast:'
+      within: 5000
+  - expect:
+      screen: (needs 3:1)
+  - expect:
+      bridge: state.theme.current
+      match: { scheme: base, mode: light, vars: { '--color-focus': '#aaaaaa' } }
+      within: 5000
+  # Dark: its own edit, stored for Default · Dark.
+  - select: { role: combobox, name: Light or dark, value: dark }
+  - expect:
+      visible: { role: heading, name: 'Editing: Default · Dark' }
+      within: 5000
+  - fill: { role: textbox, name: Focus ring value, value: '#444444' }
+  - expect:
+      screen: 'Low contrast:'
+      within: 5000
+  - expect:
+      bridge: state.theme.current
+      match: { scheme: base, mode: dark, vars: { '--color-focus': '#444444' } }
+      within: 5000
+  # Back to the system's mode, so the checkpoint's light and dark snapshots each show their mode.
+  - select: { role: combobox, name: Light or dark, value: auto }
+  - expect:
+      bridge: state.settings.resolve
+      args: [ui.theme.mode]
+      equals: { key: ui.theme.mode, value: auto, layer: device }
+      within: 5000
+  - expect:
+      screen: 'Low contrast:'
+      within: 5000
+  - checkpoint: theme-contrast-warning

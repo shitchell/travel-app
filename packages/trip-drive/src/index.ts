@@ -69,6 +69,13 @@ export interface Session {
   screenshot(opts?: { scheme?: 'light' | 'dark' }): Promise<Buffer>;
   offline(): Promise<void>;
   online(): Promise<void>;
+  /**
+   * Network throttling on the current page (chunk 44 S8; D2-16): `slow-3g`, `fast-3g`, or `none`
+   * to stop, sent as CDP `Network.emulateNetworkConditions` over a CDP session kept for the page
+   * (detaching it would drop the emulation). A new page (`kill()`) starts unthrottled. Rejects an
+   * unknown profile, sending nothing.
+   */
+  throttle(profile: ThrottleProfile): Promise<void>;
   /** Stops the service worker, closes every page, and opens a new one at the same URL. */
   kill(): Promise<void>;
   /** Clears the origin's data as a reinstall would. */
@@ -135,6 +142,40 @@ export {
   type VisualResult,
 } from './visual.js';
 export type { ServeAppOptions, ServedApp } from './serve-app.js';
+
+/** CDP `Network.emulateNetworkConditions` parameters. */
+export interface NetworkConditions {
+  offline: boolean;
+  /** Added round-trip latency, ms. */
+  latency: number;
+  /** Bytes per second; -1 means unthrottled. */
+  downloadThroughput: number;
+  uploadThroughput: number;
+}
+
+/** The throttling profiles, DevTools' presets (`none` turns throttling off). */
+export const THROTTLE_PROFILES = {
+  'slow-3g': {
+    offline: false,
+    latency: 2000,
+    downloadThroughput: 50_000,
+    uploadThroughput: 50_000,
+  },
+  'fast-3g': {
+    offline: false,
+    latency: 562.5,
+    downloadThroughput: 180_000,
+    uploadThroughput: 84_375,
+  },
+  none: { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 },
+} as const satisfies Record<string, NetworkConditions>;
+
+export type ThrottleProfile = keyof typeof THROTTLE_PROFILES;
+
+/** Whether `name` is a throttling profile. */
+export function isThrottleProfile(name: unknown): name is ThrottleProfile {
+  return typeof name === 'string' && Object.hasOwn(THROTTLE_PROFILES, name);
+}
 
 /** How long a verb waits for its target by default (ms). */
 const VERB_TIMEOUT_MS = 10_000;
@@ -282,6 +323,8 @@ class DriveSession implements Session {
   private previous: string | undefined;
   /** Pages with the `beforeinstallprompt` listener installed. */
   private readonly listening = new WeakSet<Page>();
+  /** The CDP session `throttle` keeps for a page, so its emulation lasts. */
+  private readonly throttles = new WeakMap<Page, CDPSession>();
   /** The session's `firePush` calls, chained so they run one at a time (each watches one log). */
   private pushes: Promise<void> = Promise.resolve();
 
@@ -318,6 +361,21 @@ class DriveSession implements Session {
 
   async online(): Promise<void> {
     await this.context.setOffline(false);
+  }
+
+  async throttle(profile: ThrottleProfile): Promise<void> {
+    if (!isThrottleProfile(profile)) {
+      throw new Error(
+        `throttle: unknown profile ${JSON.stringify(profile)}; one of ${Object.keys(THROTTLE_PROFILES).join(', ')}`,
+      );
+    }
+    let cdp = this.throttles.get(this.current);
+    if (cdp === undefined) {
+      cdp = await this.context.newCDPSession(this.current);
+      await cdp.send('Network.enable');
+      this.throttles.set(this.current, cdp);
+    }
+    await cdp.send('Network.emulateNetworkConditions', { ...THROTTLE_PROFILES[profile] });
   }
 
   async kill(): Promise<void> {

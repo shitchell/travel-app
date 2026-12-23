@@ -183,3 +183,81 @@ pnpm exec trip-drive journey tests/e2e/journeys/beta.yaml --json update=' ]
     [ "$status" -eq 2 ]
     [ ! -e "$STUB_RUNS" ]
 }
+
+# Chunk 44 S10: the representative journey's theme variants. A variant's result carries
+# `variant` (aqua-dark, ...) beside its `scheme` (the colour scheme it ran in), and its baseline is
+# <checkpoint>-<variant>.png.
+
+# var_json <journey> <name> <scheme> <variant> [diffPixels]: one theme-variant checkpoint result.
+var_json() {
+    jq -nc --arg j "$1" --arg n "$2" --arg s "$3" --arg v "$4" --argjson d "${5:-0}" \
+        '{name: $n, scheme: $s, variant: $v, violations: [],
+          visual: ({baseline: "tests/e2e/visual/\($j)/\($n)-\($v).png", diffPixels: $d} +
+            (if $d == 0 then {} else {actual: "test-results/visual/\($j)/\($n)-\($v).png"} end))}'
+}
+
+# baselines <journey> <file>...: committed baseline PNGs in the scratch repo.
+baselines() {
+    local j=$1
+    shift
+    mkdir -p "tests/e2e/visual/$j"
+    for f in "$@"; do printf 'png' >"tests/e2e/visual/$j/$f"; done
+}
+
+@test "visual: a theme variant's snapshots count, and the gate passes when they match" {
+    journey alpha
+    baselines alpha home-light.png home-dark.png home-aqua-dark.png
+    report alpha "[$(cp_json alpha home light),$(cp_json alpha home dark),$(var_json alpha home dark aqua-dark)]"
+    run visual_run
+    echo "$output"
+    [ "$status" -eq 0 ]
+    [ "${lines[${#lines[@]} - 1]}" = "visual: 1 journey(s), 3 snapshot(s), all within 0 differing pixel(s)" ]
+}
+
+@test "visual: a missing variant baseline fails the gate, naming the variant and the file it expected" {
+    journey alpha
+    report alpha "[$(cp_json alpha home light),$(var_json alpha home light big-light null)]"
+    run visual_run
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $output == *"MISSING BASELINE tests/e2e/journeys/alpha.yaml: checkpoint home (big-light): tests/e2e/visual/alpha/home-big-light.png"* ]]
+}
+
+@test "visual: a differing variant snapshot fails the gate, naming the variant" {
+    journey alpha
+    report alpha "[$(var_json alpha home dark big-dark 3)]"
+    run visual_run
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $output == *"DIFFERS tests/e2e/journeys/alpha.yaml: checkpoint home (big-dark): 3 pixel(s) differ from tests/e2e/visual/alpha/home-big-dark.png"* ]]
+}
+
+@test "visual: bite: a committed baseline no snapshot of the run produced (a variant that stopped running) fails the gate" {
+    journey alpha
+    baselines alpha home-light.png home-dark.png home-aqua-light.png
+    report alpha "[$(cp_json alpha home light),$(cp_json alpha home dark)]"
+    run visual_run
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $output == *"NOT RUN tests/e2e/journeys/alpha.yaml: tests/e2e/visual/alpha/home-aqua-light.png"* ]]
+    [[ $output != *"home-light.png"* ]]
+    [[ $output != *"all within"* ]]
+}
+
+@test "visual: a baseline not run fails --update too (a stale baseline is removed by hand)" {
+    journey alpha
+    baselines alpha home-light.png home-gone.png
+    report alpha "[$(cp_json alpha home light)]"
+    run visual_run --update
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ $output == *"NOT RUN tests/e2e/journeys/alpha.yaml: tests/e2e/visual/alpha/home-gone.png"* ]]
+}
+
+@test "visual: baselines of a journey file not in tests/e2e/journeys/ (a fixture's) are not its business" {
+    clean_two_journeys
+    baselines checkpoint-ok ok-light.png ok-dark.png
+    run visual_run
+    echo "$output"
+    [ "$status" -eq 0 ]
+}

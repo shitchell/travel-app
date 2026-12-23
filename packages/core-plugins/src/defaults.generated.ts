@@ -99,6 +99,105 @@ export const defaultFiles = JSON.parse(`[
     }
   },
   {
+    "dir": "profiles",
+    "name": "aqua",
+    "doc": {
+      "$schema": "urn:trip:schema:profiles",
+      "aqua": {
+        "name": "Aqua",
+        "kind": "scheme",
+        "extends": "base",
+        "variants": {
+          "light": {
+            "theme.color.surface": "#f0fafc",
+            "theme.color.surface-raised": "#dcf0f5",
+            "theme.color.text": "#0c2a33",
+            "theme.color.muted": "#3b5d67",
+            "theme.color.border": "#9cc7d1",
+            "theme.color.accent": "#00677a",
+            "theme.color.on-accent": "#ffffff",
+            "theme.color.focus": "#007c91"
+          },
+          "dark": {
+            "theme.color.surface": "#0b1f26",
+            "theme.color.surface-raised": "#12303a",
+            "theme.color.text": "#e2f5f9",
+            "theme.color.muted": "#9cc3cc",
+            "theme.color.border": "#2b5260",
+            "theme.color.accent": "#5fd4e6",
+            "theme.color.on-accent": "#042229",
+            "theme.color.focus": "#7fe0ef"
+          }
+        }
+      }
+    }
+  },
+  {
+    "dir": "profiles",
+    "name": "base",
+    "doc": {
+      "$schema": "urn:trip:schema:profiles",
+      "base": {
+        "name": "Default",
+        "kind": "scheme"
+      }
+    }
+  },
+  {
+    "dir": "profiles",
+    "name": "big",
+    "doc": {
+      "$schema": "urn:trip:schema:profiles",
+      "big": {
+        "name": "Big",
+        "kind": "density",
+        "settings": {
+          "theme.font-size.sm": "1.125rem",
+          "theme.font-size.body": "1.25rem",
+          "theme.font-size.h3": "1.4375rem",
+          "theme.font-size.h2": "1.75rem",
+          "theme.font-size.h1": "1.875rem",
+          "theme.line-height": "1.6",
+          "theme.space.page": "1.25rem",
+          "theme.space.1": "0.625rem",
+          "theme.space.2": "1.25rem",
+          "theme.space.3": "1.875rem",
+          "theme.size.hit-target": "3rem"
+        }
+      }
+    }
+  },
+  {
+    "dir": "profiles",
+    "name": "comfortable",
+    "doc": {
+      "$schema": "urn:trip:schema:profiles",
+      "comfortable": {
+        "name": "Comfortable",
+        "kind": "density"
+      }
+    }
+  },
+  {
+    "dir": "profiles",
+    "name": "compact",
+    "doc": {
+      "$schema": "urn:trip:schema:profiles",
+      "compact": {
+        "name": "Compact",
+        "kind": "density",
+        "settings": {
+          "theme.space.page": "0.75rem",
+          "theme.space.1": "0.375rem",
+          "theme.space.2": "0.75rem",
+          "theme.space.3": "1.125rem",
+          "theme.line-height": "1.35",
+          "theme.size.radius": "0.25rem"
+        }
+      }
+    }
+  },
+  {
     "dir": "settings",
     "name": "theme-tokens",
     "doc": {
@@ -138,6 +237,10 @@ export const defaultFiles = JSON.parse(`[
         ],
         "qualifiers": [
           "mode"
+        ],
+        "contrast_with": [
+          "theme.color.surface",
+          "theme.color.surface-raised"
         ],
         "default": {
           "light": "#1a1a1a",
@@ -196,6 +299,10 @@ export const defaultFiles = JSON.parse(`[
         "qualifiers": [
           "mode"
         ],
+        "contrast_with": [
+          "theme.color.surface",
+          "theme.color.surface-raised"
+        ],
         "default": {
           "light": "#545b64",
           "dark": "#a9b1bb"
@@ -238,6 +345,10 @@ export const defaultFiles = JSON.parse(`[
         "qualifiers": [
           "mode"
         ],
+        "contrast_with": [
+          "theme.color.surface",
+          "theme.color.surface-raised"
+        ],
         "default": {
           "light": "#1f5bb8",
           "dark": "#8ab4f8"
@@ -258,6 +369,9 @@ export const defaultFiles = JSON.parse(`[
         ],
         "qualifiers": [
           "mode"
+        ],
+        "contrast_with": [
+          "theme.color.accent"
         ],
         "default": {
           "light": "#fff",
@@ -280,6 +394,11 @@ export const defaultFiles = JSON.parse(`[
         "qualifiers": [
           "mode"
         ],
+        "contrast_with": [
+          "theme.color.surface",
+          "theme.color.surface-raised"
+        ],
+        "contrast_min": 3,
         "default": {
           "light": "#2563eb",
           "dark": "#a8c7fa"
@@ -321,6 +440,9 @@ export const defaultFiles = JSON.parse(`[
         ],
         "qualifiers": [
           "mode"
+        ],
+        "contrast_with": [
+          "theme.color.alert-bg"
         ],
         "default": {
           "light": "#8a1c1c",
@@ -580,13 +702,15 @@ export const defaultFiles = JSON.parse(`[
         "type": "string",
         "default": "base",
         "enum": [
-          "base"
+          "base",
+          "aqua"
         ],
         "enum_labels": {
-          "base": "Default"
+          "base": "Default",
+          "aqua": "Aqua"
         },
         "tier": "basic",
-        "description": "Color scheme. Not active yet; arrives in a later update.",
+        "description": "Color scheme.",
         "levels": [
           "built-in",
           "catalog",
@@ -611,7 +735,7 @@ export const defaultFiles = JSON.parse(`[
           "dark": "Dark"
         },
         "tier": "basic",
-        "description": "Light, dark, or auto to follow the system. Not active yet; arrives in a later update.",
+        "description": "Light, dark, or auto to follow the system.",
         "levels": [
           "built-in",
           "catalog",
@@ -636,7 +760,7 @@ export const defaultFiles = JSON.parse(`[
           "big": "Big"
         },
         "tier": "basic",
-        "description": "Spacing and target size. Not active yet; arrives in a later update.",
+        "description": "Spacing and target size.",
         "levels": [
           "built-in",
           "catalog",

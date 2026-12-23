@@ -1,0 +1,7 @@
+{
+  "$schema": "urn:trip:schema:profiles",
+  "comfortable": {
+    "name": "Comfortable",
+    "kind": "density"
+  }
+}
