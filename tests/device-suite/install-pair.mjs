@@ -16,13 +16,19 @@
  * 4. pair: the join code from `<configDir>/pairing.json` (encoded with core's `encodeJoinCode`),
  *    then the PAT, each set in "Token or code" over CDP and "Connect" clicked; done when the app
  *    leaves the pairing screen. Secrets travel only over the forwarded DevTools socket: never
- *    argv, `input text`, a URL, a log or an error message.
+ *    argv, `input text`, a URL, a log or an error message. When the app then shows its first-run
+ *    page (`#/p/first-run`, plan v0.2 C25b), "Skip setup" is tapped there, never "Done" (Done
+ *    writes settings, and an emulator's zone must never reach real data); done at `#/`.
  * 5. install: the WebAPK from Chrome's menu (`installWebApk`, the suite's install path).
  * 6. notifications: in the WebAPK's standalone page, the pairing screen's "Turn on" clicked with a
  *    user gesture and Android's "Allow" tapped (`grantNotifications`), then the Doorbell's
  *    "Turn off" awaited (its status on).
+ * 7. location: in the WebAPK's page, Settings › Location & check-ins opened and "Use location"
+ *    turned on through `grantLocation` with the row's tap as the expression (C25b; spec S6), then
+ *    the row read on and `navigator.permissions` read `granted` (`locationOn`; the DOM only, since
+ *    the deployed build has no bridge).
  *
- * Resolves `{url, webapk, paired, notifications}`; nothing secret.
+ * Resolves `{url, webapk, paired, notifications, location}`; nothing secret.
  *
  * As a script: `node install-pair.mjs --url <url> --config-dir <dir> [--pat-file <file>]
  * [--user <id>] [--json]`. Exit 0 done, 1 a step failed (named), 2 usage.
@@ -32,7 +38,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { adb, findNodes, shell, tap, uiDump, webapks } from './adb.mjs';
-import { grantNotifications } from './adapters.mjs';
+import { grantLocation, grantNotifications } from './adapters.mjs';
 import { connect, listTargets, sleep, waitTarget } from './cdp.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
@@ -147,7 +153,11 @@ export async function waitFor(fn, timeoutMs, what) {
   throw new Error(`${what}: not within ${String(timeoutMs)} ms (last: ${JSON.stringify(last)})`);
 }
 
-/** A CDP session on `origin`'s page whose display mode is standalone (the WebAPK's). */
+/**
+ * A CDP session on `origin`'s page whose display mode is standalone (the WebAPK's) and which is
+ * visible: a relaunch can leave an earlier WebAPK page behind as a hidden target, which Chrome
+ * freezes once in the background (every evaluate on it then hangs; C25b location-checkin).
+ */
 export async function standalonePage(timeoutMs, { origin, cdpPort = CDP_PORT }) {
   const isOurs = (t) => t.type === 'page' && String(t.url).startsWith(`${origin}/`);
   return waitFor(
@@ -155,7 +165,10 @@ export async function standalonePage(timeoutMs, { origin, cdpPort = CDP_PORT }) 
       for (const t of (await listTargets(cdpPort)).filter(isOurs)) {
         const s = await connect(t.webSocketDebuggerUrl);
         const standalone = await s
-          .evaluate(`matchMedia('(display-mode: standalone)').matches`, 5_000)
+          .evaluate(
+            `matchMedia('(display-mode: standalone)').matches && document.visibilityState === 'visible'`,
+            5_000,
+          )
           .catch(() => false);
         if (standalone) return s;
         s.close();
@@ -170,11 +183,13 @@ export async function standalonePage(timeoutMs, { origin, cdpPort = CDP_PORT }) 
 /**
  * Installs the WebAPK from Chrome's menu (spike 3 §4) and returns its package: the first
  * `org.chromium.webapk.*` package not in `before`. `save(name, value)` keeps the menu's evidence.
+ * Never the "Create shortcut" path: a shortcut is no WebAPK, and only a new package resolves.
+ * `timeoutMs` is for tests (on trip-main the package lands ~10 s after the dialog's Install).
  */
-export async function installWebApk(before, save = () => undefined) {
+export async function installWebApk(before, save = () => undefined, { timeoutMs = 180_000 } = {}) {
   const dumps = [];
   let asked = false;
-  const deadline = Date.now() + 180_000;
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const added = (await webapks()).filter((p) => !before.includes(p));
     if (added.length > 0) {
@@ -183,7 +198,10 @@ export async function installWebApk(before, save = () => undefined) {
     }
     const xml = await uiDump();
     const confirm = asked ? findNodes(xml, /^(Install|Add)$/) : [];
-    const item = findNodes(xml, /^(Install app|Add to home screen)$/i);
+    // Chrome 159 (trip-main, 2026-12-17) names the item "Install and create shortcut" and opens a
+    // sheet (Install / Create shortcut) before the "Install app" dialog: `confirm` taps Install on
+    // both. Older Chrome: "Add to Home screen" or "Install app", then the dialog.
+    const item = findNodes(xml, /^(Install and create shortcut|Install app|Add to home screen)$/i);
     // Chrome prefixes the menu button's label when it has news ("Update available. More options").
     const menu = findNodes(xml, /(Customize and control Google Chrome|More options)$/);
     // A WebAPK left by an earlier run and uninstalled leaves Chrome asking "Trip also has data
@@ -212,7 +230,7 @@ export async function installWebApk(before, save = () => undefined) {
     await sleep(step === 'wait' ? 3_000 : 1_500);
   }
   save('install-ui.json', dumps);
-  throw new Error('no new org.chromium.webapk.* package within 180 s');
+  throw new Error(`no new org.chromium.webapk.* package within ${String(timeoutMs / 1000)} s`);
 }
 
 export async function launchWebApk(pkg) {
@@ -256,6 +274,10 @@ export async function webapksFor(url) {
 /** Page-side: the button labelled `label` (whole text) within `scope`, as an expression. */
 const button = (label, scope = 'document') =>
   `[...${scope}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(label)})`;
+
+/** The first-run page's route (packages/app FIRST_RUN_PAGE, C25b spec S2). */
+export const FIRST_RUN_HASH = '#/p/first-run';
+const isHome = (hash) => hash === '#/' || hash === '';
 
 /** The start of the pairing screen's needRepo alert (pairing.ts TEXT.needRepo). */
 const NEED_REPO = 'Fill in the data repo and branch under Advanced';
@@ -338,6 +360,7 @@ export async function pairOnScreen(
 
   await paste(session, pat, 'token');
   let lastAlert = null;
+  let landed;
   await untilOrStop(
     async (stop) => {
       const s = await session.evaluate(SCREEN);
@@ -356,7 +379,8 @@ export async function pairOnScreen(
         );
         if (!picked) return stop(`no user ${JSON.stringify(user)} under "Who are you?"`);
       }
-      return s.hash === '#/' || s.hash === '';
+      landed = s.hash;
+      return isHome(s.hash) || s.hash.startsWith(FIRST_RUN_HASH);
     },
     pairedMs,
     'the app paired (leaving the pairing screen)',
@@ -364,6 +388,21 @@ export async function pairOnScreen(
     if (lastAlert === null || err.message.includes(lastAlert)) throw err;
     throw new Error(`${err.message}; the last alert: ${lastAlert}`);
   });
+  if (!isHome(landed)) {
+    // The first-run page: "Skip setup" writes no setting (never "Done", which does).
+    await waitFor(
+      async () => {
+        const s = await session.evaluate(SCREEN);
+        if (isHome(s.hash)) return true;
+        await session.evaluate(
+          `(() => { const b = ${button('Skip setup')}; b?.click(); return b !== undefined; })()`,
+        );
+        return false;
+      },
+      pairedMs,
+      'the first-run page skipped (at #/)',
+    );
+  }
   return true;
 }
 
@@ -475,6 +514,89 @@ async function notificationsOn(page, pkg) {
   return 'on';
 }
 
+/** Settings › Location & check-ins (packages/app settings-pages, chunk 45). */
+export const LOCATION_SETTINGS_HASH = '#/p/settings/location-check-ins';
+
+/** Page-side: the "Use location" checkbox, found through its label. */
+const USE_LOCATION = `(() => {
+  const l = [...document.querySelectorAll('label')].find((e) => e.textContent.trim() === 'Use location');
+  return l ? document.getElementById(l.htmlFor) : null;
+})()`;
+
+/**
+ * What Settings › Location & check-ins shows, from the DOM and `navigator.permissions` only (the
+ * deployed build has no bridge): the hash, whether "Use location" reads on (null with no row
+ * yet; its `checked`, or an `aria-checked`) and the page's geolocation permission.
+ */
+export const LOCATION_STATE = `(async () => {
+  const row = ${USE_LOCATION};
+  let permission = null;
+  try {
+    permission = (await navigator.permissions.query({ name: 'geolocation' })).state;
+  } catch {
+    permission = 'unsupported';
+  }
+  return {
+    hash: location.hash,
+    enabled: row === null ? null : row.getAttribute('aria-checked') === 'true' || row.checked === true,
+    permission,
+  };
+})()`;
+
+/**
+ * The row's tap as the user gesture `grant` evaluates: "Use location" clicked when it reads off
+ * (the app asks its geolocation inside the tap), and the page's own `getCurrentPosition` in the
+ * same gesture, so the browser's dialog shows when the row already reads on without the
+ * permission (the deployed build: its data can set `location.enabled` at user level, and the
+ * origin's permission starts cleared), where a tap would turn it off. The device suite's test
+ * build reads the real geolocation too (`TRIP_REAL_GEO=1`), so the app's own ask suffices there.
+ */
+const USE_LOCATION_TAP = `(() => {
+  const row = ${USE_LOCATION};
+  if (row === null) throw new Error('no "Use location" row');
+  if (!(row.getAttribute('aria-checked') === 'true' || row.checked === true)) row.click();
+  navigator.geolocation.getCurrentPosition(() => {}, () => {});
+  return true;
+})()`;
+
+/**
+ * Turns "Use location" on from `page` (step 7): Settings › Location & check-ins opened, then, unless
+ * the row already reads on with the permission granted, `grant(page, {pkg, expression})` (the
+ * suite's `grantLocation`) with the row's tap; then the page read until the row is on and the
+ * permission `granted`. Resolves `{enabled, permission}`; throws naming what the page showed.
+ */
+export async function locationOn(page, pkg, { grant = grantLocation, timeoutMs = 30_000 } = {}) {
+  await page.evaluate(`(location.hash = ${JSON.stringify(LOCATION_SETTINGS_HASH)}, true)`);
+  const first = await waitFor(
+    async () => {
+      const s = await page.evaluate(LOCATION_STATE, 5_000);
+      return typeof s?.enabled === 'boolean' ? s : false;
+    },
+    timeoutMs,
+    'the "Use location" row',
+  );
+  if (!(first.enabled === true && first.permission === 'granted')) {
+    await grant(page, { pkg, expression: USE_LOCATION_TAP });
+  }
+  let last = first;
+  try {
+    await waitFor(
+      async () => {
+        last = await page.evaluate(LOCATION_STATE, 5_000);
+        return last?.enabled === true && last?.permission === 'granted';
+      },
+      timeoutMs,
+      'Use location on',
+    );
+  } catch (err) {
+    throw new Error(
+      `${errText(err)}; the row ${last?.enabled ? 'on' : 'off'}, permission ${String(last?.permission)}`,
+      { cause: err },
+    );
+  }
+  return { enabled: last.enabled, permission: last.permission };
+}
+
 /**
  * Installs and pairs the app at `url` on the emulator (see the header). `ports: false` when the
  * caller owns `adb reverse`/`forward` (the device suite). `save(name, value)` keeps evidence.
@@ -557,8 +679,11 @@ export async function installAndPair({
     await launchWebApk(webapk);
     page = await standalonePage(60_000, { origin, cdpPort });
     const notifications = await notificationsOn(page, webapk);
+
+    step = 'location';
+    const location = await locationOn(page, webapk);
     await page.evaluate(`(location.hash = '#/', true)`).catch(() => undefined);
-    return { url, webapk, paired, notifications };
+    return { url, webapk, paired, notifications, location };
   } catch (err) {
     throw new Error(`${step} failed: ${errText(err)}`, { cause: err });
   } finally {
@@ -610,7 +735,7 @@ async function main(argv) {
     process.stdout.write(
       json
         ? `${JSON.stringify(res)}\n`
-        : `install-pair: ${res.url}\nwebapk: ${res.webapk}\npaired\nnotifications: ${res.notifications}\n`,
+        : `install-pair: ${res.url}\nwebapk: ${res.webapk}\npaired\nnotifications: ${res.notifications}\nlocation: ${res.location.enabled ? 'on' : 'off'} (${res.location.permission})\n`,
     );
     return 0;
   } catch (err) {

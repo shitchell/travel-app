@@ -17,6 +17,9 @@
  *                        # variants (packages/trip-drive/src/theme-matrix.ts), set through the
  *                        # bridge's state.theme.set and restored after; the representative
  *                        # journey, first-run.yaml, is the one that names it
+ *   timezone: <IANA zone>   # app only (chunk 46 S3): the browser context's `timezoneId`, so a
+ *                        # checkpoint showing the device zone (the first-run page's home time
+ *                        # zone prefill) is the same on every host; absent: the host's zone
  *   steps: [ ... ]       # run in order; the first failing step fails the journey
  *
  * Steps (a bare word, or a one-key map):
@@ -187,6 +190,14 @@ test.describe('the first run, by taps from the not-paired guide', () => {
     const text = readFileSync(FIRST_RUN, 'utf8');
     expect([...text.matchAll(/^ {2}- open: /gm)]).toHaveLength(1);
     expect(text).toMatch(/^steps:\n {2}- open: '#\/'\n/m);
+    // Chunk 46 S3: the device zone is fixed, and the first-run page is a checkpoint, before home.
+    expect(text).toMatch(/^timezone: Asia\/Tokyo$/m);
+    expect(checkpointNames(FIRST_RUN)).toEqual([
+      'first-run-page',
+      'home',
+      'trip-from-home',
+      'settings',
+    ]);
 
     // The representative journey (chunk 44 S10): each checkpoint in light and dark, then in each
     // theme variant, run in that variant's mode, each with its own baseline.

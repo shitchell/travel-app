@@ -39,6 +39,11 @@ export interface ResolveInput {
   load: LoadOk;
   nowMs: number;
   deviceZone: string;
+  /**
+   * The resolved `calendar.home_tz` (design:D164; DESIGN §5.5), `zoneFor`'s step before the
+   * device zone; absent when the setting is unset.
+   */
+  homeTz?: string;
   /** `defaults/tasks.json`'s records (without `$schema`): the lowest Task template layer. */
   builtinTasks?: Record<string, unknown>;
 }
@@ -319,7 +324,13 @@ function makeEnv(input: ResolveInput): Env {
   };
 }
 
-function timeContext(load: LoadOk, id: string, trip: Obj, deviceZone: string): TimeContext {
+function timeContext(
+  load: LoadOk,
+  id: string,
+  trip: Obj,
+  deviceZone: string,
+  homeTz?: string,
+): TimeContext {
   const legs = (Array.isArray(trip['legs']) ? trip['legs'] : []).flatMap((leg: unknown) => {
     const location = own(leg, 'location');
     const from = own(leg, 'from');
@@ -339,6 +350,7 @@ function timeContext(load: LoadOk, id: string, trip: Obj, deviceZone: string): T
     locations: collection(load, 'locations') as TimeContext['locations'],
     scheduled: collection(load, 'calendar') as NonNullable<TimeContext['scheduled']>,
     deviceZone,
+    ...(homeTz === undefined ? {} : { homeTz }),
   };
 }
 
@@ -347,8 +359,13 @@ function timeContext(load: LoadOk, id: string, trip: Obj, deviceZone: string): T
  * CEL as of a time and place, such as `trip now --cel` (residue C8-09; `travel-app:P24`). Throws
  * when the load has no such trip.
  */
-export function tripTimeContext(load: LoadOk, tripId: string, deviceZone: string): TimeContext {
-  return timeContext(load, tripId, mergedTrip(load, tripId), deviceZone);
+export function tripTimeContext(
+  load: LoadOk,
+  tripId: string,
+  deviceZone: string,
+  homeTz?: string,
+): TimeContext {
+  return timeContext(load, tripId, mergedTrip(load, tripId), deviceZone, homeTz);
 }
 
 /**
@@ -406,13 +423,13 @@ function dedupe(list: readonly Finding[]): Finding[] {
 }
 
 function resolveOne(env: Env, id: string): ResolvedTrip {
-  const { load, nowMs, deviceZone } = env.input;
+  const { load, nowMs, deviceZone, homeTz } = env.input;
   const errors: Finding[] = [];
   const warnings: Finding[] = [];
   const raw = collection(load, 'trips')[id];
   const merged = mergeTrip(load, id, raw, errors);
   const { trip } = merged;
-  const ctx = timeContext(load, id, trip, deviceZone);
+  const ctx = timeContext(load, id, trip, deviceZone, homeTz);
   const locationIds = tripLocationIds(ctx);
   const resolved = locationIds.map((l) => resolvedLocation(ctx, l));
   const events = eventsOf(ctx);

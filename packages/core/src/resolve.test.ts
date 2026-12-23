@@ -8,7 +8,14 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { findResolveFindings, load, memorySource, resolveTrip, resolveTrips } from './index.js';
+import {
+  findResolveFindings,
+  load,
+  memorySource,
+  resolveTrip,
+  resolveTrips,
+  tripTimeContext,
+} from './index.js';
 import type { LoadOk, ResolvedTrip } from './index.js';
 import type { Finding } from './validator.js';
 
@@ -675,5 +682,32 @@ describe("SF3: a UTC UNTIL is bounded in the zone of the Task's own where", () =
     expect(at(r.findings.errors, 'repeat-until-after-trip')).toEqual([
       { file: TRIP_FILE, path: `/${TRIP}/tasks/0/repeat` },
     ]);
+  });
+});
+
+describe('homeTz (chunk 46; design:D164): the zone chain step before the device zone', () => {
+  // A trip with no Legs: its own times fall through to homeTz, then the device zone (UTC here).
+  // UNTIL 05:00Z on the 15th is the 15th in UTC (after the trip) but the 14th in Los Angeles.
+  const data: Data = {
+    trip: {
+      legs: [],
+      tasks: [{ id: 'here', text: 'Here', repeat: 'FREQ=DAILY;UNTIL=20260715T050000Z' }],
+    },
+  };
+
+  it('without homeTz the device zone reads the UNTIL', async () => {
+    const r = resolveTrip(input(await loadData(data)), TRIP);
+    expect(at(r.findings.errors, 'repeat-until-after-trip')).toHaveLength(1);
+  });
+
+  it('with homeTz the home zone reads it instead', async () => {
+    const r = resolveTrip({ ...input(await loadData(data)), homeTz: 'America/Los_Angeles' }, TRIP);
+    expect(at(r.findings.errors, 'repeat-until-after-trip')).toEqual([]);
+  });
+
+  it('tripTimeContext carries homeTz when given, and none otherwise', async () => {
+    const l = await loadData(data);
+    expect(tripTimeContext(l, TRIP, 'UTC', 'Asia/Tokyo').homeTz).toBe('Asia/Tokyo');
+    expect(Object.hasOwn(tripTimeContext(l, TRIP, 'UTC'), 'homeTz')).toBe(false);
   });
 });
