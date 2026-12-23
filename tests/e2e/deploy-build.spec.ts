@@ -152,6 +152,9 @@ test.describe('the per-config build (TRIP_CONFIG)', () => {
   test.describe.configure({ timeout: 900_000 });
 
   test.beforeAll(async () => {
+    // Five app builds: the hook keeps Playwright's 30 s default unless raised here, and under load
+    // the builds alone take longer.
+    test.setTimeout(900_000);
     scratch = mkdtempSync(join(tmpdir(), 'trip-deploy-build-'));
     emptyConfigFile = join(scratch, 'empty-config.json');
     writeFileSync(emptyConfigFile, '{}\n');
