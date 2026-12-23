@@ -2,6 +2,7 @@ import { deflateSync } from 'node:zlib';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { appDefines } from './src/defines.js';
 import { deployPlugin, envPath, prepareDeployBuild } from './src/deploy/build.js';
 import { ICON_SIZES } from './src/deploy/manifest.js';
 
@@ -114,10 +115,7 @@ export default defineConfig(({ mode }) => {
   });
   return {
     base: './',
-    define: {
-      __TRIP_TEST__: JSON.stringify(test),
-      __TRIP_REAL_GEO__: JSON.stringify(process.env['TRIP_REAL_GEO'] === '1'),
-    },
+    define: appDefines(mode, process.env),
     build: {
       outDir: envPath(process.env['TRIP_OUT_DIR'], base) ?? (test ? 'dist-test' : 'dist'),
       emptyOutDir: true,

@@ -2,8 +2,10 @@
 # The device suite's test build reads the emulator's real geolocation (spec S7; L0's call on the
 # chunk-46 blocker): test builds otherwise read the bridge's fake geolocation (packages/app
 # main.ts), which `adb emu geo fix` never reaches. Two halves, without a build or an emulator:
-# vite.config.ts defines __TRIP_REAL_GEO__ from env TRIP_REAL_GEO=1 (vite's own config loader,
-# no bundling), and scripts/test-device builds the test build with TRIP_REAL_GEO=1.
+# vite.config.ts defines __TRIP_REAL_GEO__ from env TRIP_REAL_GEO=1 (through src/defines.ts, loaded
+# straight from source: loading vite.config.ts itself would need the workspace packages' built
+# dist/, which CI builds after test:bats, issue #46), and scripts/test-device builds the test build
+# with TRIP_REAL_GEO=1.
 
 setup() {
     ROOT=$(cd "$BATS_TEST_DIRNAME/../.." && pwd)
@@ -12,11 +14,14 @@ setup() {
 
 # define_of <TRIP_REAL_GEO value> <mode>: prints the app's vite `define` as JSON.
 define_of() {
-    (cd "$ROOT/packages/app" && TRIP_REAL_GEO=$1 timeout 60 node --input-type=module -e "
-const { loadConfigFromFile } = await import('vite');
-const r = await loadConfigFromFile({ command: 'build', mode: process.argv[1] }, 'vite.config.ts', undefined, 'silent');
-console.log(JSON.stringify(r.config.define));
+    (cd "$ROOT/packages/app" && TRIP_REAL_GEO=$1 timeout 60 node --no-warnings --experimental-strip-types --input-type=module -e "
+const { appDefines } = await import('./src/defines.ts');
+console.log(JSON.stringify(appDefines(process.argv[1], process.env)));
 " "$2")
+}
+
+@test "vite config: its define is appDefines(mode, process.env)" {
+    grep -qF "define: appDefines(mode, process.env)," "$ROOT/packages/app/vite.config.ts"
 }
 
 @test "vite config: TRIP_REAL_GEO=1 defines __TRIP_REAL_GEO__ true in the test build" {
