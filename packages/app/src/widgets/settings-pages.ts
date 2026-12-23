@@ -19,7 +19,7 @@ import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { routeHref, settingsRoute, settingsSubRoute } from '../host/route.js';
-import type { SettingsPagesContext, WidgetProps } from '../host/types.js';
+import type { LocationPageContext, SettingsPagesContext, WidgetProps } from '../host/types.js';
 import {
   DATA_SYNC,
   controlStep,
@@ -145,6 +145,9 @@ function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChi
       pick(String(next));
       return;
     }
+    // "Use location" turning on is the user gesture the browser's permission prompt needs
+    // (chunk 45 S4): ask before anything is awaited.
+    if (row.key === LOCATION_KEY && next === true) sp.location?.request();
     write([setIntent(row.key, next)]);
   };
   const reset = (): void => {
@@ -824,6 +827,87 @@ function Transfer({ sp }: { sp: SettingsPagesContext }): ComponentChildren {
   ];
 }
 
+const LOCATION_KEY = 'location.enabled';
+const LOCATION_SECTION = 'Location & check-ins';
+
+/** How to allow location again where the browser blocks it (chunk 45 S4; DESIGN §16.1). */
+const ALLOW_STEPS: readonly (readonly [string, string])[] = [
+  ['Chrome Android', 'tap the icon left of the address, then Permissions, Location, Allow.'],
+  ['Chrome desktop', 'click the icon left of the address, then Site settings, Location, Allow.'],
+  ['Firefox', 'click the icon left of the address and clear the blocked location permission.'],
+  [
+    'Safari',
+    'on a Mac, Safari, Settings, Websites, Location; on iPhone or iPad, Settings, Apps, Safari, Location. Choose Allow.',
+  ],
+];
+
+/** Location & check-ins beyond its rows (chunk 45): a blocked permission's steps, muted places. */
+function LocationExtras({ loc }: { loc: LocationPageContext }): ComponentChildren {
+  const [problems, setProblems] = useState<string[]>([]);
+  return h('div', { class: 'location-extras' }, [
+    loc.permission === 'denied'
+      ? h('div', { class: 'location-blocked' }, [
+          h('p', null, 'This browser blocks location for this app. To allow it:'),
+          h(
+            'ul',
+            null,
+            ALLOW_STEPS.map(([browser, steps]) =>
+              h('li', { key: browser }, [h('strong', null, browser), `: ${steps}`]),
+            ),
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'secondary',
+              onClick: () => {
+                loc.checkAgain();
+              },
+            },
+            'Check again',
+          ),
+        ])
+      : null,
+    loc.permission === 'unsupported'
+      ? h('p', { class: 'muted' }, "This browser can't share your location.")
+      : null,
+    loc.muted.length === 0
+      ? null
+      : [
+          h('h4', null, 'Places not asked about'),
+          h(
+            'ul',
+            null,
+            loc.muted.map((m) =>
+              h('li', { key: m.activity }, [
+                h('span', null, m.name),
+                ' ',
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'secondary',
+                    'aria-label': `Ask again about ${m.name}`,
+                    onClick: () => {
+                      void loc.askAgain(m.activity).then(setProblems);
+                    },
+                  },
+                  'Ask again',
+                ),
+              ]),
+            ),
+          ),
+        ],
+    problems.length > 0
+      ? h(
+          'div',
+          { role: 'alert' },
+          problems.map((p) => h('p', { key: p }, p)),
+        )
+      : null,
+  ]);
+}
+
 /** A section page (S2, S4, S5): basic rows, the Advanced disclosure, Reset this section. */
 function SectionView({
   id,
@@ -863,6 +947,9 @@ function SectionView({
     themed?.readOnly === true ? h('p', null, THEME_SAFE_TEXT) : null,
     dataSync ? h(Transfer, { sp }) : null,
     rowList(basic, sp, user, `${id}-basic`, 'h4'),
+    page.section === LOCATION_SECTION && sp.location !== undefined
+      ? h(LocationExtras, { loc: sp.location })
+      : null,
     advanced.length > 0 || dataSync || themed !== undefined
       ? [
           h(

@@ -104,9 +104,14 @@ describe('S3: the stock registry declares the three theme selector keys', () => 
 
 // ---------- S2: sections and placement ----------
 
-describe('S2: the stock registry gives the theme, layout and Data & sync pages', () => {
-  it('lists exactly UI › Theme, UI › Layout and Data & sync, in that order', () => {
-    expect(sectionsOf(stock())).toEqual(['UI › Theme', 'UI › Layout', 'Data & sync']);
+describe('S2: the stock registry gives the theme, layout, location and Data & sync pages', () => {
+  it('lists exactly UI › Theme, UI › Layout, Location & check-ins and Data & sync, in that order', () => {
+    expect(sectionsOf(stock())).toEqual([
+      'UI › Theme',
+      'UI › Layout',
+      'Location & check-ins',
+      'Data & sync',
+    ]);
   });
 
   it('UI › Theme holds the three basic theme keys', () => {
@@ -241,7 +246,13 @@ describe('S2: View and scorer params go to Stuff To Do, grouped by owner, advanc
   });
 
   it('no page is named after a View or scorer (they are groups, not sections)', () => {
-    expect(sectionsOf(reg)).toEqual(['UI › Theme', 'UI › Layout', 'Stuff To Do', 'Data & sync']);
+    expect(sectionsOf(reg)).toEqual([
+      'UI › Theme',
+      'UI › Layout',
+      'Stuff To Do',
+      'Location & check-ins',
+      'Data & sync',
+    ]);
   });
 
   it('a bounded param is a range control, an unbounded number a number field', () => {

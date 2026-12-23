@@ -33,6 +33,10 @@ export interface ShellModel {
   authFailed?: boolean;
   /** The diagnostics page's rows (`#/p/diagnostics`, plan v0.1 C15), once read. */
   diagnostics?: readonly (readonly [string, string])[];
+  /** The diagnostics page's "Location" block (chunk 45 S4, R7P-05). */
+  locationBlock?: ComponentChildren;
+  /** A modal over the page, e.g. the check-in sheet (chunk 45 S5). */
+  overlay?: ComponentChildren;
   /** The data repo `config.json` names (C16-R10), once it has arrived: the first-run guide's. */
   repo?: { owner: string; repo: string };
 }
@@ -53,6 +57,7 @@ const TRIP_PAGE = 'trip';
 function diagnosticsPage(
   rows: readonly (readonly [string, string])[],
   onExport: () => void,
+  locationBlock: ComponentChildren = null,
 ): ComponentChildren {
   return h('section', { 'aria-label': 'Diagnostics' }, [
     h('h2', { id: 'diagnostics-heading' }, 'Diagnostics'),
@@ -65,6 +70,7 @@ function diagnosticsPage(
         ),
       ),
     ]),
+    locationBlock,
     h(
       'p',
       null,
@@ -338,12 +344,13 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
       'main',
       null,
       route.kind === 'page' && route.page === DIAGNOSTICS_PAGE && model.diagnostics !== undefined
-        ? diagnosticsPage(model.diagnostics, model.onExport)
+        ? diagnosticsPage(model.diagnostics, model.onExport, model.locationBlock)
         : model.status === 'no-data'
           ? h('p', null, 'No data yet')
           : routePage(model, ctx),
     ),
   );
+  if (model.overlay !== undefined) nodes.push(model.overlay);
   return h('div', null, nodes);
 }
 

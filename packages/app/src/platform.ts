@@ -456,3 +456,40 @@ export function pagePermission(): NotificationPermissionLike | undefined {
     request: () => Notification.requestPermission(),
   };
 }
+
+// ---------- location (chunk 45 S4; DESIGN §16.1, §16.4; design:D212) ----------
+
+/** What the browser says about reading this device's location. */
+export type LocationPermission = 'granted' | 'prompt' | 'denied' | 'unsupported';
+
+/** One position reading, as the provider reports it (the service stamps it with the app's clock). */
+export interface LocationReading {
+  lat: number;
+  lon: number;
+  /** The reported accuracy radius, in meters. */
+  acc_m: number;
+}
+
+/**
+ * The location seam (design:D212): the Location Service reaches the device's position only
+ * through it. The browser's Geolocation API is the one implementation (`browserLocation` in
+ * `location.ts`); a native one would add background reads (§16.4).
+ */
+export interface LocationProvider {
+  /** Starts a watch; each reading goes to `onFix`, each failure to `onError`. */
+  watch(
+    onFix: (reading: LocationReading) => void,
+    onError: (error: unknown) => void,
+    opts: { highAccuracy: boolean },
+  ): number;
+  stop(handle: number): void;
+  /** Reads the permission; never asks. */
+  permissionState(): Promise<LocationPermission>;
+  /**
+   * From a user tap: one position read, which makes the browser ask where it hasn't yet; the
+   * permission after it. Its first call happens before any await, inside the tap's gesture.
+   */
+  request(): Promise<LocationPermission>;
+  /** Calls `listener` when the browser reports a permission change (where it reports them). */
+  onPermissionChange(listener: () => void): void;
+}

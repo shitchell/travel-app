@@ -1,0 +1,9 @@
+{
+  "$schema": "urn:trip:schema:activities",
+  "example.harbor.walk": { "name": "Harbor walk", "where": ["example.harbor"] },
+  "example.harbor.lookout": {
+    "name": "Lighthouse lookout",
+    "where": ["example.harbor"],
+    "geo": { "lat": 10.0, "lon": -40.0, "radius_m": 150 }
+  }
+}
