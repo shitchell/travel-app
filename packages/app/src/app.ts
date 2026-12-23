@@ -28,6 +28,7 @@ import { render } from 'preact';
 import { checkBundle } from './bundle-check.js';
 import { combineView, outboxOps } from './combine.js';
 import { getKv, getStoredBundle, outboxRecords, readJoinCode, setKv, storeJoinCode } from './db.js';
+import { fieldRegistry } from './builtins.js';
 import { diagnosticsOf, diagnosticsRows } from './diagnostics.js';
 import type { Diagnostics, DiagnosticsTransport } from './diagnostics.js';
 import { exportOutbox } from './export.js';
@@ -65,6 +66,7 @@ import type { Doorbell, DoorbellStatus } from './platform.js';
 import { BUNDLE_UPDATED_MESSAGE } from './push-worker.js';
 import { loadConfig, prefillOf } from './runtime-config.js';
 import { refreshBundle } from './refresh.js';
+import { foldRefusals, problemText } from './settings-pages.js';
 import { planRawEdit } from './settings-raw.js';
 import type { SettingIntent } from './settings-raw.js';
 import { exportSettings, planImport } from './settings-transfer.js';
@@ -730,6 +732,8 @@ export function startShell(root: HTMLElement): Shell {
       registry: registryOf(now),
     });
     if (!plan.ok) return plan.problems;
+    const refused = foldRefusals(plan.intents, fieldRegistry(), registryOf(now));
+    if (refused.length > 0) return refused;
     await enqueueAll(plan.intents);
     return [];
   }
@@ -752,8 +756,12 @@ export function startShell(root: HTMLElement): Shell {
     await ready;
     const changes: Record<string, unknown> = {};
     for (const i of intents) if (i.op === 'set') changes[i.field] = i.value;
-    const problems = validateSettingsChange(registryOf(await readData()), 'user', changes);
-    if (problems.length > 0) return problems.map((p) => p.message);
+    const registry = registryOf(await readData());
+    const problems = validateSettingsChange(registry, 'user', changes);
+    if (problems.length > 0) return problems.map((p) => problemText(registry, p));
+    // COR-1: what the fold would refuse is refused here, before anything is enqueued.
+    const refused = foldRefusals(intents, fieldRegistry(), registry);
+    if (refused.length > 0) return refused;
     await enqueueAll(intents);
     return [];
   }
@@ -781,7 +789,19 @@ export function startShell(root: HTMLElement): Shell {
       registry: registryOf(now),
       current: resolvedNow(now).userSettings,
     });
-    if (plan.error === undefined) await enqueueAll(plan.intents);
+    if (plan.error !== undefined) return plan;
+    // COR-1: an intent the fold would refuse refuses the import whole; nothing is enqueued.
+    const refused = foldRefusals(plan.intents, fieldRegistry(), registryOf(now));
+    if (refused.length > 0) {
+      return {
+        intents: [],
+        applied: 0,
+        layoutChanges: 0,
+        refused: [],
+        error: `Nothing was imported: ${refused.join('; ')}.`,
+      };
+    }
+    await enqueueAll(plan.intents);
     return plan;
   }
 

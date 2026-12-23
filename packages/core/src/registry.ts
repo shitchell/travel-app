@@ -34,10 +34,15 @@ export interface FieldRegistration {
   /** The op target's registered collection name; `ratings/*` matches `ratings/<dimension>`. */
   collection: string;
   /**
-   * The field name; `<prefix>.*` matches `<prefix>.<part>` (`widgets@.*`, C13 GAP-S4), and
-   * `<prefix>.*.*` matches `<prefix>.<id>.<id>`, each a plain id (`view.*.*`, C23b-05).
+   * The field name; `<prefix>.*` matches `<prefix>.<part>` (`widgets@.*`, C13 GAP-S4),
+   * `<prefix>.*.*` matches `<prefix>.<id>.<id>`, each a plain id (`view.*.*`, C23b-05), and `**`
+   * matches any settings key: plain ids joined by `.`, other than a table's own `v` (C23a COR-2).
    */
   field: string;
+  /** Matches only an `unset` op: a `set` finds no registration here (C23a COR-2). */
+  unsetOnly?: true;
+  /** Matches only an op whose target key's `file` is this (C23a COR-2). */
+  file?: string;
   type: FieldType;
   /** A null value is allowed. */
   nullable?: boolean;
@@ -165,7 +170,8 @@ const isPart = (value: unknown): value is string =>
   typeof value === 'string' && value !== '' && !RESERVED_PARTS.has(value);
 /** A plain id: letters, digits, `_` and `-`, and not a reserved name. */
 const PLAIN_ID = /^[A-Za-z0-9_-]+$/;
-const isPlainId = (value: string): boolean => PLAIN_ID.test(value) && !RESERVED_PARTS.has(value);
+export const isPlainId = (value: string): boolean =>
+  PLAIN_ID.test(value) && !RESERVED_PARTS.has(value);
 const isFileName = (value: unknown): value is string =>
   isPart(value) && !value.includes('/') && value !== '.' && value !== '..';
 
@@ -266,13 +272,17 @@ export function newTable(registration: FieldRegistration): Record<string, unknow
   return table;
 }
 
+/** A table's own members, never a field (`$schema` is no plain id; `v` is the table version). */
+const TABLE_MEMBERS: ReadonlySet<string> = new Set(['v']);
+
 /**
  * Whether a registration's field names this op field: exactly, `<prefix>.*.*` by two plain ids,
- * or `<prefix>.*` by one part.
+ * `<prefix>.*` by one part, or `**` by plain ids joined by `.`.
  */
 function fieldMatches(registered: string, field: unknown): boolean {
   if (typeof field !== 'string') return false;
   if (registered === field) return true;
+  if (registered === '**') return field.split('.').every(isPlainId) && !TABLE_MEMBERS.has(field);
   if (registered.endsWith('.*.*')) {
     const prefix = registered.slice(0, -3);
     if (!field.startsWith(prefix)) return false;
@@ -303,8 +313,20 @@ export function fromPointer(pointer: string): string[] {
  * Where an op's field lives: a file path relative to the user root and an RFC 6901 pointer, or
  * the quarantine reason (C7-03, C7-07): `unknown-collection`, `unknown-field` or `bad-key`.
  */
+/** What `locate` reads of an op: its target, field and kind. */
+export type OpPlace = Pick<Op, 'target' | 'field' | 'op'>;
+
+/** Whether a registration takes this op: its field, and its `unsetOnly` and `file` limits. */
+function takes(registration: FieldRegistration, op: OpPlace, key: unknown): boolean {
+  if (registration.unsetOnly === true && op.op !== 'unset') return false;
+  if (registration.file !== undefined) {
+    if (!isObject(key) || key['file'] !== registration.file) return false;
+  }
+  return fieldMatches(registration.field, op.field);
+}
+
 export function locate(
-  op: Op,
+  op: OpPlace,
   registry: readonly FieldRegistration[] = EDITABLE_FIELDS,
 ):
   | { file: string; pointer: string; registration: FieldRegistration }
@@ -316,11 +338,14 @@ export function locate(
     (r) => matches(r.collection, collection) && LAYOUTS[r.collection] !== undefined,
   );
   if (candidates.length === 0) return { reason: 'unknown-collection' };
-  const registration = candidates.find((r) => fieldMatches(r.field, op.field));
+  const key = isObject(target) ? target['key'] : undefined;
+  // A field's own registration first; the unset-only catch-all (`**`) only for what's left.
+  const registration =
+    candidates.find((r) => r.unsetOnly !== true && takes(r, op, key)) ??
+    candidates.find((r) => r.unsetOnly === true && takes(r, op, key));
   if (registration === undefined || typeof op.field !== 'string') {
     return { reason: 'unknown-field' };
   }
-  const key = isObject(target) ? target['key'] : undefined;
   const layout = LAYOUTS[registration.collection];
   const place = isObject(key) && layout !== undefined ? layout.place(collection, key) : null;
   if (place === null) return { reason: 'bad-key' };
@@ -408,4 +433,37 @@ export function fitsType(registration: FieldRegistration, value: unknown): boole
     }
   }
   return true;
+}
+
+/**
+ * The fold's own checks on an op's target, field and value (C7-07), for an op not yet written:
+ * `locate`, then the op kind, then the value against the registration. The located op, or the
+ * reason the fold would quarantine it.
+ */
+export function locateOp(
+  op: OpPlace & Pick<Op, 'value'>,
+  registry: readonly FieldRegistration[] = EDITABLE_FIELDS,
+):
+  | { file: string; pointer: string; registration: FieldRegistration }
+  | { reason: QuarantineReason } {
+  const where = locate(op, registry);
+  if ('reason' in where) return where;
+  // v0.1 registers no list fields, so only set and unset (C7-07).
+  if (op.op !== 'set' && op.op !== 'unset') return { reason: 'unsupported-op' };
+  if (op.op === 'set' && !fitsType(where.registration, op.value)) return { reason: 'bad-value' };
+  // C7-13: the fold never writes a file its schema rejects, so a required field is never unset.
+  if (op.op === 'unset' && where.registration.required === true) return { reason: 'bad-value' };
+  return where;
+}
+
+/**
+ * Why the fold would refuse this op's target, field or value, or undefined when it takes it
+ * (C23a COR-1): what the app checks an intent against before it enqueues the op.
+ */
+export function opRefusal(
+  op: OpPlace & Pick<Op, 'value'>,
+  registry: readonly FieldRegistration[] = EDITABLE_FIELDS,
+): QuarantineReason | undefined {
+  const where = locateOp(op, registry);
+  return 'reason' in where ? where.reason : undefined;
 }

@@ -238,6 +238,36 @@ describe('built-in settings fragments (design:D155, design:D165; T1, GAP-T2)', (
     expect(d?.levels).toContain('user');
   });
 
+  it.each([
+    ['ui.theme.scheme', 'Color scheme'],
+    ['ui.theme.mode', 'Light or dark'],
+    ['ui.theme.density', 'Density'],
+    ['ui.tab_cap', 'Tab bar pages'],
+    ['ui.rating_steppers', 'Rating steppers'],
+    ['ui.profiles', 'Profiles'],
+  ])('%s has the short label %j (C23a review UX2)', (key, label) => {
+    expect(host().settings.get(key)?.['label']).toBe(label);
+  });
+
+  it.each([
+    ['ui.theme.scheme', { base: 'Default' }],
+    ['ui.theme.mode', { auto: 'Match the system', light: 'Light', dark: 'Dark' }],
+    ['ui.theme.density', { compact: 'Compact', comfortable: 'Comfortable', big: 'Big' }],
+  ])('%s labels every enum value (C23a review UX3)', (key, labels) => {
+    const d = host().settings.get(key);
+    expect(d?.['enum_labels']).toEqual(labels);
+    expect(Object.keys(labels).sort()).toEqual([...(d?.enum ?? [])].map(String).sort());
+  });
+
+  it.each(['ui.theme.scheme', 'ui.theme.mode', 'ui.theme.density'])(
+    '%s says it is not active yet (C23a review UX4)',
+    (key) => {
+      const text = String(host().settings.get(key)?.description);
+      expect(text).toContain('Not active yet; arrives in a later update.');
+      expect(text).not.toContain('theme work');
+    },
+  );
+
   it('ui.profiles: an array, default [], settable at user, trip and device', () => {
     const d = host().settings.get('ui.profiles');
     expect(d).toMatchObject({ type: 'array', default: [] });

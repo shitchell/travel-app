@@ -208,28 +208,28 @@ screenshot at each, in the same schemes, against `tests/e2e/visual/<journey file
 (46 snapshots for the 23 checkpoints below); the journeys' Chromium sees only the font in
 `packages/trip-drive/fonts/`, so the baselines hold on any Linux host with the same Playwright.
 
-| Checkpoint               | Journey file                                 | Screen                                                                       |
-| ------------------------ | -------------------------------------------- | ---------------------------------------------------------------------------- |
-| `not-paired`             | `tests/e2e/journeys/offline-render.yaml`     | the shell with no source ("Not paired")                                      |
-| `trips`                  | `tests/e2e/journeys/offline-render.yaml`     | the paired shell's trip list ("Trips")                                       |
-| `layout-fallback`        | `tests/e2e/journeys/bad-layout.yaml`         | the default layout's start page under the invalid-layout banner              |
-| `safe-mode`              | `tests/e2e/journeys/safe-route.yaml`         | the `#/safe` start page with "Safe mode: defaults only"                      |
-| `collections`            | `tests/e2e/journeys/browse-collections.yaml` | the "All data" page's list of every collection ("Collections")               |
-| `collection-list`        | `tests/e2e/journeys/browse-collections.yaml` | a collection's list page (`field-notes`)                                     |
-| `record-detail`          | `tests/e2e/journeys/browse-collections.yaml` | a record's detail page (`note.harbor-fog`)                                   |
-| `collection-empty`       | `tests/e2e/journeys/browse-collections.yaml` | an empty collection ("Nothing here yet")                                     |
-| `settings-raw`           | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view under Data & sync › Advanced ("Settings JSON", "Save") |
-| `settings-invalid`       | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view refusing invalid JSON (alert)                          |
-| `trip-page`              | `tests/e2e/journeys/rate-trip-item.yaml`     | the trip page: loadout by kit, steppers on, Tasks                            |
-| `pair-screen`            | `tests/e2e/journeys/pair-screen.yaml`        | the pairing screen, unpaired (`#/pair`, "Pair this device")                  |
-| `diagnostics`            | `tests/e2e/journeys/diagnostics.yaml`        | the diagnostics page (`#/p/diagnostics`), clock frozen (R6-03)               |
-| `home`                   | `tests/e2e/journeys/first-run.yaml`          | the paired home page, reached by taps from the not-paired guide              |
-| `trip-from-home`         | `tests/e2e/journeys/first-run.yaml`          | the trip page ("Harbor visit"), opened from its home link                    |
-| `settings`               | `tests/e2e/journeys/first-run.yaml`          | the menu's Settings page (the settings index, chunk 43)                      |
-| `settings-index`         | `tests/e2e/journeys/settings-pages.yaml`     | the settings index (`#/p/settings`): search, Modified only, section links    |
-| `settings-search`        | `tests/e2e/journeys/settings-pages.yaml`     | the search results for "density" (`#/p/settings/search/density`), one row    |
-| `settings-ui-theme`      | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Theme section page (`#/p/settings/ui-theme`)                        |
-| `settings-ui-layout`     | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Layout section page, Advanced open                                  |
-| `settings-stuff-to-do`   | `tests/e2e/journeys/settings-pages.yaml`     | the Stuff To Do section page, Advanced open (a View's param slider)          |
-| `settings-data-sync`     | `tests/e2e/journeys/settings-pages.yaml`     | the Data & sync section page (`#/p/settings/data-sync`): export, import      |
-| `settings-data-sync-raw` | `tests/e2e/journeys/settings-pages.yaml`     | Data & sync with Advanced open: the raw settings view                        |
+| Checkpoint               | Journey file                                 | Screen                                                                                      |
+| ------------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `not-paired`             | `tests/e2e/journeys/offline-render.yaml`     | the shell with no source ("Not paired")                                                     |
+| `trips`                  | `tests/e2e/journeys/offline-render.yaml`     | the paired shell's trip list ("Trips")                                                      |
+| `layout-fallback`        | `tests/e2e/journeys/bad-layout.yaml`         | the default layout's start page under the invalid-layout banner                             |
+| `safe-mode`              | `tests/e2e/journeys/safe-route.yaml`         | the `#/safe` start page with "Safe mode: defaults only"                                     |
+| `collections`            | `tests/e2e/journeys/browse-collections.yaml` | the "All data" page's list of every collection ("Collections")                              |
+| `collection-list`        | `tests/e2e/journeys/browse-collections.yaml` | a collection's list page (`field-notes`)                                                    |
+| `record-detail`          | `tests/e2e/journeys/browse-collections.yaml` | a record's detail page (`note.harbor-fog`)                                                  |
+| `collection-empty`       | `tests/e2e/journeys/browse-collections.yaml` | an empty collection ("Nothing here yet")                                                    |
+| `settings-raw`           | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view under Data & sync › Advanced ("Settings JSON", "Save")                |
+| `settings-invalid`       | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view refusing invalid JSON (alert)                                         |
+| `trip-page`              | `tests/e2e/journeys/rate-trip-item.yaml`     | the trip page: loadout by kit, steppers on, Tasks                                           |
+| `pair-screen`            | `tests/e2e/journeys/pair-screen.yaml`        | the pairing screen, unpaired (`#/pair`, "Pair this device")                                 |
+| `diagnostics`            | `tests/e2e/journeys/diagnostics.yaml`        | the diagnostics page (`#/p/diagnostics`), clock frozen (R6-03)                              |
+| `home`                   | `tests/e2e/journeys/first-run.yaml`          | the paired home page, reached by taps from the not-paired guide                             |
+| `trip-from-home`         | `tests/e2e/journeys/first-run.yaml`          | the trip page ("Harbor visit"), opened from its home link                                   |
+| `settings`               | `tests/e2e/journeys/first-run.yaml`          | the menu's Settings page (the settings index, chunk 43)                                     |
+| `settings-index`         | `tests/e2e/journeys/settings-pages.yaml`     | the settings index (`#/p/settings`): search, Changed only, section links                    |
+| `settings-search`        | `tests/e2e/journeys/settings-pages.yaml`     | the search results for "density" (`#/p/settings/search/density`), one row, its section line |
+| `settings-ui-theme`      | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Theme section page (`#/p/settings/ui-theme`)                                       |
+| `settings-ui-layout`     | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Layout section page, Advanced open by default (no basic rows)                      |
+| `settings-stuff-to-do`   | `tests/e2e/journeys/settings-pages.yaml`     | the Stuff To Do section page, Advanced open by default (a View's param slider)              |
+| `settings-data-sync`     | `tests/e2e/journeys/settings-pages.yaml`     | the Data & sync section page (`#/p/settings/data-sync`): export, import, the Advanced line  |
+| `settings-data-sync-raw` | `tests/e2e/journeys/settings-pages.yaml`     | Data & sync with Advanced open: the raw settings view                                       |

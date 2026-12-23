@@ -19,7 +19,9 @@
 import { loadPlugins, withParamSettings } from '@trip/core';
 import { register as corePlugins } from '@trip/core-plugins';
 import { describe, expect, it } from 'vitest';
-import { exportSettings, planImport } from './settings-transfer.js';
+import { settingLabel } from './settings-pages.js';
+import { exportSettings, importSummary, planImport, refusalText } from './settings-transfer.js';
+import type { Refused } from './settings-transfer.js';
 
 const registry = loadPlugins([{ name: 'core-plugins', register: corePlugins }]).settings;
 const SETTINGS = { collection: 'settings', key: { file: 'user' } };
@@ -237,5 +239,65 @@ describe('S6 import: a file of the wrong kind or v, or unparseable, is refused w
 
   it('no kind at all', () => {
     refusedWhole(JSON.stringify({ v: 1, settings: { 'ui.tab_cap': 2 } }));
+  });
+});
+
+// ---------- Fix round 1: COR-3, UX10 ----------
+
+describe('COR-3: an app-written layout imports whole', () => {
+  it("the layout file's metadata ($schema, v) is skipped, not refused", () => {
+    const r = plan(envelope({ layouts: { user: { ...LAYOUT, v: 1 } } }));
+    expect(r.refused).toEqual([]);
+    expect(r.intents.map((i) => i.field)).toEqual(['widgets@.trips']);
+  });
+
+  it('an exported app layout round-trips with nothing refused', () => {
+    const out = exportSettings({
+      device: DEV,
+      settings: { v: 1, 'ui.tab_cap': 2 },
+      layouts: { user: { ...LAYOUT, v: 1 } },
+      nowMs: NOW,
+    });
+    expect(plan(out.text).refused).toEqual([]);
+  });
+});
+
+describe('UX10: the import summary counts layout changes and words refusals plainly', () => {
+  it('layoutChanges counts the layout intents', () => {
+    expect(plan(envelope({ layouts: { user: LAYOUT } })).layoutChanges).toBe(1);
+  });
+
+  it.each([
+    [2, 1, '2 settings and 1 layout change applied'],
+    [1, 0, '1 setting applied'],
+    [0, 2, '2 layout changes applied'],
+    [0, 0, 'Nothing applied'],
+  ])('%i settings, %i layout changes: %s', (applied, layoutChanges, text) => {
+    expect(importSummary({ intents: [], applied, layoutChanges, refused: [] })).toBe(text);
+  });
+
+  it('a refused setting is named by its label', () => {
+    const [r] = plan(envelope({ settings: { 'ui.tab_cap': 'many' } })).refused;
+    const label = registry.get('ui.tab_cap');
+    expect(refusalText(registry, r as Refused)).toBe(
+      `${label === undefined ? '' : settingLabel(label)}: not a valid value`,
+    );
+  });
+
+  it('an unknown key is named by its key', () => {
+    const [r] = plan(envelope({ settings: { 'demo.gone': 1 } })).refused;
+    expect(refusalText(registry, r as Refused)).toBe('demo.gone: not a known setting');
+  });
+
+  it('a layout part is "the <page> page\'s <part>"', () => {
+    const [r] = plan(
+      envelope({ layouts: { user: { pages: { home: { title: 'Mine' } } } } }),
+    ).refused;
+    expect(refusalText(registry, r as Refused)).toBe("The home page's title: can't be imported");
+  });
+
+  it('a layout member outside pages is "the <file> layout\'s <member>"', () => {
+    const [r] = plan(envelope({ layouts: { user: { tabs: ['home'] } } })).refused;
+    expect(refusalText(registry, r as Refused)).toBe("The user layout's tabs: can't be imported");
   });
 });

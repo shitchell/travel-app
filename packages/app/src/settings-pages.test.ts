@@ -14,18 +14,37 @@
  * (`UI › Theme` → `ui-theme`, `Data & sync` → `data-sync`). The page **Other** (slug `other`)
  * holds entries whose section names no S2 page and comes after the S2 pages.
  */
-import { createSettingsRegistry, loadPlugins, withParamSettings } from '@trip/core';
-import type { SettingDeclaration, SettingsRegistry } from '@trip/core';
+import {
+  EDITABLE_FIELDS,
+  createSettingsRegistry,
+  loadPlugins,
+  settingsFields,
+  withParamSettings,
+} from '@trip/core';
+import type {
+  FieldRegistration,
+  SettingDeclaration,
+  SettingsProblem,
+  SettingsRegistry,
+} from '@trip/core';
 import { register as corePlugins } from '@trip/core-plugins';
 import { describe, expect, it } from 'vitest';
 import {
   controlFor,
+  controlStep,
+  emptySectionText,
+  enumText,
+  foldRefusals,
   modifiedRows,
+  problemText,
   resetIntents,
   searchSettings,
+  searchTools,
   settingLabel,
   settingsPages,
+  whereText,
 } from './settings-pages.js';
+import type { SettingRow } from './settings-pages.js';
 
 const ALL = ['built-in', 'catalog', 'user', 'trip', 'device'];
 const TARGET = { collection: 'settings', key: { file: 'user' } };
@@ -429,5 +448,190 @@ describe('S5: resetIntents gives one unset per user-set key in scope', () => {
     expect(resetIntents(stock(), user, { kind: 'setting', key: 'ui.retired_option' })).toEqual([
       unset('ui.retired_option'),
     ]);
+  });
+});
+
+// ---------- Fix round 1: labels, enum labels, steps, search tools, plain-word problems ----------
+
+describe('UX3/UX4: a declared label comes first; the description then shows in full', () => {
+  it('settingLabel is the declared label when there is one', () => {
+    expect(settingLabel(decl({ label: 'Density', description: 'Spacing. More.' }))).toBe('Density');
+  });
+
+  it('a blank label falls back to the first sentence', () => {
+    expect(settingLabel(decl({ label: ' ', description: 'Spacing. More.' }))).toBe('Spacing');
+  });
+
+  it("with a label, the row's more text is the whole description", () => {
+    const row = pageOf(
+      registry({ 'demo.x': { label: 'Hide', description: 'Hide it. More.' } }),
+      'Privacy',
+    ).rows[0];
+    expect(row).toMatchObject({ label: 'Hide', more: 'Hide it. More.' });
+  });
+
+  it("without a label, the more text is what follows the label's sentence", () => {
+    const row = pageOf(registry({ 'demo.x': { description: 'Hide it. More.' } }), 'Privacy')
+      .rows[0];
+    expect(row?.more).toBe('More.');
+  });
+
+  it('a one-sentence description used as the label leaves no more text', () => {
+    const row = pageOf(registry({ 'demo.x': { description: 'Hide it.' } }), 'Privacy').rows[0];
+    expect(row?.more).toBeUndefined();
+  });
+
+  it('the label is searchable', () => {
+    const reg = registry({ 'demo.x': { label: 'Quokka knob', description: 'Nothing.' } });
+    expect(searchSettings(reg, 'quokka').map((r) => r.key)).toEqual(['demo.x']);
+  });
+});
+
+describe('UX4: enumText gives an enum value its declared label, else the value', () => {
+  const d = decl({ default: 'a', enum: ['a', 'b'], enum_labels: { a: 'Alpha' } });
+
+  it('a labelled value', () => {
+    expect(enumText(d, 'a')).toBe('Alpha');
+  });
+
+  it('an unlabelled value', () => {
+    expect(enumText(d, 'b')).toBe('b');
+  });
+
+  it('no enum_labels at all', () => {
+    expect(enumText(decl({ default: 'a', enum: ['a'] }), 'a')).toBe('a');
+  });
+});
+
+describe('COR-5: controlStep comes from the declaration, not the current value', () => {
+  it('whole bounds and default spanning 2 or more: 1', () => {
+    expect(controlStep(decl({ type: 'number', default: 4, min: 1, max: 5 }))).toBe(1);
+  });
+
+  it('a 0 to 1 param defaulting to 1 can reach 0.5', () => {
+    const step = controlStep(decl({ type: 'number', default: 1, min: 0, max: 1 }));
+    expect(typeof step).toBe('number');
+    expect(Number.isInteger(0.5 / (step as number))).toBe(true);
+    expect(step).toBeLessThan(0.5);
+  });
+
+  it('a fractional default stays on the step grid', () => {
+    const step = controlStep(decl({ type: 'number', default: 0.125, min: 0, max: 10 }));
+    expect(Number.isInteger(Math.round((0.125 / (step as number)) * 1e9) / 1e9)).toBe(true);
+  });
+
+  it('an unbounded number: any', () => {
+    expect(controlStep(decl({ type: 'number', default: 2 }))).toBe('any');
+  });
+});
+
+describe('UX6: searchTools matches the Data & sync tools', () => {
+  it.each([
+    ['export', 'Export settings'],
+    ['IMPORT', 'Import settings'],
+    ['json', 'Edit all your settings as JSON'],
+  ])('%s → %s, linking to Data & sync', (q, label) => {
+    const found = searchTools(q);
+    expect(found.map((t) => t.label)).toContain(label);
+    expect(found.every((t) => t.section === 'Data & sync' && t.slug === 'data-sync')).toBe(true);
+  });
+
+  it('"density" matches no tool', () => {
+    expect(searchTools('density')).toEqual([]);
+  });
+
+  it('an empty query matches nothing', () => {
+    expect(searchTools('  ')).toEqual([]);
+  });
+});
+
+describe("UX7: whereText names a row's section and group", () => {
+  it('section only', () => {
+    expect(whereText(searchSettings(stock(), 'density')[0] as SettingRow)).toBe('UI › Theme');
+  });
+
+  it('section and group', () => {
+    const row = pageOf(registry({ 'demo.x': { group: 'Quokka' } }), 'Privacy').rows[0];
+    expect(whereText(row as SettingRow)).toBe('Privacy › Quokka');
+  });
+});
+
+describe('UX9: problemText words a problem with the row label', () => {
+  const reg = registry({
+    'demo.list': { type: 'array', default: [], label: 'Profiles' },
+    'demo.n': { type: 'number', default: 2, min: 0, max: 5, label: 'Steps' },
+    'demo.on': { type: 'boolean', default: false, label: 'Steppers' },
+    'demo.pick': { default: 'a', enum: ['a', 'b'], enum_labels: { a: 'Alpha' }, label: 'Pick' },
+    'demo.only': { levels: ['built-in'], label: 'Fixed' },
+  });
+  const text = (code: string, key: string): string =>
+    problemText(reg, { code, key, message: `${key} raw message` } as SettingsProblem);
+
+  it('a list', () => {
+    expect(text('wrong-type', 'demo.list')).toBe('Profiles takes a list');
+  });
+
+  it('a bounded number', () => {
+    expect(text('wrong-type', 'demo.n')).toBe('Steps takes a number from 0 to 5');
+  });
+
+  it('a switch', () => {
+    expect(text('wrong-type', 'demo.on')).toBe('Steppers takes on or off');
+  });
+
+  it('an enum, in its labels', () => {
+    expect(text('wrong-type', 'demo.pick')).toBe('Pick takes one of: Alpha, b');
+  });
+
+  it('a level the user may not set', () => {
+    expect(text('level-not-allowed', 'demo.only')).toBe("Fixed can't be changed here");
+  });
+
+  it('an unknown key keeps its key', () => {
+    expect(text('unknown-key', 'demo.gone')).toBe('demo.gone is not a known setting');
+  });
+
+  it('a number out of its range', () => {
+    expect(text('out-of-range', 'demo.n')).toBe('Steps takes a number from 0 to 5');
+  });
+
+  it('any other code: the message with the key replaced by the label', () => {
+    expect(text('other-code', 'demo.n')).toBe('Steps raw message');
+  });
+});
+
+describe('UX12: emptySectionText for a section route with no page', () => {
+  it('a known section with nothing to show', () => {
+    expect(emptySectionText('privacy')).toBe('Privacy has no settings with your data.');
+  });
+
+  it('an unknown slug', () => {
+    expect(emptySectionText('no-such')).toBe('No such settings page.');
+  });
+});
+
+describe('COR-1: foldRefusals names each intent the fold would refuse', () => {
+  const set = (field: string, value: unknown) => ({
+    target: TARGET,
+    field,
+    op: 'set' as const,
+    value,
+  });
+  const fields = (): FieldRegistration[] => [...EDITABLE_FIELDS, ...settingsFields(stock())];
+
+  it('an intent the fold takes: no refusal', () => {
+    expect(foldRefusals([set('ui.tab_cap', 2)], fields(), stock())).toEqual([]);
+  });
+
+  it('a field the fold has no registration for is refused, by its label', () => {
+    const label = settingLabel(stock().get('ui.tab_cap') as SettingDeclaration);
+    expect(foldRefusals([set('ui.tab_cap', 2)], [...EDITABLE_FIELDS], stock())).toEqual([
+      `${label} can't be saved: sync doesn't carry this setting`,
+    ]);
+  });
+
+  it('a value the fold refuses is refused', () => {
+    const [text] = foldRefusals([set('ui.tab_cap', 'many')], fields(), stock());
+    expect(text).toMatch(/can't be saved with that value/);
   });
 });

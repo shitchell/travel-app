@@ -2,7 +2,7 @@
  * The generated settings pages, the layout widget `SettingsPages` on `#/p/settings` (chunk 43,
  * plan C23a; spec `.ai/reports/43-settings-pages-spec.md` S2-S6, S9, S10; DESIGN §15.5, §15.9).
  *
- * - `#/p/settings`: the index. A search box, a "Modified only" filter, a link per section page,
+ * - `#/p/settings`: the index. A search box, a "Changed only" filter, a link per section page,
  *   "Reset all settings" (asked first, in an in-app dialog) and the pairing link.
  * - `#/p/settings/search/<query>`: the index with that query's results, rows with live controls.
  * - `#/p/settings/<slug>`: a section page. Its basic rows, then an "Advanced" disclosure holding
@@ -20,14 +20,21 @@ import { routeHref, settingsRoute, settingsSubRoute } from '../host/route.js';
 import type { SettingsPagesContext, WidgetProps } from '../host/types.js';
 import {
   DATA_SYNC,
+  controlStep,
+  emptySectionText,
+  enumText,
   modifiedRows,
   resetIntents,
   searchSettings,
+  searchTools,
   settingsPages,
+  userKeys,
+  whereText,
 } from '../settings-pages.js';
-import type { ResetScope, SectionPage, SettingRow } from '../settings-pages.js';
+import type { ResetScope, SectionPage, SettingRow, SettingsTool } from '../settings-pages.js';
 import { SETTINGS_TARGET } from '../settings-raw.js';
 import type { SettingIntent } from '../settings-raw.js';
+import { importSummary, refusalText } from '../settings-transfer.js';
 import type { ImportPlan } from '../settings-transfer.js';
 
 type Obj = Record<string, unknown>;
@@ -72,14 +79,6 @@ export function sourceText(r: ResolvedSetting | undefined): string | undefined {
   }
 }
 
-/** The description after the label's sentence, or undefined when there is no more. */
-function moreText(row: SettingRow): string | undefined {
-  const d = (row.description ?? '').trim();
-  if (d === '') return undefined;
-  const rest = d.startsWith(row.label) ? d.slice(row.label.length).replace(/^\.\s*/, '') : d;
-  return rest === '' ? undefined : rest;
-}
-
 /** An id-safe form of a setting key. */
 const idOf = (prefix: string, key: string): string =>
   `${prefix}-${key.replace(/[^A-Za-z0-9_-]/g, '_')}`;
@@ -103,15 +102,17 @@ interface RowProps {
   userSet: boolean;
   /** The id prefix, unique per place a row is drawn. */
   at: string;
+  /** Shows the row's section (and group) under its label: a search result (UX7). */
+  where?: boolean;
 }
 
 /** One setting: its label, more description, control, source and Reset (S4, S5). */
-function SettingRowView({ row, sp, userSet, at }: RowProps): ComponentChildren {
+function SettingRowView({ row, sp, userSet, at, where }: RowProps): ComponentChildren {
   const [problems, setProblems] = useState<string[]>([]);
   const resolved = row.stale === true ? undefined : sp.resolve(row.key);
   const value = resolved?.value;
   const id = idOf(at, row.key);
-  const more = moreText(row);
+  const more = row.more;
   const descId = `${id}-desc`;
   const write = (intents: SettingIntent[]): void => {
     void sp.apply(intents).then(setProblems);
@@ -145,6 +146,7 @@ function SettingRowView({ row, sp, userSet, at }: RowProps): ComponentChildren {
             h('label', { for: id }, row.label),
           ])
         : h('label', { for: id }, row.label),
+    where === true ? h('p', { class: 'muted setting-where' }, whereText(row)) : null,
     more === undefined ? null : h('p', { id: descId, class: 'muted setting-more' }, more),
     row.stale === true || row.control === 'switch'
       ? null
@@ -224,7 +226,13 @@ function Control({
             commit((decl?.enum ?? []).find((o) => String(o) === picked) ?? picked);
           },
         },
-        (decl?.enum ?? []).map((o) => h('option', { key: String(o), value: String(o) }, String(o))),
+        (decl?.enum ?? []).map((o) =>
+          h(
+            'option',
+            { key: String(o), value: String(o) },
+            decl === undefined ? String(o) : enumText(decl, o),
+          ),
+        ),
       );
     case 'text':
       return h('input', {
@@ -250,8 +258,8 @@ function Control({
     case 'number': {
       const min = typeof decl?.['min'] === 'number' ? decl['min'] : undefined;
       const max = typeof decl?.['max'] === 'number' ? decl['max'] : undefined;
-      const whole = [value, min, max].every((n) => n === undefined || Number.isInteger(n));
-      const step = whole ? 1 : 'any';
+      // COR-5: from the declaration, so a 0 to 1 param at 1 still reaches 0.5.
+      const step = decl === undefined ? 'any' : controlStep(decl);
       const bounds = {
         ...(min === undefined ? {} : { min }),
         ...(max === undefined ? {} : { max }),
@@ -344,6 +352,7 @@ function rowList(
   user: Obj,
   at: string,
   groupTag: 'h4' | 'h5',
+  where = false,
 ): ComponentChildren {
   const groups: string[] = [];
   for (const r of rows)
@@ -359,6 +368,7 @@ function rowList(
           sp,
           userSet: Object.hasOwn(user, row.key),
           at,
+          where,
         }),
       ),
     );
@@ -387,10 +397,16 @@ function go(href: string, replace: boolean): void {
   else location.hash = href;
 }
 
-/** The in-app confirm before resetting everything (S5; never `confirm()`). */
+/**
+ * The in-app confirm before resetting everything (S5; never `confirm()`). Disabled while nothing is
+ * changed; the dialog opens on Cancel; a done reset says so (UX8).
+ */
 function ResetAll({ sp, user }: { sp: SettingsPagesContext; user: Obj }): ComponentChildren {
   const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const [problems, setProblems] = useState<string[]>([]);
+  const [done, setDone] = useState(false);
+  const changed = userKeys(user).length > 0;
   const close = (): void => {
     dialog.current?.close();
   };
@@ -401,8 +417,11 @@ function ResetAll({ sp, user }: { sp: SettingsPagesContext; user: Obj }): Compon
         {
           type: 'button',
           class: 'secondary',
+          disabled: !changed,
           onClick: () => {
+            setDone(false);
             dialog.current?.showModal();
+            cancel.current?.focus();
           },
         },
         'Reset all settings',
@@ -422,16 +441,22 @@ function ResetAll({ sp, user }: { sp: SettingsPagesContext; user: Obj }): Compon
             type: 'button',
             onClick: () => {
               close();
-              void sp
-                .apply(resetIntents(sp.registry, user, { kind: 'everything' }))
-                .then(setProblems);
+              void sp.apply(resetIntents(sp.registry, user, { kind: 'everything' })).then((p) => {
+                setProblems(p);
+                setDone(p.length === 0);
+              });
             },
           },
           'Reset all',
         ),
-        h('button', { type: 'button', class: 'secondary', onClick: close }, 'Cancel'),
+        h(
+          'button',
+          { type: 'button', class: 'secondary', ref: cancel, autofocus: true, onClick: close },
+          'Cancel',
+        ),
       ]),
     ]),
+    done ? h('p', { key: 'done', role: 'status' }, 'All settings reset') : null,
     problems.length > 0
       ? h(
           'div',
@@ -480,6 +505,8 @@ function IndexView({
     go(routeHref(settingsRoute(safe, view)), routed !== '');
   };
   let results: SettingRow[] | undefined;
+  // UX6: Data & sync's tools are found too, as entries linking there (not with Changed only).
+  let tools: SettingsTool[] = [];
   let status: string | undefined;
   if (q !== '') {
     results = searchSettings(sp.registry, q);
@@ -488,11 +515,14 @@ function IndexView({
         (r) => r.stale === true && r.key.toLowerCase().includes(q.toLowerCase()),
       );
       results = [...results.filter((r) => Object.hasOwn(user, r.key)), ...stale];
+    } else {
+      tools = searchTools(q);
     }
+    const found = results.length + tools.length;
     status =
-      modifiedOnly && results.length === 0
+      modifiedOnly && found === 0
         ? 'No changed settings'
-        : `${plural(results.length, 'result', 'results')} for ${q}`;
+        : `${plural(found, 'result', 'results')} for ${q}`;
   } else if (modifiedOnly) {
     results = modifiedRows(sp.registry, user);
     status =
@@ -513,13 +543,13 @@ function IndexView({
       h('div', { class: 'setting-switch' }, [
         h('input', {
           type: 'checkbox',
-          id: 'settings-modified-only',
+          id: 'settings-changed-only',
           checked: modifiedOnly,
           onChange: (e: Event) => {
             setModifiedOnly((e.currentTarget as HTMLInputElement).checked);
           },
         }),
-        h('label', { for: 'settings-modified-only' }, 'Modified only'),
+        h('label', { for: 'settings-changed-only' }, 'Changed only'),
       ]),
     ]),
     results === undefined
@@ -540,7 +570,23 @@ function IndexView({
         )
       : h('div', { key: 'results' }, [
           h('p', { role: 'status' }, status),
-          rowList(results.map(ungrouped), sp, user, 'settings-found', 'h4'),
+          rowList(results.map(ungrouped), sp, user, 'settings-found', 'h4', true),
+          tools.length === 0
+            ? null
+            : h(
+                'ul',
+                { class: 'setting-list', 'aria-label': 'Tools' },
+                tools.map((t) =>
+                  h('li', { key: t.label, class: 'setting-row' }, [
+                    h(
+                      'a',
+                      { href: routeHref(settingsRoute(safe, { view: 'section', slug: t.slug })) },
+                      t.label,
+                    ),
+                    h('p', { class: 'muted setting-where' }, t.section),
+                  ]),
+                ),
+              ),
         ]),
     h(ResetAll, { key: 'reset-all', sp, user }),
     // C20-UX2: a paired device's tap path to the pairing screen (re-pair, or add a join code);
@@ -594,13 +640,6 @@ export function RawSettingsForm({ id, ctx }: { id: string; ctx: Ctx }): Componen
   );
 }
 
-const REFUSAL_TEXT: Record<string, string> = {
-  'unknown-key': 'not a known setting',
-  'wrong-type': 'not a valid value',
-  'level-not-allowed': "can't be set by you",
-  'layout-not-importable': "a layout part that can't be imported",
-};
-
 /** Data & sync's export and import (S6). */
 function Transfer({ sp }: { sp: SettingsPagesContext }): ComponentChildren {
   const picker = useRef<HTMLInputElement>(null);
@@ -620,7 +659,7 @@ function Transfer({ sp }: { sp: SettingsPagesContext }): ComponentChildren {
     summary = h('p', { role: 'alert' }, plan.error);
   } else if (plan !== undefined) {
     summary = h('div', { role: 'status' }, [
-      h('p', null, `${plural(plan.applied, 'setting', 'settings')} applied`),
+      h('p', null, importSummary(plan)),
       plan.refused.length === 0
         ? null
         : [
@@ -628,9 +667,7 @@ function Transfer({ sp }: { sp: SettingsPagesContext }): ComponentChildren {
             h(
               'ul',
               { 'aria-label': 'Not imported' },
-              plan.refused.map((r) =>
-                h('li', { key: r.key }, `${r.key}: ${REFUSAL_TEXT[r.reason] ?? r.reason}`),
-              ),
+              plan.refused.map((r) => h('li', { key: r.key }, refusalText(sp.registry, r))),
             ),
           ],
     ]);
@@ -690,15 +727,18 @@ function SectionView({
   sp: SettingsPagesContext;
   page: SectionPage;
 }): ComponentChildren {
-  const [open, setOpen] = useState(false);
-  const [problems, setProblems] = useState<string[]>([]);
-  const user = ctx.userSettings;
   const basic = page.rows.filter((r) => r.tier === 'basic');
   const advanced = page.rows.filter((r) => r.tier !== 'basic');
   const dataSync = page.section === DATA_SYNC;
+  // UX5: a page with nothing basic opens on its Advanced settings (Data & sync's tools are its
+  // basic content, so it stays closed there).
+  const [open, setOpen] = useState(basic.length === 0 && !dataSync);
+  const [problems, setProblems] = useState<string[]>([]);
+  const user = ctx.userSettings;
   const scope: ResetScope = { kind: 'section', slug: page.slug };
   const userSetHere = resetIntents(sp.registry, user, scope).length > 0;
   const advId = `${id}-advanced`;
+  const advAboutId = `${id}-advanced-about`;
   const headId = `${id}-section-heading`;
   return h('div', { 'aria-labelledby': headId, role: 'group' }, [
     h(
@@ -718,12 +758,17 @@ function SectionView({
               class: 'secondary disclosure',
               'aria-expanded': open ? 'true' : 'false',
               'aria-controls': advId,
+              ...(dataSync ? { 'aria-describedby': advAboutId } : {}),
               onClick: () => {
                 setOpen(!open);
               },
             },
             'Advanced',
           ),
+          // UX6: what Data & sync's Advanced holds, tied to its disclosure.
+          dataSync
+            ? h('p', { id: advAboutId, class: 'muted' }, 'Edit all your settings as JSON')
+            : null,
           h(
             'div',
             { id: advId, hidden: !open },
@@ -774,7 +819,7 @@ export function SettingsPages({ id, ctx }: WidgetProps): ComponentChildren {
     const page = pages.find((p) => p.slug === sub.slug);
     if (page === undefined) {
       return [
-        h('p', { key: 'none' }, `No settings page ${sub.slug}`),
+        h('p', { key: 'none' }, emptySectionText(sub.slug)),
         h(
           'p',
           { key: 'all' },

@@ -6,9 +6,9 @@
  * is imported; anything else is reported, never applied.
  */
 import { EDITABLE_FIELDS, locate, validateSettingsChange } from '@trip/core';
-import type { Op, SettingsRegistry } from '@trip/core';
+import type { SettingsRegistry } from '@trip/core';
 import { SETTINGS_TARGET } from './settings-raw.js';
-import { userKeys } from './settings-pages.js';
+import { settingLabel, userKeys } from './settings-pages.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -44,7 +44,7 @@ export function exportSettings(input: SettingsExportInput): { fileName: string; 
 }
 
 export type ImportRefusal =
-  'unknown-key' | 'wrong-type' | 'level-not-allowed' | 'layout-not-importable';
+  'unknown-key' | 'wrong-type' | 'out-of-range' | 'level-not-allowed' | 'layout-not-importable';
 
 export interface ImportIntent {
   target: { collection: string; key: Record<string, string> };
@@ -54,16 +54,38 @@ export interface ImportIntent {
   value: unknown;
 }
 
+/** Where a refused layout part is (UX10): its file, and its page and field or top-level member. */
+export interface LayoutPlace {
+  file: string;
+  page?: string;
+  part?: string;
+}
+
+export interface Refused {
+  key: string;
+  reason: ImportRefusal;
+  /** Set on a `layout-not-importable` refusal. */
+  layout?: LayoutPlace;
+}
+
 export interface ImportPlan {
   intents: ImportIntent[];
   /** How many settings the intents set (layout positions not counted). */
   applied: number;
-  refused: { key: string; reason: ImportRefusal }[];
+  /** How many layout changes (widget positions) the intents make (UX10). */
+  layoutChanges: number;
+  refused: Refused[];
   /** Set when the whole file is refused (unparseable, wrong `kind` or `v`): then no intents. */
   error?: string;
 }
 
-const whole = (error: string): ImportPlan => ({ intents: [], applied: 0, refused: [], error });
+const whole = (error: string): ImportPlan => ({
+  intents: [],
+  applied: 0,
+  layoutChanges: 0,
+  refused: [],
+  error,
+});
 
 /** Exactly one of `{after}`, `{before}` (a non-empty string), `{first: true}`, `{last: true}`. */
 function isPosition(value: unknown): boolean {
@@ -75,27 +97,31 @@ function isPosition(value: unknown): boolean {
   return (key === 'first' || key === 'last') && v === true;
 }
 
+/** A layout file's metadata members (`newTable`'s `$schema` and `v`), skipped on import. */
+const TABLE_METADATA: ReadonlySet<string> = new Set(['$schema', 'v']);
+
 /** The layout intents a file's layouts give, and what they can't express. */
 function layoutPlan(layouts: Obj): Pick<ImportPlan, 'intents' | 'refused'> {
   const intents: ImportIntent[] = [];
-  const refused: ImportPlan['refused'] = [];
-  const refuse = (key: string): void => {
-    refused.push({ key, reason: 'layout-not-importable' });
+  const refused: Refused[] = [];
+  const refuse = (key: string, layout: LayoutPlace): void => {
+    refused.push({ key, reason: 'layout-not-importable', layout });
   };
   for (const [file, doc] of Object.entries(layouts)) {
     if (!isObj(doc)) {
-      refuse(`layouts.${file}`);
+      refuse(`layouts.${file}`, { file });
       continue;
     }
     for (const [member, body] of Object.entries(doc)) {
-      if (member === '$schema') continue;
+      // The file's metadata, as `newTable` writes it (COR-3): not layout content.
+      if (TABLE_METADATA.has(member)) continue;
       if (member !== 'pages' || !isObj(body)) {
-        refuse(`layouts.${file}.${member}`);
+        refuse(`layouts.${file}.${member}`, { file, part: member });
         continue;
       }
       for (const [page, fields] of Object.entries(body)) {
         if (!isObj(fields)) {
-          refuse(`layouts.${file}.pages.${page}`);
+          refuse(`layouts.${file}.pages.${page}`, { file, page });
           continue;
         }
         for (const [field, value] of Object.entries(fields)) {
@@ -105,9 +131,9 @@ function layoutPlan(layouts: Obj): Pick<ImportPlan, 'intents' | 'refused'> {
             op: 'set',
             value,
           };
-          const at = locate(intent as unknown as Op, EDITABLE_FIELDS);
+          const at = locate(intent, EDITABLE_FIELDS);
           if ('reason' in at || !isPosition(value)) {
-            refuse(`layouts.${file}.pages.${page}.${field}`);
+            refuse(`layouts.${file}.pages.${page}.${field}`, { file, page, part: field });
             continue;
           }
           intents.push(intent);
@@ -145,7 +171,7 @@ export function planImport(input: {
     return whole('This settings export is damaged, so nothing was imported.');
   }
   const intents: ImportIntent[] = [];
-  const refused: ImportPlan['refused'] = [];
+  const refused: Refused[] = [];
   for (const key of userKeys(settings)) {
     const value = settings[key];
     const [problem] = validateSettingsChange(input.registry, 'user', { [key]: value });
@@ -165,6 +191,47 @@ export function planImport(input: {
   return {
     intents: [...intents, ...layout.intents],
     applied,
+    layoutChanges: layout.intents.length,
     refused: [...refused, ...layout.refused],
   };
+}
+
+const plural = (n: number, one: string, many: string): string =>
+  `${String(n)} ${n === 1 ? one : many}`;
+
+/** An import's summary line (UX10): "2 settings and 1 layout change applied". */
+export function importSummary(plan: ImportPlan): string {
+  const parts: string[] = [];
+  if (plan.applied > 0) parts.push(plural(plan.applied, 'setting', 'settings'));
+  const layouts = plan.layoutChanges;
+  if (layouts > 0) parts.push(plural(layouts, 'layout change', 'layout changes'));
+  return parts.length === 0 ? 'Nothing applied' : `${parts.join(' and ')} applied`;
+}
+
+/** Where a refused layout part is, in words: "The home page's title", "The user layout's tabs". */
+function layoutWords(at: LayoutPlace): string {
+  if (at.page !== undefined) {
+    return at.part === undefined ? `The ${at.page} page` : `The ${at.page} page's ${at.part}`;
+  }
+  return at.part === undefined ? `The ${at.file} layout` : `The ${at.file} layout's ${at.part}`;
+}
+
+const SETTING_REFUSAL: Record<Exclude<ImportRefusal, 'layout-not-importable'>, string> = {
+  'unknown-key': 'not a known setting',
+  'wrong-type': 'not a valid value',
+  'out-of-range': 'out of its range',
+  'level-not-allowed': "can't be set by you",
+};
+
+/**
+ * A refusal in plain words (UX10): a setting by its label (an unknown one by its key), a layout part
+ * by its page and part.
+ */
+export function refusalText(registry: SettingsRegistry, refused: Refused): string {
+  if (refused.reason === 'layout-not-importable') {
+    return `${refused.layout === undefined ? refused.key : layoutWords(refused.layout)}: can't be imported`;
+  }
+  const decl = registry.get(refused.key);
+  const name = decl === undefined ? refused.key : settingLabel(decl);
+  return `${name}: ${SETTING_REFUSAL[refused.reason]}`;
 }

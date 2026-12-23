@@ -21,7 +21,7 @@ import { ROOT } from './support/spawn.js';
 test.describe.configure({ timeout: 240_000, mode: 'serial' });
 
 const KEY = 'ui.theme.density';
-const LABEL = 'Spacing and target size';
+const LABEL = 'Density';
 const THEME = '#/p/settings/ui-theme';
 const DATA_SYNC = '#/p/settings/data-sync';
 

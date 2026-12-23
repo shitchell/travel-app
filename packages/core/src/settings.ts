@@ -15,7 +15,7 @@
  *
  * Pure, no `node:` imports: the app runs it too (`travel-app:P24`).
  */
-import { fitsType, isObject } from './registry.js';
+import { fitsType, isObject, isPlainId } from './registry.js';
 import type { FieldRegistration, FieldType } from './registry.js';
 
 /** The 8-entry layer stack, lowest first (DESIGN §15.5). */
@@ -78,6 +78,10 @@ export interface SettingDeclaration {
   section: string;
   /** A sub-heading within the section's page (C23a S2), e.g. `View: <name>`. */
   group?: string;
+  /** A short name for the settings page (C23a review UX2); the description's first sentence else. */
+  label?: string;
+  /** Display text by enum value, for a select (C23a review UX3). */
+  enum_labels?: Readonly<Record<string, string>>;
   qualifiers?: readonly string[];
   enum?: readonly unknown[];
   /** css-token members (DESIGN §15.8): `token_kind`, `layer`, `var`, `label`, … */
@@ -164,6 +168,16 @@ function readDeclaration(
   }
   if (description !== undefined && typeof description !== 'string') {
     return 'description is a string';
+  }
+  const { label, enum_labels: enumLabels } = raw;
+  if (label !== undefined && (typeof label !== 'string' || label === '')) {
+    return 'label is a non-empty string';
+  }
+  if (
+    enumLabels !== undefined &&
+    (!isObject(enumLabels) || !Object.values(enumLabels).every((t) => typeof t === 'string'))
+  ) {
+    return 'enum_labels maps values to text';
   }
   if (
     qualifiers !== undefined &&
@@ -518,13 +532,15 @@ export function paramDefault(param: unknown): unknown {
   return isObject(param) && Object.hasOwn(param, 'default') ? param['default'] : param;
 }
 
-/** The setting type a param's default implies, or undefined (null and the like: no setting). */
+/**
+ * The setting type a param's default implies, or undefined: only a JSON scalar (boolean, finite
+ * number, string) gives a setting, as only a scalar fits the fold's param-key pattern
+ * (`PARAM_FIELDS`; C23a review COR-1).
+ */
 function typeOf(value: unknown): SettingType | undefined {
   if (typeof value === 'boolean') return 'boolean';
-  if (typeof value === 'number') return 'number';
+  if (typeof value === 'number' && Number.isFinite(value)) return 'number';
   if (typeof value === 'string') return 'string';
-  if (Array.isArray(value)) return 'array';
-  if (isObject(value)) return 'object';
   return undefined;
 }
 
@@ -535,26 +551,30 @@ export const PARAM_SECTION = 'Stuff To Do';
  * The generated settings of a scorer's or View's `params` (DESIGN §15.5 "Scorers and Views own
  * their parameters"; design:D159): one declaration per param, keyed `<kind>.<name>.<param>`, typed
  * by its default, settable at every level, an advanced setting in the section `Stuff To Do`, group
- * `<Kind>: <name>` (C23a S2); a `{default, min?, max?, description?}` param keeps its range (the
- * slider's) and its own description. A param with no usable default (null) gives no setting.
- * Register it under the namespace `<kind>.<name>`.
+ * `<Kind>: <title>` (C23a S2), the title being the record's `name` (`title`; its id `name` when
+ * none; C23a review UX1); a `{default, min?, max?, description?}` param keeps its range (the
+ * slider's) and its own description. Only what the fold's `view.*.*`/`scorer.*.*` pattern takes
+ * gives a setting (C23a review COR-1): a plain-id `name` and param, and a scalar default (not
+ * null, an array or an object). Register it under the namespace `<kind>.<name>`.
  */
 export function paramSettings(
   kind: ParamKind,
   name: string,
   params: Record<string, unknown>,
+  title: string = name,
 ): Record<string, unknown> {
   const fragment: Record<string, unknown> = {};
-  const group = `${kind === 'scorer' ? 'Scorer' : 'View'}: ${name}`;
+  if (!isPlainId(name)) return fragment;
+  const group = `${kind === 'scorer' ? 'Scorer' : 'View'}: ${title}`;
   for (const [param, declared] of Object.entries(params)) {
     const value = paramDefault(declared);
     const type = typeOf(value);
-    if (type === undefined) continue;
+    if (type === undefined || !isPlainId(param)) continue;
     const decl: Record<string, unknown> = {
       type,
       default: structuredClone(value),
       tier: 'advanced',
-      description: `The ${param} param of the ${kind} ${name}.`,
+      description: `The ${param} param of the ${kind} ${title}.`,
       levels: [...LEVELS],
       section: PARAM_SECTION,
       group,
@@ -594,7 +614,9 @@ export function paramFragments(
   const out: { namespace: string; id: string; fragment: Record<string, unknown> }[] = [];
   for (const [id, record] of Object.entries(records)) {
     if (id === '$schema' || !isObject(record) || !isObject(record['params'])) continue;
-    const fragment = paramSettings(kind, id, record['params']);
+    const name = record['name'];
+    const title = typeof name === 'string' && name.trim() !== '' ? name : id;
+    const fragment = paramSettings(kind, id, record['params'], title);
     if (Object.keys(fragment).length > 0) out.push({ namespace: `${kind}.${id}`, id, fragment });
   }
   return out;
@@ -636,9 +658,31 @@ export function withParamSettings(
 
 /** One problem with a proposed change. */
 export interface SettingsProblem {
-  code: 'unknown-key' | 'level-not-allowed' | 'wrong-type';
+  code: 'unknown-key' | 'level-not-allowed' | 'wrong-type' | 'out-of-range';
   key: string;
   message: string;
+}
+
+/** A declaration's numeric `min`/`max`, where it has them. */
+function boundsOf(decl: SettingDeclaration): { min?: number; max?: number } {
+  const out: { min?: number; max?: number } = {};
+  if (typeof decl['min'] === 'number') out.min = decl['min'];
+  if (typeof decl['max'] === 'number') out.max = decl['max'];
+  return out;
+}
+
+/** Whether a number falls outside its declaration's `min`/`max` (C23a review COR-4). */
+function outOfRange(decl: SettingDeclaration, value: unknown): boolean {
+  if (typeof value !== 'number') return false;
+  const { min, max } = boundsOf(decl);
+  return (min !== undefined && value < min) || (max !== undefined && value > max);
+}
+
+/** ` from 1 to 5`, ` of at least 1` or ` of at most 5`. */
+function rangeText(decl: SettingDeclaration): string {
+  const { min, max } = boundsOf(decl);
+  if (min !== undefined && max !== undefined) return ` from ${String(min)} to ${String(max)}`;
+  return min !== undefined ? ` of at least ${String(min)}` : ` of at most ${String(max)}`;
 }
 
 /**
@@ -669,6 +713,12 @@ export function validateSettingsChange(
         key,
         message: `${key} takes a ${decl.type}${allowed}, not ${JSON.stringify(value)}`,
       });
+    } else if (outOfRange(decl, value)) {
+      problems.push({
+        code: 'out-of-range',
+        key,
+        message: `${key} takes a number${rangeText(decl)}, not ${JSON.stringify(value)}`,
+      });
     }
   }
   return problems;
@@ -691,9 +741,27 @@ export const PARAM_FIELDS: readonly FieldRegistration[] = Object.freeze(
 );
 
 /**
+ * The stale-key registration (C23a review COR-2; S5; DESIGN §15.5 V5): an `unset` of any plain
+ * settings key (plain ids joined by `.`) in the user settings file, registered or not, so a key no
+ * fragment declares any more can be removed. Data-independent, so devices converge; a `set` of an
+ * unknown key still finds no registration (`unknown-field`), and a registered key's own
+ * registration wins over this one.
+ */
+export const STALE_SETTING_FIELD: FieldRegistration = Object.freeze({
+  collection: 'settings',
+  field: '**',
+  type: 'scalar',
+  policy: 'lww',
+  kind: 'editable',
+  unsetOnly: true,
+  file: 'user',
+});
+
+/**
  * The editable-field registrations of the settings: one per key whose `levels` include `user`,
  * in collection `settings`, typed from its fragment (GAP-S1), then the param-key patterns
- * (`PARAM_FIELDS`). The fold takes them beside `EDITABLE_FIELDS`.
+ * (`PARAM_FIELDS`) and the stale-key unset (`STALE_SETTING_FIELD`). The fold takes them beside
+ * `EDITABLE_FIELDS`.
  */
 export function settingsFields(registry: SettingsRegistry): FieldRegistration[] {
   return [
@@ -703,5 +771,6 @@ export function settingsFields(registry: SettingsRegistry): FieldRegistration[] 
       .filter((d): d is SettingDeclaration => d !== undefined && d.levels.includes('user'))
       .map(fieldFor),
     ...PARAM_FIELDS,
+    STALE_SETTING_FIELD,
   ];
 }

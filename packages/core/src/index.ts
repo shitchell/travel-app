@@ -198,8 +198,8 @@ export {
   parseHlc,
 } from './hlc.js';
 export type { Hlc } from './hlc.js';
-export { EDITABLE_FIELDS, locate } from './registry.js';
-export type { FieldRegistration, FieldType, Op, QuarantineReason } from './registry.js';
+export { EDITABLE_FIELDS, locate, locateOp, opRefusal } from './registry.js';
+export type { FieldRegistration, FieldType, Op, OpPlace, QuarantineReason } from './registry.js';
 export { findDanglingRefs } from './refs.js';
 export { layoutInstances, resolveLayout, validateLayout } from './layout.js';
 export type {
@@ -224,6 +224,7 @@ export {
   LEVELS,
   PARAM_COLLECTIONS,
   PARAM_FIELDS,
+  STALE_SETTING_FIELD,
   PARAM_SECTION,
   PROFILES_KEY,
   SettingsError,

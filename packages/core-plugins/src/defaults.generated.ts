@@ -576,13 +576,17 @@ export const defaultFiles = JSON.parse(`[
     "name": "ui",
     "doc": {
       "ui.theme.scheme": {
+        "label": "Color scheme",
         "type": "string",
         "default": "base",
         "enum": [
           "base"
         ],
+        "enum_labels": {
+          "base": "Default"
+        },
         "tier": "basic",
-        "description": "Color scheme. Takes effect with the theme work.",
+        "description": "Color scheme. Not active yet; arrives in a later update.",
         "levels": [
           "built-in",
           "catalog",
@@ -593,6 +597,7 @@ export const defaultFiles = JSON.parse(`[
         "section": "UI › Theme"
       },
       "ui.theme.mode": {
+        "label": "Light or dark",
         "type": "string",
         "default": "auto",
         "enum": [
@@ -600,8 +605,13 @@ export const defaultFiles = JSON.parse(`[
           "light",
           "dark"
         ],
+        "enum_labels": {
+          "auto": "Match the system",
+          "light": "Light",
+          "dark": "Dark"
+        },
         "tier": "basic",
-        "description": "Light, dark, or auto to follow the system. Takes effect with the theme work.",
+        "description": "Light, dark, or auto to follow the system. Not active yet; arrives in a later update.",
         "levels": [
           "built-in",
           "catalog",
@@ -612,6 +622,7 @@ export const defaultFiles = JSON.parse(`[
         "section": "UI › Theme"
       },
       "ui.theme.density": {
+        "label": "Density",
         "type": "string",
         "default": "comfortable",
         "enum": [
@@ -619,8 +630,13 @@ export const defaultFiles = JSON.parse(`[
           "comfortable",
           "big"
         ],
+        "enum_labels": {
+          "compact": "Compact",
+          "comfortable": "Comfortable",
+          "big": "Big"
+        },
         "tier": "basic",
-        "description": "Spacing and target size. Takes effect with the theme work.",
+        "description": "Spacing and target size. Not active yet; arrives in a later update.",
         "levels": [
           "built-in",
           "catalog",
@@ -631,6 +647,7 @@ export const defaultFiles = JSON.parse(`[
         "section": "UI › Theme"
       },
       "ui.tab_cap": {
+        "label": "Tab bar pages",
         "type": "number",
         "default": 4,
         "tier": "advanced",
@@ -645,6 +662,7 @@ export const defaultFiles = JSON.parse(`[
         "section": "UI › Layout"
       },
       "ui.profiles": {
+        "label": "Profiles",
         "type": "array",
         "default": [],
         "tier": "advanced",
@@ -659,6 +677,7 @@ export const defaultFiles = JSON.parse(`[
         "section": "UI › Layout"
       },
       "ui.rating_steppers": {
+        "label": "Rating steppers",
         "type": "boolean",
         "default": false,
         "tier": "advanced",
