@@ -5,7 +5,7 @@
  * first real run is the pre-tag emulator suite (residue R4-27).
  */
 import { spawn } from 'node:child_process';
-import { findNodes, shell, tap, uiDump } from './adb.mjs';
+import { findNodes, shell, tap, uiDump, webapks } from './adb.mjs';
 import { sleep } from './cdp.mjs';
 
 export { screenshot } from './adb.mjs';
@@ -296,4 +296,167 @@ export async function grantNotifications(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The app's "Install the app" button clicked (the first-run page's or the not-paired guide's). */
+export const INSTALL_BUTTON_CLICK = `(() => {
+  const b = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === 'Install the app');
+  if (b === undefined) throw new Error('no "Install the app" button');
+  b.click();
+  return true;
+})()`;
+
+/** A dump's node texts (the `text` attribute only, not content-desc). */
+function texts(xml) {
+  return [...xml.matchAll(/<node\b[^>]*>/g)].map((m) => attr(m[0], 'text')).filter(Boolean);
+}
+
+/**
+ * The install prompt the way a user accepts it (plan v0.2 C25b; spec S5): `expression` (default:
+ * the app's "Install the app" click, which calls the saved `beforeinstallprompt`'s `prompt()`)
+ * evaluated over `cdp` with a user gesture, then Chrome's native install dialog found by polling
+ * `uiautomator dump` (a button `Install`, or `Add` on older Chrome, in a dump that also shows a
+ * node whose text is `appName`), its button tapped, and `webapks()` polled until a package not
+ * there before the tap lands. Resolves `{webapk}`. Throws, tapping nothing, when no dialog shows
+ * within `timeoutMs`; throws when the dialog was accepted but no WebAPK landed within `timeoutMs`
+ * of the tap; throws the expression's own exception when it threw before any dialog showed.
+ */
+export async function acceptInstallPrompt(
+  cdp,
+  { timeoutMs = 30_000, pollMs = 250, expression = INSTALL_BUTTON_CLICK, appName = 'Trip' } = {},
+) {
+  const before = await webapks();
+  const deadline = Date.now() + timeoutMs;
+  let failed;
+  let settled;
+  cdp
+    .send('Runtime.evaluate', {
+      expression,
+      userGesture: true,
+      awaitPromise: true,
+      returnByValue: true,
+    })
+    .then(
+      (res) => (settled = res),
+      (e) => (failed = e),
+    );
+  let button;
+  for (;;) {
+    if (failed) throw failed;
+    const d = settled?.exceptionDetails;
+    if (d) {
+      throw new Error(`the expression threw: ${d.exception?.description ?? d.text ?? 'exception'}`);
+    }
+    const xml = await uiDump();
+    if (texts(xml).includes(appName)) [button] = findNodes(xml, /^(Install|Add)$/);
+    if (button) break;
+    if (Date.now() >= deadline) {
+      throw new Error(`no install dialog within ${String(timeoutMs)} ms`);
+    }
+    await sleep(pollMs);
+  }
+  await tap(button.x, button.y);
+  const landBy = Date.now() + timeoutMs;
+  for (;;) {
+    const added = (await webapks()).filter((p) => !before.includes(p));
+    if (added.length > 0) return { webapk: added[0] };
+    if (Date.now() >= landBy) {
+      throw new Error(`install dialog accepted but no WebAPK within ${String(timeoutMs)} ms`);
+    }
+    await sleep(pollMs);
+  }
+}
+
+/** The page's geolocation permission state, read through `navigator.permissions`. */
+const GEO_PERMISSION = `navigator.permissions.query({ name: 'geolocation' }).then((s) => s.state)`;
+
+/**
+ * The buttons that grant location, in preference order: Android's runtime dialog ("While using
+ * the app", older Android's "Allow only while using the app"), Chrome's site prompt ("Allow"),
+ * and Android's "Only this time" only when neither shows. Never Block or Don't allow.
+ */
+const GRANT_BUTTONS = [
+  /^While using the app$/i,
+  /^Allow only while using the app$/i,
+  /^Allow$/,
+  /^Only this time$/i,
+];
+
+/**
+ * Location permission the way a user grants it (plan v0.2 C25b; spec S5): `expression` (default
+ * `navigator.geolocation.getCurrentPosition(() => {}, () => {})`; the app's "Use location" tap in
+ * use) evaluated over `cdp` with a user gesture, then each dialog that shows, in turn, tapped on
+ * its granting button (`GRANT_BUTTONS`: Chrome's site prompt, then Android's runtime dialog for
+ * the app), until `navigator.permissions.query({name: 'geolocation'})` reads `granted`. Resolves
+ * `{permission, packageGranted}` (`pkg` holding ACCESS_FINE_LOCATION or ACCESS_COARSE_LOCATION).
+ * Throws, tapping nothing, when no dialog showed within `timeoutMs` and the permission isn't
+ * granted; throws naming the taps when dialogs showed but the permission never read granted.
+ */
+export async function grantLocation(
+  cdp,
+  {
+    pkg,
+    timeoutMs = 15_000,
+    pollMs = 250,
+    expression = 'navigator.geolocation.getCurrentPosition(() => {}, () => {})',
+  } = {},
+) {
+  const deadline = Date.now() + timeoutMs;
+  let failed;
+  let settled;
+  cdp
+    .send('Runtime.evaluate', {
+      expression,
+      userGesture: true,
+      awaitPromise: true,
+      returnByValue: true,
+    })
+    .then(
+      (res) => (settled = res),
+      (e) => (failed = e),
+    );
+  const tapped = [];
+  let permission;
+  for (;;) {
+    if (failed) throw failed;
+    const d = settled?.exceptionDetails;
+    if (d) {
+      throw new Error(`the expression threw: ${d.exception?.description ?? d.text ?? 'exception'}`);
+    }
+    const res = await cdp.send('Runtime.evaluate', {
+      expression: GEO_PERMISSION,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    permission = res?.result?.value ?? null;
+    if (permission === 'granted') break;
+    const xml = await uiDump();
+    let button;
+    for (const re of GRANT_BUTTONS) {
+      [button] = findNodes(xml, re);
+      if (button) break;
+    }
+    if (button) {
+      await tap(button.x, button.y);
+      tapped.push(button.label.split('|')[0]);
+      // The dialog animates out before the next dump: never tap the same one twice.
+      await sleep(Math.max(pollMs, 1_000));
+      continue;
+    }
+    if (Date.now() >= deadline) {
+      if (tapped.length === 0) {
+        throw new Error(`no location permission dialog within ${String(timeoutMs)} ms`);
+      }
+      throw new Error(
+        `location permission ${String(permission)} after tapping ${tapped.join(', ')} (within ${String(timeoutMs)} ms)`,
+      );
+    }
+    await sleep(pollMs);
+  }
+  const packageGranted =
+    pkg === undefined
+      ? null
+      : (await packagePermission(pkg, 'android.permission.ACCESS_FINE_LOCATION')) ||
+        (await packagePermission(pkg, 'android.permission.ACCESS_COARSE_LOCATION'));
+  return { permission, packageGranted };
 }

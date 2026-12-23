@@ -306,3 +306,226 @@ catch (e) { out('rejected: ' + e.message); }"
     run grep -c 'input tap' "$ADAPTER_STUB_DIR/calls"
     [ "$output" = 0 ]
 }
+
+# ---------------------------------------------------------------- the install prompt (C25b, spec S5)
+
+# A fake CDP session for acceptInstallPrompt: records every send to $ADAPTER_STUB_DIR/cdp.json;
+# Runtime.evaluate (the app's "Install the app" click) settles at once, as a click does.
+FAKE_CDP_CLICK='
+import { writeFileSync } from "node:fs";
+const sent = [];
+const cdp = {
+  async send(method, params = {}) {
+    sent.push({ method, params });
+    writeFileSync(`${process.env.ADAPTER_STUB_DIR}/cdp.json`, JSON.stringify(sent));
+    if (method !== "Runtime.evaluate") return {};
+    return { result: { type: "boolean", value: true } };
+  },
+};
+'
+
+# install_packages: `pm list packages` lists only the old WebAPK until a tap, then the new one too.
+install_packages() {
+    cp "$FIX/packages-before.txt" "$ADAPTER_STUB_DIR/packages.txt"
+    cp "$FIX/packages-after.txt" "$ADAPTER_STUB_DIR/packages-after-tap.txt"
+}
+
+@test "acceptInstallPrompt: Install tapped on Chrome's native install dialog (not Cancel, not the title), the new WebAPK returned" {
+    dump_queue ui-home.xml ui-install-prompt.xml ui-home.xml
+    install_packages
+    run js <<<"$FAKE_CDP_CLICK
+out(await a.acceptInstallPrompt(cdp, { timeoutMs: 5000, pollMs: 100 }));"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"webapk":"org.chromium.webapk.f00dfeed01_v2"}' ]
+    [ "$(grep -cE 'uiautomator dump' "$ADAPTER_STUB_DIR/calls")" -ge 2 ]
+    grep -qx 'shell input tap 800 1560' "$ADAPTER_STUB_DIR/calls"
+    [ "$(grep -c '^shell input tap ' "$ADAPTER_STUB_DIR/calls")" = 1 ]
+    grep -qx 'shell pm list packages' "$ADAPTER_STUB_DIR/calls"
+}
+
+@test "acceptInstallPrompt: the default expression clicks the app's \"Install the app\" button, evaluated with a user gesture" {
+    dump_queue ui-home.xml ui-install-prompt.xml ui-home.xml
+    install_packages
+    run js <<<"$FAKE_CDP_CLICK
+await a.acceptInstallPrompt(cdp, { timeoutMs: 5000, pollMs: 100 }); out('ok');"
+    [ "$status" -eq 0 ]
+    node -e '
+      const sent = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      const ev = sent.find((s) => s.method === "Runtime.evaluate");
+      if (!ev) throw new Error("no Runtime.evaluate");
+      if (!ev.params.expression.includes("Install the app")) throw new Error("not the app button: " + ev.params.expression);
+      if (ev.params.userGesture !== true) throw new Error("no userGesture");
+    ' "$ADAPTER_STUB_DIR/cdp.json"
+}
+
+@test "acceptInstallPrompt({expression}): the given expression is what is evaluated with the gesture" {
+    dump_queue ui-home.xml ui-install-prompt.xml ui-home.xml
+    install_packages
+    run js <<<"$FAKE_CDP_CLICK
+await a.acceptInstallPrompt(cdp, { timeoutMs: 5000, pollMs: 100, expression: 'window.__install()' }); out('ok');"
+    [ "$status" -eq 0 ]
+    node -e '
+      const sent = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      const evs = sent.filter((s) => s.method === "Runtime.evaluate");
+      if (evs[0]?.params.expression !== "window.__install()") throw new Error("evaluated: " + evs[0]?.params.expression);
+      if (evs[0].params.userGesture !== true) throw new Error("no userGesture");
+    ' "$ADAPTER_STUB_DIR/cdp.json"
+}
+
+@test "acceptInstallPrompt: older Chrome's \"Add\" button is tapped the same way" {
+    dump_queue ui-home.xml
+    sed 's/text="Install" /text="Add" /' "$FIX/ui-install-prompt.xml" >"$ADAPTER_STUB_DIR/dumps/02.xml"
+    cp "$FIX/ui-home.xml" "$ADAPTER_STUB_DIR/dumps/03.xml"
+    install_packages
+    run js <<<"$FAKE_CDP_CLICK
+out(await a.acceptInstallPrompt(cdp, { timeoutMs: 5000, pollMs: 100 }));"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"webapk":"org.chromium.webapk.f00dfeed01_v2"}' ]
+    grep -qx 'shell input tap 800 1560' "$ADAPTER_STUB_DIR/calls"
+}
+
+@test "acceptInstallPrompt bites: no install dialog in any dump rejects 'no install dialog within <ms>' and taps nothing" {
+    dump_queue ui-home.xml
+    install_packages
+    run js <<<"$FAKE_CDP_CLICK
+try { await a.acceptInstallPrompt(cdp, { timeoutMs: 1500, pollMs: 100 }); out('resolved'); }
+catch (e) { out('rejected: ' + e.message); }
+process.exit(0);"
+    [ "$status" -eq 0 ]
+    [[ ${lines[-1]} == '"rejected: no install dialog within 1500'* ]]
+    run grep -c 'input tap' "$ADAPTER_STUB_DIR/calls"
+    [ "$output" = 0 ]
+}
+
+@test "acceptInstallPrompt bites: the dialog accepted but no new WebAPK rejects 'install dialog accepted but no WebAPK within <ms>'" {
+    dump_queue ui-home.xml ui-install-prompt.xml ui-home.xml
+    cp "$FIX/packages-before.txt" "$ADAPTER_STUB_DIR/packages.txt"
+    run js <<<"$FAKE_CDP_CLICK
+try { await a.acceptInstallPrompt(cdp, { timeoutMs: 1500, pollMs: 100 }); out('resolved'); }
+catch (e) { out('rejected: ' + e.message); }
+process.exit(0);"
+    [ "$status" -eq 0 ]
+    [[ ${lines[-1]} == '"rejected: install dialog accepted but no WebAPK within 1500'* ]]
+    grep -qx 'shell input tap 800 1560' "$ADAPTER_STUB_DIR/calls"
+}
+
+# ---------------------------------------------------------------- location permission (C25b, spec S5)
+
+# A fake CDP session for grantLocation: records every send; an evaluation of
+# navigator.permissions.query reads "granted" once $LOCATION_TAPS `input tap`s are in the adb log
+# (default 2: Chrome's site prompt, then Android's runtime dialog), "prompt" before; any other
+# evaluation (the asking expression) settles at once.
+FAKE_CDP_GEO='
+import { readFileSync, writeFileSync } from "node:fs";
+const sent = [];
+const log = `${process.env.ADAPTER_STUB_DIR}/calls`;
+const need = Number(process.env.LOCATION_TAPS ?? 2);
+const cdp = {
+  async send(method, params = {}) {
+    sent.push({ method, params });
+    writeFileSync(`${process.env.ADAPTER_STUB_DIR}/cdp.json`, JSON.stringify(sent));
+    if (method !== "Runtime.evaluate") return {};
+    if (/permissions\.query/.test(params.expression ?? "")) {
+      const taps = (readFileSync(log, "utf8").match(/^shell input tap /gm) ?? []).length;
+      return { result: { type: "string", value: taps >= need ? "granted" : "prompt" } };
+    }
+    return { result: { type: "undefined" } };
+  },
+};
+'
+PKG=org.chromium.webapk.a1b2c3d4e5_v2
+
+@test "grantLocation: Chrome's site prompt Allow, then Android's 'While using the app', tapped in that order; returns the permission and the package's location grant" {
+    dump_queue ui-home.xml ui-location-site.xml ui-location-android.xml ui-home.xml
+    cp "$FIX/package-location-granted.txt" "$ADAPTER_STUB_DIR/package.txt"
+    run js <<<"$FAKE_CDP_GEO
+out(await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 5000, pollMs: 100 }));"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"permission":"granted","packageGranted":true}' ]
+    run grep '^shell input tap ' "$ADAPTER_STUB_DIR/calls"
+    [ "${lines[0]}" = 'shell input tap 770 1760' ]
+    [ "${lines[1]}" = 'shell input tap 540 1566' ]
+    [ "${#lines[@]}" -eq 2 ]
+    grep -qx "shell dumpsys package $PKG" "$ADAPTER_STUB_DIR/calls"
+}
+
+@test "grantLocation: never taps Block, 'Only this time' (when 'While using the app' shows) or Don't allow" {
+    dump_queue ui-home.xml ui-location-site.xml ui-location-android.xml ui-home.xml
+    cp "$FIX/package-location-granted.txt" "$ADAPTER_STUB_DIR/package.txt"
+    run js <<<"$FAKE_CDP_GEO
+await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 5000, pollMs: 100 }); out('ok');"
+    [ "$status" -eq 0 ]
+    local bad
+    for bad in '310 1760' '540 1720' '540 1874'; do
+        run grep -c "shell input tap $bad" "$ADAPTER_STUB_DIR/calls"
+        [ "$output" = 0 ]
+    done
+}
+
+@test "grantLocation: Android's dialog without 'While using the app' falls back to 'Only this time'" {
+    dump_queue ui-home.xml
+    sed 's/text="While using the app"/text=""/' "$FIX/ui-location-android.xml" >"$ADAPTER_STUB_DIR/dumps/02.xml"
+    cp "$FIX/ui-home.xml" "$ADAPTER_STUB_DIR/dumps/03.xml"
+    cp "$FIX/package-location-granted.txt" "$ADAPTER_STUB_DIR/package.txt"
+    LOCATION_TAPS=1 run js <<<"$FAKE_CDP_GEO
+out(await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 5000, pollMs: 100 }));"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"permission":"granted","packageGranted":true}' ]
+    grep -qx 'shell input tap 540 1720' "$ADAPTER_STUB_DIR/calls"
+    run grep -c 'shell input tap 540 1874' "$ADAPTER_STUB_DIR/calls"
+    [ "$output" = 0 ]
+}
+
+@test "grantLocation: the default expression is getCurrentPosition, evaluated with a user gesture; no Browser.grantPermissions" {
+    dump_queue ui-home.xml ui-location-site.xml ui-location-android.xml ui-home.xml
+    cp "$FIX/package-location-granted.txt" "$ADAPTER_STUB_DIR/package.txt"
+    run js <<<"$FAKE_CDP_GEO
+await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 5000, pollMs: 100 }); out('ok');"
+    [ "$status" -eq 0 ]
+    node -e '
+      const sent = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      const ev = sent.find((s) => s.method === "Runtime.evaluate");
+      if (ev.params.expression !== "navigator.geolocation.getCurrentPosition(() => {}, () => {})") throw new Error("default: " + ev.params.expression);
+      if (ev.params.userGesture !== true) throw new Error("no userGesture");
+      if (sent.some((s) => s.method === "Browser.grantPermissions")) throw new Error("Browser.grantPermissions used");
+    ' "$ADAPTER_STUB_DIR/cdp.json"
+}
+
+@test "grantLocation({expression}): the given expression (the Use location row's tap) is evaluated with the gesture" {
+    dump_queue ui-home.xml ui-location-site.xml ui-location-android.xml ui-home.xml
+    cp "$FIX/package-location-granted.txt" "$ADAPTER_STUB_DIR/package.txt"
+    run js <<<"$FAKE_CDP_GEO
+await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 5000, pollMs: 100, expression: 'window.__useLocation()' }); out('ok');"
+    [ "$status" -eq 0 ]
+    node -e '
+      const sent = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      const ev = sent.find((s) => s.method === "Runtime.evaluate");
+      if (ev.params.expression !== "window.__useLocation()") throw new Error("evaluated: " + ev.params.expression);
+      if (ev.params.userGesture !== true) throw new Error("no userGesture");
+    ' "$ADAPTER_STUB_DIR/cdp.json"
+}
+
+@test "grantLocation: already granted (no dialog, the query reads granted) returns it, tapping nothing" {
+    dump_queue ui-home.xml
+    cp "$FIX/package-location-granted.txt" "$ADAPTER_STUB_DIR/package.txt"
+    LOCATION_TAPS=0 run js <<<"$FAKE_CDP_GEO
+try { out(await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 1500, pollMs: 100 })); }
+catch (e) { out('rejected: ' + e.message); }
+process.exit(0);"
+    [ "$status" -eq 0 ]
+    [ "${lines[-1]}" = '{"permission":"granted","packageGranted":true}' ]
+    run grep -c 'input tap' "$ADAPTER_STUB_DIR/calls"
+    [ "$output" = 0 ]
+}
+
+@test "grantLocation bites: no location dialog in any dump and not granted rejects 'no location permission dialog within <ms>', tapping nothing" {
+    dump_queue ui-home.xml
+    run js <<<"$FAKE_CDP_GEO
+try { await a.grantLocation(cdp, { pkg: '$PKG', timeoutMs: 1500, pollMs: 100 }); out('resolved'); }
+catch (e) { out('rejected: ' + e.message); }
+process.exit(0);"
+    [ "$status" -eq 0 ]
+    [[ ${lines[-1]} == '"rejected: no location permission dialog within 1500'* ]]
+    run grep -c 'input tap' "$ADAPTER_STUB_DIR/calls"
+    [ "$output" = 0 ]
+}
