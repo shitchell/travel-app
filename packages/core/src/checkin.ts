@@ -276,10 +276,15 @@ function activityTimes(record: Obj): Pick<CheckinCandidate, 'at' | 'window' | 'h
 const collectionOf = (load: LoadOk, name: string): Obj => load.collections[name] ?? {};
 
 /** The trip ids active on the device-local date of `nowMs` (`[start, end]` inclusive). */
-function activeTrips(load: LoadOk, day: string, deviceZone: string): TimeContext[] {
+function activeTrips(
+  load: LoadOk,
+  day: string,
+  deviceZone: string,
+  homeTz: string | undefined,
+): TimeContext[] {
   return Object.keys(collectionOf(load, 'trips'))
     .sort()
-    .map((id) => tripTimeContext(load, id, deviceZone))
+    .map((id) => tripTimeContext(load, id, deviceZone, homeTz))
     .filter((ctx) => ctx.trip.start !== '' && ctx.trip.start <= day && day <= ctx.trip.end);
 }
 
@@ -339,10 +344,16 @@ function tripCandidates(load: LoadOk, ctx: TimeContext, today: string): CheckinC
  */
 export function checkinCandidates(
   load: LoadOk,
-  opts: { scope: 'trip' | 'catalog'; nowMs: number; deviceZone: string },
+  opts: {
+    scope: 'trip' | 'catalog';
+    nowMs: number;
+    deviceZone: string;
+    /** The resolved `calendar.home_tz` (chunk 46; design:D164), the zone chain's home step. */
+    homeTz?: string | undefined;
+  },
 ): CheckinCandidate[] {
   const today = tripDay(opts.nowMs, opts.deviceZone);
-  const out = activeTrips(load, today, opts.deviceZone).flatMap((ctx) =>
+  const out = activeTrips(load, today, opts.deviceZone, opts.homeTz).flatMap((ctx) =>
     tripCandidates(load, ctx, today),
   );
   if (opts.scope === 'catalog') {
@@ -351,6 +362,7 @@ export function checkinCandidates(
       trip: { start: '', end: '' },
       locations: collectionOf(load, 'locations') as TimeContext['locations'],
       deviceZone: opts.deviceZone,
+      ...(opts.homeTz === undefined ? {} : { homeTz: opts.homeTz }),
     };
     const activities = collectionOf(load, 'activities');
     for (const id of Object.keys(activities).sort()) {

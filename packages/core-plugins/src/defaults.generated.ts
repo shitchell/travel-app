@@ -199,6 +199,25 @@ export const defaultFiles = JSON.parse(`[
   },
   {
     "dir": "settings",
+    "name": "calendar",
+    "doc": {
+      "calendar.home_tz": {
+        "label": "Home time zone",
+        "type": "string",
+        "format": "iana-zone",
+        "tier": "basic",
+        "description": "Times show in this zone when a trip names no place for them, such as Europe/Lisbon. Empty: this device's zone.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user"
+        ],
+        "section": "Notifications & calendar"
+      }
+    }
+  },
+  {
+    "dir": "settings",
     "name": "location",
     "doc": {
       "location.enabled": {
@@ -975,7 +994,7 @@ export const defaultFiles = JSON.parse(`[
         "type": "boolean",
         "default": false,
         "tier": "advanced",
-        "description": "Show the rating steppers on each packed item of the trip page.",
+        "description": "Show − and + buttons on each packed item of the trip page, to rate the item for this trip on each of your rating dimensions.",
         "levels": [
           "built-in",
           "catalog",
