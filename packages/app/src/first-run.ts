@@ -83,7 +83,7 @@ export function firstRunActions(deps: FirstRunDeps): {
           const shown = field.value.trim() === '' ? 'An empty value' : `"${field.value}"`;
           return {
             ok: false,
-            error: `${shown} is not a time zone this device knows (for example Europe/Lisbon)`,
+            error: `${shown} is not a time zone this device knows (for example Europe/Lisbon).`,
           };
         }
         const problems = await deps.apply([

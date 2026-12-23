@@ -11,14 +11,21 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { firstRunActions } from './first-run.js';
 import type { FirstRunDeps } from './first-run.js';
-import { Notifications } from './pairing.js';
+import { Notifications, PAIR_HASH } from './pairing.js';
 import type { PairingHooks } from './pairing.js';
 import type { LocationPermission } from './platform.js';
 import { SETTINGS_TARGET } from './settings-raw.js';
 import type { SettingIntent } from './settings-raw.js';
-import { ALLOW_STEPS } from './widgets/settings-pages.js';
+import { ALLOW_STEPS, pairLinkText } from './widgets/settings-pages.js';
 
 const STEPPERS_KEY = 'ui.rating_steppers';
+
+/** Without a join code: the way to add one, the Settings index's link to the pairing screen. */
+const NEED_JOIN_CODE: ComponentChildren = [
+  'Notifications need a join code: ',
+  h('a', { href: PAIR_HASH }, pairLinkText(false)),
+  '.',
+];
 const LOCATION_KEY = 'location.enabled';
 
 export interface FirstRunModel extends FirstRunDeps {
@@ -126,21 +133,24 @@ function FirstRunPage({ model }: { model: FirstRunModel }): ComponentChildren {
         null,
         'Lets the app notice when you reach a place on your trip and offer to check you in.',
       ),
-      h('p', null, [
-        h('button', { type: 'button', onClick: turnOnLocation }, 'Turn on'),
-        ' ',
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'secondary',
-            onClick: () => {
-              setDeclined(true);
-            },
-          },
-          'Not now',
-        ),
-      ]),
+      // Already on: the status alone (C25b UX-02).
+      model.location.enabled
+        ? null
+        : h('p', null, [
+            h('button', { type: 'button', onClick: turnOnLocation }, 'Turn on'),
+            ' ',
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'secondary',
+                onClick: () => {
+                  setDeclined(true);
+                },
+              },
+              'Not now',
+            ),
+          ]),
       declined && !model.location.enabled
         ? h(
             'p',
@@ -150,16 +160,8 @@ function FirstRunPage({ model }: { model: FirstRunModel }): ComponentChildren {
         : locationStatus(model.location.permission, model.location.enabled),
     ]),
     model.notifications === undefined
-      ? step(
-          'pair-notifications',
-          'Notifications',
-          h('p', null, 'Notifications need a join code; add it from Settings › Data & sync.'),
-        )
-      : h(Notifications, {
-          hooks: model.notifications,
-          seq: 0,
-          absent: 'Notifications need a join code; add it from Settings › Data & sync.',
-        }),
+      ? step('pair-notifications', 'Notifications', h('p', null, NEED_JOIN_CODE))
+      : h(Notifications, { hooks: model.notifications, seq: 0, absent: NEED_JOIN_CODE }),
     step(
       'first-run-steppers',
       'Rating steppers',
@@ -177,7 +179,7 @@ function FirstRunPage({ model }: { model: FirstRunModel }): ComponentChildren {
         h(
           'p',
           { id: 'first-run-steppers-help', class: 'muted' },
-          'On each packed item of the trip page.',
+          'Adds − and + buttons to each packed item of the trip page, to rate the item for this trip on each of your rating dimensions.',
         ),
       ]),
     ),
@@ -201,7 +203,7 @@ function FirstRunPage({ model }: { model: FirstRunModel }): ComponentChildren {
       h(
         'p',
         { id: helpId, class: 'muted' },
-        'Times show in this zone when a trip names no place for them.',
+        'Times show in this zone when a trip names no place for them, such as Europe/Lisbon.',
       ),
       error === undefined ? null : h('p', { id: errorId, role: 'alert' }, error),
     ]),

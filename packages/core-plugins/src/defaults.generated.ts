@@ -206,7 +206,7 @@ export const defaultFiles = JSON.parse(`[
         "type": "string",
         "format": "iana-zone",
         "tier": "basic",
-        "description": "The time zone times are shown in when a trip names no place for them, such as Europe/Lisbon.",
+        "description": "Times show in this zone when a trip names no place for them, such as Europe/Lisbon. Empty: this device's zone.",
         "levels": [
           "built-in",
           "catalog",
@@ -994,7 +994,7 @@ export const defaultFiles = JSON.parse(`[
         "type": "boolean",
         "default": false,
         "tier": "advanced",
-        "description": "Show the rating steppers on each packed item of the trip page.",
+        "description": "Show − and + buttons on each packed item of the trip page, to rate the item for this trip on each of your rating dimensions.",
         "levels": [
           "built-in",
           "catalog",

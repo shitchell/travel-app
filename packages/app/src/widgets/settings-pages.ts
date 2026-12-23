@@ -50,6 +50,11 @@ export function pairLinkText(pushPaired: boolean): string {
   return pushPaired ? 'Pair, live updates and notifications' : 'Pair or add live updates';
 }
 
+/** The link to the pairing screen, on the Settings index and the notifications section page. */
+function pairLink(ctx: Ctx): ComponentChildren {
+  return h('p', { key: 'pair' }, h('a', { href: '#/pair' }, pairLinkText(ctx.pushPaired === true)));
+}
+
 /** How long a typed number or text waits before it is written. */
 const TYPING_MS = 700;
 
@@ -723,7 +728,7 @@ function IndexView({
     h(ResetAll, { key: 'reset-all', sp, user }),
     // C20-UX2: a paired device's tap path to the pairing screen (re-pair, or add a join code);
     // with a push block stored, where notifications are turned on too (C22b round 1, UX-05).
-    h('p', { key: 'pair' }, h('a', { href: '#/pair' }, pairLinkText(ctx.pushPaired === true))),
+    pairLink(ctx),
   ];
 }
 
@@ -849,6 +854,8 @@ function Transfer({ sp }: { sp: SettingsPagesContext }): ComponentChildren {
 
 const LOCATION_KEY = 'location.enabled';
 const LOCATION_SECTION = 'Location & check-ins';
+/** Its page also links to the pairing screen, where notifications are turned on (C25b UX-05). */
+const NOTIFICATIONS_SECTION = 'Notifications & calendar';
 
 /** How to allow location again where the browser blocks it (chunk 45 S4; DESIGN §16.1). */
 export const ALLOW_STEPS: readonly (readonly [string, string])[] = [
@@ -997,6 +1004,7 @@ function SectionView({
     themed?.readOnly === true ? h('p', null, THEME_SAFE_TEXT) : null,
     dataSync ? h(Transfer, { sp }) : null,
     rowList(basic, sp, user, `${id}-basic`, 'h4'),
+    page.section === NOTIFICATIONS_SECTION ? pairLink(ctx) : null,
     page.section === LOCATION_SECTION && sp.location !== undefined
       ? h(LocationExtras, {
           loc: sp.location,

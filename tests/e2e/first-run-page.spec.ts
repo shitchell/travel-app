@@ -9,8 +9,9 @@
  *
  * The page (S2): `h1` "Trip" in the header, `h2` "Set up this device" in `main`, each step an `h3`
  * group (`role=group`); no menu, and no landmark beyond header and main. Steps: location (group
- * "Use location", buttons "Turn on" / "Not now"), notifications (without a join code one line
- * naming the join code), the rating steppers switch, textbox "Home time zone", "Install the app"
+ * "Use location", buttons "Turn on" / "Not now", or the status alone once location is on),
+ * notifications (without a join code one line naming the join code, with the link "Pair or add
+ * live updates" to `#/pair`), the rating steppers switch, textbox "Home time zone", "Install the app"
  * (only with a captured `beforeinstallprompt`), then button "Done" and button "Skip setup".
  *
  * Proof is face B (`state.settings.resolve`, `state.outbox`, `state.location.current`), the URL
@@ -199,6 +200,9 @@ test.describe('the first-run page after pairing on screen (chunk 46 S2, S4)', ()
       // A raw token carries no join code: notifications say where to add one, with no Turn on.
       await expect(main.getByText(/join code/)).toBeVisible();
       await expect(main.getByRole('button', { name: 'Turn on', exact: true })).toHaveCount(1);
+      // The way to add one (C25b UX-01): the Settings index's link to the pairing screen.
+      const pairLink = main.getByRole('link', { name: 'Pair or add live updates', exact: true });
+      await expect(pairLink).toHaveAttribute('href', '#/pair');
       await expect(main.getByRole('button', { name: 'Done', exact: true })).toBeVisible();
       await expect(main.getByRole('button', { name: 'Skip setup', exact: true })).toBeVisible();
       // A setup step, drawn like #/pair: no menu, nothing outside header and main.
@@ -379,6 +383,15 @@ test.describe('the first-run page after pairing on screen (chunk 46 S2, S4)', ()
       expect(await settingOps(page, 'location.enabled')).toEqual([
         expect.objectContaining({ field: 'location.enabled', op: 'set', value: true }),
       ]);
+      // Location on: the status alone, no Turn on / Not now (C25b UX-02), also on a later visit.
+      for (const visit of ['after the tap', 'reopened']) {
+        if (visit === 'reopened') await open(page, FIRST_RUN);
+        const location = page.getByRole('group', { name: 'Use location' });
+        await expect(location.getByRole('status')).toHaveText(
+          'Location is on and allowed on this device.',
+        );
+        await expect(location.getByRole('button')).toHaveCount(0);
+      }
     } finally {
       await s.close();
     }
@@ -426,6 +439,22 @@ test.describe('the first-run page after pairing on screen (chunk 46 S2, S4)', ()
     }
   });
 
+  test('the join-code link opens the pairing screen (C25b UX-01)', async ({ browser }) => {
+    const s = await fresh(browser, started(), 'Asia/Tokyo');
+    try {
+      const page = s.page;
+      await toFirstRun(page);
+      await page
+        .getByRole('main')
+        .getByRole('link', { name: 'Pair or add live updates', exact: true })
+        .click();
+      await expect.poll(() => hashOf(page), { timeout: 10_000 }).toBe('#/pair');
+      await expect(page.getByRole('heading', { name: 'Pair this device' })).toBeVisible();
+    } finally {
+      await s.close();
+    }
+  });
+
   test('the first-run page is reachable by URL at any time and re-offers the choices', async ({
     browser,
   }) => {
@@ -465,6 +494,12 @@ test.describe('"Install the app" (chunk 46 S2 step 5; BUILD §5.4)', () => {
         main.locator('ol').evaluate((el) => el.getBoundingClientRect().top),
       ]);
       expect(buttonY).toBeLessThan(stepsY);
+      // C25b UX-03: one line beside it says what installing first means.
+      await expect(
+        main.getByText(
+          'Optional: install the app first, then pair this device in the installed app.',
+        ),
+      ).toBeVisible();
       await install.click();
       await expect.poll(() => promptCalls(page)).toBe(1);
     } finally {

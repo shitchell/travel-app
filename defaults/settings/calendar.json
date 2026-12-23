@@ -4,7 +4,7 @@
     "type": "string",
     "format": "iana-zone",
     "tier": "basic",
-    "description": "The time zone times are shown in when a trip names no place for them, such as Europe/Lisbon.",
+    "description": "Times show in this zone when a trip names no place for them, such as Europe/Lisbon. Empty: this device's zone.",
     "levels": ["built-in", "catalog", "user"],
     "section": "Notifications & calendar"
   }

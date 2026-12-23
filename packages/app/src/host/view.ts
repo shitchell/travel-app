@@ -293,11 +293,10 @@ function firstRunGuide(
     // Before the steps (chunk 46 S2 step 5): a fresh device can install before it pairs.
     install === undefined
       ? null
-      : h(
-          'p',
-          null,
+      : h('p', null, [
           h('button', { type: 'button', class: 'secondary', onClick: install }, 'Install the app'),
-        ),
+          ' Optional: install the app first, then pair this device in the installed app.',
+        ]),
     h('ol', null, [
       h('li', null, [
         h(
