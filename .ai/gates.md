@@ -196,7 +196,7 @@ column above), as part of its acceptance.
 
 ## Journey checkpoints
 
-C12's list, extended by C13 for its new screens, by C15 for the pairing screen and the diagnostics page, by chunk 26 for the first run's home, trip and settings pages, by chunk 43 for the generated settings pages, by chunk 44 for the theme editor, and by chunk 45 for check-ins (BUILD §5.3; residue R-02: one checkpoint per
+C12's list, extended by C13 for its new screens, by C15 for the pairing screen and the diagnostics page, by chunk 26 for the first run's home, trip and settings pages, by chunk 43 for the generated settings pages, by chunk 44 for the theme editor, by chunk 45 for check-ins, and by chunk 46 for the first-run page (BUILD §5.3; residue R-02: one checkpoint per
 screen a journey reaches; spec-gate digest `.ai/c13-spec.md` G4). The a11y gate
 (`scripts/gates/a11y`) runs axe at each, in light and dark (the schemes v0.1 has, one density),
 blocking on serious and critical. From v0.2 the matrix is not the full cross product (BUILD v55
@@ -210,7 +210,7 @@ the journeys' Chromium sees only the font in
 
 **The theme matrix** (chunk 44 S10; R7P-02): the representative journey is `first-run`
 (`tests/e2e/journeys/first-run.yaml`, header `matrix: theme-variants`), because its checkpoints
-`home`, `trip-from-home` and `settings` reach the three kinds of themed screen (home's list rows,
+(`first-run-page` from chunk 46, then) `home`, `trip-from-home` and `settings` reach the three kinds of themed screen (home's list rows,
 the trip page's rows with ticks and steppers, the settings page), where a big hit target or
 clipped text shows first; `settings-pages` has more checkpoints, all of one kind. Each of its
 checkpoints also runs, after the default pair, in five variants: `aqua-light`, `aqua-dark`,
@@ -221,7 +221,7 @@ the checkpoint waits until `state.theme.current()` reports it; axe (serious+ blo
 screenshot run, baseline `<checkpoint>-<variant>.png`, then the theme is restored as it was. The
 a11y gate names the variant in place of the scheme; the visual gate also fails on a committed
 baseline the run didn't produce (NOT RUN), so a variant that stops running isn't a silent pass.
-Snapshots: 71 (the 28 checkpoints below × light and dark, plus `first-run`'s 3 × 5 variants).
+Snapshots: 78 (the 29 checkpoints below × light and dark, plus `first-run`'s 4 × 5 variants).
 
 | Checkpoint                   | Journey file                                 | Screen                                                                                      |
 | ---------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -238,6 +238,7 @@ Snapshots: 71 (the 28 checkpoints below × light and dark, plus `first-run`'s 3 
 | `trip-page`                  | `tests/e2e/journeys/rate-trip-item.yaml`     | the trip page: loadout by kit, steppers on, Tasks                                           |
 | `pair-screen`                | `tests/e2e/journeys/pair-screen.yaml`        | the pairing screen, unpaired (`#/pair`, "Pair this device")                                 |
 | `diagnostics`                | `tests/e2e/journeys/diagnostics.yaml`        | the diagnostics page (`#/p/diagnostics`), clock frozen (R6-03)                              |
+| `first-run-page`             | `tests/e2e/journeys/first-run.yaml`          | the first-run page after on-screen pairing (`#/p/first-run`), zone fixed by `timezone:`     |
 | `home`                       | `tests/e2e/journeys/first-run.yaml`          | the paired home page, reached by taps from the not-paired guide                             |
 | `trip-from-home`             | `tests/e2e/journeys/first-run.yaml`          | the trip page ("Harbor visit"), opened from its home link                                   |
 | `settings`                   | `tests/e2e/journeys/first-run.yaml`          | the menu's Settings page (the settings index, chunk 43)                                     |

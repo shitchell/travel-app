@@ -203,7 +203,11 @@ test.describe('the empty-config boot test (DESIGN §10.1 "Enforced"; SC6-09, SQ6
       await page.getByRole('textbox', { name: 'Data repo' }).fill('demo-owner/demo-data');
       await page.getByRole('textbox', { name: 'Bundle branch' }).fill('bundle');
       await page.getByRole('button', { name: 'Connect' }).click();
-      // The demo data has one user: Connect finishes with them, no pick (chunk 25, Part B).
+      // The demo data has one user: Connect finishes with them, no pick (chunk 25, Part B). The
+      // first pairing on this device lands on the first-run page (chunk 46 S2), skipped here.
+      await page
+        .getByRole('button', { name: 'Skip setup', exact: true })
+        .click({ timeout: 15_000 });
 
       // Renders: the trip list, then the trip.
       await expect(tripList(page).filter({ hasText: KIT_NAME })).toHaveCount(1, {
@@ -383,7 +387,11 @@ test.describe(
         await openPair(page);
         await pasteToken(page, EXAMPLE_TOKEN, false);
         // Nothing typed and no tap: with both fields prefilled, taking the token connects at once,
-        // and the demo data's one user is picked for them (chunk 25, Part B).
+        // and the demo data's one user is picked for them (chunk 25, Part B). The first pairing on
+        // this device lands on the first-run page (chunk 46 S2), skipped here.
+        await page
+          .getByRole('button', { name: 'Skip setup', exact: true })
+          .click({ timeout: 15_000 });
         await expect(tripList(page).first()).toContainText(TRIP_NAME, { timeout: 15_000 });
         const src = await storedSource(page);
         expect(src).toMatchObject({
