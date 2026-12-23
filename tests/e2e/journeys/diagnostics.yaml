@@ -48,8 +48,10 @@ steps:
   - open: '#/p/diagnostics'
   - expect:
       visible: { role: heading, name: Diagnostics }
+      within: 5000
   - expect:
       visible: { role: table, name: Diagnostics }
+      within: 5000
   - expect:
       bridge: state.diagnostics
       equals:
