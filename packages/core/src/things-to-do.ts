@@ -233,14 +233,17 @@ function taskRows(
   today: string,
 ): ThingRow[] {
   const ticks = child(collectionOf(load, 'ticks'), trip.id);
-  const dayStart = instantOf(today, opts.deviceZone) ?? opts.nowMs;
   return trip.derived.tasks.map((task): ThingRow => {
     const dues = duesOf(task, ticks);
     const repeating = Array.isArray(task['occurrences']);
-    // A series shows its next open occurrence from today on (an earlier one missed today stays).
-    const next = repeating ? dues.find((d) => !d.done && d.ms >= dayStart) : dues[0];
+    // A series shows its earliest unticked occurrence, an overdue one included, so a missed
+    // occurrence doesn't silently drop out (DESIGN §5.2; C26-COR-02). It is done only once every
+    // occurrence is ticked: an empty series (a rule with none) is never done.
+    // Earliest by instant (an override can move an occurrence past a later key).
+    const open = dues.filter((d) => !d.done).sort((a, b) => a.ms - b.ms);
+    const next = repeating ? open[0] : dues[0];
     const t = timing(next?.ms, opts, today);
-    const done = repeating ? next === undefined : taskTicked(ticks, task.id);
+    const done = repeating ? dues.length > 0 && next === undefined : taskTicked(ticks, task.id);
     return {
       id: `${trip.id}/task/${task.id}${next?.key === undefined ? '' : `@${next.key}`}`,
       trip: trip.id,

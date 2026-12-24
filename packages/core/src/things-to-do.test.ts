@@ -92,7 +92,7 @@ const TITLE = {
 };
 
 /** `extraTasks` join the active trip's Tasks (only the `where` cases below use them). */
-async function demoLoad(extraTasks: Obj[] = []): Promise<LoadOk> {
+async function demoLoad(extraTasks: Obj[] = [], activeTicks?: Obj): Promise<LoadOk> {
   const catalog = {
     'locations.json': {
       $schema: 'urn:trip:schema:locations',
@@ -159,6 +159,9 @@ async function demoLoad(extraTasks: Obj[] = []): Promise<LoadOk> {
   };
   for (const [id, t] of Object.entries(trips)) {
     user[`trips/${id}.json`] = { $schema: 'urn:trip:schema:trips', [id]: t };
+  }
+  if (activeTicks !== undefined) {
+    user['state/ticks.json'] = { $schema: 'urn:trip:schema:ticks', [ACTIVE]: activeTicks };
   }
   const res = await load({
     builtin: readJson('defaults/manifest.json'),
@@ -547,5 +550,69 @@ describe('the now View keeps an undated Task whose where matches the current loc
 
   it('an undated Task whose where is a Location ~55 km away is dropped', () => {
     expect(placed(AWAY_TASK)).toEqual([]);
+  });
+});
+
+// ---------- repeating Tasks (C26-COR-02; DESIGN §5.2 "doesn't silently drop out") ----------
+
+describe('a repeating Task row: its earliest unticked occurrence, overdue included', () => {
+  const WATER = 'Water the plants';
+  /** Daily at 08:00 New York; `until` (YYYYMMDD) ends the series. */
+  const water = (until?: string): Obj => ({
+    id: 'water',
+    text: WATER,
+    repeat: `FREQ=DAILY;BYHOUR=8${until === undefined ? '' : `;UNTIL=${until}`}`,
+  });
+  const tickedOn = (...days: string[]): Obj => ({
+    task: { water: { _: Object.fromEntries(days.map((d) => [`${d}T08:00`, { done: true }])) } },
+  });
+  async function waterRow(task: Obj, ticks?: Obj): Promise<Row> {
+    const l = await demoLoad([task], ticks);
+    const rows = exported('thingsToDoRows')(l, { nowMs: T, deviceZone: NY, location: HERE });
+    return row(rows as Row[], WATER);
+  }
+
+  it('nothing ticked: the row is the first occurrence (11-06 08:00, overdue), open', async () => {
+    const r = await waterRow(water());
+    expect(r['at']).toBe('2026-11-06T13:00:00.000Z');
+    expect(r['due_hours']).toBe(-50);
+    expect(r['done']).toBe(false);
+  });
+
+  it('ticked through today: the row is tomorrow’s occurrence', async () => {
+    const r = await waterRow(water(), tickedOn('2026-11-06', '2026-11-07', '2026-11-08'));
+    expect(r['at']).toBe('2026-11-09T13:00:00.000Z');
+    expect(r['done']).toBe(false);
+  });
+
+  it('a missed occurrence that is the series’ last (11-07) stays open, not done', async () => {
+    const r = await waterRow(water('20261107'), tickedOn('2026-11-06'));
+    expect(r['at']).toBe('2026-11-07T13:00:00.000Z');
+    expect(r['done']).toBe(false);
+  });
+
+  it('the missed last occurrence stays in the now View (Due)', async () => {
+    const l = await demoLoad([water('20261107')], tickedOn('2026-11-06'));
+    const rows = exported('thingsToDoRows')(l, { nowMs: T, deviceZone: NY, location: HERE });
+    const r = exported('evaluateView')(nowView(), {
+      sources: { 'things-to-do': rows },
+      evaluator: tripEvaluator(l),
+      scope: { ctx: tripTimeContext(l, ACTIVE, NY), nowMs: T, location: HERE },
+      scorers: scorers(),
+      timeFields: exportedValue('ROW_SOURCE_TIME_FIELDS'),
+    }) as Result;
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    expect(placements(r.sections, WATER)).toEqual(['due']);
+  });
+
+  it('every occurrence ticked: done', async () => {
+    const r = await waterRow(water('20261107'), tickedOn('2026-11-06', '2026-11-07'));
+    expect(r['done']).toBe(true);
+  });
+
+  it('a series with no occurrences (UNTIL before the trip) is never done', async () => {
+    const r = await waterRow(water('20261101'));
+    expect(r['at']).toBeNull();
+    expect(r['done']).toBe(false);
   });
 });
