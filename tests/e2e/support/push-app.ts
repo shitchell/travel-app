@@ -23,7 +23,7 @@ import { createHash, createECDH, generateKeyPairSync, randomBytes } from 'node:c
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import * as core from '@trip/core';
 import { startSender } from '../../../packages/cli/src/sender/server.js';
 import { ROOT } from './spawn.js';
@@ -61,7 +61,10 @@ export async function buildPushApp(push: {
   const res = await new Promise<{ code: number; out: string }>((resolve) => {
     execFile(
       'pnpm',
-      ['--filter', '@trip/app', 'exec', 'vite', 'build', '--mode', 'test'],
+      // `--bypass-lock`: each build writes its own temp `TRIP_OUT_DIR`, but Vite's per-project
+      // build lock would refuse a second concurrent `vite build --mode test` (the push, sealed
+      // queue and relay specs build in parallel workers).
+      ['--filter', '@trip/app', 'exec', 'vite', 'build', '--mode', 'test', '--bypass-lock'],
       { cwd: ROOT, env, timeout: 240_000, maxBuffer: 64 * 1024 * 1024 },
       (error, stdout, stderr) => {
         const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1;
@@ -110,6 +113,12 @@ export interface TestSender {
   registerToken(token: string): Promise<void>;
   /** The sender's `store.json`, or '' before it has written one. */
   storeText(): string;
+  /**
+   * Test mode's clock (`POST v1/test/clock`, operator credential; C22a's seam, D2-32): moves the
+   * sender's clock to `nowMs` or by `advanceMs`, running its delivery loop through every instant
+   * due on the way; resolves with the sender's new `nowMs` (chunk 49, C28).
+   */
+  clock(body: { nowMs: number } | { advanceMs: number }): Promise<number>;
   close(): Promise<void>;
 }
 
@@ -147,6 +156,17 @@ export async function startTestSender(opts: {
       }
     },
     storeText: () => (existsSync(storeFile) ? readFileSync(storeFile, 'utf8') : ''),
+    async clock(body) {
+      const res = await fetch(new URL('v1/test/clock', running.url), {
+        method: 'POST',
+        headers: { authorization: `Bearer ${operator}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.status !== 200) {
+        throw new Error(`clock: the sender answered ${String(res.status)}`);
+      }
+      return ((await res.json()) as { nowMs: number }).nowMs;
+    },
     close: async () => {
       await running.close();
       rmSync(stateDir, { recursive: true, force: true });
@@ -263,6 +283,29 @@ export function pushStub(sub: FakeSubscription): void {
   g.PushManager.prototype['getSubscription'] = function getSubscription(): Promise<unknown> {
     return Promise.resolve(current);
   };
+}
+
+/**
+ * `pushStub` in the context's service worker(s), subscribed once with `applicationServerKey`
+ * (chunk 49, C28): an init script reaches pages only, so without this the worker's
+ * `pushManager.getSubscription()` is the browser's (null), and a worker-side sync (an old-zone
+ * sealed push, call 9) has no subscription to sync. Re-run it after anything restarts the worker.
+ */
+export async function stubWorkerPush(
+  context: BrowserContext,
+  sub: FakeSubscription,
+  applicationServerKey: string,
+): Promise<void> {
+  const workers = context.serviceWorkers();
+  if (workers.length === 0) throw new Error('stubWorkerPush: no service worker is running');
+  for (const w of workers) {
+    await w.evaluate(pushStub, sub);
+    await w.evaluate(async (key) => {
+      const reg = (globalThis as unknown as { registration: ServiceWorkerRegistration })
+        .registration;
+      await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    }, applicationServerKey);
+  }
 }
 
 /** The page's recorded `subscribe` calls. */
