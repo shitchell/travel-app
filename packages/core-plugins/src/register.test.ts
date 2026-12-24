@@ -182,6 +182,8 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     'WhereYouAre',
     // Chunk 47 (C26): the search page's box and results.
     'Search',
+    // Chunk 50 (C29): the "how we use your data" page's generated list.
+    'DataUse',
   ];
 
   it('is a layouts document the schema accepts', () => {
@@ -203,10 +205,10 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     expect(r.instances).toEqual(layoutInstances(layout()));
   });
 
-  it('the menu orders every page but trip (chunk 47, DESIGN §15.3); every tab is a page', () => {
+  it('the layout menu orders every page but trip and data-use (chunk 47; chunk 50: data-use is reached from Settings › Privacy, and the rendered menu still lists it after these, DESIGN §15.3); every tab is a page', () => {
     const pages = Object.keys(layout()['pages'] as Obj);
     expect([...(layout()['menu'] as string[])].sort()).toEqual(
-      pages.filter((p) => p !== 'trip').sort(),
+      pages.filter((p) => p !== 'trip' && p !== 'data-use').sort(),
     );
     for (const tab of layout()['tabs'] as string[]) expect(pages).toContain(tab);
   });

@@ -1,0 +1,76 @@
+# The "how we use your data" page (chunk 50, plan C29 acceptance; DESIGN §10.2 "The list is one
+# data file, not prose", §15.1, §15.9 Privacy row; spec .ai/reports/50-data-use-page-spec.md S3,
+# S4, S5), replayed by tests/e2e/data-use.spec.ts and by the visual and a11y gates like every
+# journey here.
+#
+# The test build's config is the empty one, and its `outside-sends.json` is the default list
+# (defaults/outside-sends.json, emitted by the build). The page `#/p/data-use` ("How we use your
+# data", the DataUse widget) is reached by taps: Settings › Privacy › "How we use your data". It
+# lists every party of the list as an h4, under three h3 groups in the order used, "Not set up on
+# this deployment" (relay, push sender, extra hosts, plugin hosts: the empty config has none of
+# them), "Not used by this version" (the five phase-3 parties, whatever the config says). Which
+# party sits under which heading, the extra-entry fixture and the example config are asserted in
+# data-use.spec.ts.
+#
+# It joins the theme matrix (chunk 44 S10; BUILD-v55 5.3): the checkpoint also runs in each theme
+# variant, baselines tests/e2e/visual/data-use/data-use-<variant>.png. The step forms are listed
+# in tests/e2e/journeys.spec.ts.
+journey: data use
+app: demo
+matrix: theme-variants
+steps:
+  - pair
+  - open: '#/p/settings'
+  - expect:
+      visible: { role: heading, name: Settings }
+      within: 5000
+  - tap: { role: link, name: Privacy }
+  - expect:
+      visible: { role: heading, name: Privacy }
+      within: 5000
+  # Scoped to the Settings region: the menu lists the page too (DESIGN §15.3), and comes first.
+  - tap: { role: link, name: How we use your data, in: { role: region, name: Settings } }
+  - expect:
+      visible: { role: heading, name: How we use your data }
+      within: 5000
+  - expect:
+      visible: { role: heading, name: Not set up on this deployment }
+      within: 5000
+  - expect:
+      visible: { role: heading, name: Not used by this version }
+  # Every party of the default list, each an h4.
+  - expect:
+      visible: { role: heading, name: "Data host (the private repo's git host, and its hosted CI)" }
+  - expect:
+      visible: { role: heading, name: "The deployment's static host" }
+  - expect:
+      visible: { role: heading, name: "Relay (the operator's MQTT broker)" }
+  - expect:
+      visible:
+        { role: heading, name: "Push service (the browser vendor's, or the notification host)" }
+  - expect:
+      visible: { role: heading, name: "Push sender (the operator's)" }
+  - expect:
+      visible: { role: heading, name: Opt-in calendar feed }
+  - expect:
+      visible: { role: heading, name: Photon (place search) }
+  - expect:
+      visible: { role: heading, name: 'Nominatim (geocoding, reverse lookups)' }
+  - expect:
+      visible: { role: heading, name: Map tile server }
+  - expect:
+      visible: { role: heading, name: 'Seeders (Photon or Nominatim, Open-Meteo)' }
+  - expect:
+      visible: { role: heading, name: "The browser's location service" }
+  - expect:
+      visible:
+        {
+          role: heading,
+          name: 'Hosts the deployment adds for users who bring their own infra (extraHosts)',
+        }
+  - expect:
+      visible: { role: heading, name: "Hosts the deployment's plugins declare" }
+  # Each item's description list: when, what it can see, and its status.
+  - expect:
+      screen: What it can see
+  - checkpoint: data-use

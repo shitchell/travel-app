@@ -98,6 +98,16 @@ export const defaultFiles = JSON.parse(`[
             }
           ]
         },
+        "data-use": {
+          "title": "How we use your data",
+          "widgets": [
+            {
+              "id": "data-use",
+              "w": "DataUse",
+              "props": {}
+            }
+          ]
+        },
         "trip": {
           "title": "Trip",
           "widgets": [

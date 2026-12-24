@@ -133,8 +133,9 @@ export default defineConfig(({ mode }) => {
         injectManifest: {
           rollupFormat: 'iife',
           // The manifest (vite-plugin-pwa's own, now off, added it itself) and the deployment's
-          // config.json are precached with the shell, so an offline start reads them too.
-          globPatterns: ['**/*.{js,css,html,webmanifest}', 'config.json'],
+          // config.json are precached with the shell, so an offline start reads them too; so is
+          // the build's outside-sends.json (chunk 50), read by the "how we use your data" page.
+          globPatterns: ['**/*.{js,css,html,webmanifest}', 'config.json', 'outside-sends.json'],
         },
         manifest: false,
       }),

@@ -106,8 +106,8 @@ describe('S3: the stock registry declares the three theme selector keys', () => 
 
 // ---------- S2: sections and placement ----------
 
-describe('S2: the stock registry gives the theme, layout, Stuff To Do, location, notifications & calendar and Data & sync pages', () => {
-  it('lists exactly UI › Theme, UI › Layout, Stuff To Do, Location & check-ins, Notifications & calendar and Data & sync, in that order', () => {
+describe('S2: the stock registry gives the theme, layout, Stuff To Do, location, notifications & calendar, Data & sync and Privacy pages', () => {
+  it('lists exactly UI › Theme, UI › Layout, Stuff To Do, Location & check-ins, Notifications & calendar, Data & sync and Privacy, in that order', () => {
     expect(sectionsOf(stock())).toEqual([
       'UI › Theme',
       'UI › Layout',
@@ -116,6 +116,8 @@ describe('S2: the stock registry gives the theme, layout, Stuff To Do, location,
       'Location & check-ins',
       'Notifications & calendar',
       'Data & sync',
+      // chunk 50 S4: Privacy holds the "How we use your data" link, so it is always listed.
+      'Privacy',
     ]);
   });
 
@@ -178,22 +180,35 @@ describe('S2: placement rules', () => {
   });
 
   it('a section with no shown entry is not listed', () => {
-    expect(sectionsOf(registry({ 'demo.priv': { section: 'Privacy' } }))).toEqual([
+    expect(sectionsOf(registry({ 'demo.where': { section: 'Location & check-ins' } }))).toEqual([
+      'Location & check-ins',
       'Data & sync',
       'Privacy',
     ]);
   });
 
-  it('Data & sync is listed even with no entries', () => {
+  it('Data & sync and Privacy are listed even with no entries (chunk 50 S4: Privacy holds the data-use link)', () => {
     const empty = createSettingsRegistry();
     expect(settingsPages(empty).map((p) => [p.section, p.slug])).toEqual([
       ['Data & sync', 'data-sync'],
+      ['Privacy', 'privacy'],
     ]);
+  });
+
+  it('Privacy with no settings is a page with no rows (chunk 50 S4)', () => {
+    const page = pageOf(createSettingsRegistry(), 'Privacy');
+    expect(page.slug).toBe('privacy');
+    expect(page.rows).toEqual([]);
+  });
+
+  it('Privacy with a setting keeps its rows (chunk 50 S4)', () => {
+    const page = pageOf(registry({ 'demo.priv': { section: 'Privacy' } }), 'Privacy');
+    expect(page.rows.map((r) => r.key)).toEqual(['demo.priv']);
   });
 
   it('an entry whose section names no S2 page goes to Other, listed after the S2 pages', () => {
     const pages = settingsPages(registry({ 'demo.plugin': { section: 'Some plugin' } }));
-    expect(pages.map((p) => p.section)).toEqual(['Data & sync', 'Other']);
+    expect(pages.map((p) => p.section)).toEqual(['Data & sync', 'Privacy', 'Other']);
     const other = pages.at(-1);
     expect(other?.slug).toBe('other');
     expect(other?.rows.map((r) => r.key)).toEqual(['demo.plugin']);
@@ -201,9 +216,9 @@ describe('S2: placement rules', () => {
 
   it('a section holding only css-token entries is not listed', () => {
     const reg2 = registry({
-      'demo.token': { type: 'css-token', default: '#fff', section: 'Privacy', levels: ALL },
+      'demo.token': { type: 'css-token', default: '#fff', section: 'UI › Layout', levels: ALL },
     });
-    expect(sectionsOf(reg2)).toEqual(['Data & sync']);
+    expect(sectionsOf(reg2)).toEqual(['Data & sync', 'Privacy']);
   });
 
   it("an entry's group is carried on its row", () => {
@@ -258,6 +273,7 @@ describe('S2: View and scorer params go to Stuff To Do, grouped by owner, advanc
       'Location & check-ins',
       'Notifications & calendar',
       'Data & sync',
+      'Privacy',
     ]);
   });
 

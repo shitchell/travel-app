@@ -22,6 +22,7 @@ import { routeHref, settingsRoute, settingsSubRoute } from '../host/route.js';
 import type { LocationPageContext, SettingsPagesContext, WidgetProps } from '../host/types.js';
 import {
   DATA_SYNC,
+  PRIVACY,
   RowWrites,
   controlStep,
   emptySectionText,
@@ -37,6 +38,7 @@ import {
 } from '../settings-pages.js';
 import type { ResetScope, SectionPage, SettingRow, SettingsTool } from '../settings-pages.js';
 import { SETTINGS_TARGET } from '../settings-raw.js';
+import { DATA_USE_PAGE, DATA_USE_TITLE } from '../data-use.js';
 import type { SettingIntent } from '../settings-raw.js';
 import { importSummary, refusalText } from '../settings-transfer.js';
 import type { ImportPlan } from '../settings-transfer.js';
@@ -1017,6 +1019,18 @@ function SectionView({
     dataSync ? h(Transfer, { sp }) : null,
     rowList(basic, sp, user, `${id}-basic`, 'h4'),
     page.section === NOTIFICATIONS_SECTION ? pairLink(ctx) : null,
+    // Chunk 50 S4 (DESIGN §15.9 Privacy row): the generated "how we use your data" page.
+    page.section === PRIVACY
+      ? h(
+          'p',
+          null,
+          h(
+            'a',
+            { href: routeHref({ kind: 'page', safe: ctx.route.safe, page: DATA_USE_PAGE }) },
+            DATA_USE_TITLE,
+          ),
+        )
+      : null,
     page.section === LOCATION_SECTION && sp.location !== undefined
       ? h(LocationExtras, {
           loc: sp.location,
