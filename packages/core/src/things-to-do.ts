@@ -36,7 +36,7 @@ import { activeTripIds } from './checkin.js';
 import type { LatLon } from './checkin.js';
 import type { LoadOk } from './loader.js';
 import { isObject } from './registry.js';
-import { eventsOf, resolveTrips, tripTimeContext } from './resolve.js';
+import { eventsOf, mergedTrip, resolveTrips, tripTimeContext } from './resolve.js';
 import type { ResolvedTask, ResolvedTrip } from './resolve.js';
 import type { TimeField, ViewRow } from './views.js';
 import type { TimeContext } from './zones.js';
@@ -358,4 +358,48 @@ export function thingsToDoRows(load: LoadOk, opts: ThingsToDoOptions): ThingRow[
     }
   }
   return out;
+}
+
+/** A capture's plan (C26-COR-01): the `set` to enqueue, or why there is none. */
+export type CapturePlan =
+  | {
+      ok: true;
+      /** The trip's merged list (presets applied) plus the Activity. */
+      value: unknown[];
+      /** The trip record's own plain list, the field's value the op saw; absent when it has none. */
+      base?: unknown;
+    }
+  | {
+      ok: false;
+      /** `listed`: the merged list has it; `operators`: the record edits the list with list
+       * operators, which a `set` would bypass; `no-trip`: the load has no such trip. */
+      reason: 'listed' | 'operators' | 'no-trip';
+    };
+
+const LIST_OPERATOR_KEY = /^(\+optional_activities|optional_activities[+*@=-])$/;
+
+/**
+ * Capture's one `set` of a trip's `optional_activities` (chunk 47 spec call 8; C26-COR-01). A plain
+ * list replaces in the merge, so the value is the trip's merged list (its presets' lists included
+ * when the record has no plain list of its own) plus the Activity, deduped by `activity`. A record
+ * that edits the list with operators (`optional_activities+`, …) is refused: a plain `set` would
+ * replace what they add.
+ */
+export function captureOptional(load: LoadOk, tripId: string, activity: string): CapturePlan {
+  const trips = collectionOf(load, 'trips');
+  const rec = trips[tripId];
+  if (!Object.hasOwn(trips, tripId) || !isObject(rec)) return { ok: false, reason: 'no-trip' };
+  if (Object.keys(rec).some((k) => LIST_OPERATOR_KEY.test(k))) {
+    return { ok: false, reason: 'operators' };
+  }
+  const list = mergedTrip(load, tripId)['optional_activities'];
+  const current = Array.isArray(list) ? (list as unknown[]) : [];
+  const idOf = (e: unknown): unknown => (isObject(e) ? e['activity'] : e);
+  if (current.some((e) => idOf(e) === activity)) return { ok: false, reason: 'listed' };
+  const own = rec['optional_activities'];
+  return {
+    ok: true,
+    value: [...current, { activity }],
+    ...(own === undefined ? {} : { base: own }),
+  };
 }

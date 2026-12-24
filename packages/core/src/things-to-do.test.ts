@@ -641,3 +641,104 @@ describe('Now / next takes a start within next_hours either side of the clock', 
     expect(placements(evaluateNow(rows), TITLE.deck)).not.toContain('now-next');
   });
 });
+
+// ---------- capture over presets (C26-COR-01) ----------
+
+describe('captureOptional: capture builds on the merged trip, presets included', () => {
+  const TRIP = '2026-11-beach-week';
+  const DEV = '01J0000000000000000000000A';
+  const NOW = Date.UTC(2026, 10, 8, 15, 0);
+  const catalog = {
+    'activities.json': JSON.stringify({
+      $schema: 'urn:trip:schema:activities',
+      'demo.snorkel': { name: 'Snorkel' },
+      'demo.kayak': { name: 'Kayak' },
+      'demo.fish-market': { name: 'Fish market' },
+    }),
+    'presets.json': JSON.stringify({
+      $schema: 'urn:trip:schema:presets',
+      beach: { optional_activities: ['demo.snorkel', { activity: 'demo.kayak' }] },
+    }),
+  };
+  const tripFile = (trip: Obj): Record<string, string> => ({
+    [`trips/${TRIP}.json`]: JSON.stringify({
+      $schema: 'urn:trip:schema:trips',
+      [TRIP]: { name: 'Beach week', start: '2026-11-06', end: '2026-11-12', ...trip },
+    }),
+  });
+  async function loadUser(user: Record<string, string>): Promise<LoadOk> {
+    const res = await load({
+      builtin: readJson('defaults/manifest.json'),
+      mounts: [
+        { root: '/catalog', source: memorySource(catalog) },
+        { root: '/~demo', source: memorySource(user) },
+      ],
+    });
+    if (!res.ok) throw new Error(`load failed: ${JSON.stringify(res)}`);
+    return res;
+  }
+  const plan = (l: LoadOk, activity = 'demo.fish-market'): Obj =>
+    exported('captureOptional')(l, TRIP, activity) as Obj;
+  /** Folds the planned `set` into the user's files and loads the result. */
+  async function foldCapture(user: Record<string, string>, p: Obj): Promise<LoadOk> {
+    const op = {
+      v: 1,
+      id: '01JE0000000000000000000001',
+      dev: DEV,
+      hlc: `${new Date(NOW).toISOString()}/0000/${DEV}`,
+      actor: '~demo',
+      target: { collection: 'trips', key: { id: TRIP } },
+      field: 'optional_activities',
+      op: 'set',
+      value: p['value'],
+      ...('base' in p ? { base: p['base'] } : {}),
+    };
+    const files = { ...user, [`ops/${DEV}/2026-11.jsonl`]: `${JSON.stringify(op)}\n` };
+    const folded = core.foldFiles({ user: '~demo', nowMs: NOW, files });
+    expect(folded.diagnostics.applied).toBe(1);
+    const next = { ...user };
+    for (const [path, doc] of Object.entries(folded.files)) next[path] = JSON.stringify(doc);
+    return loadUser(next);
+  }
+  const optionalIds = (l: LoadOk): unknown[] =>
+    (exported('thingsToDoRows')(l, { nowMs: NOW, deviceZone: NY, location: null }) as Row[])
+      .filter((r) => r['trip'] === TRIP && r['kind'] === 'optional')
+      .map((r) => r['activity'])
+      .sort();
+
+  it('a trip with no list of its own: the preset’s Activities stay after the fold', async () => {
+    const user = tripFile({ presets: ['beach'] });
+    const before = await loadUser(user);
+    expect(optionalIds(before)).toEqual(['demo.kayak', 'demo.snorkel']);
+    const p = plan(before);
+    expect(p['ok']).toBe(true);
+    expect(p).not.toHaveProperty('base');
+    const after = await foldCapture(user, p);
+    expect(optionalIds(after)).toEqual(['demo.fish-market', 'demo.kayak', 'demo.snorkel']);
+  });
+
+  it('an Activity a preset already lists is listed: nothing to capture', async () => {
+    const l = await loadUser(tripFile({ presets: ['beach'] }));
+    expect(plan(l, 'demo.kayak')).toEqual({ ok: false, reason: 'listed' });
+    expect(plan(l, 'demo.snorkel')).toEqual({ ok: false, reason: 'listed' });
+  });
+
+  it('a trip with its own plain list: that list plus the Activity, based on it', async () => {
+    const own = ['demo.snorkel'];
+    const user = tripFile({ presets: ['beach'], optional_activities: own });
+    const p = plan(await loadUser(user));
+    expect(p).toEqual({
+      ok: true,
+      value: ['demo.snorkel', { activity: 'demo.fish-market' }],
+      base: own,
+    });
+    expect(optionalIds(await foldCapture(user, p))).toEqual(['demo.fish-market', 'demo.snorkel']);
+  });
+
+  it('a trip editing the list with a list operator is refused', async () => {
+    const l = await loadUser(
+      tripFile({ presets: ['beach'], 'optional_activities+': [{ activity: 'demo.fish-market' }] }),
+    );
+    expect(plan(l, 'demo.kayak')).toEqual({ ok: false, reason: 'operators' });
+  });
+});
