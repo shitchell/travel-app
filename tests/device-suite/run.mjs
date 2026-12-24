@@ -451,6 +451,9 @@ async function sealedLayer(session, on) {
   ).then(() => on);
 }
 
+/** Android's auto-group summary for an app's notifications (its tag ends `|g:Aggregate_…`), not the app's. */
+const isSystemGroupSummary = (n) => /(^|\|)g:Aggregate_/.test(n.tag ?? '');
+
 /** The device's sealed sync record and secret, through the bridge (`state.sealedQueue.current`). */
 const sealedState = () => page.evaluate(`window.__trip.state.sealedQueue.current()`, 10_000);
 
@@ -671,7 +674,9 @@ async function sealedDozeSteps(pkg, ev, markForced) {
     titleIsTask: ev.notification?.title === SEALED_TASK_TEXT,
     textIsTrip: ev.notification?.text === NOW_TRIP_NAME,
     tagIsReminderId: (ev.notification?.tag ?? '').endsWith(task.reminderId),
-    noOtherNotification: after.length === 1,
+    // Android's own group summary (tag `…|g:Aggregate_…`), posted when an earlier item's
+    // notification is still showing, isn't one the app sent (#51); it stays in the evidence.
+    noOtherNotification: after.filter((n) => !isSystemGroupSummary(n)).length === 1,
     noDummyShown: after.every((n) => !(n.tag ?? '').endsWith('reminders-refreshed')),
   };
   ev.checks = checks;
