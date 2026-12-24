@@ -318,6 +318,19 @@ dd {
   color: var(--color-text);
 }
 
+/* The reminder banner's heading (review UX-10): small, muted, above its items. */
+.reminders-heading {
+  margin: 0 0 var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Stuff To Do's "Missed" mark on a missed reminder's row (review UX-05). */
+.reminder-missed {
+  color: var(--color-muted);
+  font-weight: var(--font-weight-strong);
+}
+
 /* The reminder banner (chunk 48): one item per line, its Dismiss beside the text. */
 .reminders ul {
   margin: 0;

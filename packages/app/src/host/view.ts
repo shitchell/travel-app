@@ -41,7 +41,8 @@ export interface ShellModel {
   notice?: string;
   /** The reminder banner's items (chunk 48; DESIGN §14.1 In-app) and its dismiss. */
   reminders?: {
-    items: readonly { id: string; text: string; missed: boolean }[];
+    /** Each due item: its Task's text, its trip's name, and whether it was missed. */
+    items: readonly { id: string; text: string; trip: string; missed: boolean }[];
     dismiss: (id: string) => void;
   };
   /** The data repo `config.json` names (C16-R10), once it has arrived: the first-run guide's. */
@@ -407,18 +408,19 @@ function firstRunGuide(
 }
 
 /**
- * The reminder banner (chunk 48; DESIGN §14.1 In-app "a banner shows on open"): a region named
- * "Reminders" listing the due items, a missed one as "Missed: <text>", each with a Dismiss button.
+ * The reminder banner (chunk 48; DESIGN §14.1 In-app "a banner shows on open"): a region headed
+ * and named "Reminders" (review UX-10) listing the due items as "<text> · <trip>" (UX-03), a
+ * missed one as "Missed: <text> · <trip>", each with a Dismiss button.
  */
 function reminderBanner(r: NonNullable<ShellModel['reminders']>): ComponentChildren {
-  return h(
-    'section',
-    { 'aria-label': 'Reminders', class: 'reminders' },
+  return h('section', { 'aria-labelledby': 'reminders-heading', class: 'reminders' }, [
+    h('h2', { id: 'reminders-heading', class: 'reminders-heading' }, 'Reminders'),
     h(
       'ul',
       null,
       r.items.map((item) => {
-        const text = item.missed ? `Missed: ${item.text}` : item.text;
+        const what = item.trip === '' ? item.text : `${item.text} · ${item.trip}`;
+        const text = item.missed ? `Missed: ${what}` : what;
         return h('li', { key: item.id }, [
           h('span', null, text),
           ' ',
@@ -437,7 +439,23 @@ function reminderBanner(r: NonNullable<ShellModel['reminders']>): ComponentChild
         ]);
       }),
     ),
-  );
+  ]);
+}
+
+/**
+ * Whether `route` shows a things-to-do View (Stuff To Do): its Reminders section lists the due
+ * items, so the banner is not drawn there too (review UX-06).
+ */
+export function showsThingsToDo(model: ShellModel): boolean {
+  const id = currentPage(model.layout.layout, model.route);
+  const page = id === undefined ? undefined : pageOf(model.layout.layout, id);
+  if (page === undefined) return false;
+  const views = model.ctx.records('views');
+  return page.widgets.some((w) => {
+    const name = isObj(w.props) ? w.props['view'] : undefined;
+    const view = typeof name === 'string' ? views[name] : undefined;
+    return isObj(view) && view['source'] === 'things-to-do';
+  });
 }
 
 function Shell({ model }: { model: ShellModel }): ComponentChildren {
@@ -477,7 +495,11 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
   if (model.notice !== undefined) {
     nodes.push(h('p', { role: 'status', class: 'notice' }, model.notice));
   }
-  if (model.reminders !== undefined && model.reminders.items.length > 0) {
+  if (
+    model.reminders !== undefined &&
+    model.reminders.items.length > 0 &&
+    !showsThingsToDo(model)
+  ) {
     nodes.push(reminderBanner(model.reminders));
   }
   nodes.push(

@@ -90,6 +90,10 @@ function shell(
     deep?: boolean;
     /** The shell's notice (chunk 45 review UX-02). */
     notice?: string;
+    /** The reminder banner's model (chunk 48). */
+    reminders?: ShellModel['reminders'];
+    /** The data's records by collection (default: none). */
+    records?: (c: string) => Record<string, unknown>;
   } = {},
 ): { tree: Node[]; onExport: () => void } {
   const h = host();
@@ -109,7 +113,7 @@ function shell(
     ctx: {
       trips,
       collections: ['trips'],
-      records: () => ({}),
+      records: opts.records ?? (() => ({})),
       names: buildNameIndex({}),
       userSettings: {},
       saveSettings: () => Promise.resolve([]),
@@ -120,6 +124,7 @@ function shell(
     onExport,
     ...(opts.diagnostics === false ? {} : { diagnostics: DIAG_ROWS }),
     ...(opts.notice === undefined ? {} : { notice: opts.notice }),
+    ...(opts.reminders === undefined ? {} : { reminders: opts.reminders }),
   };
   return { tree: expand(shellVNode(model), opts.deep === true), onExport };
 }
@@ -520,5 +525,50 @@ describe('UX-02: the notice is a status drawn above main', () => {
   it('no notice, no extra status', () => {
     const { tree } = shell('#/');
     expect(all(tree, (e) => e.props['role'] === 'status')).toHaveLength(0);
+  });
+});
+
+// Chunk 48 review round 1 (DESIGN §14.1 In-app "a banner shows on open"; UX-03, UX-06, UX-10).
+describe('the reminder banner', () => {
+  const reminders: NonNullable<ShellModel['reminders']> = {
+    items: [
+      { id: 't.laundry.x', text: 'Collect laundry', trip: 'Harbor visit', missed: true },
+      { id: 't.ferry.y', text: 'Confirm ferry tickets', trip: 'Harbor visit', missed: false },
+    ],
+    dismiss: () => undefined,
+  };
+  const views = (c: string): Record<string, unknown> =>
+    c === 'views'
+      ? (JSON.parse(readFileSync(join(ROOT, 'defaults', 'views', 'now.json'), 'utf8')) as Obj)
+      : {};
+  const region = (tree: Node[]): El[] =>
+    all(tree, (e) => e.tag === 'section' && e.props['class'] === 'reminders');
+
+  it('UX-10: a region with a heading "Reminders" that names it', () => {
+    const { tree } = shell('#/p/trips', { reminders, records: views });
+    const found = region(tree);
+    expect(found).toHaveLength(1);
+    const r = found[0] as El;
+    const heading = one([r], (e) => e.tag === 'h2', 'its heading');
+    expect(text(heading)).toBe('Reminders');
+    expect(r.props['aria-labelledby']).toBe(heading.props['id']);
+  });
+
+  it('UX-03: each item reads "<text> · <trip>", its Dismiss labelled to match', () => {
+    const { tree } = shell('#/p/trips', { reminders, records: views });
+    const items = all(region(tree), (e) => e.tag === 'li');
+    expect(items.map((li) => text(one([li], (e) => e.tag === 'span', 'text')))).toEqual([
+      'Missed: Collect laundry · Harbor visit',
+      'Confirm ferry tickets · Harbor visit',
+    ]);
+    expect(all(region(tree), (e) => e.tag === 'button').map((b) => b.props['aria-label'])).toEqual([
+      'Dismiss Missed: Collect laundry · Harbor visit',
+      'Dismiss Confirm ferry tickets · Harbor visit',
+    ]);
+  });
+
+  it('UX-06: not drawn on the Stuff To Do page (a things-to-do View lists the same items)', () => {
+    expect(region(shell('#/p/active-todos', { reminders, records: views }).tree)).toHaveLength(0);
+    expect(region(shell('#/', { reminders, records: views }).tree)).toHaveLength(1);
   });
 });

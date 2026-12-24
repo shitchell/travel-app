@@ -336,7 +336,7 @@ export const defaultFiles = JSON.parse(`[
         "type": "boolean",
         "default": true,
         "tier": "basic",
-        "description": "Shows an Add to calendar action on each event and task, as well as on the whole trip.",
+        "description": "Shows an Add to calendar action on each event and task. The whole trip's Add to calendar is always shown.",
         "levels": [
           "built-in",
           "catalog",

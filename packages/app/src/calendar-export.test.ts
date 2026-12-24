@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   datesChanged,
+  downloadedNotice,
   handOver,
   icsFileName,
   planExport,
@@ -32,22 +33,35 @@ describe('the per-trip export record', () => {
   });
 
   it('a first export records the dates at SEQUENCE 0', () => {
-    expect(planExport({}, 't', D1, false)).toEqual({
+    expect(planExport({}, 't', D1, 'trip')).toEqual({
       sequence: 0,
       next: { t: { ...D1, sequence: 0 } },
     });
   });
 
+  it('UX-07: an item export (a Task, an event) of a trip never exported records nothing', () => {
+    const plan = planExport({}, 't', D1, 'item');
+    expect(plan).toEqual({ sequence: 0, next: {} });
+    expect(datesChanged(plan.next, 't', D2)).toBe(false);
+  });
+
+  it('an item export of an exported trip keeps its SEQUENCE and the record', () => {
+    const state = { t: { ...D1, sequence: 2 } };
+    const plan = planExport(state, 't', D2, 'item');
+    expect(plan.sequence).toBe(2);
+    expect(plan.next).toBe(state);
+  });
+
   it('a plain export keeps SEQUENCE and the record (the prompt stays)', () => {
     const state = { t: { ...D1, sequence: 3 } };
-    const plan = planExport(state, 't', D2, false);
+    const plan = planExport(state, 't', D2, 'trip');
     expect(plan.sequence).toBe(3);
     expect(plan.next).toBe(state);
   });
 
   it('a re-export bumps SEQUENCE and takes the new dates', () => {
     const state = { t: { ...D1, sequence: 0 }, u: { ...D2, sequence: 5 } };
-    const plan = planExport(state, 't', D2, true);
+    const plan = planExport(state, 't', D2, 'reexport');
     expect(plan.sequence).toBe(1);
     expect(plan.next).toEqual({ t: { ...D2, sequence: 1 }, u: { ...D2, sequence: 5 } });
     expect(datesChanged(plan.next, 't', D2)).toBe(false);
@@ -67,14 +81,14 @@ describe('handOver', () => {
 
   it('downloads when there is no share sheet', async () => {
     const download = vi.fn();
-    expect(await handOver(file, { download })).toBe(true);
+    expect(await handOver(file, { download })).toBe('downloaded');
     expect(download).toHaveBeenCalledWith('t.ics', file.text, 'text/calendar');
   });
 
   it('shares the file when the platform can share files', async () => {
     const download = vi.fn();
     const share = vi.fn(() => Promise.resolve());
-    expect(await handOver(file, { share, canShare: () => true, download })).toBe(true);
+    expect(await handOver(file, { share, canShare: () => true, download })).toBe('shared');
     expect(share).toHaveBeenCalledTimes(1);
     const data = share.mock.calls[0] as unknown as [ShareData];
     expect(data[0].files?.[0]?.name).toBe('t.ics');
@@ -84,10 +98,12 @@ describe('handOver', () => {
   it('downloads when files cannot be shared, or the share fails', async () => {
     const download = vi.fn();
     const share = vi.fn(() => Promise.resolve());
-    expect(await handOver(file, { share, canShare: () => false, download })).toBe(true);
+    expect(await handOver(file, { share, canShare: () => false, download })).toBe('downloaded');
     expect(share).not.toHaveBeenCalled();
     const failing = vi.fn(() => Promise.reject(new Error('NotAllowedError')));
-    expect(await handOver(file, { share: failing, canShare: () => true, download })).toBe(true);
+    expect(await handOver(file, { share: failing, canShare: () => true, download })).toBe(
+      'downloaded',
+    );
     expect(download).toHaveBeenCalledTimes(2);
   });
 
@@ -97,5 +113,13 @@ describe('handOver', () => {
     const share = vi.fn(() => Promise.reject(abort));
     expect(await handOver(file, { share, canShare: () => true, download })).toBe(false);
     expect(download).not.toHaveBeenCalled();
+  });
+});
+
+describe('downloadedNotice (UX-08)', () => {
+  it('names the file and says to open it', () => {
+    expect(downloadedNotice('trip.ferry.ics')).toBe(
+      'Downloaded trip.ferry.ics: open it to add it to your calendar',
+    );
   });
 });

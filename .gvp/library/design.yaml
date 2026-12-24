@@ -9080,7 +9080,7 @@ decisions:
       - travel-app:U12
       - design:D209
       - design:D236
-    summary: 'The app runs a reminder check on open (each data read and when the page becomes visible), on each kept location fix, within 2 s of a clock change (a 1 s tick; the clock more than 1.5 s off what the ticks account for) and at least every 30 ticks. It stores the last check''s clock in the device''s kv as the last instant the app was known open. The next check hands dueReminders lastOpenMs = that record when the gap to now is over 120 s (the app counts as closed over it), else none (open throughout); no record, or a clock that moved backwards, counts as no record. Chunk 48 C27-08.'
+    summary: 'The app runs a reminder check on open (each data read and when the page becomes visible), on each kept location fix, within 2 s of a clock change (a 1 s tick; the clock more than 1.5 s off what the ticks account for) and at least every 30 ticks. It stores the last check''s clock in the device''s kv as the last instant the app was known open. The next check hands dueReminders lastOpenMs = that record when the gap to now is over 120 s (the app counts as closed over it), else none (open throughout); no record, or a clock that moved backwards, counts as closed since forever (superseded in that part by design:D242). Chunk 48 C27-08.'
     rationale: 'Claude''s call (chunk 48-reminders-ics): a web page has no closed event it can trust, and a hidden page''s timers are throttled or frozen, so a gap between checks is the only evidence it was not checking; 120 s is four periodic checks, so ordinary timer jitter never reads as closed, while minutes away do. A backwards clock (a zone or test clock set back, or an app first opened at real time) gives no interval to call closed, so nothing is missed rather than everything. The tick watches the clock so a changed clock is checked promptly without a full dueReminders pass every second. Cost if wrong: the constants are in reminder-layer.ts and pinned by its unit test.'
     refs:
       - file: packages/app/src/reminder-layer.ts
@@ -9136,7 +9136,7 @@ decisions:
       - travel-app:U12
       - design:D235
       - design:D237
-    summary: 'The app keeps, per trip and on the device only (kv calendar-exports), the trip start and end it was last exported with and the SEQUENCE it carried. The first export of a trip (whole or one Task) records its dates at SEQUENCE 0; a plain export keeps SEQUENCE and leaves the record; "Trip dates changed: re-export" shows on the trip page while the trip start or end differs from the record; Re-export writes the whole trip with SEQUENCE + 1 and records the new dates. "Dates changed" compares start and end only. The .ics goes through navigator.share with a file when canShare allows it, else a download; a dismissed share sheet hands nothing over and records nothing; any other share failure falls back to the download. Per-Task buttons show only on Tasks toICS writes (a due or a repeat). Chunk 48 C27-10.'
+    summary: 'The app keeps, per trip and on the device only (kv calendar-exports), the trip start and end it was last exported with and the SEQUENCE it carried. The first whole-trip export records its dates at SEQUENCE 0; an item export (a Task or an event) never creates the record, so it never arms the prompt (review round 1 UX-07); a plain export keeps SEQUENCE and leaves the record; "Trip dates changed: re-export" shows on the trip page while the trip start or end differs from the record; Re-export writes the whole trip with SEQUENCE + 1 and records the new dates. "Dates changed" compares start and end only. The .ics goes through navigator.share with a file when canShare allows it, else a download; a dismissed share sheet hands nothing over and records nothing; any other share failure falls back to the download. Per-Task buttons show only on Tasks toICS writes (a due or a repeat); an event''s record page (a Scheduled Activity a trip''s events hold, or an Activity with its own at on a trip''s optional_activities) has its own Add to calendar, exported with the first such trip by id (UX-01). After a download the shell says "Downloaded <file>: open it to add it to your calendar"; a share says nothing (UX-08). Chunk 48 C27-10.'
     rationale: 'Claude''s call (chunk 48-reminders-ics, half B): toICS takes SEQUENCE from its caller (design:D237, C27-04), so the caller that knows about past exports keeps it, locally, as export is local by default (design:D206). Bumping only on Re-export keeps the prompt meaningful until the user acts on it. Cost if wrong: a few lines in calendar-export.ts.'
     refs:
       - file: packages/app/src/calendar-export.ts
@@ -9172,6 +9172,31 @@ decisions:
         role: implements
     origin:
       - id: 544bca9c-4a07-4fc0-b00d-7f26d3bd08c2
+        date: '2026-12-24T12:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D242
+    name: 'In-app reminders: no check record means unchecked; a passed time-and-location reminder is final'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D236
+      - design:D238
+    summary: 'Supersedes design:D238 on a missing record. With no stored check record (first open, cleared storage) or a clock that moved backwards, the app counts as closed since forever: every time-and-location reminder whose time has passed is unchecked, so missed (shown at this open, never notified). A time-and-location reminder decided passed (its time came while the app was open and the user elsewhere) is recorded with the missed and notified ids and is final: reaching the target later neither notifies nor lists it. A Dismiss made while a check runs is merged into that check''s record. Chunk 48 review round 1 F1, F3, F6.'
+    rationale: 'Review ruling (chunk 48-reminders-ics, round 1), recorded as Claude''s call: DESIGN 14.1 says a time-and-location reminder fires at its reminder time if the check run then places the user there, and that one whose time passed unchecked shows as missed at the next open. Without a record the app cannot prove it checked, so unchecked is the reading that never hides a reminder; letting a passed one fire later would fire it at a time other than its reminder time. Cost if wrong: lastOpenFor and the passed set in reminder-layer.ts, pinned by its unit tests.'
+    refs:
+      - file: packages/app/src/reminder-layer.ts
+        identifier: lastOpenFor
+        role: implements
+      - file: packages/app/src/reminder-layer.ts
+        identifier: ReminderLayer
+        role: implements
+    origin:
+      - id: 3f6b2d1e-8a47-4c9e-b0d5-7e21c94a6f18
         date: '2026-12-24T12:00:00.000Z'
         by:
           name: maintainer

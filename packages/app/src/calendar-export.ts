@@ -58,28 +58,33 @@ export function datesChanged(state: ExportState, trip: string, now: TripDates): 
   return r !== undefined && (r.start !== now.start || r.end !== now.end);
 }
 
+/** What an export writes: the whole trip, the whole trip re-exported, or one item of it. */
+export type ExportMode = 'trip' | 'reexport' | 'item';
+
 /**
  * One export of `trip` as of its dates `now`: the `SEQUENCE` it carries and the record after it.
- * A re-export bumps `SEQUENCE` and takes the new dates (the prompt goes); a plain export (the
- * trip or one item) keeps `SEQUENCE` and, once a record exists, leaves it as it is, so a prompt
- * stays until the user re-exports. The first export of a trip records its dates at `SEQUENCE` 0.
+ * A re-export bumps `SEQUENCE` and takes the new dates (the prompt goes); a plain export keeps
+ * `SEQUENCE` and, once a record exists, leaves it as it is, so a prompt stays until the user
+ * re-exports. The first whole-trip export records its dates at `SEQUENCE` 0; an item export (a
+ * Task or an event) never creates a record, so it never arms the prompt (design:D240).
  */
 export function planExport(
   state: ExportState,
   trip: string,
   now: TripDates,
-  reexport: boolean,
+  mode: ExportMode,
 ): { sequence: number; next: ExportState } {
   const r = state[trip];
   if (r === undefined) {
+    if (mode === 'item') return { sequence: 0, next: state };
     return { sequence: 0, next: { ...state, [trip]: { ...now, sequence: 0 } } };
   }
-  if (!reexport) return { sequence: r.sequence, next: state };
+  if (mode !== 'reexport') return { sequence: r.sequence, next: state };
   const sequence = r.sequence + 1;
   return { sequence, next: { ...state, [trip]: { ...now, sequence } } };
 }
 
-/** The file name: `<trip>.ics`, or `<trip>.<task>.ics` for one Task. */
+/** The file name: `<trip>.ics`, or `<trip>.<item>.ics` for one item (a Task or an event). */
 export function icsFileName(trip: string, task?: string): string {
   const safe = (s: string): string => s.replace(/[^A-Za-z0-9._-]+/g, '-');
   return task === undefined ? `${safe(trip)}.ics` : `${safe(trip)}.${safe(task)}.ics`;
@@ -94,22 +99,28 @@ export interface HandOverParts {
 
 export const ICS_TYPE = 'text/calendar';
 
+/** The shell's notice after a download (a share says nothing: the share sheet was the answer). */
+export function downloadedNotice(fileName: string): string {
+  return `Downloaded ${fileName}: open it to add it to your calendar`;
+}
+
 /**
  * Hands the `.ics` over (DESIGN §14.2): through the share sheet when the platform can share
- * files, else as a download. `true` once handed over; `false` when the user dismissed the share
- * sheet (nothing is downloaded then). A share that fails otherwise falls back to the download.
+ * files, else as a download. `'shared'` or `'downloaded'` once handed over; `false` when the user
+ * dismissed the share sheet (nothing is downloaded then). A share that fails otherwise falls back
+ * to the download.
  */
 export async function handOver(
   file: { name: string; text: string },
   parts: HandOverParts,
-): Promise<boolean> {
+): Promise<'shared' | 'downloaded' | false> {
   const { share, canShare } = parts;
   if (typeof share === 'function' && typeof canShare === 'function' && typeof File === 'function') {
     const data: ShareData = { files: [new File([file.text], file.name, { type: ICS_TYPE })] };
     if (canShare(data)) {
       try {
         await share(data);
-        return true;
+        return 'shared';
       } catch (e) {
         if (
           typeof e === 'object' &&
@@ -122,5 +133,5 @@ export async function handOver(
     }
   }
   parts.download(file.name, file.text, ICS_TYPE);
-  return true;
+  return 'downloaded';
 }

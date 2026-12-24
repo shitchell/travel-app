@@ -3,18 +3,22 @@
  * fires", Layers "In-app", "occurrence id as its tag"; design:D129, D209, D236, D238, D239).
  * Core's `dueReminders` is stateless: this layer keeps what it needs between checks, in the
  * device's kv, so it survives a reload: the last check's clock (when the app was last known open),
- * the occurrence ids it raised a notification for, the ids it showed as missed and the ids
- * dismissed from the banner.
+ * the occurrence ids it raised a notification for, the ids it showed as missed, the ids it decided
+ * passed and the ids dismissed from the banner.
  *
  * - A check runs on open, on each location fix, within 2 s of a clock change, and at least every
  *   30 s (`TICK_MS`, `PERIOD_TICKS`); a gap over `OPEN_GAP_MS` between two checks counts as the
- *   app closed over it (design:D238).
+ *   app closed over it (design:D238); no stored check, or a clock that moved backwards, counts as
+ *   closed since forever (design:D242).
+ * - A time-and-location reminder decided `passed` (due while open, the user elsewhere) stays
+ *   passed: reaching the target later neither notifies nor lists it (§14.1 "fires at its reminder
+ *   time if the check, run then, places the user there").
  * - `fire` reminders not yet notified become notifications tagged with their occurrence id;
  *   `missed` ones go to the banner as "Missed: <text>" until dismissed, and are never notified.
  * - The due items (fire or missed) rise to a leading `reminders` section of a things-to-do View
  *   (`raiseReminders`); the banner shows those not dismissed (design:D239).
  */
-import { dueReminders, thingsToDoRows } from '@trip/core';
+import { dueReminders, resolveTrip, thingsToDoRows } from '@trip/core';
 import type { DueReminder, LatLon, LoadOk, ThingRow, ViewSection } from '@trip/core';
 
 /** A gap between two checks longer than this counts as the app closed (design:D238). */
@@ -39,16 +43,17 @@ export const REMINDERS_SECTION = 'reminders';
 export const REMINDERS_LABEL = 'Reminders';
 
 /**
- * The `lastOpenMs` to hand `dueReminders` from the previous check's clock: undefined (open
- * throughout) with no record, a clock that moved backwards, or a gap of at most `OPEN_GAP_MS`;
+ * The `lastOpenMs` to hand `dueReminders` from the previous check's clock: `-Infinity` (closed
+ * since forever, so every reminder time passed is unchecked; design:D242) with no record or a
+ * clock that moved backwards; undefined (open throughout) for a gap of at most `OPEN_GAP_MS`;
  * else the previous check (closed over `(prevCheckMs, nowMs]`).
  */
 export function lastOpenFor(
   prevCheckMs: number | null | undefined,
   nowMs: number,
 ): number | undefined {
-  if (prevCheckMs === null || prevCheckMs === undefined) return undefined;
-  if (nowMs < prevCheckMs) return undefined;
+  if (prevCheckMs === null || prevCheckMs === undefined) return Number.NEGATIVE_INFINITY;
+  if (nowMs < prevCheckMs) return Number.NEGATIVE_INFINITY;
   return nowMs - prevCheckMs > OPEN_GAP_MS ? prevCheckMs : undefined;
 }
 
@@ -66,6 +71,8 @@ export interface ReminderRecord {
   lastCheckMs: number | null;
   notified: string[];
   missed: string[];
+  /** Time-and-location ids decided `passed`: final, never notified or listed (design:D242). */
+  passed: string[];
   dismissed: string[];
 }
 
@@ -80,6 +87,7 @@ export function asRecord(raw: unknown): ReminderRecord {
     lastCheckMs: typeof last === 'number' && Number.isFinite(last) ? last : null,
     notified: strings(o['notified']),
     missed: strings(o['missed']),
+    passed: strings(o['passed']),
     dismissed: strings(o['dismissed']),
   };
 }
@@ -139,6 +147,51 @@ export function raiseReminders(
     }))
     .filter((s) => s.items.length > 0);
   return [{ section: REMINDERS_SECTION, label: REMINDERS_LABEL, items: raised }, ...rest];
+}
+
+/**
+ * A reminder's Task text and trip name from the loaded data (`key` is `<trip>.<task>`), for an
+ * item no things-to-do row names: the resolved Task's text (else its id) and the trip's name
+ * (else its id).
+ */
+export function reminderLabel(
+  load: LoadOk,
+  key: string,
+  opts: {
+    nowMs: number;
+    deviceZone: string;
+    homeTz?: string | undefined;
+    builtinTasks?: Record<string, unknown> | undefined;
+  },
+): { title: string; tripName: string } {
+  const trips = load.collections['trips'] ?? {};
+  const trip = Object.keys(trips)
+    .filter((t) => key.startsWith(`${t}.`))
+    .sort((a, b) => b.length - a.length)[0];
+  if (trip === undefined) return { title: key, tripName: '' };
+  const task = key.slice(trip.length + 1);
+  const rec = trips[trip];
+  const name =
+    typeof rec === 'object' && rec !== null ? (rec as Record<string, unknown>)['name'] : undefined;
+  const tripName = typeof name === 'string' && name !== '' ? name : trip;
+  let title = task;
+  try {
+    const resolved = resolveTrip(
+      {
+        load,
+        nowMs: opts.nowMs,
+        deviceZone: opts.deviceZone,
+        ...(opts.homeTz === undefined ? {} : { homeTz: opts.homeTz }),
+        ...(opts.builtinTasks === undefined ? {} : { builtinTasks: opts.builtinTasks }),
+      },
+      trip,
+    );
+    const text = resolved.derived.tasks.find((t) => t.id === task)?.text;
+    if (typeof text === 'string' && text !== '') title = text;
+  } catch {
+    // Unresolvable: the Task's id stands in.
+  }
+  return { title, tripName };
 }
 
 /** What a check reads from the app: the loaded data and its context, or undefined with none. */
@@ -251,34 +304,55 @@ export class ReminderLayer {
     const keep = (ids: readonly string[]): Set<string> => new Set(ids.filter((id) => live.has(id)));
     const notified = keep(rec.notified);
     const missed = keep(rec.missed);
+    const passed = keep(rec.passed);
     const dismissed = keep(rec.dismissed);
-    for (const r of due) if (r.state === 'missed') missed.add(r.id);
+    for (const r of due) {
+      if (passed.has(r.id)) continue;
+      if (r.state === 'missed') missed.add(r.id);
+      else if (r.state === 'passed' && !notified.has(r.id) && !missed.has(r.id)) passed.add(r.id);
+    }
+    const labels = new Map<string, { title: string; tripName: string }>();
+    const labelOf = (key: string): { title: string; tripName: string } => {
+      let l = labels.get(key);
+      if (l === undefined) {
+        l = reminderLabel(input.load, key, opts);
+        labels.set(key, l);
+      }
+      return l;
+    };
     const itemOf = (r: DueReminder): ReminderItem => {
-      const row = rows.get(reminderTaskKey(r));
+      const key = reminderTaskKey(r);
+      const row = rows.get(key);
+      const label = row === undefined ? labelOf(key) : undefined;
       return {
         id: r.id,
-        title: row?.title ?? r.id,
-        tripName: row?.trip_name ?? '',
+        title: row?.title ?? label?.title ?? r.id,
+        tripName: row?.trip_name ?? label?.tripName ?? '',
         missed: missed.has(r.id),
         dismissed: dismissed.has(r.id),
         ...(row === undefined ? {} : { row }),
       };
     };
-    // A missed one is decided: it is never notified, even if the user is there later.
-    for (const r of toNotify(due, new Set([...notified, ...missed]))) {
+    // A missed or passed one is decided: it is never notified, even if the user is there later.
+    for (const r of toNotify(due, new Set([...notified, ...missed, ...passed]))) {
       const item = itemOf(r);
       const shown = await this.o
         .notify({ tag: r.id, title: item.title, body: item.tripName })
         .catch(() => false);
       if (shown) notified.add(r.id);
     }
+    // A Dismiss made while this check awaited is kept (it wrote `this.record`).
+    for (const id of this.record?.dismissed ?? []) if (live.has(id)) dismissed.add(id);
     this.record = {
       lastCheckMs: nowMs,
       notified: [...notified],
       missed: [...missed],
+      passed: [...passed],
       dismissed: [...dismissed],
     };
-    this.due = due.filter((r) => r.state === 'fire' || missed.has(r.id)).map(itemOf);
+    this.due = due
+      .filter((r) => missed.has(r.id) || (r.state === 'fire' && !passed.has(r.id)))
+      .map(itemOf);
     this.checks += 1;
     this.lastTickWall = nowMs;
     this.ticksSinceCheck = 0;

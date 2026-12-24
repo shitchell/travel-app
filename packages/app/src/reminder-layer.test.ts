@@ -7,8 +7,9 @@
  * - `OPEN_GAP_MS = 120_000`: a gap between two checks longer than this counts as the app closed.
  * - `lastOpenFor(prevCheckMs: number | null | undefined, nowMs: number): number | undefined` →
  *   the `lastOpenMs` to hand `dueReminders`. `prevCheckMs` is the previous check's clock (the
- *   stored record, which survives a reload). No record → `undefined` (open throughout). The clock
- *   moved backwards (`nowMs < prevCheckMs`) → `undefined`, as no record. A gap of at most
+ *   stored record, which survives a reload). No record → `-Infinity` (closed since forever: every
+ *   time-and-location reminder whose time passed is unchecked, so missed; design:D242). The clock
+ *   moved backwards (`nowMs < prevCheckMs`) → `-Infinity`, as no record. A gap of at most
  *   `OPEN_GAP_MS` → `undefined` (open throughout). A gap over it → `prevCheckMs` (closed over
  *   `(prevCheckMs, nowMs]`).
  * - `toNotify(due: readonly DueReminder[], notified: ReadonlySet<string>): DueReminder[]` → the
@@ -27,9 +28,9 @@ describe('lastOpenFor: the 120 s gap rule', () => {
     expect(OPEN_GAP_MS).toBe(120_000);
   });
 
-  it('with no previous check (first open ever) it is undefined: nothing is missed', () => {
-    expect(lastOpenFor(undefined, T)).toBeUndefined();
-    expect(lastOpenFor(null, T)).toBeUndefined();
+  it('with no previous check (first open, cleared storage) it is -Infinity: all unchecked', () => {
+    expect(lastOpenFor(undefined, T)).toBe(Number.NEGATIVE_INFINITY);
+    expect(lastOpenFor(null, T)).toBe(Number.NEGATIVE_INFINITY);
   });
 
   it('a 30 s gap (the periodic check) counts as open throughout: undefined', () => {
@@ -53,9 +54,9 @@ describe('lastOpenFor: the 120 s gap rule', () => {
     expect(lastOpenFor(T, T)).toBeUndefined();
   });
 
-  it('a clock moving backwards counts as no record: undefined, even by more than 120 s', () => {
-    expect(lastOpenFor(T + 1, T)).toBeUndefined();
-    expect(lastOpenFor(T + 3_600_000, T)).toBeUndefined();
+  it('a clock moving backwards counts as no record: -Infinity, even by 1 ms', () => {
+    expect(lastOpenFor(T + 1, T)).toBe(Number.NEGATIVE_INFINITY);
+    expect(lastOpenFor(T + 3_600_000, T)).toBe(Number.NEGATIVE_INFINITY);
   });
 });
 

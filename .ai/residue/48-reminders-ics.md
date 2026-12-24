@@ -107,3 +107,13 @@ first as a Decision.
   date-time due keeps its own wall clock (§5.2). The device's zone never enters an id.
 - **Cost if wrong:** a key read in a zone the user didn't expect only changes the id's text, not
   when it fires; an id recorded under the old device-zone key fires once more after the upgrade.
+
+## C27-R1 · Review round 1 (app): unchecked on no record, passed is final, item exports (`design:D242`, `design:D240`)
+
+- **Call (review ruling, implemented):** no check record or a backwards clock counts as closed
+  since forever, so a passed time-and-location reminder time is missed; `passed` is recorded and
+  final; only a whole-trip export arms "Trip dates changed"; an event's record page carries its own
+  Add to calendar (kind `scheduled` or `activity`), exported with the first trip by id that holds it.
+- **Why:** DESIGN §14.1 "fires at its reminder time if the check, run then, places the user there"
+  and "shows it as missed at the next open"; §14.2 "any Scheduled Activity, Event or Task".
+- **Cost if wrong:** `lastOpenFor`, the passed set, `planExport`'s `item` mode; unit-pinned.

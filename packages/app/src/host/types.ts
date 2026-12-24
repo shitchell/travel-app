@@ -152,7 +152,7 @@ export interface HostContext {
   setting(key: string): unknown;
   /** Enqueues one intent through the outbox (stamped, stored, flush asked, repainted). */
   enqueue(intent: unknown): Promise<void>;
-  /** The trip page's "Add to calendar" and re-export prompt (chunk 48); absent where none. */
+  /** "Add to calendar" and the re-export prompt (chunk 48): trip page, Tasks, events. */
   calendar?: CalendarActions;
   /** The Activity record page's Check in and Add visit… (chunk 45 S6); absent where none. */
   checkins?: CheckinActions;
@@ -169,7 +169,14 @@ export interface CalendarActions {
   exportTrip(trip: string, reexport?: boolean): void;
   /** Exports one Task of the trip. */
   exportTask(trip: string, task: string): void;
+  /** The trip an event exports with (UX-01), or undefined when no trip holds it. */
+  eventTrip(kind: EventKind, id: string): string | undefined;
+  /** Exports one event (a Scheduled Activity, or an Activity with its own `at`) of its trip. */
+  exportEvent(kind: EventKind, id: string): void;
 }
+
+/** An event's `toICS` item kind: a Scheduled Activity, or an Activity with its own `at`. */
+export type EventKind = 'scheduled' | 'activity';
 
 /** A widget component's input. */
 export interface WidgetProps {

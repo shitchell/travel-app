@@ -268,6 +268,7 @@ function RecordDetail({ props, ctx }: WidgetProps): ComponentChildren {
         })
       : null,
     collection === 'activities' && record !== undefined ? captureNode(id, ctx) : null,
+    record === undefined ? null : eventCalendarButton(collection, id, plain(title), ctx),
     body,
     // The way to the record's collection (not named as the collection alone: the menu may be;
     // ruling R-B2).
@@ -570,6 +571,10 @@ function ViewList({ id, props, ctx }: WidgetProps): ComponentChildren {
             const facts = rowFacts(row);
             return h('li', { key: `${str(row['id'])}:${String(j)}` }, [
               href === undefined ? h('span', null, inline(title)) : nameLink(href, title),
+              // A missed reminder's row says so (review UX-05).
+              row['reminder'] === 'missed'
+                ? [' ', h('span', { class: 'reminder-missed' }, 'Missed')]
+                : null,
               facts === '' ? null : [' ', h('span', { class: 'muted' }, facts)],
             ]);
           }),
@@ -693,6 +698,42 @@ function calendarButton(
       'Add to calendar',
     ),
   ];
+}
+
+/**
+ * An event's "Add to calendar: <name>" on its record page (chunk 48 review round 1, UX-01;
+ * DESIGN §14.2 "any Scheduled Activity, Event or Task"): a Scheduled Activity, or an Activity with
+ * its own `at`, that a trip holds, while `calendar.add_on_items` is on.
+ */
+function eventCalendarButton(
+  collection: string,
+  id: string,
+  name: string,
+  ctx: WidgetProps['ctx'],
+): ComponentChildren {
+  const kind =
+    collection === 'calendar' ? 'scheduled' : collection === 'activities' ? 'activity' : undefined;
+  const cal = ctx.calendar;
+  if (kind === undefined || cal === undefined || ctx.setting(ADD_ON_ITEMS_KEY) === false) {
+    return null;
+  }
+  if (cal.eventTrip(kind, id) === undefined) return null;
+  return h(
+    'p',
+    { class: 'trip-actions' },
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'secondary',
+        'aria-label': `Add to calendar: ${name}`,
+        onClick: () => {
+          cal.exportEvent(kind, id);
+        },
+      },
+      'Add to calendar',
+    ),
+  );
 }
 
 /** The trip's Tasks as ticks (GAP-B5, GAP-B7; design:D125: a tick targets the Task's id). */

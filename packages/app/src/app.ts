@@ -18,6 +18,7 @@ import {
   validateSettingsChange,
   withParamSettings,
   toICS,
+  resolveTrips,
 } from '@trip/core';
 import type {
   ImportOpIntent,
@@ -41,13 +42,14 @@ import {
   CALENDAR_SETTING_KEYS,
   EXPORT_STATE_KEY,
   datesChanged,
+  downloadedNotice,
   handOver,
   icsFileName,
   planExport,
   readExportState,
 } from './calendar-export.js';
-import type { ExportState, TripDates } from './calendar-export.js';
-import type { CalendarActions } from './host/types.js';
+import type { ExportMode, ExportState, TripDates } from './calendar-export.js';
+import type { CalendarActions, EventKind } from './host/types.js';
 import {
   CheckinSheet,
   localInstant,
@@ -726,16 +728,20 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     const { start, end } = r;
     return typeof start === 'string' && typeof end === 'string' ? { start, end } : undefined;
   };
-  const exportIcs = async (trip: string, task: string | undefined, reexport: boolean) => {
+  const exportIcs = async (
+    trip: string,
+    item: { kind: 'task' | EventKind; id: string } | undefined,
+    mode: ExportMode,
+  ) => {
     await exportsRead;
     const d = data;
     const dates = d === undefined ? undefined : tripDates(d, trip);
     if (d?.loaded === undefined || dates === undefined) return;
     const { stack } = resolved(d);
-    const plan = planExport(exportState, trip, dates, reexport);
+    const plan = planExport(exportState, trip, dates, item === undefined ? mode : 'item');
     const text = toICS(d.loaded, {
       trip,
-      ...(task === undefined ? {} : { items: [{ kind: 'task' as const, id: task }] }),
+      ...(item === undefined ? {} : { items: [item] }),
       nowMs: Date.now(),
       deviceZone: deviceZone(),
       homeTz: homeTzOf(stack),
@@ -746,18 +752,63 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       builtinTasks: meta.tasks,
     });
     const nav = navigator as Partial<Navigator>;
+    const name = icsFileName(trip, item?.id);
     const handed = await handOver(
-      { name: icsFileName(trip, task), text },
+      { name, text },
       {
         share: typeof nav.share === 'function' ? nav.share.bind(navigator) : undefined,
         canShare: typeof nav.canShare === 'function' ? nav.canShare.bind(navigator) : undefined,
         download,
       },
     );
-    if (!handed || plan.next === exportState) return;
+    // UX-08: a download says where the file went; a share sheet was its own answer.
+    if (handed === 'downloaded') {
+      notice = downloadedNotice(name);
+      drawSoon();
+    }
+    if (handed === false || plan.next === exportState) return;
     exportState = plan.next;
     await setKv(EXPORT_STATE_KEY, exportState);
     drawSoon();
+  };
+  /**
+   * The trip an event exports with (UX-01): a Scheduled Activity's, the first trip (by id) whose
+   * events hold it; an Activity's with its own `at`, the first trip listing it in its merged
+   * `optional_activities`. Read once per data.
+   */
+  const eventTrips = new WeakMap<Data, Map<string, string | undefined>>();
+  const eventTrip = (kind: EventKind, id: string): string | undefined => {
+    const d = data;
+    if (d?.loaded === undefined) return undefined;
+    let found = eventTrips.get(d);
+    if (found === undefined) {
+      found = new Map();
+      eventTrips.set(d, found);
+      const load = d.loaded;
+      const homeTz = homeTzOf(resolved(d).stack);
+      const all = resolveTrips({
+        load,
+        nowMs: Date.now(),
+        deviceZone: deviceZone(),
+        ...(homeTz === undefined ? {} : { homeTz }),
+        builtinTasks: meta.tasks,
+      });
+      const activities = load.collections['activities'] ?? {};
+      for (const [trip, r] of Object.entries(all)) {
+        for (const e of r.derived.events) {
+          if (!found.has(`scheduled\u0000${e}`)) found.set(`scheduled\u0000${e}`, trip);
+        }
+        const optional = r.trip['optional_activities'];
+        for (const o of Array.isArray(optional) ? (optional as unknown[]) : []) {
+          const a = isObj(o) ? o['activity'] : o;
+          if (typeof a !== 'string') continue;
+          const rec = activities[a];
+          if (!isObj(rec) || typeof rec['at'] !== 'string') continue;
+          if (!found.has(`activity\u0000${a}`)) found.set(`activity\u0000${a}`, trip);
+        }
+      }
+    }
+    return found.get(`${kind}\u0000${id}`);
   };
   const calendarActions: CalendarActions = {
     datesChanged: (trip) => {
@@ -765,10 +816,16 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       return dates !== undefined && datesChanged(exportState, trip, dates);
     },
     exportTrip: (trip, reexport = false) => {
-      void exportIcs(trip, undefined, reexport).catch(() => undefined);
+      void exportIcs(trip, undefined, reexport ? 'reexport' : 'trip').catch(() => undefined);
     },
     exportTask: (trip, task) => {
-      void exportIcs(trip, task, false).catch(() => undefined);
+      void exportIcs(trip, { kind: 'task', id: task }, 'item').catch(() => undefined);
+    },
+    eventTrip,
+    exportEvent: (kind, id) => {
+      const trip = eventTrip(kind, id);
+      if (trip === undefined) return;
+      void exportIcs(trip, { kind, id }, 'item').catch(() => undefined);
     },
   };
   document.addEventListener('visibilitychange', () => {
@@ -1053,7 +1110,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
         reminders: {
           items: reminders
             .bannerItems()
-            .map((i) => ({ id: i.id, text: i.title, missed: i.missed })),
+            .map((i) => ({ id: i.id, text: i.title, trip: i.tripName, missed: i.missed })),
           dismiss: (id) => {
             void reminders.dismiss(id);
           },
