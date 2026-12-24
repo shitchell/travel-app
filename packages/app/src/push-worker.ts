@@ -90,7 +90,7 @@ export async function handlePush(data: string | null, deps: PushDeps): Promise<v
         const moved = zone !== null && message.zone !== zone;
         const lines = [
           ...(message.body === undefined ? [] : [message.body]),
-          ...(moved ? [`Set for the ${message.zone} time zone; this device is now elsewhere`] : []),
+          ...(moved ? [movedLine(message.zone)] : []),
         ];
         await deps.showNotification(message.title, {
           tag: message.id,
@@ -133,6 +133,15 @@ async function readToday(deps: PushDeps): Promise<{ count: number; titles: strin
 }
 
 /** The device zone, or null when it can't be read (then a sealed item is taken as in-zone). */
+/**
+ * The line on a sealed reminder set for another zone (C28 UX-05): the zone's city, not its IANA
+ * id ("America/New_York" reads "New York time").
+ */
+export function movedLine(zone: string): string {
+  const city = (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
+  return `Set for ${city} time, so it may be off. Open the app to update it.`;
+}
+
 function safeZone(deps: PushDeps): string | null {
   try {
     return deps.deviceZone();

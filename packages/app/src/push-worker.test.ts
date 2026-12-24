@@ -90,6 +90,7 @@ function exported(name: string): unknown {
   if (value === undefined) throw new Error(`push-worker.ts does not export ${name} yet`);
   return value;
 }
+const movedLine = (zone: string): string => (exported('movedLine') as (z: string) => string)(zone);
 const handlePush = (data: string | null, deps: PushDeps): Promise<void> =>
   (exported('handlePush') as (d: string | null, p: PushDeps) => Promise<void>)(data, deps);
 const handleSubscriptionChange = (
@@ -297,7 +298,15 @@ describe('handlePush: a sealed reminder (calls 9, 10)', () => {
     expect(old.shown[0]?.[0]).toBe('Take pills');
     expect(old.shown[0]?.[1].tag).toBe(REMINDER_ID);
     expect(old.shown[0]?.[1].body).not.toBe(same.shown[0]?.[1].body);
-    expect(old.shown[0]?.[1].body ?? '').toMatch(/zone/i);
+    expect(old.shown[0]?.[1].body ?? '').toContain('Set for Kolkata time');
+    expect(old.shown[0]?.[1].body ?? '').not.toContain('Asia/');
+  });
+
+  it('names the city of the other zone, underscores as spaces (UX-05)', () => {
+    expect(movedLine('America/New_York')).toBe(
+      'Set for New York time, so it may be off. Open the app to update it.',
+    );
+    expect(movedLine('UTC')).toContain('Set for UTC time');
   });
 
   it('set for another zone: then replaces the whole queue (syncSealed({replace: true}))', async () => {

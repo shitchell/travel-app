@@ -146,6 +146,8 @@ export interface HostContext {
   settingsPages?: SettingsPagesContext;
   /** The stored join code has a push block (Settings' pairing link then names notifications). */
   pushPaired?: boolean;
+  /** Notifications are turned on on this device (the push-only settings need it; C28 UX-01). */
+  notificationsOn?: boolean;
   /** A trip's page data (`#/t/<trip>`), or undefined when there is no such trip (C14). */
   trip(id: string): TripPage | undefined;
   /** A setting's resolved value on this route's stack (undefined when unregistered). */

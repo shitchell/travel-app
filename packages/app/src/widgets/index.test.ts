@@ -13,7 +13,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { PUSH_ONLY_KEYS } from '../settings-pages.js';
 import { pairLinkText, register } from './index.js';
+import { hiddenKeys } from './settings-pages.js';
 
 const GAP_W1 = [
   'Stack',
@@ -86,5 +88,17 @@ describe("SettingsRaw's link to the pairing screen (C22b round 1, UX-05)", () =>
   });
   it('with a push block stored: names notifications', () => {
     expect(pairLinkText(true)).toMatch(/notifications/i);
+  });
+});
+
+describe('the push-only settings need push paired and notifications on (C28 UX-01)', () => {
+  it('hides them while either is missing', () => {
+    expect(hiddenKeys({})).toBe(PUSH_ONLY_KEYS);
+    expect(hiddenKeys({ pushPaired: true })).toBe(PUSH_ONLY_KEYS);
+    expect(hiddenKeys({ pushPaired: true, notificationsOn: false })).toBe(PUSH_ONLY_KEYS);
+    expect(hiddenKeys({ notificationsOn: true })).toBe(PUSH_ONLY_KEYS);
+  });
+  it('offers them with both', () => {
+    expect(hiddenKeys({ pushPaired: true, notificationsOn: true }).size).toBe(0);
   });
 });

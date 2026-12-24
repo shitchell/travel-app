@@ -341,6 +341,8 @@ interface Data {
   authFailed: boolean;
   /** The stored join code has a push block: Settings' pairing link names notifications. */
   pushPaired: boolean;
+  /** Notifications are on on this device: Settings offers the push-only settings (C28 UX-01). */
+  notificationsOn: boolean;
 }
 
 /** Each data read's name index, built once per folded bundle, not per draw (chunk 26 B1). */
@@ -361,6 +363,7 @@ async function readData(): Promise<Data> {
   const v = await currentView();
   const authFailed = (await getKv('authFailed')) === true;
   const pushPaired = (await readJoinCode())?.push !== undefined;
+  const notificationsOn = (await getKv(NOTIFICATIONS_KEY)) === true;
   if (v.kind === 'not-paired') {
     return {
       status: 'not-paired',
@@ -369,11 +372,20 @@ async function readData(): Promise<Data> {
       collections: {},
       authFailed,
       pushPaired,
+      notificationsOn,
     };
   }
   if (v.kind === 'no-data' || !v.loaded.ok) {
     const user = v.kind === 'view' ? v.user : undefined;
-    return { status: 'no-data', user, files: {}, collections: {}, authFailed, pushPaired };
+    return {
+      status: 'no-data',
+      user,
+      files: {},
+      collections: {},
+      authFailed,
+      pushPaired,
+      notificationsOn,
+    };
   }
   return {
     status: 'view',
@@ -383,6 +395,7 @@ async function readData(): Promise<Data> {
     loaded: v.loaded,
     authFailed,
     pushPaired,
+    notificationsOn,
   };
 }
 
@@ -1147,6 +1160,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
             },
           },
           pushPaired: current.pushPaired,
+          notificationsOn: current.notificationsOn,
           trip: (id) => {
             const { loaded, user } = current;
             if (loaded === undefined || user === undefined) return undefined;
@@ -1380,11 +1394,16 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
         // The permission prompt first, while the tap still counts as a user gesture (C22b round 1).
         await askInGesture(pagePermission());
         await ready;
-        return bell.enable();
+        const status = await bell.enable();
+        // Settings offers the push-only settings with notifications on (C28 UX-01): read again.
+        void paint().catch(() => undefined);
+        return status;
       },
       async disable() {
         await ready;
-        return bell.disable();
+        const status = await bell.disable();
+        void paint().catch(() => undefined);
+        return status;
       },
     },
     async finish({ src, token, expires }) {

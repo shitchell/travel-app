@@ -741,7 +741,7 @@ describe("C25a: RowWrites, a row's writes not yet drawn", () => {
 
 // ---------- chunk 49 call 1: the push-only toggles ----------
 
-describe('C28: the digest and sealed toggles are left out until push is paired', () => {
+describe('C28: the push-only settings are left out until push is paired and notifications are on', () => {
   const NOTIFY = 'Notifications & calendar';
   const keysOn = (hidden?: ReadonlySet<string>): string[] =>
     (settingsPages(stock(), hidden).find((p) => p.section === NOTIFY)?.rows ?? []).map(
@@ -758,7 +758,10 @@ describe('C28: the digest and sealed toggles are left out until push is paired',
     const keys = keysOn(PUSH_ONLY_KEYS);
     expect(keys).not.toContain('reminders.layers.digest');
     expect(keys).not.toContain('reminders.layers.sealed');
-    expect(keys).toContain('reminders.digest_times');
+    // UX-02: the rounding and the digest times do nothing without push either.
+    expect(keys).not.toContain('reminders.layers.slot_minutes');
+    expect(keys).not.toContain('reminders.digest_times');
+    expect(keys).toContain('calendar.alarm_minutes');
     const found = searchSettings(stock(), 'reminders.layers', PUSH_ONLY_KEYS).map((r) => r.key);
     expect(found).not.toContain('reminders.layers.sealed');
     expect(searchSettings(stock(), 'reminders.layers').map((r) => r.key)).toContain(

@@ -575,7 +575,7 @@ test.describe('the sealed queue and the digest (C28)', () => {
     }
   });
 
-  test('the sealed and digest toggles are offered only once a join code with a push block is stored', async ({
+  test('the sealed and digest toggles are offered only once a join code with a push block is stored and notifications are on', async ({
     browser,
   }, testInfo) => {
     const w = await openWorld(browser, testInfo, { paste: false });
@@ -586,6 +586,13 @@ test.describe('the sealed queue and the digest (C28)', () => {
       expect(await w.page.getByRole('checkbox', { name: DIGEST, exact: true }).count()).toBe(0);
       await pasteJoinCode(w.page, w.app.url, w.join.text);
       await settle(w.page, CLOCK);
+      // Paired but notifications off: the sync would do nothing, so still not offered (UX-01).
+      await openHash(w.page, SETTINGS);
+      await expect(w.page.getByRole('heading').first()).toBeVisible({ timeout: 10_000 });
+      expect(await w.page.getByRole('checkbox', { name: SEALED, exact: true }).count()).toBe(0);
+      expect(await w.page.getByRole('checkbox', { name: DIGEST, exact: true }).count()).toBe(0);
+      await openHash(w.page, '#/pair');
+      await turnOn(w.page);
       await openHash(w.page, SETTINGS);
       await expect(w.page.getByRole('checkbox', { name: SEALED, exact: true })).toBeVisible({
         timeout: 10_000,

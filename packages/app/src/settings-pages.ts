@@ -186,12 +186,15 @@ function shownRows(registry: SettingsRegistry): SettingRow[] {
 }
 
 /**
- * The settings offered only once push is paired (chunk 49, C28 call 1): the digest and the
- * sealed queue live with a device's push subscription.
+ * The settings offered only once push is paired and notifications are on (chunk 49, C28 call 1;
+ * UX-01, UX-02): the digest and the sealed queue live with a device's push subscription, and their
+ * rounding and times do nothing without it.
  */
 export const PUSH_ONLY_KEYS: ReadonlySet<string> = new Set([
   'reminders.layers.digest',
   'reminders.layers.sealed',
+  'reminders.layers.slot_minutes',
+  'reminders.digest_times',
 ]);
 
 /**

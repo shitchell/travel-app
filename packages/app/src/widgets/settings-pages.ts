@@ -51,9 +51,15 @@ export function pairLinkText(pushPaired: boolean): string {
   return pushPaired ? 'Pair, live updates and notifications' : 'Pair or add live updates';
 }
 
-/** What the pages leave out: the push-only toggles until push is paired (C28 call 1). */
-function hiddenKeys(ctx: { pushPaired?: boolean | undefined }): ReadonlySet<string> {
-  return ctx.pushPaired === true ? new Set() : PUSH_ONLY_KEYS;
+/**
+ * What the pages leave out: the push-only settings until push is paired and notifications are on
+ * (C28 call 1; UX-01: the sync does nothing while notifications are off).
+ */
+export function hiddenKeys(ctx: {
+  pushPaired?: boolean | undefined;
+  notificationsOn?: boolean | undefined;
+}): ReadonlySet<string> {
+  return ctx.pushPaired === true && ctx.notificationsOn === true ? new Set() : PUSH_ONLY_KEYS;
 }
 
 /** The link to the pairing screen, on the Settings index and the notifications section page. */

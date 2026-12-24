@@ -615,7 +615,7 @@ export const defaultFiles = JSON.parse(`[
         "type": "boolean",
         "default": false,
         "tier": "basic",
-        "description": "At the digest times, the push sender wakes this device and it lists the day's reminders from its own data. The sender learns only the times, never what is due.",
+        "description": "At the digest times, this device lists the day's reminders. The push server learns only the times, never what is due. Needs notifications turned on.",
         "levels": [
           "built-in",
           "user",
@@ -628,7 +628,7 @@ export const defaultFiles = JSON.parse(`[
         "type": "boolean",
         "default": false,
         "tier": "basic",
-        "description": "This device hands the push sender its next two weeks of timed task reminders, encrypted so only this device can read them, padded with decoys. Exported calendar files then leave those alarms out.",
+        "description": "Task reminders for the next two weeks arrive even when the app is closed. The push server holds them encrypted and can't read them. Exported calendar files then leave those alarms out. Needs notifications turned on.",
         "levels": [
           "built-in",
           "user",
@@ -642,7 +642,7 @@ export const defaultFiles = JSON.parse(`[
         "default": 0,
         "min": 0,
         "tier": "advanced",
-        "description": "Rounds each queued reminder down to a multiple of this many minutes, so the push sender sees coarser times. A reminder is never late, at most this much early. 0: exact times.",
+        "description": "Rounds each queued reminder down to a multiple of this many minutes, so the push server sees coarser times. A reminder is never late, at most this much early. 0: exact times.",
         "levels": [
           "built-in",
           "user",
@@ -657,7 +657,7 @@ export const defaultFiles = JSON.parse(`[
           "08:00"
         ],
         "tier": "advanced",
-        "description": "The local times, as HH:MM, the daily digest arrives.",
+        "description": "The local times the daily digest arrives, as a list of HH:MM, for example [\\"08:00\\", \\"18:00\\"].",
         "levels": [
           "built-in",
           "user",
