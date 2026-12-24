@@ -7,6 +7,7 @@
 import {
   MqttTransport,
   activeTripIds,
+  captureOptional,
   bundleOrderKey,
   dontAskIntent,
   nextUlid,
@@ -46,6 +47,7 @@ import {
 import type { CheckinActions, CheckinPrompt, ManualVisit } from './checkin-ui.js';
 import { LocationService, browserLocation } from './location.js';
 import type { LocationParts, LocationSnapshot } from './location.js';
+import { serialCapture } from './capture.js';
 import { combineView, outboxOps } from './combine.js';
 import { getKv, getStoredBundle, outboxRecords, readJoinCode, setKv, storeJoinCode } from './db.js';
 import { fieldRegistry } from './builtins.js';
@@ -55,7 +57,7 @@ import { exportOutbox } from './export.js';
 import { resolveFor } from './host/model.js';
 import type { DeviceInput, Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
-import type { TripRow } from './host/types.js';
+import type { CaptureStatus, TripRow } from './host/types.js';
 import { BUILTIN_PAGES, DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
 import { buildNameIndex, displayName } from './names.js';
 import type { NameIndex } from './names.js';
@@ -578,22 +580,31 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     });
   };
   /**
-   * Capture (chunk 47, spec call 8): one `set` of the trip's `optional_activities`, its current
-   * list plus the Activity, deduped by `activity`, through the outbox; `base` is the list it saw.
+   * Capture (chunk 47, spec call 8): one `set` of the trip's `optional_activities`, its merged list
+   * (presets included) plus the Activity, through the outbox (core `captureOptional`; C26-COR-01).
+   * Captures run one at a time, each on a fresh read (C26-COR-03).
    */
-  const capture = async (trip: string, activity: string): Promise<void> => {
-    const rec = data?.collections['trips']?.[trip];
-    const list = isObj(rec) ? rec['optional_activities'] : undefined;
-    const current = Array.isArray(list) ? (list as unknown[]) : [];
-    const idOf = (e: unknown): unknown => (isObj(e) ? e['activity'] : e);
-    if (current.some((e) => idOf(e) === activity)) return;
-    await enqueueOne({
-      target: { collection: 'trips', key: { id: trip } },
-      field: 'optional_activities',
-      op: 'set',
-      value: [...current, { activity }],
-      ...(list === undefined ? {} : { base: list }),
-    });
+  const capture = serialCapture({
+    read: readData,
+    plan: (d: Data, trip: string, activity: string) => {
+      if (d.loaded === undefined) return undefined;
+      const p = captureOptional(d.loaded, trip, activity);
+      if (!p.ok) return undefined;
+      return {
+        target: { collection: 'trips', key: { id: trip } },
+        field: 'optional_activities',
+        op: 'set',
+        value: p.value,
+        ...('base' in p ? { base: p.base } : {}),
+      };
+    },
+    enqueue: (intent) => enqueueOne(intent),
+  });
+  /** Whether an Activity can be captured into a trip on the drawn data (the widget's offer). */
+  const captureStatus = (d: Data, trip: string, activity: string): CaptureStatus => {
+    if (d.loaded === undefined) return 'refused';
+    const p = captureOptional(d.loaded, trip, activity);
+    return p.ok ? 'open' : p.reason === 'listed' ? 'listed' : 'refused';
   };
   let diagnostics: Diagnostics | undefined;
   let mounted = false;
@@ -846,6 +857,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
             },
           },
           capture,
+          captureStatus: (trip, activity) => captureStatus(current, trip, activity),
           collections: Object.keys(current.collections).sort(),
           records,
           names,

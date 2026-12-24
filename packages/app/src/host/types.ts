@@ -108,6 +108,9 @@ export interface WhereContext {
   set(id: string | undefined): void;
 }
 
+/** Capture's offer for one trip and Activity (`HostContext.captureStatus`). */
+export type CaptureStatus = 'open' | 'listed' | 'refused';
+
 /** The page context (signals `route`, `trips`, the loaded collections, the settings). */
 export interface HostContext {
   route: Route;
@@ -124,6 +127,11 @@ export interface HostContext {
   where?: WhereContext;
   /** Capture (chunk 47, spec call 8): adds an Activity to a trip's `optional_activities`. */
   capture?: (trip: string, activity: string) => Promise<void>;
+  /**
+   * Whether `capture` can add the Activity to the trip (C26-COR-01): `open`, `listed` (the trip's
+   * merged list, presets included, has it) or `refused` (the trip edits the list with operators).
+   */
+  captureStatus?: (trip: string, activity: string) => CaptureStatus;
   /** Every collection in the effective manifest, sorted. */
   collections: string[];
   /** A collection's records, the loaded view's over the built-in level's: id → record. */

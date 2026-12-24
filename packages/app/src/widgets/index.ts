@@ -17,7 +17,7 @@ import type { ViewRow, ViewSection } from '@trip/core';
 import { pageDrawsTitle, routeHref } from '../host/route.js';
 import { inline, plain } from '../inline.js';
 import { KEY_FIELDS, MACHINE_COLLECTIONS, collectionLabel, displayName } from '../names.js';
-import type { InstanceRef, WidgetProps } from '../host/types.js';
+import type { CaptureStatus, InstanceRef, TripRow, WidgetProps } from '../host/types.js';
 import { ActivityVisits } from '../checkin-ui.js';
 import type { RatedItem, Stepper, TripPage } from '../trip-data.js';
 import { RawSettingsForm, SettingsPages, pairLinkText } from './settings-pages.js';
@@ -277,44 +277,33 @@ export { pairLinkText };
 
 /**
  * Capture (chunk 47, spec call 8): per active trip, "Add to <trip name>", which adds the Activity
- * to the trip's `optional_activities` (one op through the outbox); a trip already listing it says
- * so instead.
+ * to the trip's `optional_activities` (one op through the outbox); a trip already listing it (its
+ * merged list, presets included) says so instead, and one whose data edits the list with list
+ * operators says to add it there (C26-COR-01).
  */
 function captureNode(activity: string, ctx: WidgetProps['ctx']): ComponentChildren {
   const add = ctx.capture;
   const active = ctx.activeTrips ?? [];
   if (add === undefined || active.length === 0) return null;
-  const trips = ctx.records('trips');
-  const listed = (trip: string): boolean => {
-    const rec = trips[trip];
-    const list = isObj(rec) ? rec['optional_activities'] : undefined;
-    return (
-      Array.isArray(list) && list.some((e: unknown) => (isObj(e) ? e['activity'] : e) === activity)
+  const offer = (t: TripRow): ComponentChildren => {
+    const status: CaptureStatus = ctx.captureStatus?.(t.id, activity) ?? 'open';
+    if (status === 'listed') return `On ${plain(t.name)}'s optional list`;
+    if (status === 'refused') return `${plain(t.name)}'s optional list is edited in its data`;
+    return h(
+      'button',
+      {
+        type: 'button',
+        onClick: () => {
+          void add(t.id, activity);
+        },
+      },
+      `Add to ${plain(t.name)}`,
     );
   };
   return h(
     'ul',
     { class: 'capture', 'aria-label': 'Add to a trip' },
-    ctx.trips
-      .filter((t) => active.includes(t.id))
-      .map((t) =>
-        h(
-          'li',
-          { key: t.id },
-          listed(t.id)
-            ? `On ${plain(t.name)}'s optional list`
-            : h(
-                'button',
-                {
-                  type: 'button',
-                  onClick: () => {
-                    void add(t.id, activity);
-                  },
-                },
-                `Add to ${plain(t.name)}`,
-              ),
-        ),
-      ),
+    ctx.trips.filter((t) => active.includes(t.id)).map((t) => h('li', { key: t.id }, offer(t))),
   );
 }
 
