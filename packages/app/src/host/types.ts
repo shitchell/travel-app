@@ -165,6 +165,8 @@ export interface HostContext {
 export interface CalendarActions {
   /** The trip was exported and its dates changed since: "Trip dates changed: re-export". */
   datesChanged(trip: string): boolean;
+  /** The whole-trip export would hold an item (an event or a Task with `due` or `repeat`). */
+  hasItems(trip: string): boolean;
   /** Exports the whole trip (`reexport`: with the next SEQUENCE, clearing the prompt). */
   exportTrip(trip: string, reexport?: boolean): void;
   /** Exports one Task of the trip. */

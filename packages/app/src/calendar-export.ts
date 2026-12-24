@@ -84,6 +84,35 @@ export function planExport(
   return { sequence, next: { ...state, [trip]: { ...now, sequence } } };
 }
 
+/** Whether `toICS()` writes a Task: it has a `due` or a `repeat` (DESIGN §14.2 Mapping). */
+export function taskOnCalendar(task: { due?: unknown; repeat?: unknown }): boolean {
+  return typeof task.repeat === 'string' || (task.due !== undefined && task.due !== null);
+}
+
+/**
+ * Whether the whole-trip export of a resolved trip holds an item (DESIGN §14.2 Mapping): a
+ * Scheduled Activity among its events, an optional Activity with its own `at`, or a Task with a
+ * `due` or a `repeat`. The trip page offers "Add to calendar" (and its re-export prompt) only then,
+ * so it never hands over an empty calendar.
+ */
+export function hasCalendarItems(
+  resolved: {
+    trip: Obj;
+    derived: { events: readonly string[]; tasks: readonly { due?: unknown; repeat?: unknown }[] };
+  },
+  activities: Obj,
+): boolean {
+  if (resolved.derived.events.length > 0) return true;
+  if (resolved.derived.tasks.some(taskOnCalendar)) return true;
+  const optional = resolved.trip['optional_activities'];
+  return (Array.isArray(optional) ? (optional as unknown[]) : []).some((o) => {
+    const a = isObj(o) ? o['activity'] : o;
+    if (typeof a !== 'string') return false;
+    const rec = activities[a];
+    return isObj(rec) && typeof rec['at'] === 'string';
+  });
+}
+
 /** The file name: `<trip>.ics`, or `<trip>.<item>.ics` for one item (a Task or an event). */
 export function icsFileName(trip: string, task?: string): string {
   const safe = (s: string): string => s.replace(/[^A-Za-z0-9._-]+/g, '-');

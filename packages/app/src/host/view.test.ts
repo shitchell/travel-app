@@ -94,6 +94,8 @@ function shell(
     reminders?: ShellModel['reminders'];
     /** The data's records by collection (default: none). */
     records?: (c: string) => Record<string, unknown>;
+    /** The calendar actions (chunk 48). */
+    calendar?: ShellModel['ctx']['calendar'];
   } = {},
 ): { tree: Node[]; onExport: () => void } {
   const h = host();
@@ -120,6 +122,7 @@ function shell(
       trip: () => undefined,
       setting: () => undefined,
       enqueue: () => Promise.resolve(),
+      ...(opts.calendar === undefined ? {} : { calendar: opts.calendar }),
     },
     onExport,
     ...(opts.diagnostics === false ? {} : { diagnostics: DIAG_ROWS }),
@@ -570,5 +573,35 @@ describe('the reminder banner', () => {
   it('UX-06: not drawn on the Stuff To Do page (a things-to-do View lists the same items)', () => {
     expect(region(shell('#/p/active-todos', { reminders, records: views }).tree)).toHaveLength(0);
     expect(region(shell('#/', { reminders, records: views }).tree)).toHaveLength(1);
+  });
+});
+
+describe('chunk 48: the trip page\'s "Add to calendar" offers only a non-empty export', () => {
+  const calendar = (hasItems: boolean, datesChanged = false) => ({
+    datesChanged: () => datesChanged,
+    hasItems: () => hasItems,
+    exportTrip: () => undefined,
+    exportTask: () => undefined,
+    eventTrip: () => undefined,
+    exportEvent: () => undefined,
+  });
+  const buttons = (tree: Node[], name: string): El[] =>
+    all(tree, (e) => e.tag === 'button' && text(e) === name);
+
+  it('a trip with an event or a dated Task shows "Add to calendar"', () => {
+    const { tree } = shell('#/t/t1', { trips: true, calendar: calendar(true) });
+    expect(buttons(tree, 'Add to calendar')).toHaveLength(1);
+  });
+
+  it('a trip with nothing to export shows no "Add to calendar"', () => {
+    const { tree } = shell('#/t/t1', { trips: true, calendar: calendar(false) });
+    expect(buttons(tree, 'Add to calendar')).toHaveLength(0);
+  });
+
+  it('nor its "Trip dates changed: re-export" prompt, which would re-export nothing', () => {
+    const { tree } = shell('#/t/t1', { trips: true, calendar: calendar(false, true) });
+    expect(buttons(tree, 'Re-export')).toHaveLength(0);
+    const shown = shell('#/t/t1', { trips: true, calendar: calendar(true, true) }).tree;
+    expect(buttons(shown, 'Re-export')).toHaveLength(1);
   });
 });

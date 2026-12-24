@@ -323,9 +323,11 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
 
 /**
  * The trip page's "Add to calendar" (chunk 48; DESIGN §14.2 In-app) and, after an export when the
- * trip's dates changed, "Trip dates changed: re-export" with its Re-export (§5.2).
+ * trip's dates changed, "Trip dates changed: re-export" with its Re-export (§5.2). Neither shows
+ * when the trip has nothing to export: the file would be an empty calendar.
  */
 function calendarBar(cal: CalendarActions, trip: string): ComponentChildren {
+  if (!cal.hasItems(trip)) return null;
   const prompt = cal.datesChanged(trip)
     ? h('p', { role: 'status', class: 'reexport' }, [
         h('span', null, 'Trip dates changed: re-export'),

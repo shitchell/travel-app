@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   datesChanged,
   downloadedNotice,
+  hasCalendarItems,
   handOver,
   icsFileName,
   planExport,
@@ -121,5 +122,39 @@ describe('downloadedNotice (UX-08)', () => {
     expect(downloadedNotice('trip.ferry.ics')).toBe(
       'Downloaded trip.ferry.ics: open it to add it to your calendar',
     );
+  });
+});
+
+describe('whether a whole-trip export holds an item (DESIGN §14.2 Mapping)', () => {
+  const trip = (over: {
+    events?: string[];
+    tasks?: Record<string, unknown>[];
+    optional?: unknown;
+  }) => ({
+    trip: over.optional === undefined ? {} : { optional_activities: over.optional },
+    derived: { events: over.events ?? [], tasks: over.tasks ?? [] },
+  });
+  const due = { type: 'date', wall: '2026-11-06', instant: '2026-11-06T00:00:00Z' };
+
+  it('is false for a trip with no events and no Tasks', () => {
+    expect(hasCalendarItems(trip({}), {})).toBe(false);
+  });
+
+  it('is false when every Task has neither due nor repeat', () => {
+    expect(hasCalendarItems(trip({ tasks: [{ id: 'a' }, { id: 'b', due: null }] }), {})).toBe(
+      false,
+    );
+  });
+
+  it('is true for a Scheduled Activity, a Task with due, a Task with repeat', () => {
+    expect(hasCalendarItems(trip({ events: ['ferry'] }), {})).toBe(true);
+    expect(hasCalendarItems(trip({ tasks: [{ id: 'a', due }] }), {})).toBe(true);
+    expect(hasCalendarItems(trip({ tasks: [{ id: 'a', repeat: 'FREQ=DAILY' }] }), {})).toBe(true);
+  });
+
+  it('counts an optional Activity only when it has its own at', () => {
+    const acts = { museum: { name: 'Museum' }, tour: { at: '2026-11-07T10:00' } };
+    expect(hasCalendarItems(trip({ optional: ['museum', 'nope'] }), acts)).toBe(false);
+    expect(hasCalendarItems(trip({ optional: [{ activity: 'tour' }] }), acts)).toBe(true);
   });
 });

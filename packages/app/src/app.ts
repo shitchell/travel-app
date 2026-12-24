@@ -44,6 +44,7 @@ import {
   datesChanged,
   downloadedNotice,
   handOver,
+  hasCalendarItems,
   icsFileName,
   planExport,
   readExportState,
@@ -774,16 +775,22 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
   /**
    * The trip an event exports with (UX-01): a Scheduled Activity's, the first trip (by id) whose
    * events hold it; an Activity's with its own `at`, the first trip listing it in its merged
-   * `optional_activities`. Read once per data.
+   * `optional_activities`. Read once per data, with the trips whose whole export holds an item.
    */
-  const eventTrips = new WeakMap<Data, Map<string, string | undefined>>();
-  const eventTrip = (kind: EventKind, id: string): string | undefined => {
-    const d = data;
-    if (d?.loaded === undefined) return undefined;
-    let found = eventTrips.get(d);
-    if (found === undefined) {
-      found = new Map();
-      eventTrips.set(d, found);
+  const calendarIndex = new WeakMap<
+    Data,
+    { found: Map<string, string | undefined>; exportable: Set<string> }
+  >();
+  const calendarOf = (
+    d: Data,
+  ): { found: Map<string, string | undefined>; exportable: Set<string> } | undefined => {
+    if (d.loaded === undefined) return undefined;
+    let index = calendarIndex.get(d);
+    if (index === undefined) {
+      const found = new Map<string, string | undefined>();
+      const exportable = new Set<string>();
+      index = { found, exportable };
+      calendarIndex.set(d, index);
       const load = d.loaded;
       const homeTz = homeTzOf(resolved(d).stack);
       const all = resolveTrips({
@@ -795,6 +802,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       });
       const activities = load.collections['activities'] ?? {};
       for (const [trip, r] of Object.entries(all)) {
+        if (hasCalendarItems(r, activities)) exportable.add(trip);
         for (const e of r.derived.events) {
           if (!found.has(`scheduled\u0000${e}`)) found.set(`scheduled\u0000${e}`, trip);
         }
@@ -808,12 +816,21 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
         }
       }
     }
-    return found.get(`${kind}\u0000${id}`);
+    return index;
+  };
+  const eventTrip = (kind: EventKind, id: string): string | undefined => {
+    const d = data;
+    if (d === undefined) return undefined;
+    return calendarOf(d)?.found.get(`${kind}\u0000${id}`);
   };
   const calendarActions: CalendarActions = {
     datesChanged: (trip) => {
       const dates = data === undefined ? undefined : tripDates(data, trip);
       return dates !== undefined && datesChanged(exportState, trip, dates);
+    },
+    hasItems: (trip) => {
+      const d = data;
+      return d !== undefined && calendarOf(d)?.exportable.has(trip) === true;
     },
     exportTrip: (trip, reexport = false) => {
       void exportIcs(trip, undefined, reexport ? 'reexport' : 'trip').catch(() => undefined);
