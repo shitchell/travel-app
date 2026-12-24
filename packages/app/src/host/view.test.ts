@@ -133,33 +133,14 @@ const exportButtons = (tree: Node[]): El[] =>
 const defaultLayout = (): Obj =>
   JSON.parse(readFileSync(join(ROOT, 'defaults', 'layouts', 'default.json'), 'utf8')) as Obj;
 
-// Chunk 47 (DESIGN §15.3: the menu always lists every page; L0's ruling over chunk 26 A1): every
-// layout page but `trip`, in the layout's `menu` order, then the built-in Diagnostics.
-describe('A1: the menu is every page but trip, in the layout menu order, then Diagnostics', () => {
-  it("the default layout's menu orders every page but trip", () => {
-    expect(defaultLayout()['menu']).toEqual([
-      'home',
-      'active-trips',
-      'active-todos',
-      'trips',
-      'search',
-      'data',
-      'settings',
-    ]);
+describe('A1: the menu is the layout entries, then the built-in Diagnostics', () => {
+  it("the default layout's menu is home, trips, settings (no trip)", () => {
+    expect(defaultLayout()['menu']).toEqual(['home', 'trips', 'settings']);
   });
 
-  it('the rendered default menu reads every page title, then Diagnostics, in that order', () => {
+  it('the rendered default menu reads Home, Trips, Settings, Diagnostics, in that order', () => {
     const { tree } = shell('#/');
-    expect(menuLinks(tree).map(text)).toEqual([
-      'Home',
-      'Active trips',
-      'Stuff To Do',
-      'Trips',
-      'Search',
-      'All data',
-      'Settings',
-      'Diagnostics',
-    ]);
+    expect(menuLinks(tree).map(text)).toEqual(['Home', 'Trips', 'Settings', 'Diagnostics']);
   });
 
   it('the Diagnostics entry links #/p/diagnostics', () => {
@@ -168,22 +149,11 @@ describe('A1: the menu is every page but trip, in the layout menu order, then Di
     expect(diag?.props['href']).toBe('#/p/diagnostics');
   });
 
-  it('the trip page is not in the menu', () => {
+  it('pages the layout does not list in its menu (trip, data) are not in the menu', () => {
     const { tree } = shell('#/');
-    expect(menuLinks(tree).map(text)).not.toContain('Trip');
-  });
-
-  it('a page the layout menu omits is still listed, after the menu entries (chunk 47)', () => {
-    const layout = {
-      pages: {
-        home: { title: 'Home', widgets: [] },
-        notes: { title: 'Notes', widgets: [] },
-        trip: { title: 'Trip', widgets: [] },
-      },
-      menu: ['notes'],
-    };
-    const { tree } = shell('#/', { layout });
-    expect(menuLinks(tree).map(text)).toEqual(['Notes', 'Home', 'Diagnostics']);
+    const names = menuLinks(tree).map(text);
+    expect(names).not.toContain('Trip');
+    expect(names).not.toContain('All data');
   });
 
   it('a user layout whose menu omits diagnostics still gets Diagnostics, appended after its entries', () => {
@@ -225,8 +195,8 @@ describe('A2: the menu marks the current page aria-current="page"', () => {
     expect(current('#/t/2026-09-coast-walk')).toEqual(['Trips']);
   });
 
-  it('on #/p/data only All data is current', () => {
-    expect(current('#/p/data')).toEqual(['All data']);
+  it('on a page the menu does not list (#/p/data) no link is current', () => {
+    expect(current('#/p/data')).toEqual([]);
   });
 });
 
@@ -298,8 +268,8 @@ describe('A4: Home is the trip list; "All data" leads to the data page', () => {
     expect(widgetsOf('data')).toContain('CollectionIndex');
   });
 
-  it('data is in the default menu (chunk 47: the menu lists every page)', () => {
-    expect(defaultLayout()['menu']).toContain('data');
+  it('data is not in the default menu', () => {
+    expect(defaultLayout()['menu']).not.toContain('data');
   });
 
   it('#/p/data draws the page "All data"', () => {

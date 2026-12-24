@@ -179,7 +179,7 @@ function readLight(browser: Browser): Promise<LightRead> {
       await pairApp(s, started());
       await go(page, '#/');
       const menu = await page.evaluate(() =>
-        [...document.querySelectorAll('nav[aria-label="Menu"] a')].map((a) => {
+        [...document.querySelectorAll('nav a')].map((a) => {
           const cs = getComputedStyle(a);
           const r = a.getBoundingClientRect();
           return {
@@ -241,7 +241,7 @@ function readLight(browser: Browser): Promise<LightRead> {
       await page.setViewportSize({ width: 320, height: 640 });
       await go(page, '#/');
       const narrow = await page.evaluate(() => {
-        const nav = document.querySelector('nav[aria-label="Menu"]');
+        const nav = document.querySelector('nav');
         if (nav === null) throw new Error('no nav');
         const tops = new Set(
           [...nav.querySelectorAll('a')].map((a) => Math.round(a.getBoundingClientRect().top)),

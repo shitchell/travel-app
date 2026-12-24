@@ -1,9 +1,0 @@
-{
-  "$schema": "urn:trip:schema:calendar",
-  "evt-boat": {
-    "name": "Harbor boat tour",
-    "activity": "example.boat",
-    "at": "2026-11-08T11:00",
-    "geo": { "lat": 10.005, "lon": -40 }
-  }
-}

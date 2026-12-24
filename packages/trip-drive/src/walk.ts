@@ -43,7 +43,6 @@ import {
 import { appReady, pairApp, startDataApp } from './demo-app.js';
 import { readDataDir } from './fold-build.js';
 import { BROWSER_ENV, frameTree, openSession, type Session } from './index.js';
-import type { Target } from './target.js';
 
 /**
  * The layout page `#/t/<trip>` draws for a trip (the app's route.ts). No tap reaches `#/p/trip`
@@ -130,52 +129,20 @@ export function dataRecords(
   return out;
 }
 
-/** The links in a snapshot: name, href and enclosing named landmark, in document order. */
-export function snapshotLinks(snapshot: string): WalkLink[] {
-  const out: WalkLink[] = [];
-  const visit = (nodes: SnapNode[], scope: WalkLink['in']): void => {
+/** The links in a snapshot: name and href, in document order. */
+export function snapshotLinks(snapshot: string): { name: string; url: string }[] {
+  const out: { name: string; url: string }[] = [];
+  const visit = (nodes: SnapNode[]): void => {
     for (const n of nodes) {
       if (n.role === 'link') {
         const url = n.children.find((c) => c.role === '/url')?.text ?? '';
-        if (n.name !== '')
-          out.push({ name: n.name, url, ...(scope === undefined ? {} : { in: scope }) });
+        if (n.name !== '') out.push({ name: n.name, url });
       }
-      const inner = LANDMARKS.has(n.role) && n.name !== '' ? { role: n.role, name: n.name } : scope;
-      visit(n.children, inner);
+      visit(n.children);
     }
   };
-  visit(parseSnapshot(snapshot), undefined);
+  visit(parseSnapshot(snapshot));
   return out;
-}
-
-/** A link a snapshot shows: its name, its address, and the named landmark it is in (if any). */
-export interface WalkLink {
-  name: string;
-  url: string;
-  in?: { role: string; name: string };
-}
-
-/** The roles a link's tap is scoped to when its name alone is ambiguous (chunk 47). */
-const LANDMARKS = new Set([
-  'navigation',
-  'region',
-  'main',
-  'banner',
-  'contentinfo',
-  'complementary',
-  'search',
-  'form',
-]);
-
-/**
- * The tap target for `link`: by name, or, when another link on the screen has that name and goes
- * elsewhere (chunk 47: the Menu's "Stuff To Do" page and Settings' "Stuff To Do" section), by
- * name in its landmark.
- */
-export function linkTarget(link: WalkLink, all: readonly WalkLink[]): Target {
-  const clash = all.some((l) => l.name === link.name && l.url !== link.url);
-  if (!clash || link.in === undefined) return { role: 'link', name: link.name };
-  return { role: 'link', name: link.name, in: link.in };
 }
 
 /** The named controls a snapshot offers to tap (links and buttons). */
@@ -195,7 +162,7 @@ function tappables(snapshot: string): { role: 'link' | 'button'; name: string }[
 
 /** Which links to follow from a route: from a record nothing; from a collection, its first
  * record and any other link; elsewhere every link. */
-function toFollow(hash: string, links: WalkLink[]): WalkLink[] {
+function toFollow(hash: string, links: { name: string; url: string }[]): typeof links {
   const parts = hash.split('/');
   if (parts[1] === 'c' && parts.length >= 4) return [];
   if (parts[1] === 'c' && parts.length === 3) {
@@ -501,12 +468,11 @@ export async function runWalk(opts: WalkOptions): Promise<WalkReport> {
       routes.push({ hash, path, screen, findings });
       if (path.length >= MAX_DEPTH) continue;
 
-      const links = snapshotLinks(screen);
-      for (const link of toFollow(hash, links)) {
+      for (const link of toFollow(hash, snapshotLinks(screen))) {
         if (link.url !== '' && known.has(link.url)) continue;
         await go(page, hash);
         try {
-          await session.tap(linkTarget(link, links), { timeout: 3_000 });
+          await session.tap({ role: 'link', name: link.name }, { timeout: 3_000 });
         } catch (err) {
           untapped.push({ route: hash, name: link.name, why: firstLine(err) });
           untappable.push(detectUntappableLink(hash, link.name, firstLine(err)));

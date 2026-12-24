@@ -41,45 +41,6 @@
         }
       ]
     },
-    "active-trips": {
-      "title": "Active trips",
-      "widgets": [
-        {
-          "id": "active-trips",
-          "w": "TripList",
-          "props": {
-            "active": true
-          }
-        }
-      ]
-    },
-    "active-todos": {
-      "title": "Stuff To Do",
-      "widgets": [
-        {
-          "id": "where",
-          "w": "WhereYouAre",
-          "props": {}
-        },
-        {
-          "id": "now",
-          "w": "QueryList",
-          "props": {
-            "view": "now"
-          }
-        }
-      ]
-    },
-    "search": {
-      "title": "Search",
-      "widgets": [
-        {
-          "id": "search",
-          "w": "Search",
-          "props": {}
-        }
-      ]
-    },
     "settings": {
       "title": "Settings",
       "widgets": [
@@ -118,6 +79,6 @@
       ]
     }
   },
-  "tabs": ["active-trips", "home", "active-todos"],
-  "menu": ["home", "active-trips", "active-todos", "trips", "search", "data", "settings"]
+  "tabs": ["home", "trips"],
+  "menu": ["home", "trips", "settings"]
 }

@@ -1,9 +1,0 @@
-{
-  "$schema": "urn:trip:schema:scorers",
-  "time": {
-    "name": "Time",
-    "description": "Soonest first: the hours until a Task is due or an Activity starts; undated rows have no score and sort last.",
-    "dir": "asc",
-    "expression": "(has(row.due_hours) && row.due_hours != null) ? dyn(double(row.due_hours)) : (has(row.starts_hours) && row.starts_hours != null) ? dyn(double(row.starts_hours)) : null"
-  }
-}

@@ -105,13 +105,11 @@ describe('S3: the stock registry declares the three theme selector keys', () => 
 
 // ---------- S2: sections and placement ----------
 
-describe('S2: the stock registry gives the theme, layout, Stuff To Do, location, notifications & calendar and Data & sync pages', () => {
-  it('lists exactly UI › Theme, UI › Layout, Stuff To Do, Location & check-ins, Notifications & calendar and Data & sync, in that order', () => {
+describe('S2: the stock registry gives the theme, layout, location, notifications & calendar and Data & sync pages', () => {
+  it('lists exactly UI › Theme, UI › Layout, Location & check-ins, Notifications & calendar and Data & sync, in that order', () => {
     expect(sectionsOf(stock())).toEqual([
       'UI › Theme',
       'UI › Layout',
-      // chunk 47: todo.prep_horizon_days and the now View's params.
-      'Stuff To Do',
       'Location & check-ins',
       'Notifications & calendar',
       'Data & sync',

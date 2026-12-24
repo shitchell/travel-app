@@ -158,12 +158,13 @@ function currentPage(layout: Obj, route: Route): string | undefined {
 
 function menu(layout: Obj, route: Route): ComponentChildren {
   const pages = isObj(layout['pages']) ? layout['pages'] : {};
-  // Every page but `trip` (DESIGN §15.3: the menu always lists every page; chunk 47): the
-  // layout's `menu` order first, the other pages in layout order after, then Diagnostics.
-  const listable = (p: unknown): p is string =>
-    typeof p === 'string' && p in pages && p !== DIAGNOSTICS_PAGE && p !== TRIP_PAGE;
-  const ordered = Array.isArray(layout['menu']) ? layout['menu'].filter(listable) : [];
-  const listed = [...new Set([...ordered, ...Object.keys(pages).filter(listable)])];
+  // The layout's menu entries only, then the built-in Diagnostics (chunk 26 A1): owner plan R2-3;
+  // DESIGN §15.3 amendment pending (it says the menu lists every page).
+  const listed = Array.isArray(layout['menu'])
+    ? layout['menu'].filter(
+        (p): p is string => typeof p === 'string' && p in pages && p !== DIAGNOSTICS_PAGE,
+      )
+    : [];
   const entries: [string, string][] = [
     ...listed.map((id): [string, string] => [id, pageOf(layout, id)?.title ?? id]),
     [DIAGNOSTICS_PAGE, 'Diagnostics'],
@@ -187,46 +188,6 @@ function menu(layout: Obj, route: Route): ComponentChildren {
               ...(id === current ? { 'aria-current': 'page' } : {}),
             },
             title,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/** The tab bar's default cap (`ui.tab_cap`'s built-in default). */
-const TAB_CAP = 4;
-
-/**
- * The bottom tab bar (DESIGN §15.3; chunk 47): the layout's `tabs`, at most `ui.tab_cap` of them,
- * each a link named by its page's title, the current one marked.
- */
-function tabBar(layout: Obj, route: Route, cap: unknown): ComponentChildren {
-  const pages = isObj(layout['pages']) ? layout['pages'] : {};
-  const max = typeof cap === 'number' && Number.isFinite(cap) && cap >= 0 ? cap : TAB_CAP;
-  const tabs = (Array.isArray(layout['tabs']) ? layout['tabs'] : [])
-    .filter((p): p is string => typeof p === 'string' && p in pages && p !== TRIP_PAGE)
-    .slice(0, Math.floor(max));
-  if (tabs.length === 0) return null;
-  const current = currentPage(layout, route);
-  return h(
-    'nav',
-    { 'aria-label': 'Tabs', class: 'tab-bar' },
-    h(
-      'ul',
-      { class: 'tabs' },
-      tabs.map((id) =>
-        h(
-          'li',
-          { key: id },
-          h(
-            'a',
-            {
-              class: 'tab',
-              href: routeHref({ kind: 'page', safe: route.safe, page: id }),
-              ...(id === current ? { 'aria-current': 'page' } : {}),
-            },
-            pageOf(layout, id)?.title ?? id,
           ),
         ),
       ),
@@ -406,7 +367,6 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
           : routePage(model, ctx),
     ),
   );
-  if (model.status === 'view') nodes.push(tabBar(layout.layout, route, ctx.setting('ui.tab_cap')));
   if (model.overlay !== undefined) nodes.push(model.overlay);
   return h('div', null, nodes);
 }

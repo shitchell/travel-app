@@ -49,45 +49,6 @@ export const defaultFiles = JSON.parse(`[
             }
           ]
         },
-        "active-trips": {
-          "title": "Active trips",
-          "widgets": [
-            {
-              "id": "active-trips",
-              "w": "TripList",
-              "props": {
-                "active": true
-              }
-            }
-          ]
-        },
-        "active-todos": {
-          "title": "Stuff To Do",
-          "widgets": [
-            {
-              "id": "where",
-              "w": "WhereYouAre",
-              "props": {}
-            },
-            {
-              "id": "now",
-              "w": "QueryList",
-              "props": {
-                "view": "now"
-              }
-            }
-          ]
-        },
-        "search": {
-          "title": "Search",
-          "widgets": [
-            {
-              "id": "search",
-              "w": "Search",
-              "props": {}
-            }
-          ]
-        },
         "settings": {
           "title": "Settings",
           "widgets": [
@@ -127,17 +88,12 @@ export const defaultFiles = JSON.parse(`[
         }
       },
       "tabs": [
-        "active-trips",
         "home",
-        "active-todos"
+        "trips"
       ],
       "menu": [
         "home",
-        "active-trips",
-        "active-todos",
         "trips",
-        "search",
-        "data",
         "settings"
       ]
     }
@@ -238,58 +194,6 @@ export const defaultFiles = JSON.parse(`[
           "theme.line-height": "1.35",
           "theme.size.radius": "0.25rem"
         }
-      }
-    }
-  },
-  {
-    "dir": "scorers",
-    "name": "distance",
-    "doc": {
-      "$schema": "urn:trip:schema:scorers",
-      "distance": {
-        "name": "Distance",
-        "description": "Nearest first; rows with no known distance sort last.",
-        "dir": "asc",
-        "expression": "(has(row.distance_km) && row.distance_km != null) ? dyn(double(row.distance_km)) : null"
-      }
-    }
-  },
-  {
-    "dir": "scorers",
-    "name": "priority",
-    "doc": {
-      "$schema": "urn:trip:schema:scorers",
-      "priority": {
-        "name": "Priority",
-        "description": "Highest priority first; rows with no priority sort last.",
-        "dir": "desc",
-        "expression": "(has(row.priority) && row.priority != null) ? dyn(double(row.priority)) : null"
-      }
-    }
-  },
-  {
-    "dir": "scorers",
-    "name": "relevance",
-    "doc": {
-      "$schema": "urn:trip:schema:scorers",
-      "relevance": {
-        "name": "Relevance",
-        "description": "The spiked default: soon-due Tasks, nearby rows, priority and Scheduled Activities starting soon score higher. A missing or null field adds 0.",
-        "dir": "desc",
-        "expression": "((has(row.due_hours) && row.due_hours != null && double(row.due_hours) < 24.0) ? 50.0 : 0.0) + ((has(row.distance_km) && row.distance_km != null) ? (double(row.distance_km) < 1.0 ? 30.0 : double(row.distance_km) < 5.0 ? 15.0 : 0.0) : 0.0) + ((has(row.priority) && row.priority != null) ? double(row.priority) * 10.0 : 0.0) + ((has(row.kind) && row.kind == 'scheduled' && has(row.starts_hours) && row.starts_hours != null && double(row.starts_hours) < 3.0) ? 40.0 : 0.0)"
-      }
-    }
-  },
-  {
-    "dir": "scorers",
-    "name": "time",
-    "doc": {
-      "$schema": "urn:trip:schema:scorers",
-      "time": {
-        "name": "Time",
-        "description": "Soonest first: the hours until a Task is due or an Activity starts; undated rows have no score and sort last.",
-        "dir": "asc",
-        "expression": "(has(row.due_hours) && row.due_hours != null) ? dyn(double(row.due_hours)) : (has(row.starts_hours) && row.starts_hours != null) ? dyn(double(row.starts_hours)) : null"
       }
     }
   },
@@ -980,27 +884,6 @@ export const defaultFiles = JSON.parse(`[
   },
   {
     "dir": "settings",
-    "name": "todo",
-    "doc": {
-      "todo.prep_horizon_days": {
-        "label": "Prep horizon (days)",
-        "type": "number",
-        "default": 30,
-        "min": 0,
-        "tier": "advanced",
-        "description": "How many days before a trip starts its Tasks show in Stuff To Do.",
-        "levels": [
-          "built-in",
-          "catalog",
-          "user",
-          "trip"
-        ],
-        "section": "Stuff To Do"
-      }
-    }
-  },
-  {
-    "dir": "settings",
     "name": "ui",
     "doc": {
       "ui.theme.scheme": {
@@ -1132,66 +1015,6 @@ export const defaultFiles = JSON.parse(`[
         "name": "Packing list",
         "source": "loadout",
         "group_by": "kit"
-      }
-    }
-  },
-  {
-    "dir": "views",
-    "name": "now",
-    "doc": {
-      "$schema": "urn:trip:schema:views",
-      "now": {
-        "name": "Stuff To Do",
-        "source": "things-to-do",
-        "where": "row.done != true && ((row.kind == 'scheduled' && (row.days_away != null ? (double(row.days_away) >= 0.0 && double(row.days_away) <= 1.0) : (row.distance_km != null && double(row.distance_km) < params.nearby_km))) || (row.kind == 'task' && (row.due_hours != null ? double(row.due_hours) < params.due_hours : (row.distance_km != null && double(row.distance_km) < params.nearby_km))) || (row.kind == 'optional' && ((row.distance_km != null && double(row.distance_km) < params.nearby_km) || row.in_window == true)))",
-        "order_by": [
-          {
-            "scorer": "relevance"
-          }
-        ],
-        "params": {
-          "nearby_km": {
-            "default": 2,
-            "min": 0,
-            "description": "Nearby distance (km). How close a place must be to show under Nearby."
-          },
-          "due_hours": {
-            "default": 48,
-            "min": 0,
-            "description": "Due window (hours). How soon a to-do must be due to show under Due."
-          },
-          "next_hours": {
-            "default": 3,
-            "min": 0,
-            "description": "Now / next window (hours). How long before and after its start a scheduled item shows under Now / next."
-          },
-          "undated_last": {
-            "default": true,
-            "description": "Show undated items last. Items with a date or time come before those without one."
-          }
-        },
-        "sections": [
-          {
-            "id": "now-next",
-            "label": "Now / next",
-            "where": "row.starts_hours != null && double(row.starts_hours) < params.next_hours && double(row.starts_hours) > -params.next_hours"
-          },
-          {
-            "id": "due",
-            "label": "Due",
-            "where": "row.kind == 'task' && row.due_hours != null && double(row.due_hours) < params.due_hours"
-          },
-          {
-            "id": "nearby",
-            "label": "Nearby",
-            "where": "row.distance_km != null && double(row.distance_km) < params.nearby_km"
-          },
-          {
-            "id": "optional",
-            "label": "Optional",
-            "where": "row.kind == 'optional'"
-          }
-        ]
       }
     }
   }

@@ -41,9 +41,6 @@ export default {
           '0',
           'auto',
           '100%',
-          // The screen's height (the shell's floor under the tab bar, UX47-4): not a scale value.
-          '100vh',
-          '100dvh',
           'none',
         ],
       },

@@ -1,9 +1,0 @@
-{
-  "$schema": "urn:trip:schema:scorers",
-  "distance": {
-    "name": "Distance",
-    "description": "Nearest first; rows with no known distance sort last.",
-    "dir": "asc",
-    "expression": "(has(row.distance_km) && row.distance_km != null) ? dyn(double(row.distance_km)) : null"
-  }
-}

@@ -110,31 +110,6 @@ test.describe('basic verbs', () => {
     }
   });
 
-  test('targets: two links with one name and one address are one destination; the tap takes it (chunk 47: the tab bar and the menu)', async ({
-    browser,
-  }) => {
-    const s = await open(browser);
-    try {
-      await s.tap({ role: 'link', name: 'Same place' }, SHORT);
-      const diff = await s.screen();
-      expect(addedEvent(diff, 'Route details')).toHaveLength(1);
-    } finally {
-      await s.close();
-    }
-  });
-
-  test('targets: two links with one name and different addresses still fail rather than picking one', async ({
-    browser,
-  }) => {
-    const s = await open(browser);
-    try {
-      await expect(s.tap({ role: 'link', name: 'Two places' }, SHORT)).rejects.toThrow();
-      expect(await s.screen()).toBe(NO_CHANGE);
-    } finally {
-      await s.close();
-    }
-  });
-
   test('fill: replaces the textbox value; the diff swaps textbox "Name": Old for Demo and logs "Name is Demo"', async ({
     browser,
   }) => {

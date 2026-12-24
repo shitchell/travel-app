@@ -369,9 +369,12 @@ describe('evaluateView: order_by by field (GAP-6)', () => {
     expect(JSON.stringify(rows)).toBe(before);
   });
 
-  it('a scorer entry is no longer refused as unsupported (chunk 47, C26 call 4: phase 2 lifts it)', () => {
-    const r = run({ source: 'things', order_by: [{ field: 'n' }, { scorer: 'relevance' }] }, ROWS);
-    expect(r.ok ? 'ok' : r.error.code).not.toBe('unsupported-scorer');
+  it('refuses a scorer entry in phase 1 with unsupported-scorer at its path', () => {
+    const e = refused(
+      run({ source: 'things', order_by: [{ field: 'n' }, { scorer: 'relevance' }] }, ROWS),
+    );
+    expect(e.code).toBe('unsupported-scorer');
+    expect(e.path).toBe('/order_by/1');
   });
 });
 
@@ -534,27 +537,6 @@ describe('defaults/views/loadout.json (DESIGN §21 phase 1; GAP-7, GAP-8, GAP-9)
 
   it('over the demo fixture’s trip gives one section per kit, in packing order', () => {
     const r = evaluateView(loadoutDoc()['loadout'], tripInput(viewSources(loaded, trip)));
-    const sections = ok(r).map((s) => [s.section, s.items.map((i) => i['role'])]);
-    expect(sections).toEqual([
-      ['base', ['phone', 'charger', 'socks']],
-      ['toiletries', ['toothbrush', 'toothpaste', 'earplugs']],
-      ['clothes', ['charger', 'socks', 'shirt', 'hat']],
-      ['cycle.a', ['rain-jacket']],
-      ['cycle.b', ['poncho']],
-    ]);
-  });
-
-  it('keeps its order under the row sources’ declared time fields: loadout declares none, so no implicit dated-first key (chunk 47, C26 call 5)', () => {
-    const fields = (core as unknown as Record<string, unknown>)['ROW_SOURCE_TIME_FIELDS'];
-    if (typeof fields !== 'object' || fields === null) {
-      throw new Error('@trip/core does not export ROW_SOURCE_TIME_FIELDS yet');
-    }
-    expect(Object.hasOwn(fields, 'things-to-do')).toBe(true);
-    expect(Object.hasOwn(fields, 'loadout')).toBe(false);
-    const r = evaluateView(loadoutDoc()['loadout'], {
-      ...tripInput(viewSources(loaded, trip)),
-      timeFields: fields,
-    } as ViewInput);
     const sections = ok(r).map((s) => [s.section, s.items.map((i) => i['role'])]);
     expect(sections).toEqual([
       ['base', ['phone', 'charger', 'socks']],

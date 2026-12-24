@@ -5,17 +5,14 @@
  * Views, Tasks (with their ticks) and rating steppers out. The UI and the bridge both read it.
  */
 import {
-  ROW_SOURCE_TIME_FIELDS,
   evaluateView,
   paramValues,
-  resolveSetting,
   resolveTrip,
-  thingsToDoRows,
   tripEvaluator,
   tripTimeContext,
   viewSources,
 } from '@trip/core';
-import type { LatLon, LoadOk, SettingsStack, ViewResult, ViewRow } from '@trip/core';
+import type { LoadOk, SettingsStack, ViewResult, ViewRow } from '@trip/core';
 import { meta } from '@trip/core-plugins';
 import { collectionLabel } from './names.js';
 import { homeTzOf } from './view.js';
@@ -272,81 +269,4 @@ export function tripPage(input: {
       });
     },
   };
-}
-
-/** The setting Stuff To Do's task-relevant trips read (DESIGN §5.2; chunk 47). */
-export const PREP_HORIZON_KEY = 'todo.prep_horizon_days';
-
-/**
- * Each `order_by` scorer's params on the settings stack (C23b's params machinery): scorer id →
- * its param values, over the scorer record's own `params` defaults.
- */
-function scorerParamsOf(stack: SettingsStack, scorers: Obj): Record<string, Obj> {
-  const out: Record<string, Obj> = {};
-  for (const [id, rec] of Object.entries(scorers)) {
-    const declared = child(rec, 'params');
-    if (isObj(declared)) out[id] = paramValues(stack, 'scorer', id, declared);
-  }
-  return out;
-}
-
-/**
- * A View evaluated outside a trip page (chunk 47, plan-v0.2 C26; spec calls 1-7): every loaded
- * collection as a source, plus `things-to-do` (Tasks of the task-relevant trips, Activities of the
- * active ones) as of `nowMs`, the device zone, the home zone and `location` (the Location
- * Service's last fix, or the manual override). Its params, the scorers' params and
- * `todo.prep_horizon_days` resolve on `stack`; `location` is CEL's `location` too.
- */
-export function appView(input: {
-  loaded: LoadOk;
-  /** The Views and scorers collections (built-in under loaded). */
-  views: Obj;
-  scorers: Obj;
-  viewName: string;
-  nowMs: number;
-  deviceZone: string;
-  stack: SettingsStack;
-  location: LatLon | undefined;
-  showAll?: boolean;
-}): ViewResult {
-  const { loaded, views, scorers, viewName, nowMs, deviceZone, stack, location } = input;
-  const view = views[viewName];
-  const homeTz = homeTzOf(stack);
-  const sources: Record<string, readonly ViewRow[]> = { ...viewSources(loaded) };
-  if (child(view, 'source') === 'things-to-do') {
-    const horizon = resolveSetting(stack, PREP_HORIZON_KEY)?.value;
-    sources['things-to-do'] = thingsToDoRows(loaded, {
-      nowMs,
-      deviceZone,
-      homeTz,
-      location: location ?? null,
-      ...(typeof horizon === 'number' ? { prepHorizonDays: horizon } : {}),
-      builtinTasks: meta.tasks,
-    });
-  }
-  const declared = child(view, 'params');
-  // No trip: the time context names none (the View's CEL reads its rows, params and location).
-  // A CEL date read needs a range: today, device-local.
-  const today = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: deviceZone });
-  const ctx = {
-    trip: { start: today, end: today },
-    locations: (loaded.collections['locations'] ?? {}) as never,
-    scheduled: (loaded.collections['calendar'] ?? {}) as never,
-    deviceZone,
-    ...(homeTz === undefined ? {} : { homeTz }),
-  };
-  return evaluateView(view, {
-    sources,
-    evaluator: tripEvaluator(loaded, meta.tasks),
-    scope: {
-      ctx,
-      nowMs,
-      location: location === undefined ? null : { lat: location.lat, lon: location.lon },
-    },
-    params: isObj(declared) ? paramValues(stack, 'view', viewName, declared) : {},
-    scorers,
-    scorerParams: scorerParamsOf(stack, scorers),
-    timeFields: ROW_SOURCE_TIME_FIELDS,
-    showAll: input.showAll === true,
-  });
 }

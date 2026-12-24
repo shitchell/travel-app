@@ -116,8 +116,6 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     define: appDefines(mode, process.env),
-    // The search worker (chunk 47) is an ES module worker, same origin (CSP `worker-src 'self'`).
-    worker: { format: 'es' },
     build: {
       outDir: envPath(process.env['TRIP_OUT_DIR'], base) ?? (test ? 'dist-test' : 'dist'),
       emptyOutDir: true,

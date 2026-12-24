@@ -27,7 +27,6 @@ import {
   attachSession,
   isThrottleProfile,
   openSession,
-  resolveTarget,
   type Direction,
   type Session,
   type ThrottleProfile,
@@ -455,7 +454,10 @@ class Runner {
   private async check(e: Expectation): Promise<string | undefined> {
     switch (e.kind) {
       case 'visible': {
-        const l = await resolveTarget(this.page, e.target);
+        const l = this.page.getByRole(e.target.role as Parameters<Page['getByRole']>[0], {
+          name: e.target.name,
+          exact: true,
+        });
         const n = await l.count();
         if (n !== 1) return `${String(n)} controls are ${describeTarget(e.target)}`;
         return (await l.isVisible()) ? undefined : `${describeTarget(e.target)} is not visible`;

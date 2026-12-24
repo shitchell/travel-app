@@ -34,7 +34,6 @@ export type {
   BundleTail,
 } from './bundle.js';
 export {
-  activeTripIds,
   checkinCandidates,
   detect,
   distanceM,
@@ -366,17 +365,8 @@ export {
   validateDocuments,
 } from './validator.js';
 export { evaluateView, loadoutRows, viewSources } from './views.js';
-export {
-  DEFAULT_PREP_HORIZON_DAYS,
-  ROW_SOURCE_TIME_FIELDS,
-  captureOptional,
-  taskRelevantTrips,
-  thingsToDoRows,
-} from './things-to-do.js';
-export type { CapturePlan, ThingRow, ThingsToDoOptions } from './things-to-do.js';
 export type {
   LoadoutRow,
-  TimeField,
   ViewError,
   ViewErrorCode,
   ViewInput,

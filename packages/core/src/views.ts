@@ -1,16 +1,8 @@
 /**
- * View evaluation (DESIGN §4.3, §15.2, §21 phases 1-2; design:D38, design:D146; plan v0.1 C14,
- * plan v0.2 C26; spec-gate choices `.ai/c14-spec.md` GAP-1..GAP-6 and chunk 47's
- * `.ai/reports/47-stuff-to-do-spec.md` calls 1, 2, 4, 5). A View is a saved query
- * `{source, where, group_by, group_mode, order_by, params, sections}` over a named row source;
- * `evaluateView` gives its rows as sections `[{section, items}]`, or a typed refusal. It never
- * throws. Browser-safe.
- *
- * Phase 2 (chunk 47): `order_by` scorers (records of the `scorers` collection, each a CEL
- * `expression` over `row` and its `params`, with a `dir`); the implicit dated-first key under
- * `params.undated_last` from the source's declared time field; `sections` placed by first match
- * with a trailing `section: null` for the rest; `hidden` (the rows the `where` drops) and
- * `showAll`, which shows them in one more trailing section marked `hidden: true`.
+ * View evaluation (DESIGN §4.3, §15.2, §21 phase 1; design:D38, design:D146; plan v0.1 C14;
+ * spec-gate choices `.ai/c14-spec.md` GAP-1..GAP-6). A View is a saved query
+ * `{source, where, group_by, group_mode, order_by}` over a named row source; `evaluateView` gives
+ * its rows as sections `[{section, items}]`, or a typed refusal. It never throws. Browser-safe.
  */
 import { celDeclaredNumber, celValue } from './cel.js';
 import type { CelScope, Evaluator } from './cel.js';
@@ -21,22 +13,18 @@ import type { LoadoutEntry, ResolvedTrip } from './resolve.js';
 export type ViewRow = Record<string, unknown>;
 
 export interface ViewSection {
-  /** The section's id or group value, or `null` (no `group_by`, rows with no value or no section). */
+  /** The group value, or `null` (no `group_by`, or rows with no value). */
   section: unknown;
-  /** A View section's label, when it declares one. */
-  label?: string;
-  /** The rows the View's `where` drops, shown under `showAll` (call 2). */
-  hidden?: true;
   items: ViewRow[];
 }
 
 export type ViewErrorCode =
   | 'invalid-view'
   | 'unknown-source'
-  | 'unknown-scorer'
   | 'cel-type'
   | 'cel-result-type'
-  | 'cel-eval';
+  | 'cel-eval'
+  | 'unsupported-scorer';
 
 export interface ViewError {
   code: ViewErrorCode;
@@ -45,20 +33,7 @@ export interface ViewError {
   path: string;
 }
 
-export type ViewResult =
-  | {
-      ok: true;
-      sections: ViewSection[];
-      /** How many of the source's rows the View's `where` drops ("Show all (N)", call 2). */
-      hidden: number;
-    }
-  | { ok: false; error: ViewError };
-
-/**
- * A row source's declared time field (DESIGN §15.2 `registerRowSource(…, {timeField})`): a field
- * name (dotted path allowed) or an accessor. A row whose time is null or missing is undated.
- */
-export type TimeField = string | ((row: ViewRow) => unknown);
+export type ViewResult = { ok: true; sections: ViewSection[] } | { ok: false; error: ViewError };
 
 export interface ViewInput {
   /** Row-source name → its rows, in source order. */
@@ -71,32 +46,12 @@ export interface ViewInput {
    * stack; DESIGN §15.5; design:D146, design:D159). `where` reads them as `params.<name>`.
    */
   params?: Readonly<Record<string, unknown>>;
-  /** The `scorers` collection's records by id, for `order_by` scorer entries (call 4). */
-  scorers?: Readonly<Record<string, unknown>>;
-  /** Per scorer id, param values over that scorer's own `params` defaults. */
-  scorerParams?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-  /** Row-source name → its declared time field; a source with none gets no dated-first key. */
-  timeFields?: Readonly<Record<string, TimeField>>;
-  /** Show the rows the `where` drops too, in a trailing section marked `hidden` (call 2). */
-  showAll?: boolean;
 }
 
-/** One sort key: a value per row (by its index in the filtered rows) and how it orders. */
 interface OrderKey {
-  value: (row: ViewRow, i: number) => unknown;
+  field: string;
   desc: boolean;
   nullsFirst: boolean;
-}
-
-/** An `order_by` entry as declared. */
-type OrderEntry =
-  | { field: string; desc: boolean; nullsFirst: boolean }
-  | { scorer: string; at: string; desc?: boolean; nullsFirst: boolean };
-
-interface SectionDef {
-  id: string;
-  label?: string;
-  where: string;
 }
 
 interface ParsedView {
@@ -104,8 +59,7 @@ interface ParsedView {
   where?: string;
   groupBy?: string;
   groupFirst: boolean;
-  order: OrderEntry[];
-  sections?: SectionDef[];
+  order: OrderKey[];
   /** The View's declared params' defaults (a bare value or `{default, …}`). */
   params: Record<string, unknown>;
 }
@@ -130,10 +84,11 @@ function optString(view: Record<string, unknown>, key: string): string | undefin
   return v;
 }
 
-function parseOrder(raw: unknown): OrderEntry[] {
+function parseOrder(raw: unknown): OrderKey[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) throw fail('invalid-view', '/order_by', 'order_by must be a list');
-  return raw.map((entry: unknown, i): OrderEntry => {
+  let scorerAt: number | undefined;
+  const keys = raw.map((entry: unknown, i): OrderKey => {
     const at = `/order_by/${String(i)}`;
     if (!isObj(entry)) throw fail('invalid-view', at, 'an order_by entry must be an object');
     const { field, scorer, dir, nulls } = entry;
@@ -152,33 +107,17 @@ function parseOrder(raw: unknown): OrderEntry[] {
     if (nulls !== undefined && nulls !== 'first' && nulls !== 'last') {
       throw fail('invalid-view', `${at}/nulls`, 'nulls must be first or last');
     }
-    const nullsFirst = nulls === 'first';
-    if (typeof scorer === 'string') {
-      // An entry's own `dir` wins over the scorer's (a QueryList override flipping a sort).
-      return { scorer, at, nullsFirst, ...(dir === undefined ? {} : { desc: dir === 'desc' }) };
-    }
-    return { field: field as string, desc: dir === 'desc', nullsFirst };
+    if (scorer !== undefined) scorerAt ??= i;
+    return { field: field ?? '', desc: dir === 'desc', nullsFirst: nulls === 'first' };
   });
-}
-
-function parseSections(raw: unknown): SectionDef[] | undefined {
-  if (raw === undefined) return undefined;
-  if (!Array.isArray(raw)) throw fail('invalid-view', '/sections', 'sections must be a list');
-  return raw.map((entry: unknown, i): SectionDef => {
-    const at = `/sections/${String(i)}`;
-    if (!isObj(entry)) throw fail('invalid-view', at, 'a section must be an object');
-    const { id, label, where } = entry;
-    if (typeof id !== 'string' || id === '') {
-      throw fail('invalid-view', `${at}/id`, 'a section needs a string id');
-    }
-    if (typeof where !== 'string') {
-      throw fail('invalid-view', `${at}/where`, 'a section needs a CEL where');
-    }
-    if (label !== undefined && typeof label !== 'string') {
-      throw fail('invalid-view', `${at}/label`, 'label must be a string');
-    }
-    return { id, where, ...(label === undefined ? {} : { label }) };
-  });
+  if (scorerAt !== undefined) {
+    throw fail(
+      'unsupported-scorer',
+      `/order_by/${String(scorerAt)}`,
+      'order_by scorers are not supported yet (phase 2); order by a field',
+    );
+  }
+  return keys;
 }
 
 function parseView(view: unknown): ParsedView {
@@ -197,13 +136,11 @@ function parseView(view: unknown): ParsedView {
   }
   const params: Record<string, unknown> = {};
   for (const [name, p] of Object.entries(declared ?? {})) params[name] = paramDefault(p);
-  const sections = parseSections(view['sections']);
   return {
     source,
     params,
     ...(where === undefined ? {} : { where }),
     ...(groupBy === undefined ? {} : { groupBy }),
-    ...(sections === undefined ? {} : { sections }),
     groupFirst: mode === 'first',
     order: parseOrder(view['order_by']),
   };
@@ -211,58 +148,41 @@ function parseView(view: unknown): ParsedView {
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/**
- * Params as CEL sees them: the declared defaults with `values` over them. A param declared with a
- * number default is a CEL double whatever its value (C23b review F1).
- */
-function celParamsOf(
-  declared: Readonly<Record<string, unknown>>,
-  values: Readonly<Record<string, unknown>> | undefined,
-): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries({ ...declared, ...values }).map(([name, v]) => [
+function filter(
+  rows: readonly ViewRow[],
+  where: string,
+  input: ViewInput,
+  params: Record<string, unknown>,
+): ViewRow[] {
+  const checked = input.evaluator.check(where);
+  if (!checked.valid) {
+    throw fail('cel-type', '/where', `where ${JSON.stringify(where)}: ${checked.error ?? ''}`);
+  }
+  if (checked.type !== undefined && checked.type !== 'bool' && checked.type !== 'dyn') {
+    throw fail('cel-result-type', '/where', `where gives ${checked.type}, not bool`);
+  }
+  // A param declared with a number default is a CEL double whatever its value (C23b review F1).
+  const celParams = Object.fromEntries(
+    Object.entries({ ...params, ...input.params }).map(([name, v]) => [
       name,
-      typeof declared[name] === 'number' ? celDeclaredNumber(v) : celValue(v),
+      typeof params[name] === 'number' ? celDeclaredNumber(v) : celValue(v),
     ]),
   );
-}
-
-/** A CEL expression over `row` and `params`, type-checked once (`kind` names it in messages). */
-function compile(
-  expr: string,
-  path: string,
-  kind: string,
-  input: ViewInput,
-  celParams: Record<string, unknown>,
-  want: 'bool' | 'any',
-): (row: ViewRow, i: number) => unknown {
-  const checked = input.evaluator.check(expr);
-  if (!checked.valid) {
-    throw fail('cel-type', path, `${kind} ${JSON.stringify(expr)}: ${checked.error ?? ''}`);
-  }
-  if (
-    want === 'bool' &&
-    checked.type !== undefined &&
-    checked.type !== 'bool' &&
-    checked.type !== 'dyn'
-  ) {
-    throw fail('cel-result-type', path, `${kind} gives ${checked.type}, not bool`);
-  }
-  return (row, i) => {
+  return rows.filter((row, i) => {
     let value: unknown;
     try {
-      value = input.evaluator.evaluate(expr, {
+      value = input.evaluator.evaluate(where, {
         ...input.scope,
         vars: { row: celValue(row), params: celParams },
       });
     } catch (err) {
-      throw fail('cel-eval', path, `${kind} failed on row ${String(i)}: ${message(err)}`);
+      throw fail('cel-eval', '/where', `where failed on row ${String(i)}: ${message(err)}`);
     }
-    if (want === 'bool' && typeof value !== 'boolean') {
-      throw fail('cel-result-type', path, `${kind} gave a non-bool on row ${String(i)}`);
+    if (typeof value !== 'boolean') {
+      throw fail('cel-result-type', '/where', `where gave a non-bool on row ${String(i)}`);
     }
     return value;
-  };
+  });
 }
 
 /** The value at a dotted path, or undefined. */
@@ -297,15 +217,11 @@ function compare(a: unknown, b: unknown): number {
 }
 
 function sortRows(rows: readonly ViewRow[], order: readonly OrderKey[]): ViewRow[] {
-  const indexed = rows.map((row, i) => ({
-    row,
-    i,
-    keys: order.map((key) => key.value(row, i)),
-  }));
+  const indexed = rows.map((row, i) => ({ row, i }));
   indexed.sort((x, y) => {
-    for (const [k, key] of order.entries()) {
-      const a = x.keys[k];
-      const b = y.keys[k];
+    for (const key of order) {
+      const a = at(x.row, key.field);
+      const b = at(y.row, key.field);
       const na = isNull(a);
       const nb = isNull(b);
       if (na || nb) {
@@ -320,58 +236,6 @@ function sortRows(rows: readonly ViewRow[], order: readonly OrderKey[]): ViewRow
   return indexed.map((x) => x.row);
 }
 
-/** A CEL result as a sort value: ints as numbers, NaN as null. */
-function sortValue(v: unknown): unknown {
-  if (typeof v === 'bigint') return Number(v);
-  if (typeof v === 'number' && Number.isNaN(v)) return null;
-  return v;
-}
-
-/** The `order_by` entries as sort keys; a scorer entry evaluates its record's expression. */
-function orderKeys(order: readonly OrderEntry[], input: ViewInput): OrderKey[] {
-  return order.map((entry): OrderKey => {
-    if ('field' in entry) {
-      const { field } = entry;
-      return { value: (row) => at(row, field), desc: entry.desc, nullsFirst: entry.nullsFirst };
-    }
-    const scorers = input.scorers ?? {};
-    const record = Object.hasOwn(scorers, entry.scorer) ? scorers[entry.scorer] : undefined;
-    if (!isObj(record) || typeof record['expression'] !== 'string') {
-      throw fail(
-        'unknown-scorer',
-        entry.at,
-        `no scorer ${JSON.stringify(entry.scorer)} with an expression (known: ${Object.keys(scorers).join(', ')})`,
-      );
-    }
-    const declared: Record<string, unknown> = {};
-    const own = record['params'];
-    for (const [name, p] of Object.entries(isObj(own) ? own : {})) {
-      declared[name] = paramDefault(p);
-    }
-    const celParams = celParamsOf(declared, input.scorerParams?.[entry.scorer]);
-    const score = compile(
-      record['expression'],
-      entry.at,
-      `scorer ${entry.scorer}`,
-      input,
-      celParams,
-      'any',
-    );
-    return {
-      value: (row, i) => sortValue(score(row, i)),
-      desc: entry.desc ?? record['dir'] === 'desc',
-      nullsFirst: entry.nullsFirst,
-    };
-  });
-}
-
-/** The implicit dated-first key (call 5), when the source declares a time field. */
-function datedFirst(field: TimeField | undefined): OrderKey[] {
-  if (field === undefined) return [];
-  const time = typeof field === 'function' ? field : (row: ViewRow) => at(row, field);
-  return [{ value: (row) => (isNull(time(row)) ? 1 : 0), desc: false, nullsFirst: false }];
-}
-
 /** The group values of a row (none means the null section). */
 function groupValues(row: ViewRow, path: string, first: boolean): unknown[] {
   const v = at(row, path);
@@ -383,11 +247,7 @@ function groupValues(row: ViewRow, path: string, first: boolean): unknown[] {
 
 const groupKey = (v: unknown): string => JSON.stringify(v);
 
-function group(
-  filtered: readonly ViewRow[],
-  sorted: readonly ViewRow[],
-  view: ParsedView,
-): ViewSection[] {
+function group(filtered: readonly ViewRow[], sorted: readonly ViewRow[], view: ParsedView) {
   const path = view.groupBy as string;
   const sections = new Map<string, ViewSection>();
   const nulls: ViewSection = { section: null, items: [] };
@@ -413,34 +273,7 @@ function group(
   return out;
 }
 
-/**
- * Sections by first match (call 1; design decision recorded in `.gvp/`): each row in the first
- * section whose `where` holds, in the View's order; the rest in a trailing `section: null`.
- * Sections left empty are omitted.
- */
-function place(
-  sorted: readonly ViewRow[],
-  defs: readonly SectionDef[],
-  input: ViewInput,
-  celParams: Record<string, unknown>,
-): ViewSection[] {
-  const tests = defs.map((d, k) =>
-    compile(d.where, `/sections/${String(k)}/where`, `section ${d.id}`, input, celParams, 'bool'),
-  );
-  const out: ViewSection[] = defs.map((d) => ({
-    section: d.id,
-    ...(d.label === undefined ? {} : { label: d.label }),
-    items: [],
-  }));
-  const rest: ViewSection = { section: null, items: [] };
-  sorted.forEach((row, i) => {
-    const k = tests.findIndex((test) => test(row, i) === true);
-    (k < 0 ? rest : (out[k] as ViewSection)).items.push(row);
-  });
-  return [...out, rest].filter((s) => s.items.length > 0);
-}
-
-/** Evaluates `view` over `input.sources` (GAP-1, GAP-4..GAP-6; chunk 47). Never throws. */
+/** Evaluates `view` over `input.sources` (GAP-1, GAP-4..GAP-6). Never throws. */
 export function evaluateView(view: unknown, input: ViewInput): ViewResult {
   try {
     const parsed = parseView(view);
@@ -452,41 +285,12 @@ export function evaluateView(view: unknown, input: ViewInput): ViewResult {
       );
     }
     const rows = input.sources[parsed.source] ?? [];
-    const celParams = celParamsOf(parsed.params, input.params);
-    const values = { ...parsed.params, ...input.params };
-    const timeFields = input.timeFields ?? {};
-    const order = [
-      ...(values['undated_last'] === false
-        ? []
-        : datedFirst(
-            Object.hasOwn(timeFields, parsed.source) ? timeFields[parsed.source] : undefined,
-          )),
-      ...orderKeys(parsed.order, input),
-    ];
-    let filtered = [...rows];
-    let dropped: ViewRow[] = [];
-    if (parsed.where !== undefined) {
-      const keep = compile(parsed.where, '/where', 'where', input, celParams, 'bool');
-      const kept = new Set<ViewRow>();
-      rows.forEach((row, i) => {
-        if (keep(row, i) === true) kept.add(row);
-      });
-      filtered = rows.filter((row) => kept.has(row));
-      dropped = rows.filter((row) => !kept.has(row));
-    }
-    const sorted = sortRows(filtered, order);
-    let sections: ViewSection[];
-    if (parsed.sections !== undefined) {
-      sections = place(sorted, parsed.sections, input, celParams);
-    } else if (parsed.groupBy !== undefined) {
-      sections = group(filtered, sorted, parsed);
-    } else {
-      sections = [{ section: null, items: sorted }];
-    }
-    if (input.showAll === true && dropped.length > 0) {
-      sections.push({ section: null, hidden: true, items: sortRows(dropped, order) });
-    }
-    return { ok: true, sections, hidden: dropped.length };
+    const filtered =
+      parsed.where === undefined ? [...rows] : filter(rows, parsed.where, input, parsed.params);
+    const sorted = sortRows(filtered, parsed.order);
+    if (parsed.groupBy === undefined)
+      return { ok: true, sections: [{ section: null, items: sorted }] };
+    return { ok: true, sections: group(filtered, sorted, parsed) };
   } catch (err) {
     if (err instanceof Refusal) return { ok: false, error: err.error };
     return { ok: false, error: { code: 'invalid-view', message: message(err), path: '' } };
