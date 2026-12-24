@@ -9081,7 +9081,7 @@ decisions:
       - design:D209
       - design:D236
     summary: 'The app runs a reminder check on open (each data read and when the page becomes visible), on each kept location fix, within 2 s of a clock change (a 1 s tick; the clock more than 1.5 s off what the ticks account for) and at least every 30 ticks. It stores the last check''s clock in the device''s kv as the last instant the app was known open. The next check hands dueReminders lastOpenMs = that record when the gap to now is over 120 s (the app counts as closed over it), else none (open throughout); no record, or a clock that moved backwards, counts as closed since forever (superseded in that part by design:D242). Chunk 48 C27-08.'
-    rationale: 'Claude''s call (chunk 48-reminders-ics): a web page has no closed event it can trust, and a hidden page''s timers are throttled or frozen, so a gap between checks is the only evidence it was not checking; 120 s is four periodic checks, so ordinary timer jitter never reads as closed, while minutes away do. A backwards clock (a zone or test clock set back, or an app first opened at real time) gives no interval to call closed, so nothing is missed rather than everything. The tick watches the clock so a changed clock is checked promptly without a full dueReminders pass every second. Cost if wrong: the constants are in reminder-layer.ts and pinned by its unit test.'
+    rationale: 'Claude''s call (chunk 48-reminders-ics): a web page has no closed event it can trust, and a hidden page''s timers are throttled or frozen, so a gap between checks is the only evidence it was not checking; 120 s is four periodic checks, so ordinary timer jitter never reads as closed, while minutes away do. A backwards clock (a zone or test clock set back, or an app first opened at real time) gives no interval to call closed, so nothing is missed rather than everything (this sentence is superseded by design:D242: no record or a backwards clock now counts as closed since forever, and design:D243 keeps a reminder that already fired from turning missed). The tick watches the clock so a changed clock is checked promptly without a full dueReminders pass every second. Cost if wrong: the constants are in reminder-layer.ts and pinned by its unit test.'
     refs:
       - file: packages/app/src/reminder-layer.ts
         identifier: lastOpenFor
@@ -9198,6 +9198,31 @@ decisions:
     origin:
       - id: 3f6b2d1e-8a47-4c9e-b0d5-7e21c94a6f18
         date: '2026-12-24T12:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D243
+    name: 'In-app reminders: a reminder that fired is decided and stays listed until dismissed'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D239
+      - design:D242
+    summary: 'The app''s reminder record also keeps the ids seen as fire at a check (fired), notified or not (no notification permission), pruned like the rest; a notified id counts as fired. A fired id is decided: a later check that calls it missed (a clock moved backwards) or passed (the user left the target) changes nothing, so it never shows as "Missed" and is never recorded as passed. It stays in the banner and in Stuff To Do''s reminders section until it is dismissed from the banner or its item is ticked. Only time-and-location ids that never fired are recorded as passed. Chunk 48 review round 2 R2-C1, R2-C2.'
+    rationale: 'Review ruling (chunk 48-reminders-ics, round 2), recorded as Claude''s call: DESIGN 14.1 marks a reminder missed only if its reminder time passed unchecked, and one that fired was checked; design:D239 makes dismissing what clears the banner, so a reminder the user saw (or never got as a notification) must not vanish because they walked away. Cost if wrong: the fired set and the check loop in reminder-layer.ts, pinned by its unit tests.'
+    refs:
+      - file: packages/app/src/reminder-layer.ts
+        identifier: ReminderLayer
+        role: implements
+      - file: packages/app/src/reminder-layer.ts
+        identifier: ReminderRecord
+        role: defines
+    origin:
+      - id: 7c1d9e42-5b3a-4f60-a8e1-2d94b6c0f357
+        date: '2026-12-24T14:00:00.000Z'
         by:
           name: maintainer
           email: maintainer@example.com

@@ -117,3 +117,13 @@ first as a Decision.
 - **Why:** DESIGN §14.1 "fires at its reminder time if the check, run then, places the user there"
   and "shows it as missed at the next open"; §14.2 "any Scheduled Activity, Event or Task".
 - **Cost if wrong:** `lastOpenFor`, the passed set, `planExport`'s `item` mode; unit-pinned.
+
+## C27-R2 · Review round 2 (app): a reminder that fired is decided (`design:D243`)
+
+- **Call (review ruling, implemented):** the record keeps the ids seen as `fire` at a check
+  (`fired`, notified or not); a fired id never turns missed (a backwards clock) or passed (the
+  user left the target), and stays in the banner and Stuff To Do until dismissed or ticked. Only
+  ids that never fired are recorded as passed.
+- **Why:** DESIGN §14.1 marks missed only a reminder time that passed unchecked; `design:D239`
+  makes dismissing what clears the banner.
+- **Cost if wrong:** the fired set and the check loop in `reminder-layer.ts`; unit-pinned.
