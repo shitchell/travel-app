@@ -152,6 +152,11 @@ export interface AppHooks {
      * last check's clock, the occurrence ids notified (persisted) and the checks since load.
      */
     reminders?: { current: () => Promise<unknown> };
+    /**
+     * The sealed queue's device side (chunk 49, plan-v0.2 C28): `{secret, sync}`, the
+     * per-subscription opaque-id secret (base64url, or null) and the kv sync record.
+     */
+    sealedQueue?: { current: () => Promise<unknown> };
   };
   /** The app's outbox flush, the UI's own; rejects when the ops stay unsent. */
   sync: { flush(): Promise<unknown> };

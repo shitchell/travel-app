@@ -186,11 +186,23 @@ function shownRows(registry: SettingsRegistry): SettingRow[] {
 }
 
 /**
- * The section pages (S2): the S2 pages holding a shown entry (Data & sync always), then Other;
- * on each, basic rows before advanced ones.
+ * The settings offered only once push is paired (chunk 49, C28 call 1): the digest and the
+ * sealed queue live with a device's push subscription.
  */
-export function settingsPages(registry: SettingsRegistry): SectionPage[] {
-  const rows = shownRows(registry);
+export const PUSH_ONLY_KEYS: ReadonlySet<string> = new Set([
+  'reminders.layers.digest',
+  'reminders.layers.sealed',
+]);
+
+/**
+ * The section pages (S2): the S2 pages holding a shown entry (Data & sync always), then Other;
+ * on each, basic rows before advanced ones. Keys in `hidden` are left out.
+ */
+export function settingsPages(
+  registry: SettingsRegistry,
+  hidden: ReadonlySet<string> = new Set(),
+): SectionPage[] {
+  const rows = shownRows(registry).filter((r) => !hidden.has(r.key));
   const pages: SectionPage[] = [];
   for (const section of [...SECTIONS, OTHER]) {
     const mine = rows.filter((r) => r.section === section);
@@ -208,10 +220,14 @@ export function settingsPages(registry: SettingsRegistry): SectionPage[] {
  * The rows matching `query` (S5), case-insensitively, in the key, the label, the description or
  * the section/group, in both tiers, in page order. An empty query matches nothing.
  */
-export function searchSettings(registry: SettingsRegistry, query: string): SettingRow[] {
+export function searchSettings(
+  registry: SettingsRegistry,
+  query: string,
+  hidden: ReadonlySet<string> = new Set(),
+): SettingRow[] {
   const q = query.trim().toLowerCase();
   if (q === '') return [];
-  return settingsPages(registry)
+  return settingsPages(registry, hidden)
     .flatMap((p) => p.rows)
     .filter((r) =>
       [r.key, r.label, r.description ?? '', r.section, r.group ?? ''].some((s) =>

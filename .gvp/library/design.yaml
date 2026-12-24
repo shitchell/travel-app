@@ -8840,7 +8840,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D230
-    name: 'Stuff To Do sections place each row by first match'
+    name: Stuff To Do sections place each row by first match
     status: active
     tags:
       - claude-call
@@ -8867,7 +8867,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D231
-    name: 'The things-to-do row schema'
+    name: The things-to-do row schema
     status: active
     tags:
       - claude-call
@@ -8898,7 +8898,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D232
-    name: 'The now View''s CEL where'
+    name: The now View's CEL where
     status: active
     tags:
       - claude-call
@@ -8926,7 +8926,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D233
-    name: 'Now / next takes a start within next_hours either side of the clock'
+    name: Now / next takes a start within next_hours either side of the clock
     status: active
     tags:
       - claude-call
@@ -8950,7 +8950,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D234
-    name: 'A Task''s location half is remind_near'
+    name: A Task's location half is remind_near
     status: active
     tags:
       - claude-call
@@ -9009,7 +9009,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D236
-    name: 'Time-and-location reminders are missed, fire or passed'
+    name: Time-and-location reminders are missed, fire or passed
     status: active
     tags:
       - claude-call
@@ -9036,7 +9036,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D237
-    name: 'ICS export choices DESIGN §14.2 leaves open'
+    name: ICS export choices DESIGN §14.2 leaves open
     status: active
     tags:
       - claude-call
@@ -9080,7 +9080,7 @@ decisions:
       - travel-app:U12
       - design:D209
       - design:D236
-    summary: 'The app runs a reminder check on open (each data read and when the page becomes visible), on each kept location fix, within 2 s of a clock change (a 1 s tick; the clock more than 1.5 s off what the ticks account for) and at least every 30 ticks. It stores the last check''s clock in the device''s kv as the last instant the app was known open. The next check hands dueReminders lastOpenMs = that record when the gap to now is over 120 s (the app counts as closed over it), else none (open throughout); no record, or a clock that moved backwards, counts as closed since forever (superseded in that part by design:D242). Chunk 48 C27-08.'
+    summary: The app runs a reminder check on open (each data read and when the page becomes visible), on each kept location fix, within 2 s of a clock change (a 1 s tick; the clock more than 1.5 s off what the ticks account for) and at least every 30 ticks. It stores the last check's clock in the device's kv as the last instant the app was known open. The next check hands dueReminders lastOpenMs = that record when the gap to now is over 120 s (the app counts as closed over it), else none (open throughout); no record, or a clock that moved backwards, counts as closed since forever (superseded in that part by design:D242). Chunk 48 C27-08.
     rationale: 'Claude''s call (chunk 48-reminders-ics): a web page has no closed event it can trust, and a hidden page''s timers are throttled or frozen, so a gap between checks is the only evidence it was not checking; 120 s is four periodic checks, so ordinary timer jitter never reads as closed, while minutes away do. A backwards clock (a zone or test clock set back, or an app first opened at real time) gives no interval to call closed, so nothing is missed rather than everything (this sentence is superseded by design:D242: no record or a backwards clock now counts as closed since forever, and design:D243 keeps a reminder that already fired from turning missed). The tick watches the clock so a changed clock is checked promptly without a full dueReminders pass every second. Cost if wrong: the constants are in reminder-layer.ts and pinned by its unit test.'
     refs:
       - file: packages/app/src/reminder-layer.ts
@@ -9099,7 +9099,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D239
-    name: 'What the in-app reminder layer records, notifies, bans and raises'
+    name: What the in-app reminder layer records, notifies, bans and raises
     status: active
     tags:
       - claude-call
@@ -9152,7 +9152,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D241
-    name: 'A one-off Task''s instant due is keyed in a zone that doesn''t move with the device'
+    name: A one-off Task's instant due is keyed in a zone that doesn't move with the device
     status: active
     tags:
       - claude-call
@@ -9256,7 +9256,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D245
-    name: 'The sealed queue and digest reach 14 days ahead'
+    name: The sealed queue and digest reach 14 days ahead
     status: active
     tags:
       - claude-call
@@ -9280,7 +9280,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D246
-    name: 'Dummy items pad the stored sealed queue to a multiple of 16'
+    name: Dummy items pad the stored sealed queue to a multiple of 16
     status: active
     tags:
       - claude-call
@@ -9312,7 +9312,7 @@ decisions:
     maps_to:
       - travel-app:U12
       - design:D207
-    summary: 'A sealed queue items occurrenceId is base64url(HMAC-SHA-256(secret, DueReminder.id)) cut to its first 22 characters (132 bits; passes isOccurrenceId). The secret is random, generated once per push subscription and kept in the devices kv, and rotated with the subscription (app half). DueReminder.id itself travels only inside the ciphertext. Chunk 49 C28-04.'
+    summary: A sealed queue items occurrenceId is base64url(HMAC-SHA-256(secret, DueReminder.id)) cut to its first 22 characters (132 bits; passes isOccurrenceId). The secret is random, generated once per push subscription and kept in the devices kv, and rotated with the subscription (app half). DueReminder.id itself travels only inside the ciphertext. Chunk 49 C28-04.
     rationale: 'Claudes call (chunk 49-sealed-queue, spec call 4): DueReminder.id holds the trip id, Task id and a date, and fails the senders isOccurrenceId; a keyed hash is stable for one device, so put and delete address the same item across syncs, yet unlinkable without the secret. 22 characters keep collisions negligible at 1000 items and short ids. Cost if wrong: one function; a change re-keys every stored item (one queue replace).'
     refs:
       - file: packages/core/src/sealed-queue.ts
@@ -9325,7 +9325,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D248
-    name: 'The sealed plaintext and its fixed padding'
+    name: The sealed plaintext and its fixed padding
     status: active
     tags:
       - claude-call
@@ -9355,7 +9355,7 @@ decisions:
           name: maintainer
           email: maintainer@example.com
   - id: D249
-    name: 'An exported calendar leaves out the alarms the sealed queue carries'
+    name: An exported calendar leaves out the alarms the sealed queue carries
     status: active
     tags:
       - claude-call
@@ -9376,6 +9376,59 @@ decisions:
     origin:
       - id: 6a7e646b-a641-4e61-878e-888eff862b3a
         date: '2026-12-24T18:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D250
+    name: The digest names today's due reminders in the device zone, by their Task text
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D244
+      - design:D245
+    summary: 'A digest push shows the due reminders (dueReminders, no location, unticked) whose reminder time falls on the current date in the device zone, in time order: the count, then the first three titles (push-worker DIGEST_TITLES_SHOWN) and ''and N more'', or ''Nothing due today''. A title is the Task''s resolved text (reminderLabel in reminder-layer.ts, as the in-app layer names an item no row names), not an occurrence override''s text. The service worker reads the stored bundle and outbox (device-view.ts currentView) and the page''s settings snapshot. Chunk 49 C28-08.'
+    rationale: 'Claudes call (chunk 49-sealed-queue, spec call 11): the digest stands for the day the user wakes up to, so it reads the device''s own calendar date, the same zone the sealed items carry; one label function shared with the in-app layer keeps a reminder named the same in the banner and the digest. Cost if wrong: digestTodayOf in device-view.ts.'
+    refs:
+      - file: packages/app/src/device-view.ts
+        identifier: digestTodayOf
+        role: implements
+      - file: packages/app/src/device-view.ts
+        identifier: storedDigestToday
+        role: implements
+    origin:
+      - id: d1a89771-8282-42f5-9768-6f584f89fae2
+        date: '2026-12-24T10:31:20.531Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D251
+    name: The page keeps a snapshot of resolved reminder settings for the service worker
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D244
+      - design:D245
+    summary: 'After each data or settings read the page writes kv reminderSettings = {settings, homeTz}: the resolved REMINDER_SETTING_KEYS, reminders.layers.*, reminders.digest_times and calendar.home_tz (device-view.ts SEALED_SETTING_KEYS). The service worker''s sealed sync, digest schedule and digest read that snapshot; with none written it does not sync (reading none as off would empty the queue). The periodicsync tag is reminders-refresh, registered (12 h minimum) while the digest or sealed layer is on, unregistered otherwise. Chunk 49 C28-09.'
+    rationale: 'Claudes call (chunk 49-sealed-queue, spec calls 7, 8): resolving settings needs the plugin host, whose widgets are Preact components the worker must not load; a snapshot as of the last page read is at most one app visit stale, and every page sync refreshes it before syncing. Cost if wrong: device-view.ts and the page''s sealedSync in app.ts.'
+    refs:
+      - file: packages/app/src/device-view.ts
+        identifier: runSealedSync
+        role: implements
+      - file: packages/app/src/device-view.ts
+        identifier: SEALED_SETTING_KEYS
+        role: defines
+      - file: packages/app/src/app.ts
+        identifier: sealedSync
+        role: implements
+    origin:
+      - id: 8a491af5-74c8-4679-9de2-f6ea3f9c2fc7
+        date: '2026-12-24T10:31:26.389Z'
         by:
           name: maintainer
           email: maintainer@example.com

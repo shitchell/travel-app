@@ -128,6 +128,8 @@ export interface WebPushParts {
   joinPush: () => Promise<JoinPush | null>;
   fetch: PushFetch;
   kv: DoorbellKv;
+  /** What each POST's digest schedule is computed from (C28 call 11); none posts `[]`. */
+  schedule?: DigestSchedule | undefined;
 }
 
 /** The kv keys: the device-local switch (C22b-15) and the sender's id for the subscription. */

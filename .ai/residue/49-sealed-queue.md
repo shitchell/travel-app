@@ -62,3 +62,13 @@ Residue R7-07 and R7P-04 ask for the first two as Decisions.
   knows the horizon, or watches successive syncs, can tell dummies from real items. Padding hides
   the count only from a store reader without that knowledge (DESIGN 14.1 already says dummies
   "pad what the sender stores, not what it sends"). For stage 3.
+
+## C28-08 · The digest's "today" (`design:D250`)
+
+- A digest push lists the due reminders whose reminder time falls on the device zone's current
+  date, titled by the Task's resolved text (`reminderLabel`), not an occurrence override's text.
+
+## C28-09 · A settings snapshot for the service worker (`design:D251`)
+
+- The page writes kv `reminderSettings` (resolved reminder settings and `calendar.home_tz`); the
+  worker reads it and skips its sync with none. Periodic Background Sync tag `reminders-refresh`.
