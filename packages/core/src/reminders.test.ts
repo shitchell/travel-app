@@ -190,6 +190,8 @@ const TASKS: Obj[] = [
   { id: 'stall', text: 'Visit the spice stall', remind_near: { location: 'example.market' } },
   { id: 'souvenirs', text: 'Buy souvenirs' },
   { id: 'lookout', text: 'Find the lookout', where: ['example.harbor'] },
+  { id: 'call', text: 'Call the guide', due: '2026-11-07T10:00Z' },
+  { id: 'dock', text: 'Meet at the dock', due: '2026-11-07T10:00Z', where: ['example.harbor'] },
 ];
 
 const TICKS: Obj = {
@@ -331,6 +333,21 @@ describe('dueReminders: time-only Tasks', () => {
       near: null,
       state: 'fire',
     });
+  });
+});
+
+describe('dueReminders: an instant due keeps its id when the device zone moves (§5.5, §14.1)', () => {
+  const keyed = (task: string, zone: string): string[] =>
+    ids(due({ deviceZone: zone })).filter((id) => id.startsWith(`${TRIP}.${task}.`));
+
+  it('no where: keyed in UTC, the same id under UTC and Asia/Tokyo', () => {
+    expect(keyed('call', UTC)).toEqual([rid('call', '2026-11-07T10:00')]);
+    expect(keyed('call', 'Asia/Tokyo')).toEqual([rid('call', '2026-11-07T10:00')]);
+  });
+
+  it("with a where: keyed in the place's zone (10:00Z is 15:30 in Kolkata), under either device zone", () => {
+    expect(keyed('dock', UTC)).toEqual([rid('dock', '2026-11-07T15:30')]);
+    expect(keyed('dock', 'Asia/Tokyo')).toEqual([rid('dock', '2026-11-07T15:30')]);
   });
 });
 

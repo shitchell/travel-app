@@ -110,9 +110,13 @@ export function icsDuration(minutes: number): string {
   return `${minutes < 0 && a !== 0 ? '-' : ''}PT${body}`;
 }
 
-/** RFC 5545 TEXT escaping. */
-const escapeText = (s: string): string =>
-  s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+/** RFC 5545 TEXT escaping; every line break (CRLF, LF, a lone CR) becomes `\n`. */
+export const escapeText = (s: string): string =>
+  s
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r\n|\r|\n/g, '\\n');
 
 /** A content line folded at 75 octets, never inside a UTF-8 sequence. */
 function fold(line: string): string[] {
@@ -285,9 +289,9 @@ function taskComp(
   start: When,
   s: Settings,
   zones: Zones,
-  opts: { rrule?: string; alarm: boolean; leadMinutes: number },
+  opts: { rrule?: string; alarm: boolean; leadMinutes: number; lengthMinutes?: number | undefined },
 ): Comp {
-  const end = shift(start, s.window);
+  const end = shift(start, opts.lengthMinutes ?? s.window);
   const comp: Comp = { type: v.type, uid: `${uid}${v.suffix}`, summary, props: [] };
   const dueOnly = v.type === 'VTODO' && start.form === 'utc' && opts.rrule === undefined;
   if (dueOnly) {
@@ -334,7 +338,11 @@ function floatingBound(ctx: TimeContext, window: unknown, zone: string): number 
   return bound;
 }
 
-/** A series' components (§5.5): one bounded series, or expanded when it has a skip or override. */
+/**
+ * A series' components (§5.5): one bounded series, or expanded when it has a skip or override.
+ * `placed` (default: the Task has a `where`) writes it under `TZID`; `lengthMinutes` (default
+ * `calendar.todo_window_minutes`) is each occurrence's length.
+ */
 function seriesComps(
   task: Obj,
   uid: string,
@@ -345,11 +353,13 @@ function seriesComps(
   zones: Zones,
   vs: readonly Variant[],
   leadMinutes: number,
+  extra: { placed?: boolean; lengthMinutes?: number | undefined } = {},
 ): Comp[] {
   const repeat = str(task['repeat']);
   const rule = repeat === undefined ? undefined : readRule(repeat);
   if (repeat === undefined || rule === undefined) return [];
-  const placed = whereList(task['where']).length > 0;
+  const placed = extra.placed ?? whereList(task['where']).length > 0;
+  const lengthMinutes = extra.lengthMinutes;
   const alarm = placed; // a routine (no place) carries no alarm (design:D63)
   const whenOfOcc = (o: Occurrence): When =>
     placed
@@ -367,6 +377,7 @@ function seriesComps(
           taskComp(v, `${uid}.${o.key}`, o.text ?? summary, whenOfOcc(o), s, zones, {
             alarm,
             leadMinutes,
+            lengthMinutes,
           }),
         );
       }
@@ -377,13 +388,24 @@ function seriesComps(
   const last = occs[occs.length - 1];
   if (first === undefined || last === undefined) return [];
   let until: string;
-  if (placed) until = utcText(Date.parse(last.instant));
-  else if (rule.until !== undefined) until = compactIso(wallOfText(last.at));
+  if (placed) {
+    const lastMs = Date.parse(last.instant);
+    until = utcText(lastMs);
+    // The VTIMEZONE must span the whole series, through UNTIL, not just DTSTART's year.
+    zones.note(first.zone, wallMsAt(lastMs, first.zone));
+  } else if (rule.until !== undefined) until = compactIso(wallOfText(last.at));
   else until = compactIso(floatingBound(ctx, task['window'], first.zone));
   const parts = repeat.split(';').filter((p) => p.trim() !== '' && !/^\s*UNTIL=/i.test(p));
   const rrule = `${parts.join(';')};UNTIL=${until}`;
   for (const v of vs) {
-    out.push(taskComp(v, uid, summary, whenOfOcc(first), s, zones, { rrule, alarm, leadMinutes }));
+    out.push(
+      taskComp(v, uid, summary, whenOfOcc(first), s, zones, {
+        rrule,
+        alarm,
+        leadMinutes,
+        lengthMinutes,
+      }),
+    );
   }
   return out;
 }
@@ -417,28 +439,44 @@ function taskComps(
   );
 }
 
-/** A recurring Scheduled Activity, written as a series that belongs to its place (§5.5). */
+/**
+ * A recurring Scheduled Activity, written as a series that belongs to its place (§5.5): its zone
+ * is the §5.5 chain read at its `at` (its own location's, else the trip Leg covering that date,
+ * else the first Leg's), as a one-off entry's is; each occurrence lasts `end − at` when the entry
+ * has a later `end`, else `calendar.todo_window_minutes`.
+ */
 function scheduledSeries(
   id: string,
   entry: Obj,
   summary: string,
   ctx: TimeContext,
+  today: string,
   s: Settings,
   zones: Zones,
 ): Comp[] {
   const at = str(entry['at']);
-  const location = str(entry['location']) ?? ctx.trip.legs?.[0]?.location;
-  if (at === undefined || location === undefined) return [];
+  if (at === undefined) return [];
+  const zone = zoneOf(ctx, ownerOf(entry, 'location'), at, today);
+  const startMs = instantOf(at, zone);
+  const endMs = instantOf(str(entry['end']), zone);
+  const lengthMinutes =
+    startMs !== undefined && endMs !== undefined && endMs > startMs
+      ? Math.round((endMs - startMs) / MIN_MS)
+      : undefined;
+  // Read in that zone: a series with no `where` is expanded in the context's device zone.
+  const zoned: TimeContext = { ...ctx, deviceZone: zone };
   const pseudo: Obj = {
     id,
     text: summary,
     repeat: entry['repeat'],
-    where: [location],
     window: { from: at },
     ...(isObject(entry['overrides']) ? { overrides: entry['overrides'] } : {}),
   };
-  const occs = occurrences(pseudo, ctx);
-  return seriesComps(pseudo, id, summary, occs, ctx, s, zones, variants('vevent'), s.alarm);
+  const occs = occurrences(pseudo, zoned);
+  return seriesComps(pseudo, id, summary, occs, zoned, s, zones, variants('vevent'), s.alarm, {
+    placed: true,
+    lengthMinutes,
+  });
 }
 
 function render(c: Comp, stamp: string, sequence: number): string[] {
@@ -494,7 +532,7 @@ export function toICS(load: LoadOk, opts: ToIcsOptions): string {
     const act = str(entry['activity']);
     const summary = str(entry['name']) ?? str(activity(act)['name']) ?? act ?? id;
     if (typeof entry['repeat'] === 'string') {
-      comps.push(...scheduledSeries(id, entry, summary, ctx, s, zones));
+      comps.push(...scheduledSeries(id, entry, summary, ctx, today, s, zones));
       continue;
     }
     const at = str(entry.at);

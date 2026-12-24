@@ -20,10 +20,12 @@ import type { LatLon } from './checkin.js';
 import type { LoadOk } from './loader.js';
 import type { Occurrence } from './occurrences.js';
 import { isObject } from './registry.js';
+import { tripTimeContext } from './resolve.js';
 import type { ResolvedTrip } from './resolve.js';
 import { relevantFrom, resolvedAll, taskTicked } from './things-to-do.js';
 import { utcMs, wallMsAt, wallToInstant } from './time.js';
 import type { ResolvedTime } from './time.js';
+import { zoneFor } from './zones.js';
 
 const MIN_MS = 60_000;
 
@@ -155,12 +157,34 @@ export interface DueReminder {
   state: ReminderState;
 }
 
-/** A one-off due's dedupe key (§5.2): its local date-time; a date at `allday_alarm_time`. */
-function oneOffKey(due: ResolvedTime, deviceZone: string, allday: number): string {
+/**
+ * A one-off due's dedupe key (§5.2): its local date-time; a date at `allday_alarm_time`. An
+ * instant due is read in a zone that doesn't move with the device (§5.5, §14.1 "One occurrence
+ * fires once"; design:D241): its place's zone when the Task has a `where` (the place chain, with
+ * UTC where the device would close it), else UTC.
+ */
+function oneOffKey(due: ResolvedTime, allday: number, keyZone: () => string): string {
   if (due.type === 'date' && due.wall !== null) return `${due.wall}T${hhmm(allday)}`;
   if (due.type === 'local-datetime' && due.wall !== null) return due.wall.slice(0, 16);
   const ms = Date.parse(due.instant);
-  return new Date(wallMsAt(ms, deviceZone)).toISOString().slice(0, 16);
+  return new Date(wallMsAt(ms, keyZone())).toISOString().slice(0, 16);
+}
+
+/** The zone an instant due of `task` on trip `tripId` is keyed in (design:D241). */
+function instantKeyZone(
+  load: LoadOk,
+  tripId: string,
+  task: Record<string, unknown>,
+  due: ResolvedTime,
+  homeTz: string | undefined,
+): string {
+  const where = task['where'];
+  const list = (Array.isArray(where) ? where : typeof where === 'string' ? [where] : []).filter(
+    (w): w is string => typeof w === 'string',
+  );
+  if (list.length === 0) return 'UTC';
+  const ctx = tripTimeContext(load, tripId, 'UTC', homeTz);
+  return zoneFor(ctx, { kind: 'place', location: list }, due.instant.slice(0, 10));
 }
 
 function stateOf(
@@ -225,7 +249,10 @@ export function dueReminders(load: LoadOk, opts: DueRemindersOptions): DueRemind
       if (taskTicked(ticks, task.id)) continue;
       const due = task.due;
       if (due !== undefined && due !== null) {
-        push(oneOffKey(due, opts.deviceZone, allday), kind, reminderMs(due, opts.settings));
+        const key = oneOffKey(due, allday, () =>
+          instantKeyZone(load, tripId, task, due, opts.homeTz),
+        );
+        push(key, kind, reminderMs(due, opts.settings));
       } else if (hasNear) {
         push('_', 'location', undefined);
       }

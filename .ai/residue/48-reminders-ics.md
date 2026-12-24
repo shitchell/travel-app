@@ -49,13 +49,15 @@ first as a Decision.
   app only if the caller bumps it; the app half has no source for it yet. **Cost if wrong:** some
   calendar apps ignore a changed item re-imported with the same `SEQUENCE`.
 
-## C27-05 · No golden covers a recurring Scheduled Activity
+## C27-05 · A recurring Scheduled Activity's golden (covered in review round 1)
 
-- **Guess:** `scheduledSeries` reuses the Task series path (`occurrences()`, `seriesComps`), which
-  the Task goldens pin, so its output is taken as right without its own golden.
-- **Cost if wrong:** a bug in the Activity-only part (its zone from the entry's location, the first
-  leg's as fallback; its window from `at`) ships unseen until a user exports one. **Detection:** a
-  golden for a repeating calendar entry, parsed by both parsers like the rest.
+- **Was:** no golden covered a recurring Scheduled Activity; `scheduledSeries` was taken as right
+  because the Task series path it reuses is pinned. Review round 1 (F5) found two Activity-only
+  bugs it hid: with no location it took the first Leg's zone, and each occurrence ignored the
+  entry's `end`.
+- **Now covered:** `goldens/ics/scheduled-series.ics` (a weekly entry with no location on a trip
+  whose second Leg covers its date, and an `end` 90 minutes after `at`), parsed by both parsers
+  and checked by our RFC rules like the rest (`design:D237`).
 
 ## C27-06 · `VTIMEZONE` comes from the platform's `Intl` zone data (residue C5-01)
 
@@ -97,3 +99,11 @@ first as a Decision.
   compares `start`/`end` only; share sheet with a file, else a download.
 - **Cost if wrong:** a plain export while the prompt shows writes the new dates under the old
   SEQUENCE, which some calendar apps ignore; the prompt stays until Re-export.
+
+## C27-11 · A one-off Task's instant due keys in a fixed zone (`design:D241`; review round 1 F2)
+
+- **Call (implementer):** an instant due's occurrence key is its wall time in the Task's place's
+  zone (the §5.5 place chain, closed by UTC rather than the device), else in UTC; a date or local
+  date-time due keeps its own wall clock (§5.2). The device's zone never enters an id.
+- **Cost if wrong:** a key read in a zone the user didn't expect only changes the id's text, not
+  when it fires; an id recorded under the old device-zone key fires once more after the upgrade.

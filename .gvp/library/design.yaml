@@ -9049,7 +9049,7 @@ decisions:
       - design:D60
       - design:D62
       - design:D63
-    summary: 'toICS: a Task VEVENT, and an Activity with no end, lasts calendar.todo_window_minutes (DTEND = DTSTART + window); Scheduled and Optional Activity UIDs are their entity ids (entry id, Activity id); an expanded occurrence''s VTODO has DTSTART and DUE; SEQUENCE is the caller''s (default 0) and DTSTAMP is nowMs; one VTIMEZONE per TZID used, built from the platform''s Intl zone data (residue C5-01), a zone with no change in the years used as one STANDARD block; a date-only Activity''s alarm rings at calendar.allday_alarm_time on its date; a recurring Scheduled Activity is one TZID series in its location''s zone, its occurrences from occurrences(). Chunk 48 C27-04.'
+    summary: 'toICS: a Task VEVENT, and an Activity with no end, lasts calendar.todo_window_minutes (DTEND = DTSTART + window); Scheduled and Optional Activity UIDs are their entity ids (entry id, Activity id); an expanded occurrence''s VTODO has DTSTART and DUE; SEQUENCE is the caller''s (default 0) and DTSTAMP is nowMs; one VTIMEZONE per TZID used, built from the platform''s Intl zone data (residue C5-01), a zone with no change in the years used as one STANDARD block; a date-only Activity''s alarm rings at calendar.allday_alarm_time on its date; a recurring Scheduled Activity is one TZID series in the zone the DESIGN §5.5 chain gives its at (its location''s, else the trip Leg covering that date, else the first Leg''s, as a one-off entry''s), each occurrence lasting the entry''s end − at when it has a later end, else the window, its occurrences from occurrences(); a TZID series'' VTIMEZONE spans through its UNTIL; TEXT escaping turns CRLF, LF and a lone CR into \n. Chunk 48 C27-04, C27-05; review round 1 F4, F5, F7.'
     rationale: 'Claude''s call (chunk 48-reminders-ics): a zero-length event hides in most calendar views, and the window setting already gives a Task its length; entity ids are already unique and stable, so a re-export updates rather than duplicates; DUE beside DTSTART keeps a to-do''s window the event''s; SEQUENCE and DTSTAMP as inputs keep toICS pure and its goldens byte-stable; Intl avoids shipping a tzdb in core; reusing occurrences() keeps an Activity series and a Task series bounded and expanded by one rule. Cost if wrong: each is local to ics.ts and pinned by a golden, so a change is a golden update plus one function.'
     refs:
       - file: packages/core/src/ics.ts
@@ -9148,6 +9148,31 @@ decisions:
     origin:
       - id: 5c1e7f0a-0b6e-4d8c-9f3a-2d7b8e4a1c40
         date: '2026-12-24T06:30:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D241
+    name: 'A one-off Task''s instant due is keyed in a zone that doesn''t move with the device'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D129
+      - design:D236
+    summary: 'dueReminders keys a one-off Task''s reminder occurrence (id <trip>.<task>.<occurrence>) by its due''s local date-time: a date at calendar.allday_alarm_time, a local date-time as written, and an instant read in its place''s zone when the Task has a where (the DESIGN §5.5 place chain, closed by UTC instead of the device''s zone), else in UTC. The device''s zone never enters the key, so a device zone change keeps the id. Chunk 48 review round 1 F2.'
+    rationale: 'Claude''s call (chunk 48-reminders-ics, review round 1): DESIGN §5.5 gives each reminder occurrence its own id so a recomputation replaces rather than adds, and §14.1 says one occurrence fires once; keying an instant by the device''s zone changed the id when the user crossed zones and the app notified twice. An instant has no local date-time of its own, so the key needs a zone that stays put: the place''s zone is the one the user reads the Task in when it has a place, and UTC is the stable choice otherwise. Cost if wrong: one function in reminders.ts; ids already recorded under a device-zone key would each fire once more after the upgrade.'
+    refs:
+      - file: packages/core/src/reminders.ts
+        identifier: oneOffKey
+        role: implements
+      - file: packages/core/src/reminders.ts
+        identifier: instantKeyZone
+        role: implements
+    origin:
+      - id: 544bca9c-4a07-4fc0-b00d-7f26d3bd08c2
+        date: '2026-12-24T12:00:00.000Z'
         by:
           name: maintainer
           email: maintainer@example.com

@@ -19,6 +19,13 @@
  * skipped). Scheduled Activity `evt-boat` (11-07 11:00-13:00 at the harbor); dated Optional
  * Activity `demo.deck` (at 2026-11-07T23:00Z, no end).
  *
+ * A second trip (review round 1, F4/F5), `2026-12-winter-stay`, 2026-12-20..2027-04-10: a Leg at
+ * `example.port` (America/New_York) through 2027-02-28, then one at `example.ridge`
+ * (Europe/Lisbon). Task `jog` (daily 07:00 at the port: a TZID series whose UNTIL is in the next
+ * year, so its VTIMEZONE spans both years' changes) and Scheduled Activity `evt-class` (weekly
+ * Tuesdays 18:00-19:30 from 2027-03-02, no location: the Leg covering its date gives the zone,
+ * not the first Leg's; each occurrence lasts its own `end − at`).
+ *
  * The API this file pins (the implementer records the shape in the report's `hypotheses`):
  *
  *   toICS(load: LoadOk, opts: {
@@ -78,12 +85,16 @@ const PLACE_TZ = 'Asia/Kolkata';
 const NOW = Date.UTC(2026, 10, 1, 12, 0);
 /** The trip's last moment, 2026-11-08 23:59:59, in each series form (§5.2 "UNTIL"). */
 const TRIP_END_WALL = '2026-11-08T23:59:59';
+const WINTER = '2026-12-winter-stay';
+const WINTER_END_WALL = '2027-04-10T23:59:59';
 
 async function fixtureLoad(): Promise<LoadOk> {
   const catalog = {
     'locations.json': {
       $schema: 'urn:trip:schema:locations',
       'example.harbor': { name: 'Harbor', tz: PLACE_TZ, geo: { lat: 10, lon: -40 } },
+      'example.port': { name: 'Port', tz: NY, geo: { lat: 30, lon: -60 } },
+      'example.ridge': { name: 'Ridge', tz: 'Europe/Lisbon', geo: { lat: 30, lon: -10 } },
     },
     'activities.json': {
       $schema: 'urn:trip:schema:activities',
@@ -100,6 +111,32 @@ async function fixtureLoad(): Promise<LoadOk> {
         location: 'example.harbor',
         at: '2026-11-07T11:00',
         end: '2026-11-07T13:00',
+      },
+      'evt-class': {
+        name: 'Pottery class',
+        at: '2027-03-02T18:00',
+        end: '2027-03-02T19:30',
+        repeat: 'FREQ=WEEKLY;BYDAY=TU',
+      },
+    },
+    [`trips/${WINTER}.json`]: {
+      $schema: 'urn:trip:schema:trips',
+      [WINTER]: {
+        name: 'Winter stay',
+        start: '2026-12-20',
+        end: '2027-04-10',
+        legs: [
+          { location: 'example.port', from: '2026-12-20', to: '2027-02-28' },
+          { location: 'example.ridge', from: '2027-03-01', to: '2027-04-10' },
+        ],
+        tasks: [
+          {
+            id: 'jog',
+            text: 'Morning jog',
+            repeat: 'FREQ=DAILY;BYHOUR=7',
+            where: ['example.port'],
+          },
+        ],
       },
     },
     [`trips/${TRIP}.json`]: {
@@ -154,7 +191,9 @@ beforeAll(async () => {
 type Item = { kind: 'task' | 'scheduled' | 'activity'; id: string };
 const task = (id: string): Item => ({ kind: 'task', id });
 
-const toICS = (opts: { items?: Item[]; settings?: Obj; sequence?: number } = {}): string =>
+const toICS = (
+  opts: { trip?: string; items?: Item[]; settings?: Obj; sequence?: number } = {},
+): string =>
   exported('toICS')(loaded, {
     trip: TRIP,
     nowMs: NOW,
@@ -163,7 +202,7 @@ const toICS = (opts: { items?: Item[]; settings?: Obj; sequence?: number } = {})
   }) as string;
 
 /** One golden per §14.2 mapping case: the file, and the `toICS` options that produce it. */
-const CASES: { file: string; what: string; items?: Item[]; settings?: Obj }[] = [
+const CASES: { file: string; what: string; trip?: string; items?: Item[]; settings?: Obj }[] = [
   {
     file: 'task-timed.ics',
     what: 'a one-off timed Task: UTC instant, VALARM task_alarm_minutes before',
@@ -224,7 +263,23 @@ const CASES: { file: string; what: string; items?: Item[]; settings?: Obj }[] = 
     settings: { 'calendar.task_component': 'both' },
   },
   { file: 'trip.ics', what: 'a whole trip (the Task with neither due nor repeat left out)' },
+  {
+    file: 'task-series-tzid-span.ics',
+    what: 'a TZID series whose UNTIL is in a later year: the VTIMEZONE covers both years',
+    trip: WINTER,
+    items: [task('jog')],
+  },
+  {
+    file: 'scheduled-series.ics',
+    what: 'a recurring Scheduled Activity with no location: the covering Leg zone, its own end',
+    trip: WINTER,
+    items: [{ kind: 'scheduled', id: 'evt-class' }],
+  },
 ];
+
+/** The trip end each golden's UNTIL is bounded by. */
+const endWallOf = (file: string): string =>
+  CASES.find((c) => c.file === file)?.trip === WINTER ? WINTER_END_WALL : TRIP_END_WALL;
 
 const golden = (file: string): string => readFileSync(join(DIR, file), 'utf8');
 const crlf = (lf: string): string => lf.replace(/\r?\n/g, '\r\n');
@@ -516,8 +571,9 @@ describe('the goldens on disk', () => {
 });
 
 describe('toICS(): byte-equal to each golden, compared as CRLF (§14.2 Mapping)', () => {
-  it.each(CASES)('$file: $what', ({ file, items, settings }) => {
+  it.each(CASES)('$file: $what', ({ file, trip, items, settings }) => {
     const out = toICS({
+      ...(trip === undefined ? {} : { trip }),
       ...(items === undefined ? {} : { items }),
       ...(settings === undefined ? {} : { settings }),
     });
@@ -537,19 +593,18 @@ describe('two parsers agree on every golden (BUILD-v55 §5.5)', () => {
 });
 
 /** Where a value sits on the trip's timeline, for "UNTIL not after trip end". */
-function notAfterTripEnd(until: Value, tzid: string | undefined): boolean {
+function notAfterTripEnd(until: Value, tzid: string | undefined, endWall: string): boolean {
   if (until.form === 'utc') {
     // A TZID series: the trip end read in the series zone; a UTC series: in UTC.
     const zone = tzid ?? 'UTC';
-    const endWall = TRIP_END_WALL;
     // the instant of endWall in `zone`: search the offset by formatting.
     const guess = Date.parse(`${endWall}Z`);
     const off = Date.parse(`${wallIn(new Date(guess), zone)}Z`) - guess;
     const endInstant = guess - off;
     return Date.parse(String(until.instant)) <= endInstant;
   }
-  if (until.form === 'date') return until.wall <= TRIP_END_WALL.slice(0, 10);
-  return until.wall <= TRIP_END_WALL;
+  if (until.form === 'date') return until.wall <= endWall.slice(0, 10);
+  return until.wall <= endWall;
 }
 
 describe('our RFC 5545 rules on every golden (§5.2 "Enforced four ways", §5.5, §14.2)', () => {
@@ -598,7 +653,10 @@ describe('our RFC 5545 rules on every golden (§5.2 "Enforced four ways", §5.5,
         // UNTIL takes the series' DTSTART form: floating with floating, UTC under TZID
         const want = c.start?.form === 'tzid' ? 'utc' : c.start?.form;
         expect(until.form, `${at}: UNTIL form`).toBe(want);
-        expect(notAfterTripEnd(until, c.start?.tzid), `${at}: UNTIL not after trip end`).toBe(true);
+        expect(
+          notAfterTripEnd(until, c.start?.tzid, endWallOf(file)),
+          `${at}: UNTIL not after trip end`,
+        ).toBe(true);
         // a routine (floating series) carries no alarm (§5.5, design:D63)
         if (c.start?.form === 'floating') expect(c.alarms, `${at}: routine VALARM`).toEqual([]);
       }
