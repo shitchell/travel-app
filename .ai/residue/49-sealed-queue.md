@@ -122,7 +122,7 @@ Residue R7-07 and R7P-04 ask for the first two as Decisions.
 ## C28-12 · sealed-doze's restore can't read the switch back within 15 s (device run 3)
 
 - Run 3 passed 18/18, but its restore step reported `the switch reading off: not within 15000 ms
-  (last: false)` after the un-force had put light and deep Doze back to ACTIVE; `cleanup.json` was
+(last: false)` after the un-force had put light and deep Doze back to ACTIVE; `cleanup.json` was
   clean. The restore's wait (or what it reads) needs a look before the item runs in a longer suite.
 
 ## C28-R2 · `calendar.task_alarm_minutes`: DESIGN says 60, the defaults say 15 (stage 3)
