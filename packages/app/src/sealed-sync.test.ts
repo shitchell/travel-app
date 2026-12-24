@@ -566,6 +566,40 @@ describe('syncSealedQueue: kv is written after success only (call 7)', () => {
   });
 });
 
+describe('syncSealedQueue: a part-landed or cut-off run is replaced whole (unsettled)', () => {
+  it('a delta refused after a call landed: the record is unsettled, the next sync replaces', async () => {
+    const d = await synced();
+    d.set({ data: ticked });
+    const send = d.deps.fetch;
+    let queueCallsSoFar = 0;
+    d.deps.fetch = async (url, init) => {
+      const path = new URL(url).pathname;
+      if (/\/queue(\/|$)/.test(path) && ++queueCallsSoFar === 2) {
+        return new Response('{}', { status: 500 });
+      }
+      return send(url, init);
+    };
+    expect((await syncSealedQueue(d.deps)).ok).toBe(false);
+    expect(queueCallsSoFar).toBeGreaterThanOrEqual(2);
+    expect((d.kv.get('sealedSync') as { unsettled?: boolean }).unsettled).toBe(true);
+    d.deps.fetch = send;
+    d.seen.length = 0;
+    expect((await syncSealedQueue(d.deps)).ok).toBe(true);
+    expect(routes(queueCalls(d.seen))).toEqual(['replace']);
+    const { real, dummies } = readQueue(d);
+    expect([...real.keys()].sort()).toEqual([PILLS_7, STRETCH_8].sort());
+    expect(real.size + dummies).toBe(16);
+    expect((d.kv.get('sealedSync') as { unsettled?: boolean }).unsettled).toBeUndefined();
+  });
+
+  it('a stored record marked unsettled (a run cut off mid-sync): the next sync replaces', async () => {
+    const d = await synced();
+    d.kv.set('sealedSync', { ...(d.kv.get('sealedSync') as object), unsettled: true });
+    await syncSealedQueue(d.deps);
+    expect(routes(queueCalls(d.seen))).toEqual(['replace']);
+  });
+});
+
 describe('syncSealedQueue: nothing to sync to', () => {
   it.each([
     ['no join code push block', (d: Device) => (d.deps.joinPush = () => Promise.resolve(null))],

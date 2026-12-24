@@ -43,7 +43,7 @@ chunk, so every chunk's acceptance check runs through them from day one (BUILD ย
 - Groups (BUILD-v2 ยง5.2): **read state** (`state.resolvedTrip()`, `state.outbox()`,
   `state.diagnostics()`, `state.settings.resolve(key)` with the winning layer,
   `layout.instances()`, `widgets.list()`); **control the world** (`world.setClock(iso)`,
-  `world.advance(ms)`, `world.setLocation(...)`, `world.setZone(...)`, `world.setOnline(bool)`,
+  `world.advance(ms)`, `world.setLocation(...)`, `world.setZone(...)` (C28), `world.setOnline(bool)`,
   `world.dropRelay()`, `world.expirePat()`); **trigger** (`sync.flush()`,
   `sw.firePeriodicSync()`, `sw.firePush(payload)`).
 - The clock control also patches `Date` in the service worker, since Playwright's fake clock
