@@ -26,6 +26,9 @@ export function searchDocs(
   records: (c: string) => Obj,
 ): SearchDoc[] {
   const out: SearchDoc[] = [];
+  // Doc ids are unique (MiniSearch throws on a repeat): a trip may list two Tasks with one id
+  // (resolve's `task-duplicate-id` is a warning), so a repeat takes its list index as a suffix.
+  const seen = new Set<string>();
   for (const collection of collections) {
     if (MACHINE_COLLECTIONS.includes(collection)) continue;
     for (const [id, rec] of Object.entries(records(collection))) {
@@ -45,8 +48,11 @@ export function searchDocs(
       rec['tasks'].forEach((task: unknown, i) => {
         if (!isObj(task) || typeof task['text'] !== 'string' || task['text'] === '') return;
         const tid = typeof task['id'] === 'string' ? task['id'] : String(i);
+        let docId = `trips/${id}#task/${tid}`;
+        if (seen.has(docId)) docId = `${docId}@${String(i)}`;
+        seen.add(docId);
         out.push({
-          id: `trips/${id}#task/${tid}`,
+          id: docId,
           kind: 'task',
           collection,
           record: id,

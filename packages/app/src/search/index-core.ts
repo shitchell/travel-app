@@ -7,7 +7,10 @@ import MiniSearch from 'minisearch';
 
 /** One searchable thing: a collection record, or a trip's inline Task. */
 export interface SearchDoc {
-  /** `<collection>/<record id>`, or `trips/<trip>#task/<task id or index>`. */
+  /**
+   * `<collection>/<record id>`, or `trips/<trip>#task/<task id or index>` (a repeated Task id
+   * gets `@<index>` after it).
+   */
   id: string;
   kind: 'record' | 'task';
   collection: string;
@@ -50,4 +53,6 @@ export type SearchRequest =
 export interface SearchReply {
   seq: number;
   ids: string[];
+  /** Set when the worker could not build its index: the page then searches in-thread. */
+  error?: string;
 }
