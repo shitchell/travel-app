@@ -37,9 +37,9 @@ install_gate() {
     grep -qE '^readonly VISUAL_MAX_DIFF_PIXELS=0\b' scripts/gates/visual
 }
 
-@test "mutation-floor: .ai/mutation-floor.json holds a recorded floor, non-blocking at v0.1, set by residue R-05" {
+@test "mutation-floor: .ai/mutation-floor.json holds a recorded floor, blocking from v0.2 (D2-01), set by residue R-05" {
     [ "$(jq -r '.floor | type' "$ROOT/.ai/mutation-floor.json")" = number ]
-    [ "$(jq -c .blocking "$ROOT/.ai/mutation-floor.json")" = false ]
+    [ "$(jq -c .blocking "$ROOT/.ai/mutation-floor.json")" = true ]
     [[ $(jq -r .setBy "$ROOT/.ai/mutation-floor.json") == *"R-05"* ]]
 }
 
