@@ -14,11 +14,15 @@ export { checkTarget, describeTarget, type Target } from './target.js';
 /**
  * The control `target` names, by role and exact name. Strict: two matches fail an action, except
  * links that all go to one address (chunk 47: the tab bar's and the menu's "Home", the menu's and
- * Home's "All data"), which are one destination to the user; the first visible one is taken.
+ * Home's "All data"), which are one destination to the user; the first visible one is taken. A
+ * target with `in` is looked for inside that one named container (strict too).
  */
 export async function resolveTarget(page: Page, target: Target): Promise<Locator> {
   const t = checkTarget(target);
-  const l = page.getByRole(t.role as Parameters<Page['getByRole']>[0], {
+  type Role = Parameters<Page['getByRole']>[0];
+  const scope =
+    t.in === undefined ? page : page.getByRole(t.in.role as Role, { name: t.in.name, exact: true });
+  const l = scope.getByRole(t.role as Role, {
     name: t.name,
     exact: true,
   });

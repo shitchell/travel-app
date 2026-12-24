@@ -26,7 +26,8 @@
  * - verbs: `tap: {role, name}`, `fill: {role, name, value}`, `select: {role, name, value}` (chunk
  *   43: picks the option `value` of a `<select>`, role combobox), `tab`, `back`, `scroll-to: {role,
  *   name}`, `swipe: {role, name, direction}`, `long-press: {role, name}`, `drag: {from: {role,
- *   name}, to: {role, name}}`, `pull-to-refresh`
+ *   name}, to: {role, name}}`, `pull-to-refresh`; any target may add `in: {role, name}` (chunk
+ *   47), the named landmark it is looked for in
  * - world: `offline`, `online`, `kill`, `clear-storage`, `reload` (with `app`, waits for the
  *   bridge's `state.ready()`), `fire-sync: <tag>`; with `app` only: `pair` (source + token
  *   through the bridge, then reload), `fold` (the fold-and-build harness publishes a new bundle),
