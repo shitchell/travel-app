@@ -17,6 +17,8 @@ import {
   staleTicks,
   validateSettingsChange,
   withParamSettings,
+  toICS,
+  resolveTrips,
 } from '@trip/core';
 import type {
   ImportOpIntent,
@@ -33,9 +35,22 @@ import type {
   ViewSection,
   StaleTick,
 } from '@trip/core';
-import { register as corePlugins } from '@trip/core-plugins';
+import { register as corePlugins, meta } from '@trip/core-plugins';
 import { h, render } from 'preact';
 import { checkBundle } from './bundle-check.js';
+import {
+  CALENDAR_SETTING_KEYS,
+  EXPORT_STATE_KEY,
+  datesChanged,
+  downloadedNotice,
+  handOver,
+  hasCalendarItems,
+  icsFileName,
+  planExport,
+  readExportState,
+} from './calendar-export.js';
+import type { ExportMode, ExportState, TripDates } from './calendar-export.js';
+import type { CalendarActions, EventKind } from './host/types.js';
 import {
   CheckinSheet,
   localInstant,
@@ -91,6 +106,7 @@ import type { Doorbell, DoorbellStatus } from './platform.js';
 import { BUNDLE_UPDATED_MESSAGE } from './push-worker.js';
 import { loadConfig, prefillOf } from './runtime-config.js';
 import { refreshBundle } from './refresh.js';
+import { REMINDER_SETTING_KEYS, ReminderLayer, raiseReminders } from './reminder-layer.js';
 import { foldRefusals, problemText } from './settings-pages.js';
 import { planRawEdit } from './settings-raw.js';
 import type { SettingIntent } from './settings-raw.js';
@@ -168,6 +184,10 @@ export interface Shell {
     location: { current(): Promise<LocationSnapshot> };
     /** A View's evaluated sections as the app shows them (chunk 47, spec call 11). */
     viewSections(viewId: string): Promise<{ sections: ViewSection[]; hidden: number }>;
+    /** The in-app reminder layer (chunk 48): its record and how many checks ran since load. */
+    reminders: {
+      current(): Promise<{ lastOpenMs: number | null; notified: string[]; checks: number }>;
+    };
     /** The device's theme (chunk 44 S9): what is applied, and the device selectors' writer. */
     theme: {
       current(): Promise<ThemeNow>;
@@ -415,8 +435,8 @@ const SYNCED_LAYERS: ReadonlySet<string> = new Set([
   'trip',
 ]);
 
-function download(fileName: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+function download(fileName: string, text: string, type = 'application/json'): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = fileName;
@@ -567,9 +587,10 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       ...host.defaults(c),
       ...(d.collections[c] ?? {}),
     });
-    return appView({
+    const views = records('views');
+    const r = appView({
       loaded: d.loaded,
-      views: records('views'),
+      views,
       scorers: records('scorers'),
       viewName,
       nowMs: Date.now(),
@@ -578,6 +599,10 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       location: hereNow(d),
       showAll,
     });
+    // Due reminders rise to the top of a things-to-do View (chunk 48; DESIGN §14.1 In-app).
+    const view = views[viewName];
+    if (!r.ok || !isObj(view) || view['source'] !== 'things-to-do') return r;
+    return { ...r, sections: raiseReminders(r.sections, reminders.dueItems()) };
   };
   /**
    * Capture (chunk 47, spec call 8): one `set` of the trip's `optional_activities`, its merged list
@@ -646,6 +671,182 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       openCheckinSheet(candidate, fix);
     },
     onChange: drawSoon,
+    onFix: () => {
+      void reminders.check().catch(() => undefined);
+    },
+  });
+  /**
+   * The in-app reminder layer (chunk 48; DESIGN §14.1): checks on open, on each fix, on a clock
+   * change and every 30 s; notifies through the service worker's registration, tagged with the
+   * occurrence id.
+   */
+  const reminders = new ReminderLayer({
+    kv: { get: getKv, set: setKv },
+    input: () => {
+      const d = data;
+      if (d?.loaded === undefined) return undefined;
+      const { stack } = resolved(d);
+      const last = locationService.enabledNow() ? locationService.keptFixes().at(-1) : undefined;
+      return {
+        load: d.loaded,
+        deviceZone: deviceZone(),
+        homeTz: homeTzOf(stack),
+        location: last === undefined ? null : { lat: last.lat, lon: last.lon },
+        settings: Object.fromEntries(
+          REMINDER_SETTING_KEYS.map((k) => [k, resolveSetting(stack, k)?.value]),
+        ),
+        builtinTasks: meta.tasks,
+      };
+    },
+    notify: async ({ tag, title, body }) => {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+        return false;
+      }
+      const reg = await (navigator as Partial<Navigator>).serviceWorker?.getRegistration();
+      if (reg === undefined) return false;
+      await reg.showNotification(title, { body, tag });
+      return true;
+    },
+    onChange: drawSoon,
+  });
+  reminders.start();
+  /**
+   * "Add to calendar" (chunk 48; DESIGN §14.2 In-app, §5.2 "When trip dates change"): the `.ics`
+   * from `toICS()` as of now, the resolved `calendar.*` settings and the trip's export record
+   * (kept in kv: its dates and SEQUENCE when last exported), shared or downloaded.
+   */
+  let exportState: ExportState = {};
+  // An export waits for the stored record: one taken before it is read would restart SEQUENCE.
+  const exportsRead = getKv(EXPORT_STATE_KEY)
+    .then((v) => {
+      exportState = readExportState(v);
+      drawSoon();
+    })
+    .catch(() => undefined);
+  const tripDates = (d: Data, trip: string): TripDates | undefined => {
+    const r = d.loaded?.collections['trips']?.[trip];
+    if (!isObj(r)) return undefined;
+    const { start, end } = r;
+    return typeof start === 'string' && typeof end === 'string' ? { start, end } : undefined;
+  };
+  const exportIcs = async (
+    trip: string,
+    item: { kind: 'task' | EventKind; id: string } | undefined,
+    mode: ExportMode,
+  ) => {
+    await exportsRead;
+    const d = data;
+    const dates = d === undefined ? undefined : tripDates(d, trip);
+    if (d?.loaded === undefined || dates === undefined) return;
+    const { stack } = resolved(d);
+    const plan = planExport(exportState, trip, dates, item === undefined ? mode : 'item');
+    const text = toICS(d.loaded, {
+      trip,
+      ...(item === undefined ? {} : { items: [item] }),
+      nowMs: Date.now(),
+      deviceZone: deviceZone(),
+      homeTz: homeTzOf(stack),
+      settings: Object.fromEntries(
+        CALENDAR_SETTING_KEYS.map((k) => [k, resolveSetting(stack, k)?.value]),
+      ),
+      sequence: plan.sequence,
+      builtinTasks: meta.tasks,
+    });
+    const nav = navigator as Partial<Navigator>;
+    const name = icsFileName(trip, item?.id);
+    const handed = await handOver(
+      { name, text },
+      {
+        share: typeof nav.share === 'function' ? nav.share.bind(navigator) : undefined,
+        canShare: typeof nav.canShare === 'function' ? nav.canShare.bind(navigator) : undefined,
+        download,
+      },
+    );
+    // UX-08: a download says where the file went; a share sheet was its own answer.
+    if (handed === 'downloaded') {
+      notice = downloadedNotice(name);
+      drawSoon();
+    }
+    if (handed === false || plan.next === exportState) return;
+    exportState = plan.next;
+    await setKv(EXPORT_STATE_KEY, exportState);
+    drawSoon();
+  };
+  /**
+   * The trip an event exports with (UX-01): a Scheduled Activity's, the first trip (by id) whose
+   * events hold it; an Activity's with its own `at`, the first trip listing it in its merged
+   * `optional_activities`. Read once per data, with the trips whose whole export holds an item.
+   */
+  const calendarIndex = new WeakMap<
+    Data,
+    { found: Map<string, string | undefined>; exportable: Set<string> }
+  >();
+  const calendarOf = (
+    d: Data,
+  ): { found: Map<string, string | undefined>; exportable: Set<string> } | undefined => {
+    if (d.loaded === undefined) return undefined;
+    let index = calendarIndex.get(d);
+    if (index === undefined) {
+      const found = new Map<string, string | undefined>();
+      const exportable = new Set<string>();
+      index = { found, exportable };
+      calendarIndex.set(d, index);
+      const load = d.loaded;
+      const homeTz = homeTzOf(resolved(d).stack);
+      const all = resolveTrips({
+        load,
+        nowMs: Date.now(),
+        deviceZone: deviceZone(),
+        ...(homeTz === undefined ? {} : { homeTz }),
+        builtinTasks: meta.tasks,
+      });
+      const activities = load.collections['activities'] ?? {};
+      for (const [trip, r] of Object.entries(all)) {
+        if (hasCalendarItems(r, activities)) exportable.add(trip);
+        for (const e of r.derived.events) {
+          if (!found.has(`scheduled\u0000${e}`)) found.set(`scheduled\u0000${e}`, trip);
+        }
+        const optional = r.trip['optional_activities'];
+        for (const o of Array.isArray(optional) ? (optional as unknown[]) : []) {
+          const a = isObj(o) ? o['activity'] : o;
+          if (typeof a !== 'string') continue;
+          const rec = activities[a];
+          if (!isObj(rec) || typeof rec['at'] !== 'string') continue;
+          if (!found.has(`activity\u0000${a}`)) found.set(`activity\u0000${a}`, trip);
+        }
+      }
+    }
+    return index;
+  };
+  const eventTrip = (kind: EventKind, id: string): string | undefined => {
+    const d = data;
+    if (d === undefined) return undefined;
+    return calendarOf(d)?.found.get(`${kind}\u0000${id}`);
+  };
+  const calendarActions: CalendarActions = {
+    datesChanged: (trip) => {
+      const dates = data === undefined ? undefined : tripDates(data, trip);
+      return dates !== undefined && datesChanged(exportState, trip, dates);
+    },
+    hasItems: (trip) => {
+      const d = data;
+      return d !== undefined && calendarOf(d)?.exportable.has(trip) === true;
+    },
+    exportTrip: (trip, reexport = false) => {
+      void exportIcs(trip, undefined, reexport ? 'reexport' : 'trip').catch(() => undefined);
+    },
+    exportTask: (trip, task) => {
+      void exportIcs(trip, { kind: 'task', id: task }, 'item').catch(() => undefined);
+    },
+    eventTrip,
+    exportEvent: (kind, id) => {
+      const trip = eventTrip(kind, id);
+      if (trip === undefined) return;
+      void exportIcs(trip, { kind, id }, 'item').catch(() => undefined);
+    },
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void reminders.check().catch(() => undefined);
   });
   /**
    * The hook the service calls when a prompt is due (S5): holds the prompt and draws the sheet.
@@ -910,6 +1111,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
             await enqueueOne(intent);
           },
           checkins: checkinActions,
+          calendar: calendarActions,
         },
         onExport,
         authFailed: current.authFailed,
@@ -922,6 +1124,14 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
               ),
             }),
         ...(notice === undefined ? {} : { notice }),
+        reminders: {
+          items: reminders
+            .bannerItems()
+            .map((i) => ({ id: i.id, text: i.title, trip: i.tripName, missed: i.missed })),
+          dismiss: (id) => {
+            void reminders.dismiss(id);
+          },
+        },
         overlay:
           checkin === undefined
             ? null
@@ -956,6 +1166,8 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     if (mine !== reading) return;
     data = next;
     draw();
+    // A check on open and after each data change (a tick drops a due one).
+    void reminders.check().catch(() => undefined);
     await readDiagnosticsPage();
   };
   // Mode auto follows the system live (S3).
@@ -1405,6 +1617,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
         },
       },
       location: { current: () => locationService.current() },
+      reminders: { current: () => reminders.current() },
       async viewSections(viewId: string) {
         const r = viewOf(await settled(), viewId, false);
         if (r === undefined) throw new Error(`no data to evaluate ${viewId} on`);

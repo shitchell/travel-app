@@ -152,12 +152,33 @@ export interface HostContext {
   setting(key: string): unknown;
   /** Enqueues one intent through the outbox (stamped, stored, flush asked, repainted). */
   enqueue(intent: unknown): Promise<void>;
+  /** "Add to calendar" and the re-export prompt (chunk 48): trip page, Tasks, events. */
+  calendar?: CalendarActions;
   /** The Activity record page's Check in and Add visit… (chunk 45 S6); absent where none. */
   checkins?: CheckinActions;
   /** The host's own rendering of child instances (containers) and of the empty state. */
   renderInstances(page: string, items: readonly InstanceRef[]): ComponentChildren;
   empty(): ComponentChildren;
 }
+
+/** The in-app "Add to calendar" (chunk 48; DESIGN §14.2, §5.2 "When trip dates change"). */
+export interface CalendarActions {
+  /** The trip was exported and its dates changed since: "Trip dates changed: re-export". */
+  datesChanged(trip: string): boolean;
+  /** The whole-trip export would hold an item (an event or a Task with `due` or `repeat`). */
+  hasItems(trip: string): boolean;
+  /** Exports the whole trip (`reexport`: with the next SEQUENCE, clearing the prompt). */
+  exportTrip(trip: string, reexport?: boolean): void;
+  /** Exports one Task of the trip. */
+  exportTask(trip: string, task: string): void;
+  /** The trip an event exports with (UX-01), or undefined when no trip holds it. */
+  eventTrip(kind: EventKind, id: string): string | undefined;
+  /** Exports one event (a Scheduled Activity, or an Activity with its own `at`) of its trip. */
+  exportEvent(kind: EventKind, id: string): void;
+}
+
+/** An event's `toICS` item kind: a Scheduled Activity, or an Activity with its own `at`. */
+export type EventKind = 'scheduled' | 'activity';
 
 /** A widget component's input. */
 export interface WidgetProps {

@@ -420,3 +420,19 @@ export type {
   ThemeSource,
   ThemeWarning,
 } from './theme.js';
+export {
+  alldayMinutes,
+  dueReminders,
+  remindTarget,
+  reminderTime,
+  settingNumber,
+} from './reminders.js';
+export type {
+  DueReminder,
+  DueRemindersOptions,
+  RemindTarget,
+  ReminderKind,
+  ReminderState,
+} from './reminders.js';
+export { icsDuration, toICS } from './ics.js';
+export type { IcsItemKind, ToIcsOptions } from './ics.js';

@@ -238,6 +238,34 @@ test.describe("a join code whose relay isn't allowlisted, refused on the pairing
   });
 });
 
+test.describe('reminders and calendar export (chunk 48, C27)', () => {
+  // tests/e2e/journeys/reminders.yaml (issue #48; DESIGN §14.1 In-app row, §14.2, §5.2 "When trip
+  // dates change"): the screens' a11y and visual samples, in UTC (CI's zone, whatever the host's).
+  const REMINDERS = join(JOURNEYS, 'reminders.yaml');
+
+  test('journey reminders.yaml pins the zone to UTC and reaches settings-calendar, reexport-prompt, reminders-banner and reminder-missed', async () => {
+    const text = readFileSync(REMINDERS, 'utf8');
+    expect(text).toMatch(/^timezone: UTC$/m);
+    expect(text).toMatch(/^data: \.\.\/fixtures\/data-overlays\/reminders$/m);
+    expect(checkpointNames(REMINDERS)).toEqual([
+      'settings-calendar',
+      'reexport-prompt',
+      'reminders-banner',
+      'reminder-missed',
+    ]);
+    const { code, report } = await replay(REMINDERS);
+    expectPassed(code, report, REMINDERS);
+    // Each checkpoint in light and dark (the default theme), each against its own baseline.
+    expect(report.checkpoints.map((c) => [c.name, c.variant])).toEqual(
+      checkpointNames(REMINDERS).flatMap((n) => SCHEMES.map((s) => [n, s])),
+    );
+    for (const cp of report.checkpoints) {
+      expect(blocking(cp)).toEqual([]);
+      expect(cp.visual.baseline).toBe(`tests/e2e/visual/reminders/${cp.name}-${cp.variant}.png`);
+    }
+  });
+});
+
 test.describe('the runner', () => {
   test('every verb and gesture runs as a journey step (verbs.yaml on the verb fixture page)', async () => {
     const file = join(FIXTURES, 'verbs.yaml');

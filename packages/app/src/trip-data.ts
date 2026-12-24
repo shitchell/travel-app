@@ -17,6 +17,7 @@ import {
 } from '@trip/core';
 import type { LatLon, LoadOk, SettingsStack, ViewResult, ViewRow } from '@trip/core';
 import { meta } from '@trip/core-plugins';
+import { taskOnCalendar } from './calendar-export.js';
 import { collectionLabel } from './names.js';
 import { homeTzOf } from './view.js';
 
@@ -31,6 +32,8 @@ export interface TripTask {
   id: string;
   text: string;
   done: boolean;
+  /** Whether `toICS()` writes it: it has a `due` or a `repeat` (DESIGN §14.2 Mapping; chunk 48). */
+  calendar: boolean;
 }
 
 /** One rating stepper on a loadout row (GAP-B6, GAP-B7). */
@@ -230,6 +233,7 @@ export function tripPage(input: {
     text: typeof t.text === 'string' && t.text !== '' ? t.text : t.id,
     // The tick of the Task itself (no instance, no occurrence): /<trip>/task/<id>/_/_/done.
     done: child(path(ticks, ['task', t.id, '_', '_']), 'done') === true,
+    calendar: taskOnCalendar(t),
   }));
   const dims = gearDimensions(files, user);
   const ratings = ratingFiles(files, user);

@@ -1,0 +1,82 @@
+# Chunk 48's reminders and calendar journey (plan-v0.2 C27, half B; issue #48; DESIGN §14.1
+# In-app row, §14.2 "In-app Add to calendar" and "Settings", §5.2 "When trip dates change"). The
+# `reminders` overlay: trip 2026-11-harbor-visit (11-06..12) with Tasks "Confirm ferry tickets"
+# (due 11-06 16:00Z, reminds 15:45Z) and "Collect laundry" (due 11-06 18:00Z, reminds 17:45Z,
+# time and location). The context's zone is UTC (CI's; this file's checkpoints must not depend on
+# the host's zone).
+# - settings-calendar: Settings › Notifications & calendar with Advanced open, the one-option
+#   "Calendar output" combobox.
+# - reexport-prompt: the trip page after an export and a change of the trip's dates (an op on
+#   trips start/end, flushed and folded; each carries the date it replaces as its `base`, as an
+#   authored field's op must, or the fold holds it stale-base, DESIGN §10), "Trip dates changed:
+#   re-export" with its Re-export button; the clock frozen at 11-05 12:00Z.
+# - reminders-banner: the region "Reminders" with "Confirm ferry tickets", due while the app was
+#   open (checks 90 s apart, across 15:45Z).
+# - reminder-missed: after a jump to 18:30Z (a gap over 120 s counts as closed), "Missed: Collect
+#   laundry".
+# Checks run on open and within 2 s of a clock change (tests/e2e/reminders.spec.ts's contract);
+# the semantics are asserted there and in tests/e2e/calendar-export.spec.ts; this journey is the
+# screens' a11y and visual samples (.ai/gates.md "Journey checkpoints"). The step forms are listed
+# in tests/e2e/journeys.spec.ts.
+journey: reminders
+app: demo
+timezone: UTC
+data: ../fixtures/data-overlays/reminders
+steps:
+  - pair
+  - open: '#/p/settings/notifications-calendar'
+  - tap: { role: button, name: Advanced }
+  - expect:
+      visible: { role: combobox, name: Calendar output }
+      within: 5000
+  - checkpoint: settings-calendar
+  - open: '#/t/2026-11-harbor-visit'
+  - tap: { role: button, name: Add to calendar }
+  - call: outbox.enqueue
+    args:
+      - target: { collection: trips, key: { id: 2026-11-harbor-visit } }
+        field: start
+        op: set
+        value: '2026-11-08'
+        base: '2026-11-06'
+  - call: outbox.enqueue
+    args:
+      - target: { collection: trips, key: { id: 2026-11-harbor-visit } }
+        field: end
+        op: set
+        value: '2026-11-14'
+        base: '2026-11-12'
+  - call: sync.flush
+  - fold
+  - reload
+  - call: world.setClock
+    args: ['2026-11-05T12:00:00.000Z']
+  - open: '#/t/2026-11-harbor-visit'
+  - expect:
+      screen: 'Trip dates changed: re-export'
+      within: 10000
+  - expect:
+      visible: { role: button, name: Re-export }
+  - checkpoint: reexport-prompt
+  - open: '#/'
+  - call: world.setClock
+    args: ['2026-11-06T15:44:00.000Z']
+  - expect:
+      bridge: state.reminders.current
+      match: { lastOpenMs: 1793979840000 }
+      within: 5000
+  - call: world.advance
+    args: [90000]
+  - expect:
+      visible: { role: region, name: Reminders }
+      within: 5000
+  - expect:
+      screen: Confirm ferry tickets
+      within: 5000
+  - checkpoint: reminders-banner
+  - call: world.setClock
+    args: ['2026-11-06T18:30:00.000Z']
+  - expect:
+      screen: 'Missed: Collect laundry'
+      within: 5000
+  - checkpoint: reminder-missed

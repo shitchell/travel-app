@@ -111,6 +111,11 @@ export interface AppHooks {
      * overridden location and the resolved settings; rejects when the View is refused.
      */
     viewSections?: (viewId: string) => Promise<unknown>;
+    /**
+     * The in-app reminder layer (chunk 48, plan-v0.2 C27): `{lastOpenMs, notified, checks}`, the
+     * last check's clock, the occurrence ids notified (persisted) and the checks since load.
+     */
+    reminders?: { current: () => Promise<unknown> };
   };
   /** The app's outbox flush, the UI's own; rejects when the ops stay unsent. */
   sync: { flush(): Promise<unknown> };

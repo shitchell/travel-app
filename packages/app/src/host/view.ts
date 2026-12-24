@@ -16,7 +16,7 @@ import { inline, plain } from '../inline.js';
 import { HOST_TEXT, failureText, planInstance, unknownWidgetText } from './boundary.js';
 import { HOME_PAGE, pageDrawsTitle, routeHref } from './route.js';
 import type { Route } from './route.js';
-import type { HostContext, InstanceRef, WidgetProps } from './types.js';
+import type { CalendarActions, HostContext, InstanceRef, WidgetProps } from './types.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -39,6 +39,12 @@ export interface ShellModel {
   overlay?: ComponentChildren;
   /** A confirmation (role status) above `<main>`, e.g. "Checked in at …" (chunk 45 UX-02). */
   notice?: string;
+  /** The reminder banner's items (chunk 48; DESIGN §14.1 In-app) and its dismiss. */
+  reminders?: {
+    /** Each due item: its Task's text, its trip's name, and whether it was missed. */
+    items: readonly { id: string; text: string; trip: string; missed: boolean }[];
+    dismiss: (id: string) => void;
+  };
   /** The data repo `config.json` names (C16-R10), once it has arrived: the first-run guide's. */
   repo?: { owner: string; repo: string };
   /** The not-paired guide's "Install the app" (chunk 46 S2): set when the browser offered it. */
@@ -306,11 +312,56 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
       if (page === undefined || trip === undefined) return missing();
       // Its dates under its heading, as the trip list shows them (chunk 26 C1).
       const dates = h('p', { class: 'muted' }, `${trip.start} – ${trip.end}`);
-      return draw('trip', trip.name, page.widgets, trip.name, dates);
+      const under =
+        ctx.calendar === undefined ? dates : [dates, calendarBar(ctx.calendar, trip.id)];
+      return draw('trip', trip.name, page.widgets, trip.name, under);
     }
     case 'unknown':
       return missing();
   }
+}
+
+/**
+ * The trip page's "Add to calendar" (chunk 48; DESIGN §14.2 In-app) and, after an export when the
+ * trip's dates changed, "Trip dates changed: re-export" with its Re-export (§5.2). Neither shows
+ * when the trip has nothing to export: the file would be an empty calendar.
+ */
+function calendarBar(cal: CalendarActions, trip: string): ComponentChildren {
+  if (!cal.hasItems(trip)) return null;
+  const prompt = cal.datesChanged(trip)
+    ? h('p', { role: 'status', class: 'reexport' }, [
+        h('span', null, 'Trip dates changed: re-export'),
+        ' ',
+        h(
+          'button',
+          {
+            type: 'button',
+            onClick: () => {
+              cal.exportTrip(trip, true);
+            },
+          },
+          'Re-export',
+        ),
+      ])
+    : null;
+  return [
+    prompt,
+    h(
+      'p',
+      { class: 'trip-actions' },
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'secondary',
+          onClick: () => {
+            cal.exportTrip(trip);
+          },
+        },
+        'Add to calendar',
+      ),
+    ),
+  ];
 }
 
 /**
@@ -358,6 +409,57 @@ function firstRunGuide(
   ]);
 }
 
+/**
+ * The reminder banner (chunk 48; DESIGN §14.1 In-app "a banner shows on open"): a region headed
+ * and named "Reminders" (review UX-10) listing the due items as "<text> · <trip>" (UX-03), a
+ * missed one as "Missed: <text> · <trip>", each with a Dismiss button.
+ */
+function reminderBanner(r: NonNullable<ShellModel['reminders']>): ComponentChildren {
+  return h('section', { 'aria-labelledby': 'reminders-heading', class: 'reminders' }, [
+    h('h2', { id: 'reminders-heading', class: 'reminders-heading' }, 'Reminders'),
+    h(
+      'ul',
+      null,
+      r.items.map((item) => {
+        const what = item.trip === '' ? item.text : `${item.text} · ${item.trip}`;
+        const text = item.missed ? `Missed: ${what}` : what;
+        return h('li', { key: item.id }, [
+          h('span', null, text),
+          ' ',
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'secondary',
+              'aria-label': `Dismiss ${text}`,
+              onClick: () => {
+                r.dismiss(item.id);
+              },
+            },
+            'Dismiss',
+          ),
+        ]);
+      }),
+    ),
+  ]);
+}
+
+/**
+ * Whether `route` shows a things-to-do View (Stuff To Do): its Reminders section lists the due
+ * items, so the banner is not drawn there too (review UX-06).
+ */
+export function showsThingsToDo(model: ShellModel): boolean {
+  const id = currentPage(model.layout.layout, model.route);
+  const page = id === undefined ? undefined : pageOf(model.layout.layout, id);
+  if (page === undefined) return false;
+  const views = model.ctx.records('views');
+  return page.widgets.some((w) => {
+    const name = isObj(w.props) ? w.props['view'] : undefined;
+    const view = typeof name === 'string' ? views[name] : undefined;
+    return isObj(view) && view['source'] === 'things-to-do';
+  });
+}
+
 function Shell({ model }: { model: ShellModel }): ComponentChildren {
   // The h1 sits in a header (a banner landmark), so all content is in a landmark (chunk 27; axe
   // "region"). The host's alert and status banners are live regions, which axe counts as regions.
@@ -394,6 +496,13 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
   }
   if (model.notice !== undefined) {
     nodes.push(h('p', { role: 'status', class: 'notice' }, model.notice));
+  }
+  if (
+    model.reminders !== undefined &&
+    model.reminders.items.length > 0 &&
+    !showsThingsToDo(model)
+  ) {
+    nodes.push(reminderBanner(model.reminders));
   }
   nodes.push(
     h(
