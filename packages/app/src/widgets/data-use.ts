@@ -10,11 +10,14 @@ import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import {
+  GROUP_DESCRIPTIONS,
   GROUP_TITLES,
   LEAD_TEXT,
+  NOT_IN_THIS_VERSION_STATUS,
   STATUS_TEXT,
   groupOutsideSends,
   loadOutsideSends,
+  reachedAtText,
 } from '../data-use.js';
 import type { DataUseGroups, DataUseRow } from '../data-use.js';
 import type { OutsideSendsEntry } from '../deploy/outside-sends.js';
@@ -29,19 +32,21 @@ type Loaded =
 /** The groups in page order (S3): used, not set up, not used by this version. */
 const ORDER: readonly (keyof DataUseGroups)[] = ['used', 'notSetUp', 'notInThisVersion'];
 
-function item(row: DataUseRow): ComponentChildren {
+function item(row: DataUseRow, notInThisVersion: boolean): ComponentChildren {
   // One dd per term, so the two-column dl keeps each term beside its value.
   const pair = (term: string, value: string): ComponentChildren[] => [
     h('dt', { key: `${term}-t` }, term),
     h('dd', { key: `${term}-d` }, value),
   ];
+  const reachedAt = reachedAtText(row);
   return h('li', { key: row.id, 'data-entry': row.id }, [
     h('h4', null, row.party),
     h('dl', null, [
-      ...pair('When', row.when),
+      // A "not used by this version" row has no "When" and no switch to turn on (UX1).
+      ...(notInThisVersion ? [] : pair('When', row.when)),
       ...pair('What it can see', row.reads),
-      ...pair('Status', STATUS_TEXT[row.status]),
-      ...(row.origins.length > 0 ? pair('Reached at', row.origins.join(', ')) : []),
+      ...pair('Status', notInThisVersion ? NOT_IN_THIS_VERSION_STATUS : STATUS_TEXT[row.status]),
+      ...(reachedAt === null ? [] : pair('Reached at', reachedAt)),
     ]),
   ]);
 }
@@ -72,7 +77,12 @@ export function DataUse({ id }: WidgetProps): ComponentChildren {
     ...ORDER.filter((g) => groups[g].length > 0).map((g) =>
       h('section', { key: g, 'aria-labelledby': `${id}-${g}` }, [
         h('h3', { id: `${id}-${g}` }, GROUP_TITLES[g]),
-        h('ul', null, groups[g].map(item)),
+        h('p', null, GROUP_DESCRIPTIONS[g]),
+        h(
+          'ul',
+          null,
+          groups[g].map((row) => item(row, g === 'notInThisVersion')),
+        ),
       ]),
     ),
   ];

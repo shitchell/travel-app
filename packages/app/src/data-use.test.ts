@@ -28,13 +28,19 @@ import type { AllowlistEntry } from '@trip/core';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  GROUP_DESCRIPTIONS,
   GROUP_TITLES,
+  LEAD_TEXT,
   LOAD_ERROR,
   NOT_IN_THIS_VERSION,
+  NOT_IN_THIS_VERSION_STATUS,
+  SELF_ORIGIN_TEXT,
   STATUS_TEXT,
   groupOutsideSends,
   loadOutsideSends,
+  reachedAtText,
 } from './data-use.js';
+import type { DataUseRow } from './data-use.js';
 import type { OutsideSendsEntry } from './deploy/outside-sends.js';
 import { parseDeployConfig } from './deploy/index.js';
 import { runtimeAllowlist } from './runtime-config.js';
@@ -103,8 +109,23 @@ describe('groupOutsideSends: the default list with the empty config (S5 a)', () 
     expect(byId.get('browser-location')?.origins).toEqual([]);
   });
 
+  it("the static host, whose host is 'self', is reached at this app's own address; the others are not (UX7)", () => {
+    const byId = new Map(g.used.map((r) => [r.id, r]));
+    expect(byId.get('static-host')?.reachedSelf).toBe(true);
+    expect(reachedAtText(byId.get('static-host') as DataUseRow)).toBe(SELF_ORIGIN_TEXT);
+    expect(reachedAtText(byId.get('data-host') as DataUseRow)).toBe('https://api.github.com');
+    for (const id of ['data-host', 'push-service', 'browser-location']) {
+      expect(byId.get(id)?.reachedSelf, id).toBe(false);
+    }
+    expect(reachedAtText(byId.get('push-service') as DataUseRow)).toBeNull();
+  });
+
   it('groups 1 and 3 show no origins', () => {
-    for (const r of [...g.notInThisVersion, ...g.notSetUp]) expect(r.origins, r.id).toEqual([]);
+    for (const r of [...g.notInThisVersion, ...g.notSetUp]) {
+      expect(r.origins, r.id).toEqual([]);
+      expect(r.reachedSelf, r.id).toBe(false);
+      expect(reachedAtText(r), r.id).toBeNull();
+    }
   });
 
   it('a row carries the entry’s party, when, reads and status unchanged', () => {
@@ -201,6 +222,9 @@ describe('groupOutsideSends: origins of a used row', () => {
       allowlist,
     );
     expect(g.used[0]?.origins).toEqual(['https://a.example.org', 'wss://b.example.org']);
+    expect(reachedAtText(g.used[0] as DataUseRow)).toBe(
+      [SELF_ORIGIN_TEXT, 'https://a.example.org', 'wss://b.example.org'].join(', '),
+    );
   });
 });
 
@@ -307,9 +331,32 @@ describe('the page text (S3)', () => {
     expect(new Set(Object.values(GROUP_TITLES)).size).toBe(3);
   });
 
+  it('says under each group heading what it means (UX2)', () => {
+    expect(Object.keys(GROUP_DESCRIPTIONS).sort()).toEqual(Object.keys(GROUP_TITLES).sort());
+    expect(GROUP_DESCRIPTIONS.used).toMatch(/can see/i);
+    expect(GROUP_DESCRIPTIONS.notSetUp).toMatch(/receive nothing/i);
+    expect(GROUP_DESCRIPTIONS.notInThisVersion).toMatch(/never contacts/i);
+    expect(new Set(Object.values(GROUP_DESCRIPTIONS)).size).toBe(3);
+  });
+
+  it('the lead names the build and says which parties could and which actually can see your data (UX2)', () => {
+    expect(LEAD_TEXT).toMatch(/build/i);
+    expect(LEAD_TEXT).toMatch(/could see your data/i);
+    expect(LEAD_TEXT).toMatch(/actually can/i);
+  });
+
+  it('a "not used by this version" row says the app never contacts them, never that it can be turned on (UX1)', () => {
+    expect(NOT_IN_THIS_VERSION_STATUS).toMatch(/^Not in this version/);
+    expect(NOT_IN_THIS_VERSION_STATUS).toMatch(/never contacts/i);
+    expect(NOT_IN_THIS_VERSION_STATUS).not.toMatch(/turn it on/i);
+    expect(Object.values(STATUS_TEXT)).not.toContain(NOT_IN_THIS_VERSION_STATUS);
+  });
+
   it('words each status in plain words, one distinct line per status', () => {
     expect(Object.keys(STATUS_TEXT).sort()).toEqual(['browser', 'named-limit', 'opt-in']);
-    expect(STATUS_TEXT['named-limit']).toMatch(/named limit/i);
+    // Plain words, not the design's "named limit" (UX3).
+    expect(STATUS_TEXT['named-limit']).toMatch(/trusted for now/i);
+    expect(STATUS_TEXT['named-limit']).not.toMatch(/named limit/i);
     expect(STATUS_TEXT['opt-in']).toMatch(/turn it on/i);
     expect(STATUS_TEXT.browser).toMatch(/browser/i);
     expect(new Set(Object.values(STATUS_TEXT)).size).toBe(3);

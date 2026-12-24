@@ -34,8 +34,8 @@ export const LOAD_ERROR = "The list of who can see your data couldn't be loaded.
 
 /** The lead sentence, before the groups (S3). */
 export const LEAD_TEXT =
-  "This list is generated from this deployment's build. It names everyone outside this device " +
-  'who can see some of your data, when, and what they can see.';
+  "This list is generated from this deployment's build. It names every party outside this device " +
+  'that could see your data, which of them actually can, when, and what they can see.';
 
 /** The three group headings, keyed as `groupOutsideSends` returns them (S3). */
 export const GROUP_TITLES = {
@@ -44,12 +44,29 @@ export const GROUP_TITLES = {
   notInThisVersion: 'Not used by this version',
 } as const;
 
+/** One line under each group heading: what the heading means (UX lens, UX2). */
+export const GROUP_DESCRIPTIONS = {
+  used: 'These can see the data described.',
+  notSetUp: "This deployment hasn't set these up, so they receive nothing.",
+  notInThisVersion: 'This version of the app never contacts these.',
+} as const;
+
 /** Each `status` in plain words (S3). */
 export const STATUS_TEXT: Record<OutsideSendsEntry['status'], string> = {
-  'named-limit': 'Trusted for now (a named limit)',
+  'named-limit': 'Trusted for now; we aim to remove the need to trust it',
   'opt-in': 'Only if you turn it on',
   browser: "Your browser's own",
 };
+
+/**
+ * The status a "not used by this version" row shows instead of STATUS_TEXT, with no "When" line:
+ * this build has no switch for them, so it never says they can be turned on (DESIGN §10.2; UX lens,
+ * UX1).
+ */
+export const NOT_IN_THIS_VERSION_STATUS = 'Not in this version: the app never contacts them';
+
+/** How "Reached at" names an allowlist origin of `'self'` (UX lens, UX7). */
+export const SELF_ORIGIN_TEXT = "this app's own address";
 
 /** One entry as the page shows it; `origins` only for a used entry (S2). */
 export interface DataUseRow {
@@ -60,6 +77,8 @@ export interface DataUseRow {
   status: OutsideSendsEntry['status'];
   /** Where the app reaches the party, from the allowlist, `'self'` excluded. */
   origins: string[];
+  /** Whether the party is reached at this app's own address (an allowlist origin of `'self'`). */
+  reachedSelf: boolean;
 }
 
 export interface DataUseGroups {
@@ -68,14 +87,21 @@ export interface DataUseGroups {
   notInThisVersion: DataUseRow[];
 }
 
-const rowOf = (e: OutsideSendsEntry, origins: string[]): DataUseRow => ({
+const rowOf = (e: OutsideSendsEntry, origins: string[], reachedSelf = false): DataUseRow => ({
   id: e.id,
   party: e.party,
   when: e.when,
   reads: e.reads,
   status: e.status,
   origins,
+  reachedSelf,
 });
+
+/** A row's "Reached at" text, `null` when it has none: this app's own address first, then its origins. */
+export function reachedAtText(row: DataUseRow): string | null {
+  const all = [...(row.reachedSelf ? [SELF_ORIGIN_TEXT] : []), ...row.origins];
+  return all.length > 0 ? all.join(', ') : null;
+}
 
 /**
  * The list in three groups, each in the list's order (S2): an id in NOT_IN_THIS_VERSION is "not
@@ -93,13 +119,13 @@ export function groupOutsideSends(
       out.notInThisVersion.push(rowOf(e, []));
     } else if (e.hosts.length === 0 || e.hosts.some((k) => keys.has(k))) {
       const origins: string[] = [];
+      let reachedSelf = false;
       for (const a of allowlist) {
-        if (!e.hosts.includes(a.key) || a.origin === "'self'" || origins.includes(a.origin)) {
-          continue;
-        }
-        origins.push(a.origin);
+        if (!e.hosts.includes(a.key)) continue;
+        if (a.origin === "'self'") reachedSelf = true;
+        else if (!origins.includes(a.origin)) origins.push(a.origin);
       }
-      out.used.push(rowOf(e, origins));
+      out.used.push(rowOf(e, origins, reachedSelf));
     } else {
       out.notSetUp.push(rowOf(e, []));
     }

@@ -22,7 +22,14 @@ import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { GROUP_TITLES, LOAD_ERROR, STATUS_TEXT } from '../../packages/app/src/data-use.js';
+import {
+  GROUP_DESCRIPTIONS,
+  GROUP_TITLES,
+  LOAD_ERROR,
+  NOT_IN_THIS_VERSION_STATUS,
+  SELF_ORIGIN_TEXT,
+  STATUS_TEXT,
+} from '../../packages/app/src/data-use.js';
 import type { OutsideSendsEntry } from '../../packages/app/src/deploy/outside-sends.js';
 import { THEME_VARIANTS } from '../../packages/trip-drive/src/theme-matrix.js';
 import {
@@ -325,6 +332,13 @@ test.describe('the data-use page (#/p/data-use)', () => {
         GROUP_TITLES.notInThisVersion,
       ]);
       expect(read.lead).toMatch(/build/i);
+      // Each group says under its heading what the heading means (UX2).
+      for (const g of ['used', 'notSetUp', 'notInThisVersion'] as const) {
+        const heading = s.page.getByRole('heading', { level: 3, name: GROUP_TITLES[g] });
+        await expect(heading.locator('xpath=following-sibling::p[1]'), g).toHaveText(
+          GROUP_DESCRIPTIONS[g],
+        );
+      }
     } finally {
       await s.close();
     }
@@ -343,16 +357,24 @@ test.describe('the data-use page (#/p/data-use)', () => {
         const item = itemOf(read, e.id);
         expect(item, e.id).toBeDefined();
         const text = item?.text ?? '';
-        expect(text, e.id).toContain('When');
-        expect(text, e.id).toContain(e.when);
         expect(text, e.id).toContain('What it can see');
         expect(text, e.id).toContain(e.reads);
         expect(text, e.id).toContain('Status');
-        expect(text, e.id).toContain(STATUS_TEXT[e.status]);
+        if (FIVE.includes(e.id)) {
+          // No switch exists in this build: no "When", no "turn it on" (UX1).
+          expect(text, e.id).not.toContain('When');
+          expect(text, e.id).toContain(NOT_IN_THIS_VERSION_STATUS);
+          expect(text, e.id).not.toContain(STATUS_TEXT['opt-in']);
+        } else {
+          expect(text, e.id).toContain('When');
+          expect(text, e.id).toContain(e.when);
+          expect(text, e.id).toContain(STATUS_TEXT[e.status]);
+        }
       }
       expect(itemOf(read, 'data-host')?.text).toContain('Reached at');
       expect(itemOf(read, 'data-host')?.text).toContain('https://api.github.com');
-      for (const id of [...FIVE, 'relay', 'push-sender', 'static-host', 'push-service']) {
+      expect(itemOf(read, 'static-host')?.text).toContain(`Reached at${SELF_ORIGIN_TEXT}`);
+      for (const id of [...FIVE, 'relay', 'push-sender', 'push-service']) {
         expect(itemOf(read, id)?.text, id).not.toContain('Reached at');
       }
     } finally {
