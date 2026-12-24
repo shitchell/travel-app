@@ -18,7 +18,7 @@ import type { SearchDoc } from '../search/index-core.js';
 
 const SEARCH_TEXT = {
   label: 'Search',
-  hint: 'Type to search your trips, their to-dos and every collection.',
+  hint: 'Type to search your trips, their to-dos and all your data.',
   none: (q: string): string => `Nothing matches “${q}”.`,
   results: 'Results',
 };
