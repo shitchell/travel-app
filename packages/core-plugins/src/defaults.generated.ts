@@ -62,7 +62,7 @@ export const defaultFiles = JSON.parse(`[
           ]
         },
         "active-todos": {
-          "title": "Things to do",
+          "title": "Stuff To Do",
           "widgets": [
             {
               "id": "where",
@@ -80,7 +80,13 @@ export const defaultFiles = JSON.parse(`[
         },
         "search": {
           "title": "Search",
-          "widgets": []
+          "widgets": [
+            {
+              "id": "search",
+              "w": "Search",
+              "props": {}
+            }
+          ]
         },
         "settings": {
           "title": "Settings",

@@ -153,7 +153,7 @@ describe('A1: the menu is every page but trip, in the layout menu order, then Di
     expect(menuLinks(tree).map(text)).toEqual([
       'Home',
       'Active trips',
-      'Things to do',
+      'Stuff To Do',
       'Trips',
       'Search',
       'All data',

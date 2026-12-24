@@ -21,6 +21,7 @@ import type { InstanceRef, WidgetProps } from '../host/types.js';
 import { ActivityVisits } from '../checkin-ui.js';
 import type { RatedItem, Stepper, TripPage } from '../trip-data.js';
 import { RawSettingsForm, SettingsPages, pairLinkText } from './settings-pages.js';
+import { Search } from './search.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -858,6 +859,7 @@ const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
     QueryList,
   ],
   [{ name: 'WhereYouAre', version: 1, consumes: ['route'], propsSchema: NONE }, WhereYouAre],
+  [{ name: 'Search', version: 1, consumes: ['route'], propsSchema: NONE }, Search],
   [{ name: 'TaskList', version: 1, consumes: ['route'], propsSchema: TITLED }, TaskList],
   [{ name: 'TripRatings', version: 1, consumes: ['route'], propsSchema: TITLED }, TripRatings],
 ];

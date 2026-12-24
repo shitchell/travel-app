@@ -24,6 +24,7 @@ steps:
         - { page: active-trips, id: active-trips, w: TripList, props: { active: true } }
         - { page: active-todos, id: where, w: WhereYouAre, props: {} }
         - { page: active-todos, id: now, w: QueryList, props: { view: now } }
+        - { page: search, id: search, w: Search, props: {} }
         - { page: settings, id: settings, w: SettingsPages, props: {} }
         - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
         - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }

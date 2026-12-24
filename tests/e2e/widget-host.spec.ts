@@ -509,14 +509,14 @@ test.describe('the app (face B and the screen) over the demo fixture', () => {
 
   // Chunk 47 (L0's ruling, DESIGN §15.3): the menu lists every page but Trip, in the layout's
   // `menu` order, then Diagnostics; All data is listed again.
-  test('A1: the menu reads Home, Active trips, Things to do, Trips, Search, All data, Settings, Diagnostics (no Trip)', async () => {
+  test('A1: the menu reads Home, Active trips, Stuff To Do, Trips, Search, All data, Settings, Diagnostics (no Trip)', async () => {
     await go('#/');
     await expect(menuNav()).toBeVisible();
     const names = (await menuNav().getByRole('link').allInnerTexts()).map((n) => n.trim());
     expect(names).toEqual([
       'Home',
       'Active trips',
-      'Things to do',
+      'Stuff To Do',
       'Trips',
       'Search',
       'All data',

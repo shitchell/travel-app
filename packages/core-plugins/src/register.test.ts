@@ -180,6 +180,8 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     'SettingsPages',
     // Chunk 47 (C26): Stuff To Do's "Where you are" override.
     'WhereYouAre',
+    // Chunk 47 (C26): the search page's box and results.
+    'Search',
   ];
 
   it('is a layouts document the schema accepts', () => {
