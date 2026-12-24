@@ -124,3 +124,10 @@ Residue R7-07 and R7P-04 ask for the first two as Decisions.
 - Run 3 passed 18/18, but its restore step reported `the switch reading off: not within 15000 ms
   (last: false)` after the un-force had put light and deep Doze back to ACTIVE; `cleanup.json` was
   clean. The restore's wait (or what it reads) needs a look before the item runs in a longer suite.
+
+## C28-R2 · `calendar.task_alarm_minutes`: DESIGN says 60, the defaults say 15 (stage 3)
+
+- DESIGN §15.5's Reminders/calendar row gives `calendar.task_alarm_minutes` a default of 60, and
+  since v25 it is also the in-app layer's and the sealed queue's lead time for a timed Task (§14.1).
+  `defaults/settings/calendar.json` (C27) ships 15, which this chunk's queue uses. One side is wrong;
+  stage 3 settles which (one data-file edit, or one DESIGN cell).
