@@ -10,6 +10,9 @@
  * - With no stored check (first open, cleared storage) or a clock that moved backwards, a
  *   time-and-location reminder whose time has passed counts as unchecked: `missed`, never notified.
  * - A Dismiss made while a check awaits `notify()` survives that check.
+ * - Review round 2 (design:D243): a reminder that fired (notified or not) is decided: a backwards
+ *   clock never turns it missed, and it stays listed after the user leaves the target, until it
+ *   is dismissed from the banner.
  * - `reminderLabel(load, '<trip>.<task>', opts)` gives the Task's own text and the trip's name.
  */
 import { load, memorySource } from '@trip/core';
@@ -208,6 +211,69 @@ describe('F6: a Dismiss during a check survives it', () => {
     await check;
     expect(r.layer.bannerItems().map((i) => i.id)).toEqual([FERRY]);
     expect(r.store.get(REMINDERS_KV)).toMatchObject({ dismissed: [LAUNDRY], notified: [FERRY] });
+  });
+});
+
+describe('R2-C1: a backwards clock never turns a notified reminder missed', () => {
+  it('notified at its time, then the clock moves back 1 ms: not missed', async () => {
+    const r = await rig({ lastCheckMs: at('17:43'), notified: [], missed: [], dismissed: [] });
+    r.set(at('17:44'), AT_LAUNDRY);
+    await r.layer.check();
+    r.set(at('17:46'), AT_LAUNDRY);
+    await r.layer.check();
+    expect(r.notified).toContain(LAUNDRY);
+    r.set(at('17:46') - 1, AWAY);
+    await r.layer.check();
+    expect(r.layer.dueItems().find((i) => i.id === LAUNDRY)?.missed).not.toBe(true);
+    expect(
+      r.layer
+        .bannerItems()
+        .filter((i) => i.missed)
+        .map((i) => i.id),
+    ).not.toContain(LAUNDRY);
+    expect(r.store.get(REMINDERS_KV)).not.toMatchObject({ missed: [LAUNDRY] });
+  });
+});
+
+describe('R2-C2: a reminder that fired stays listed until dismissed', () => {
+  it('fired in-app without a notification, the user leaves: still listed, until dismissed', async () => {
+    const r = await rig({ lastCheckMs: at('17:43'), notified: [], missed: [], dismissed: [] }, () =>
+      Promise.resolve(false),
+    );
+    r.set(at('17:44'), AT_LAUNDRY);
+    await r.layer.check();
+    r.set(at('17:46'), AT_LAUNDRY);
+    await r.layer.check();
+    expect(r.layer.bannerItems().map((i) => i.id)).toContain(LAUNDRY);
+    r.set(at('17:47'), AWAY);
+    await r.layer.check();
+    expect(ids(r.layer)).toContain(LAUNDRY);
+    expect(r.layer.bannerItems().find((i) => i.id === LAUNDRY)).toMatchObject({ missed: false });
+    // And across a reload.
+    const again = await rig(r.store.get(REMINDERS_KV), () => Promise.resolve(false));
+    again.set(at('17:48'), AWAY);
+    await again.layer.check();
+    expect(again.layer.bannerItems().map((i) => i.id)).toContain(LAUNDRY);
+    await again.layer.dismiss(LAUNDRY);
+    again.set(at('17:49'), AWAY);
+    await again.layer.check();
+    expect(again.layer.bannerItems().map((i) => i.id)).not.toContain(LAUNDRY);
+  });
+
+  it('notified, then the user leaves: still listed, until dismissed', async () => {
+    const r = await rig({ lastCheckMs: at('17:43'), notified: [], missed: [], dismissed: [] });
+    r.set(at('17:44'), AT_LAUNDRY);
+    await r.layer.check();
+    r.set(at('17:46'), AT_LAUNDRY);
+    await r.layer.check();
+    r.set(at('17:47'), AWAY);
+    await r.layer.check();
+    expect(r.layer.bannerItems().map((i) => i.id)).toContain(LAUNDRY);
+    await r.layer.dismiss(LAUNDRY);
+    r.set(at('17:48'), AWAY);
+    await r.layer.check();
+    expect(r.layer.bannerItems().map((i) => i.id)).not.toContain(LAUNDRY);
+    expect(r.notified.filter((t) => t === LAUNDRY)).toHaveLength(1);
   });
 });
 

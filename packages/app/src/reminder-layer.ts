@@ -3,8 +3,8 @@
  * fires", Layers "In-app", "occurrence id as its tag"; design:D129, D209, D236, D238, D239).
  * Core's `dueReminders` is stateless: this layer keeps what it needs between checks, in the
  * device's kv, so it survives a reload: the last check's clock (when the app was last known open),
- * the occurrence ids it raised a notification for, the ids it showed as missed, the ids it decided
- * passed and the ids dismissed from the banner.
+ * the occurrence ids it raised a notification for, the ids that fired in the app, the ids it
+ * showed as missed, the ids it decided passed and the ids dismissed from the banner.
  *
  * - A check runs on open, on each location fix, within 2 s of a clock change, and at least every
  *   30 s (`TICK_MS`, `PERIOD_TICKS`); a gap over `OPEN_GAP_MS` between two checks counts as the
@@ -15,6 +15,8 @@
  *   time if the check, run then, places the user there").
  * - `fire` reminders not yet notified become notifications tagged with their occurrence id;
  *   `missed` ones go to the banner as "Missed: <text>" until dismissed, and are never notified.
+ * - A reminder seen as `fire` at a check (notified or not) has fired: it is decided, so it never
+ *   turns missed or passed later, and stays listed until dismissed or ticked (design:D243).
  * - The due items (fire or missed) rise to a leading `reminders` section of a things-to-do View
  *   (`raiseReminders`); the banner shows those not dismissed (design:D239).
  */
@@ -70,6 +72,8 @@ export interface ReminderRecord {
   /** The last check's clock (ms): the last instant the app was known open. */
   lastCheckMs: number | null;
   notified: string[];
+  /** Ids seen as `fire` at a check: listed until dismissed or ticked (design:D243). */
+  fired: string[];
   missed: string[];
   /** Time-and-location ids decided `passed`: final, never notified or listed (design:D242). */
   passed: string[];
@@ -86,6 +90,7 @@ export function asRecord(raw: unknown): ReminderRecord {
   return {
     lastCheckMs: typeof last === 'number' && Number.isFinite(last) ? last : null,
     notified: strings(o['notified']),
+    fired: strings(o['fired']),
     missed: strings(o['missed']),
     passed: strings(o['passed']),
     dismissed: strings(o['dismissed']),
@@ -303,13 +308,18 @@ export class ReminderLayer {
     const live = new Set(due.map((r) => r.id));
     const keep = (ids: readonly string[]): Set<string> => new Set(ids.filter((id) => live.has(id)));
     const notified = keep(rec.notified);
+    // A notified id fired too (a record from before `fired` was kept lacks it).
+    const fired = new Set([...keep(rec.fired), ...notified]);
     const missed = keep(rec.missed);
     const passed = keep(rec.passed);
     const dismissed = keep(rec.dismissed);
     for (const r of due) {
       if (passed.has(r.id)) continue;
-      if (r.state === 'missed') missed.add(r.id);
-      else if (r.state === 'passed' && !notified.has(r.id) && !missed.has(r.id)) passed.add(r.id);
+      if (r.state === 'fire') {
+        if (!missed.has(r.id)) fired.add(r.id);
+      } else if (fired.has(r.id)) continue;
+      else if (r.state === 'missed') missed.add(r.id);
+      else if (r.state === 'passed' && !missed.has(r.id)) passed.add(r.id);
     }
     const labels = new Map<string, { title: string; tripName: string }>();
     const labelOf = (key: string): { title: string; tripName: string } => {
@@ -346,13 +356,12 @@ export class ReminderLayer {
     this.record = {
       lastCheckMs: nowMs,
       notified: [...notified],
+      fired: [...fired],
       missed: [...missed],
       passed: [...passed],
       dismissed: [...dismissed],
     };
-    this.due = due
-      .filter((r) => missed.has(r.id) || (r.state === 'fire' && !passed.has(r.id)))
-      .map(itemOf);
+    this.due = due.filter((r) => missed.has(r.id) || fired.has(r.id)).map(itemOf);
     this.checks += 1;
     this.lastTickWall = nowMs;
     this.ticksSinceCheck = 0;
