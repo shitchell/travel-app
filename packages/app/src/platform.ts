@@ -3,6 +3,7 @@
  * the Doorbell, each typed here with one implementation, so the shell never reaches a platform
  * API directly.
  */
+import { digestInstants } from '@trip/core';
 import type { PushCallFailureKind, PushFetch } from '@trip/core';
 import { postSubscription } from './push-client.js';
 
@@ -146,13 +147,21 @@ function callError(kind: PushCallFailureKind): DoorbellStatus {
   return { state: 'error', reason };
 }
 
+/** What the digest schedule is computed from (chunk 49 call 11). */
+export interface DigestSchedule {
+  nowMs(): number;
+  deviceZone(): string;
+  settings(): Promise<Readonly<Record<string, unknown>>>;
+}
+
 /**
  * POSTs `sub` to the sender with the join code's token (through core's one client) and stores the
  * returned `sub` as kv `pushSub`. Shared by the page's Doorbell and the worker's
- * `pushsubscriptionchange`.
+ * `pushsubscriptionchange`. With `schedule`, the POST carries the digest instants
+ * (`digestInstants`, `[]` with the digest layer off; chunk 49 call 11); without it `[]`.
  */
 export async function registerSubscription(
-  parts: { fetch: PushFetch; kv: DoorbellKv },
+  parts: { fetch: PushFetch; kv: DoorbellKv; schedule?: DigestSchedule | undefined },
   push: JoinPush,
   sub: PushSubscriptionLike,
 ): Promise<DoorbellStatus> {
@@ -162,7 +171,16 @@ export async function registerSubscription(
   } catch {
     return { state: 'error', reason: 'subscribe-failed' };
   }
-  const res = await postSubscription(parts.fetch, push, json);
+  let digest: string[] = [];
+  if (parts.schedule !== undefined) {
+    const { schedule } = parts;
+    digest = digestInstants({
+      nowMs: schedule.nowMs(),
+      deviceZone: schedule.deviceZone(),
+      settings: await schedule.settings(),
+    });
+  }
+  const res = await postSubscription(parts.fetch, push, json, digest);
   if (!res.ok) return callError(res.kind);
   await parts.kv.set(PUSH_SUB_KEY, res.value.sub);
   return { state: 'on' };
