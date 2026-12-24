@@ -23,6 +23,14 @@
  *   `data-updated` line with a 2xx status; within 60 s the notification-parsing adapter lists the
  *   WebAPK's "trip updated" (its tag ending `data-updated`); the mock saw a bundle fetch after the notify; the sender's store holds
  *   one subscription, on `fcm.googleapis.com` (its host only is kept).
+ * - sealed-doze (chunk 49, plan-v0.2 C28 device part): a timed Task added to the `device-now`
+ *   trip with its reminder 3-4 minutes ahead on the real clock, the bundle rebuilt, the sealed
+ *   layer turned on in Settings; the sender's queue for this subscription a multiple of 16 with the
+ *   real occurrence at the reminder's time; HOME, the page closed, `battery unplug`, `deviceidle
+ *   force-idle`; past `deliverAt` the sender's one `sealed` line (2xx); `dozeStep` to a
+ *   maintenance window; within 90 s one new WebAPK notification: the Task's text as title, the
+ *   trip's name as text, its tag ending in the reminder's `DueReminder.id`, no dummy. Restored
+ *   after: `unforce`, `battery reset`, the WebAPK relaunched, the layer off.
  * - location-checkin (C25b; spec S7): the WebAPK launched, Settings › Location & check-ins'
  *   "Use location" turned on through `grantLocation` (`locationOn`), then `adb emu geo fix` played
  *   (longitude first, `geoFixArgs`) from ~1 km north into the fixture's `PLACE` (`geoRoute`), then
@@ -54,9 +62,16 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { adb, airplane, findNodes, screenshot, shell, uiDump, webapks } from './adb.mjs';
-import { acceptInstallPrompt, notifications, packagePermission, typeText } from './adapters.mjs';
+import {
+  acceptInstallPrompt,
+  dozeStep,
+  notifications,
+  packagePermission,
+  typeText,
+} from './adapters.mjs';
 import { connect, dispatchSync, listTargets, sleep, waitTarget, watchRequests } from './cdp.mjs';
 import { geoFixArgs, geoRoute, northOf } from './geo.mjs';
 import {
@@ -75,7 +90,9 @@ import {
   SENDER_PORT,
   dataUpdatedLines,
   endpointHosts,
+  sealedLines,
   startLocalSender,
+  storedQueue,
   vapidFromEnv,
 } from './sender.mjs';
 
@@ -102,10 +119,13 @@ const {
   PLACE_GEO,
   PLACE_NAME,
   ROOT,
+  SEALED_TASK_TEXT,
   TRIP_NAME,
   USER,
+  addSealedTask,
   quickCheckinSettings,
   startServer,
+  taskAlarmMinutes,
   tickIntent,
 } = await import('./fixture.mjs');
 
@@ -398,6 +418,257 @@ async function pushNotify(pkg) {
   // Back to the foreground for what follows (best-effort).
   await launchWebApk(pkg).catch(() => undefined);
   await sleep(2_000);
+  return ev.pass ? { pass: true } : { pass: false, reason: `failed: ${failed.join(', ')}` };
+}
+
+/** Settings › Notifications & calendar: where the sealed layer's switch is. */
+const REMINDER_SETTINGS_HASH = '#/p/settings/notifications-calendar';
+/** Page-side: the sealed layer's switch ("Reminders while the app is closed"), or null. */
+const SEALED_SWITCH = `document.querySelector('li[data-setting="reminders.layers.sealed"] input[type="checkbox"]')`;
+
+/**
+ * Sets the sealed layer's switch to `on` through Settings (a tap on the switch, as a user does)
+ * and waits for the page to show it so. Resolves the switch's state then.
+ */
+async function sealedLayer(session, on) {
+  await session.evaluate(`(location.hash = ${JSON.stringify(REMINDER_SETTINGS_HASH)}, true)`);
+  await waitFor(
+    () => session.evaluate(`${SEALED_SWITCH} !== null`, 5_000),
+    30_000,
+    'the "Reminders while the app is closed" switch',
+  );
+  await session.evaluate(`(() => {
+    const box = ${SEALED_SWITCH};
+    if (box.checked !== ${String(on)}) box.click();
+    return true;
+  })()`);
+  return waitFor(
+    async () => ((await session.evaluate(`${SEALED_SWITCH}?.checked`, 5_000)) === on ? on : false),
+    15_000,
+    `the switch reading ${on ? 'on' : 'off'}`,
+  ).then(() => on);
+}
+
+/** The device's sealed sync record and secret, through the bridge (`state.sealedQueue.current`). */
+const sealedState = () => page.evaluate(`window.__trip.state.sealedQueue.current()`, 10_000);
+
+/** `dumpsys deviceidle <args>`, its output trimmed (never throws). */
+const deviceidle = async (...args) =>
+  (await shell(['dumpsys', 'deviceidle', ...args], { check: false })).trim();
+
+/**
+ * sealed-doze (chunk 49, plan-v0.2 C28 device part; spec call 15): a sealed-queue item delivered
+ * to the installed WebAPK in forced Doze, stepped to a maintenance window. Steps: a timed Task
+ * added to the `device-now` trip (its reminder 3-4 minutes ahead on the real clock: the suite's
+ * sender runs on it), the bundle rebuilt and the page reloaded; the sealed layer turned on in
+ * Settings; the sync asserted at the sender (its queue for this subscription a multiple of 16,
+ * the real occurrence among them at the reminder's time, the rest dummies past the horizon). Then
+ * HOME, the WebAPK's page closed (so the in-app layer, which shows the same tag, can't be what
+ * shows it: only the service worker is left), `battery unplug` and `deviceidle force-idle`; wait
+ * past `deliverAt` for the sender's `sealed` line; `dozeStep` to IDLE_MAINTENANCE; poll
+ * `notifications()` for 90 s. Passes on one new notification from the WebAPK, titled with the
+ * Task's text, its text the trip's name, its tag ending in the reminder's `DueReminder.id`, and
+ * nothing else from the queue (no "Reminders refreshed" dummy, one `sealed` log line, the real
+ * one). Restored after: `unforce`, `battery reset`, the WebAPK relaunched, the layer off again.
+ */
+async function sealedDoze(pkg) {
+  const ev = { item: 'sealed-doze', startedAt: new Date().toISOString() };
+  let forced = false;
+  try {
+    return await sealedDozeSteps(pkg, ev, () => {
+      forced = true;
+    });
+  } catch (err) {
+    ev.error = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    save('sealed-doze.json', ev);
+    throw new Error(`${ev.phase ?? 'start'}: ${err instanceof Error ? err.message : String(err)}`, {
+      cause: err,
+    });
+  } finally {
+    // Restored for the items after, on every path (best-effort; the evidence is already saved).
+    const restore = {};
+    if (forced) {
+      restore.unforce = await deviceidle('unforce');
+      restore.battery = (await shell(['dumpsys', 'battery', 'reset'], { check: false })).trim();
+    }
+    try {
+      await launchWebApk(pkg);
+      page?.close();
+      page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
+      await bridgeReady(page);
+      restore.sealedOff = (await sealedLayer(page, false)) === false;
+    } catch (err) {
+      restore.error = err instanceof Error ? err.message : String(err);
+    }
+    note(`sealed-doze restore: ${JSON.stringify(restore)}`);
+  }
+}
+
+async function sealedDozeSteps(pkg, ev, markForced) {
+  ev.phase = 'server';
+  if (served === undefined) ({ served } = await startServer(PORT));
+  ev.airplaneOff = await airplane(false);
+  // The reminder 3-4 minutes ahead (whole minutes): time for the rebuild, reload and sync.
+  const leadMs = taskAlarmMinutes() * 60_000;
+  const remindMs = Math.ceil((Date.now() + 180_000) / 60_000) * 60_000;
+  const remindIso = new Date(remindMs).toISOString();
+  ev.phase = 'task';
+  const task = await addSealedTask(served, remindMs + leadMs);
+  ev.task = { ...task, remindAt: remindIso, leadMinutes: leadMs / 60_000 };
+  ev.phase = 'launch';
+  if (page === undefined) {
+    ev.launched = await launchWebApk(pkg);
+    page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
+  }
+  // The reload's start-up fetch takes the rebuilt bundle.
+  await page.evaluate(`(location.reload(), true)`).catch(() => undefined);
+  await sleep(2_000);
+  page.close();
+  page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
+  await bridgeReady(page);
+  ev.phase = 'sealed on';
+  // Before the layer goes on: every plan the page makes is later, so its dummies fall past this
+  // plus the horizon.
+  const beforeOnMs = Date.now();
+  ev.sealedOn = await sealedLayer(page, true);
+  // The page's sync after the change: its record holds the reminder's time.
+  ev.phase = 'device sync';
+  const state = await waitFor(
+    async () => {
+      const s = await sealedState();
+      const items = Object.values(s?.sync?.queue?.items ?? {});
+      return items.some((i) => i.deliverAt === remindIso) ? s : false;
+    },
+    60_000,
+    `the device's sealed queue holding an item at ${remindIso}`,
+  );
+  const sub = state.sync.sub;
+  ev.deviceQueue = Object.entries(state.sync.queue.items).map(([occurrenceId, i]) => ({
+    occurrenceId,
+    deliverAt: i.deliverAt,
+  }));
+  const core = await import(pathToFileURL(join(ROOT, 'packages', 'core', 'dist', 'index.js')).href);
+  const secret = new Uint8Array(Buffer.from(String(state.secret), 'base64url'));
+  const realId = await core.sealedOccurrenceId(secret, task.reminderId);
+  ev.realOccurrenceId = realId;
+  ev.horizonMs = core.SEALED_HORIZON_MS;
+  ev.phase = 'sender queue';
+  const stored = await waitFor(
+    () => {
+      const q = storedQueue(sender.storeText(), sub);
+      return q !== null && q.some((i) => i.occurrenceId === realId) ? q : false;
+    },
+    30_000,
+    'the real occurrence in the sender store',
+  ).catch(() => storedQueue(sender.storeText(), sub));
+  ev.storedQueue = stored;
+  const syncedAt = Date.now();
+  ev.syncedBeforeRemindMs = remindMs - syncedAt;
+  // The app to the background, then its page closed: only the service worker is left to show.
+  ev.phase = 'background';
+  await shell(['input', 'keyevent', 'KEYCODE_HOME']);
+  await sleep(2_000);
+  ev.resumedAfterHome = await resumedActivity();
+  page.close();
+  page = undefined;
+  const ours = (t) => t.type === 'page' && String(t.url).startsWith(`${ORIGIN}/`);
+  for (const t of (await listTargets(CDP_PORT)).filter(ours)) {
+    await fetch(`http://127.0.0.1:${String(CDP_PORT)}/json/close/${String(t.id)}`, {
+      signal: AbortSignal.timeout(5_000),
+    }).catch(() => undefined);
+  }
+  await sleep(2_000);
+  ev.pageTargetsLeft = (await listTargets(CDP_PORT)).filter(ours).length;
+  const keysBefore = new Set(
+    (await notifications()).filter((n) => n.pkg === pkg).map((n) => n.key),
+  );
+  ev.notificationsBefore = keysBefore.size;
+  const logBefore = sealedLines(sender.deliveryLog()).length;
+  ev.phase = 'doze';
+  ev.batteryUnplug = (await shell(['dumpsys', 'battery', 'unplug'], { check: false })).trim();
+  markForced();
+  ev.forceIdle = await deviceidle('force-idle');
+  ev.idleAfterForce = await deviceidle('get', 'deep');
+  // Past deliverAt: the sender sends then (its loop on the real clock).
+  ev.phase = 'deliverAt';
+  const wait = remindMs + 5_000 - Date.now();
+  if (wait > 0) await sleep(wait);
+  ev.sentLine = await waitFor(
+    () =>
+      sealedLines(sender.deliveryLog())
+        .slice(logBefore)
+        .find((l) => l.sub === sub) ?? false,
+    60_000,
+    "the sender's sealed line",
+  ).catch(() => null);
+  ev.sentAfterRemindMs = ev.sentLine === null ? null : Date.parse(ev.sentLine.at) - remindMs;
+  ev.phase = 'doze step';
+  const fresh = async () =>
+    (await notifications()).filter((n) => n.pkg === pkg && !keysBefore.has(n.key));
+  ev.newBeforeStep = (await fresh()).map(noteOf);
+  ev.idleBeforeStep = await deviceidle('get', 'deep');
+  ev.dozeSteps = await dozeStep().catch((err) =>
+    err instanceof Error ? `failed: ${err.message}` : String(err),
+  );
+  const stepAt = Date.now();
+  const isOurs = (n) => n.tag !== null && n.tag.endsWith(task.reminderId);
+  let shown;
+  try {
+    shown = await waitFor(
+      async () => (await fresh()).find(isOurs) ?? false,
+      90_000,
+      'the sealed reminder from the WebAPK',
+    );
+    ev.shownAfterStepMs = Date.now() - stepAt;
+  } catch (err) {
+    ev.waitError = err instanceof Error ? err.message : String(err);
+  }
+  ev.idleWhenShown = await deviceidle('get', 'deep');
+  // A moment more, for a stray dummy to show up if one were sent.
+  await sleep(5_000);
+  const after = await fresh();
+  ev.notification = shown === undefined ? null : { ...noteOf(shown), text: shown.text };
+  ev.newNotifications = after.map((n) => ({ ...noteOf(n), text: n.text }));
+  ev.sealedLines = sealedLines(sender.deliveryLog()).slice(logBefore);
+  const queue = Array.isArray(stored) ? stored : [];
+  const dummies = queue.filter((i) => i.occurrenceId !== realId);
+  const checks = {
+    sealedOn: ev.sealedOn === true,
+    queueMultipleOf16: queue.length >= 16 && queue.length % 16 === 0,
+    realQueuedAtRemindTime: queue.some(
+      (i) => i.occurrenceId === realId && i.deliverAt === remindIso,
+    ),
+    onlyRealWithinHorizon: isDeepStrictEqual(
+      queue
+        .filter((i) => Date.parse(i.deliverAt) <= beforeOnMs + ev.horizonMs)
+        .map((i) => i.occurrenceId),
+      [realId],
+    ),
+    dummiesPastHorizon:
+      dummies.length === queue.length - 1 &&
+      dummies.every((i) => Date.parse(i.deliverAt) > beforeOnMs + ev.horizonMs),
+    syncedBeforeRemind: ev.syncedBeforeRemindMs > 0,
+    appInBackground: ev.resumedAfterHome === null || !ev.resumedAfterHome.includes(pkg),
+    pageClosed: ev.pageTargetsLeft === 0,
+    forcedIdle: /IDLE/.test(ev.idleAfterForce),
+    sentOnce2xx:
+      ev.sealedLines.length === 1 &&
+      ev.sealedLines[0].occurrenceId === realId &&
+      ev.sealedLines[0].status >= 200 &&
+      ev.sealedLines[0].status < 300,
+    maintenanceReached: Array.isArray(ev.dozeSteps) && ev.dozeSteps.at(-1) === 'IDLE_MAINTENANCE',
+    notificationShown: ev.notification !== null,
+    notificationFromWebApk: ev.notification?.pkg === pkg,
+    titleIsTask: ev.notification?.title === SEALED_TASK_TEXT,
+    textIsTrip: ev.notification?.text === NOW_TRIP_NAME,
+    tagIsReminderId: (ev.notification?.tag ?? '').endsWith(task.reminderId),
+    noOtherNotification: after.length === 1,
+    noDummyShown: after.every((n) => !(n.tag ?? '').endsWith('reminders-refreshed')),
+  };
+  ev.checks = checks;
+  const failed = Object.keys(checks).filter((k) => !checks[k]);
+  ev.pass = failed.length === 0;
+  save('sealed-doze.json', ev);
   return ev.pass ? { pass: true } : { pass: false, reason: `failed: ${failed.join(', ')}` };
 }
 
@@ -937,6 +1208,7 @@ async function main() {
       // It needs the WebAPK's page the first item opened.
       ['flush-on-reconnect', () => flushOnReconnect(pkg), true],
       ['push-notify', () => pushNotify(pkg), false],
+      ['sealed-doze', () => sealedDoze(pkg), false],
       ['location-checkin', () => locationCheckin(pkg), false],
       ['first-run', () => firstRun({ reset: PAIRED }), false],
     ];

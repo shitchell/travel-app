@@ -17,6 +17,9 @@
  *   exit runs `stopSync` for every sender not yet stopped, one still starting included.
  * - `dataUpdatedLines(text)`, `endpointHosts(text)`: the delivery log's data-updated lines and the
  *   store's subscription endpoint hosts (hosts only: an endpoint is a capability).
+ * - `sealedLines(text)`, `storedQueue(text, sub)`: the delivery log's sealed lines and one
+ *   subscription's stored sealed queue (occurrence ids and delivery times, never the ciphertext),
+ *   for the sealed-doze item (chunk 49, plan-v0.2 C28 device part).
  *
  * Nothing here prints or returns a secret: the operator credential stays in a closure, `trip
  * pair`'s output (the join code) is never kept, and errors carry exit codes and the sender's own
@@ -82,6 +85,38 @@ export function dataUpdatedLines(text) {
     }
   }
   return out;
+}
+
+/** The delivery log's `sealed` lines (`{at, sub, occurrenceId, status}`), in order. */
+export function sealedLines(text) {
+  const out = [];
+  for (const line of String(text).split('\n')) {
+    if (line.trim() === '') continue;
+    let rec;
+    try {
+      rec = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (rec?.kind === 'sealed') {
+      out.push({ at: rec.at, sub: rec.sub, occurrenceId: rec.occurrenceId, status: rec.status });
+    }
+  }
+  return out;
+}
+
+/**
+ * The stored sealed queue of subscription `sub` (the sender's id for it) as
+ * `[{occurrenceId, deliverAt}]`, or null when the store holds no such subscription.
+ */
+export function storedQueue(text, sub) {
+  if (String(text).trim() === '') return null;
+  const doc = JSON.parse(text);
+  const subs = Array.isArray(doc?.subs) ? doc.subs : [];
+  const rec = subs.find((s) => s?.sub === sub);
+  if (rec === undefined) return null;
+  const queue = Array.isArray(rec.queue) ? rec.queue : [];
+  return queue.map((i) => ({ occurrenceId: i.occurrenceId, deliverAt: i.deliverAt }));
 }
 
 /** The hosts of the store's subscription endpoints (never the endpoints), one per subscription. */

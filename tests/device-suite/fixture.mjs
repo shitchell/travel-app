@@ -6,7 +6,9 @@
  *
  * The data served is a temp copy of the journeys' fixture (`tests/e2e/fixtures/data`, never
  * modified) plus a trip active on the run's date, for the `location-checkin` item (plan v0.2 C25b;
- * spec S7): `deviceData()`.
+ * spec S7): `deviceData()`. The `sealed-doze` item (chunk 49, plan-v0.2 C28 device part) adds a
+ * timed Task to that trip on the served mock while the suite runs (`addSealedTask`), its due set
+ * from the real clock then, and rebuilds the bundle.
  *
  * The build served is `TRIP_DEVICE_BUILD` when set (`scripts/test-device`'s push build, C22c-09),
  * else the shared `packages/app/dist-test/`.
@@ -51,6 +53,24 @@ export const PLACE_NAME = 'Device pier';
 export const PLACE_GEO = Object.freeze({ lat: 10.0, lon: -40.0, radius_m: 150 });
 
 const LOCATION_DEFAULTS = join(ROOT, 'defaults', 'settings', 'location.json');
+const CALENDAR_DEFAULTS = join(ROOT, 'defaults', 'settings', 'calendar.json');
+
+/** The sealed-doze item's Task on the `device-now` trip: a one-off with a UTC `due`, no place. */
+export const SEALED_TASK_ID = 'device-sealed';
+export const SEALED_TASK_TEXT = 'Device sealed reminder';
+
+/**
+ * `calendar.task_alarm_minutes`'s default from `defaults/settings/calendar.json`: how long before
+ * its due a timed Task reminds (the device data sets no value of its own). Throws when it has none.
+ */
+export function taskAlarmMinutes() {
+  const v = JSON.parse(readFileSync(CALENDAR_DEFAULTS, 'utf8'))['calendar.task_alarm_minutes']
+    ?.default;
+  if (typeof v !== 'number') {
+    throw new Error(`calendar.task_alarm_minutes has no default in ${CALENDAR_DEFAULTS}`);
+  }
+  return v;
+}
 
 /** A setting's schema minimum from `defaults/settings/location.json`; throws when it has none. */
 function settingMin(key) {
@@ -189,6 +209,42 @@ export async function startServer(port) {
   for (const path of paths) await served.mock.seed('main', path, files[path] ?? '');
   const first = await foldAndBuild(served.mock, paths);
   return { served, firstBundle: first.build };
+}
+
+/**
+ * Adds the `SEALED_TASK_ID` Task, due at `dueMs` (a whole UTC minute), to the `device-now` trip on
+ * `served`'s mock, then folds and rebuilds the bundle from every data path (the device data's and
+ * any PUT to `main` since the server started), as `startServer` does. Resolves `{tripId,
+ * reminderId, dueIso, build}`: `reminderId` is core `dueReminders`' id for it
+ * (`<trip>.<task>.<due as a UTC wall minute>`, a Task with no `where` keys its instant in UTC).
+ */
+export async function addSealedTask(served, dueMs) {
+  if (dueMs % 60_000 !== 0) throw new Error(`the due must be a whole minute: ${String(dueMs)}`);
+  const dataPaths = Object.keys(readDataDir(deviceData()));
+  const id = nowTripId();
+  const path = `${USER}/trips/${id}.json`;
+  const current = served.mock.file('main', path)?.text;
+  if (current === undefined) throw new Error(`${path} is not on the mock's main`);
+  const doc = JSON.parse(current);
+  const trip = doc[id];
+  if (trip === undefined) throw new Error(`${path} has no ${id}`);
+  const dueIso = new Date(dueMs).toISOString().slice(0, 16) + 'Z';
+  const others = (Array.isArray(trip.tasks) ? trip.tasks : []).filter(
+    (t) => t?.id !== SEALED_TASK_ID,
+  );
+  trip.tasks = [...others, { id: SEALED_TASK_ID, text: SEALED_TASK_TEXT, due: dueIso }];
+  await served.mock.seed('main', path, `${JSON.stringify(doc, null, 2)}\n`);
+  const puts = served
+    .puts()
+    .filter((p) => p.branch === 'main')
+    .map((p) => p.path);
+  const { build } = await foldAndBuild(served.mock, [...dataPaths, ...puts, path]);
+  return {
+    tripId: id,
+    reminderId: `${id}.${SEALED_TASK_ID}.${dueIso.slice(0, 16)}`,
+    dueIso,
+    build,
+  };
 }
 
 /** The tick intent the journeys use: `state/ticks` `done` set on one task of the fixture trip. */

@@ -117,3 +117,17 @@ line_of() { grep -n "$1" "$TD_LOG" | head -n 1 | cut -d: -f1; }
     run grep -c '^avd-run ' "$TD_LOG"
     [ "$output" = 0 ]
 }
+
+@test "test-device: --items sealed-doze is passed on to run.mjs (one chunk's device part)" {
+    run test_device --items sealed-doze
+    [ "$status" -eq 0 ]
+    grep -qE '^avd-run trip-main (.* )?-- node (\S*/)?tests/device-suite/run\.mjs --items sealed-doze$' "$TD_LOG"
+}
+
+@test "test-device: --items with nothing after it is a usage error, exit 2, nothing run" {
+    run test_device --items
+    [ "$status" -eq 2 ]
+    [[ $output == *'usage: test-device'* ]]
+    run grep -c '^avd-run ' "$TD_LOG"
+    [ "$output" = 0 ]
+}
