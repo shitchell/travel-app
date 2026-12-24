@@ -608,6 +608,67 @@ export const defaultFiles = JSON.parse(`[
   },
   {
     "dir": "settings",
+    "name": "reminders",
+    "doc": {
+      "reminders.layers.digest": {
+        "label": "Daily reminder digest",
+        "type": "boolean",
+        "default": false,
+        "tier": "basic",
+        "description": "At the digest times, the push sender wakes this device and it lists the day's reminders from its own data. The sender learns only the times, never what is due.",
+        "levels": [
+          "built-in",
+          "user",
+          "device"
+        ],
+        "section": "Notifications & calendar"
+      },
+      "reminders.layers.sealed": {
+        "label": "Reminders while the app is closed",
+        "type": "boolean",
+        "default": false,
+        "tier": "basic",
+        "description": "This device hands the push sender its next two weeks of timed task reminders, encrypted so only this device can read them, padded with decoys. Exported calendar files then leave those alarms out.",
+        "levels": [
+          "built-in",
+          "user",
+          "device"
+        ],
+        "section": "Notifications & calendar"
+      },
+      "reminders.layers.slot_minutes": {
+        "label": "Reminder time rounding (minutes)",
+        "type": "number",
+        "default": 0,
+        "min": 0,
+        "tier": "advanced",
+        "description": "Rounds each queued reminder down to a multiple of this many minutes, so the push sender sees coarser times. A reminder is never late, at most this much early. 0: exact times.",
+        "levels": [
+          "built-in",
+          "user",
+          "device"
+        ],
+        "section": "Notifications & calendar"
+      },
+      "reminders.digest_times": {
+        "label": "Digest times",
+        "type": "array",
+        "default": [
+          "08:00"
+        ],
+        "tier": "advanced",
+        "description": "The local times, as HH:MM, the daily digest arrives.",
+        "levels": [
+          "built-in",
+          "user",
+          "device"
+        ],
+        "section": "Notifications & calendar"
+      }
+    }
+  },
+  {
+    "dir": "settings",
     "name": "theme-tokens",
     "doc": {
       "theme.color.surface": {

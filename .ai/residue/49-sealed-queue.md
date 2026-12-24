@@ -1,0 +1,64 @@
+# Residue: chunk 49-sealed-queue (plan item C28, the content-free digest and the sealed queue; `core` half)
+
+The chunk's open choices and guesses. Each call is L0's spec call or the implementer's (Claude's
+reasoning, given per row); none changes a guiding element or a requirement the owner stated.
+Residue R7-07 and R7P-04 ask for the first two as Decisions.
+
+## C28-01 · Reminder layer settings (residue R7-07; `design:D244`)
+
+- **Call:** `defaults/settings/reminders.json`: `reminders.layers.digest`, `reminders.layers.sealed`
+  (booleans, default false), `reminders.layers.slot_minutes` (number, min 0, default 0),
+  `reminders.digest_times` (default `["08:00"]`); levels built-in, user, device. Dotted keys, as
+  `calendar.*`.
+- **Why:** the push layers belong to one device's subscription; 08:00 is the date-only alarm's
+  default, so one morning digest covers the day.
+- **Cost if wrong:** one data-file edit per default or level.
+
+## C28-02 · The horizon is 14 days (residue R7P-04; `design:D245`)
+
+- **Call:** `SEALED_HORIZON_MS` = 14 days, for the queue and the digest instants.
+- **Why:** two weeks of an unopened app; far under the 1000-item queue cap with padding.
+- **Cost if wrong:** one constant.
+
+## C28-03 · Dummy padding (`design:D246`)
+
+- **Call:** pad to the next multiple of 16 (minimum 16); dummy `deliverAt` uniform over
+  whole-minute (or whole-slot) instants in `(now + horizon, now + 2·horizon]`, re-drawn every
+  sync; dummy ids are an HMAC of a random nonce (a real id's shape); the queue is ordered by
+  opaque id; randomness defaults to `crypto.getRandomValues`.
+- **Why:** hides the count from a store reader who doesn't know the horizon; grid-aligned times
+  don't stand out against real items.
+- **Cost if wrong:** the dummy loop in `sealed-queue.ts`.
+
+## C28-04 · Opaque occurrence id (`design:D247`)
+
+- **Call:** base64url(HMAC-SHA-256(device secret, `DueReminder.id`)), first 22 characters.
+- **Cost if wrong:** one function; a change re-keys the queue (one replace).
+
+## C28-05 · Sealed plaintext and fixed padding (`design:D248`)
+
+- **Call:** `{kind:'sealed', id, title, body?, at, zone}` and `{kind:'dummy'}`; `SEALED_PAD_TO` =
+  1024 bytes; title then body trimmed at code points to fit. Title is the Task text (an
+  override's text for an occurrence), body the trip name. A slot-rounded `deliverAt` at or before
+  now is kept (the sender sends it at once; L0).
+- **Guess:** a `DueReminder.id` so long that even an empty title doesn't fit (over ~950 bytes)
+  is encoded unpadded-to-size rather than dropped; its ciphertext is then longer than the rest.
+  Ids that long aren't expected from real trip and Task ids.
+
+## C28-06 · `toICS({sealedQueue})` (`design:D249`)
+
+- **Call:** under `sealedQueue: true`, a time-only Task (no `remind_near`) has no `VALARM`,
+  whatever its date; Activities and time-and-location Tasks keep theirs.
+
+## C28-07 · Digest instants across DST (L0's call)
+
+- A local digest time in a spring-forward gap is skipped that day; one in a fall-back overlap is
+  its first (earlier) instant.
+
+## C28-R1 · Dummies are distinguishable by a sender that knows the rule (spec call 3; stage 3)
+
+- A dummy's `deliverAt` lies past put time + horizon, and every sync deletes the old dummies and
+  puts new ones (fresh ids, re-drawn times) while unchanged real items stay put, so a sender that
+  knows the horizon, or watches successive syncs, can tell dummies from real items. Padding hides
+  the count only from a store reader without that knowledge (DESIGN 14.1 already says dummies
+  "pad what the sender stores, not what it sends"). For stage 3.

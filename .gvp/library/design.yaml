@@ -9226,3 +9226,156 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D244
+    name: 'Reminder layer settings: reminders.layers.* toggles and reminders.digest_times ["08:00"]'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+      - settings
+    maps_to:
+      - travel-app:U12
+      - design:D129
+      - design:D207
+    summary: 'A settings fragment defaults/settings/reminders.json, section "Notifications & calendar", dotted keys: reminders.layers.digest (boolean, default false), reminders.layers.sealed (boolean, default false), reminders.layers.slot_minutes (number, min 0, default 0 = exact; a positive value is floored to whole minutes) and reminders.digest_times (a list of local HH:MM, default ["08:00"]; entries not HH:MM are ignored). All four are settable at built-in, user and device only (no catalog or trip level). The device-only baseline (in-app layer, calendar alarms) has no toggle. Residue R7-07. Chunk 49 C28-01.'
+    rationale: 'Claudes call (chunk 49-sealed-queue, spec call 1): the push layers live with one devices subscription, so a per-trip value has no meaning and a device value must beat the users; both push layers are opt-in because each tells the sender something (times). Dotted keys match the existing calendar.* fragments and the registrys scalar-per-key settings page. One digest at 08:00 matches calendar.allday_alarm_times default, the time a date-only Task already reminds, so a single morning digest covers the day. Cost if wrong: one data-file edit per default or level.'
+    refs:
+      - file: defaults/settings/reminders.json
+        identifier: reminders.digest_times
+        role: defines
+      - file: defaults/settings/reminders.json
+        identifier: reminders.layers.sealed
+        role: defines
+      - file: packages/core/src/sealed-queue.ts
+        identifier: digestInstants
+        role: uses
+    origin:
+      - id: 8969dc0d-aaba-42db-9531-f97c799e47b2
+        date: '2026-12-24T18:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D245
+    name: 'The sealed queue and digest reach 14 days ahead'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D207
+    summary: 'SEALED_HORIZON_MS is 14 days: the device queues the real reminders whose delivery time is in (now, now + 14 days], and the digest instants it posts cover the same span. Residue R7P-04. Chunk 49 C28-02.'
+    rationale: 'Claudes call (chunk 49-sealed-queue, spec call 2): long enough to cover two weeks of an app left unopened (reminders still arrive), short enough that a queue stays far under the senders 1000-item cap (PUSH_QUEUE_MAX_ITEMS) even with several daily routines and the dummy padding. Cost if wrong: one constant; a longer horizon grows every queue and the dummy window with it.'
+    refs:
+      - file: packages/core/src/sealed-queue.ts
+        identifier: SEALED_HORIZON_MS
+        role: defines
+      - file: packages/core/src/sealed-queue.ts
+        identifier: planSealedQueue
+        role: uses
+    origin:
+      - id: cfa45be6-9588-44ee-bd51-c5060446cc97
+        date: '2026-12-24T18:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D246
+    name: 'Dummy items pad the stored sealed queue to a multiple of 16'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D207
+    summary: 'With the sealed layer on, the queue holds sealedQueueSize(real) items: the next multiple of 16, at least 16; the rest are dummies. A dummys plaintext is {"kind":"dummy"}, encrypted at the same padTo as a real item; its deliverAt is drawn uniformly over the whole-minute (or, with slot_minutes, whole-slot) instants in (now + horizon, now + 2 horizon] and re-drawn at every sync, so a dummy is replaced before it is due as long as a sync runs within a horizon; its id is an HMAC of a random nonce under the device secret, so it has a real ids shape. Times and ids default to crypto.getRandomValues; the queue is ordered by opaque id. A delivered dummy still shows a neutral notification and resyncs (app half). Named limit (residue C28-R1): a dummys deliverAt past put time + horizon, and its re-draw at each sync, let a sender that knows the rule tell dummies from real items. Chunk 49 C28-03.'
+    rationale: 'Claudes call (chunk 49-sealed-queue, spec call 3): padding hides the count of reminders from a reader of the senders store who does not know the horizon (DESIGN 14.1: dummies pad what the sender stores, not what it sends); placing dummies beyond the horizon keeps them from ever being sent while syncs run. Grid-aligned times keep a dummys time from standing out against minute- or slot-aligned real items. Cost if wrong: sealedQueueSize and the dummy loop in sealed-queue.ts.'
+    refs:
+      - file: packages/core/src/sealed-queue.ts
+        identifier: sealedQueueSize
+        role: defines
+      - file: packages/core/src/sealed-queue.ts
+        identifier: planSealedQueue
+        role: implements
+    origin:
+      - id: 6abbc457-8fd0-442a-af03-12307eea427b
+        date: '2026-12-24T18:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D247
+    name: 'The sender sees an opaque occurrence id: HMAC-SHA-256 under a device secret, 22 characters'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D207
+    summary: 'A sealed queue items occurrenceId is base64url(HMAC-SHA-256(secret, DueReminder.id)) cut to its first 22 characters (132 bits; passes isOccurrenceId). The secret is random, generated once per push subscription and kept in the devices kv, and rotated with the subscription (app half). DueReminder.id itself travels only inside the ciphertext. Chunk 49 C28-04.'
+    rationale: 'Claudes call (chunk 49-sealed-queue, spec call 4): DueReminder.id holds the trip id, Task id and a date, and fails the senders isOccurrenceId; a keyed hash is stable for one device, so put and delete address the same item across syncs, yet unlinkable without the secret. 22 characters keep collisions negligible at 1000 items and short ids. Cost if wrong: one function; a change re-keys every stored item (one queue replace).'
+    refs:
+      - file: packages/core/src/sealed-queue.ts
+        identifier: sealedOccurrenceId
+        role: defines
+    origin:
+      - id: f02b238a-1581-40f5-81c5-f15e930df36d
+        date: '2026-12-24T18:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D248
+    name: 'The sealed plaintext and its fixed padding'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D207
+    summary: 'PushMessage gains {kind: "sealed", id (DueReminder.id), title (the Task text, an overrides text for an occurrence), body? (the trip name), at (the reminder instant, UTC ISO), zone (the IANA zone it was computed in)} and {kind: "dummy"}; the decoder is strict (exactly those keys, at a UTC instant). Every sealed and dummy ciphertext is encrypted at one padTo, SEALED_PAD_TO = 1024 bytes; encodePushMessage trims the title, then the body (a body trimmed to nothing is dropped), at code-point boundaries so the encoding plus the delimiter fits. The body is 21 + 65 + 1024 + 16 = 1126 bytes, under the 4096-byte cap. Each item is delivered at its reminder instant, rounded down to an epoch-UTC multiple of slot_minutes when that is positive; one that rounds to or before now is kept and sent at once. The queue holds exactly dueReminders time-only reminders (C27s task-relevant, unticked, unskipped set) in (now, now + horizon]; location and time-and-location reminders are never queued. Chunk 49 C28-05.'
+    rationale: 'Claudes call (chunk 49-sealed-queue, spec calls 5, 6): one size for every item means a ciphertexts length says nothing about its title; 1024 bytes holds any useful notification title with room for the id, instant and zone, while a quarter of the cap keeps the senders store small. The zone lets the service worker notice a reminder computed for an old zone; rounding down keeps a reminder never late and at most one slot early. Cost if wrong: one constant and the codec in push-sender.ts; changing padTo re-encrypts the queue at the next sync.'
+    refs:
+      - file: packages/core/src/push-sender.ts
+        identifier: SEALED_PAD_TO
+        role: defines
+      - file: packages/core/src/push-sender.ts
+        identifier: encodePushMessage
+        role: implements
+      - file: packages/core/src/push-sender.ts
+        identifier: decodePushMessage
+        role: implements
+      - file: packages/core/src/sealed-queue.ts
+        identifier: planSealedQueue
+        role: implements
+    origin:
+      - id: 57f384bd-d2a1-4f69-8dc5-857ffcc168fe
+        date: '2026-12-24T18:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D249
+    name: 'An exported calendar leaves out the alarms the sealed queue carries'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D129
+      - design:D63
+    summary: 'toICS takes sealedQueue (boolean, default false): when true, every event or to-do for a Task whose reminder the sealed queue covers (a time-only Task, no remind_near; whatever its date, not just within the horizon) has no VALARM. Activities and time-and-location Tasks keep theirs. The app passes it when reminders.layers.sealed is on and the push config is set (app half). Golden goldens/ics/sealed-queue.ics. Chunk 49 C28-06.'
+    rationale: 'Claudes call (chunk 49-sealed-queue, spec call 12): with both a calendar alarm and a sealed push the same reminder rings twice (design:D129 dedupes by occurrence, which a calendar app cannot do); the sealed layer follows the devices zone and the users ticks, so it is the one kept. Covering a Task regardless of horizon keeps an export from changing with the date it is made. Cost if wrong: a flag through taskComps in ics.ts.'
+    refs:
+      - file: packages/core/src/ics.ts
+        identifier: toICS
+        role: implements
+      - file: packages/core/src/ics.ts
+        identifier: ToIcsOptions
+        role: extends
+    origin:
+      - id: 6a7e646b-a641-4e61-878e-888eff862b3a
+        date: '2026-12-24T18:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com

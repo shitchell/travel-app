@@ -114,6 +114,7 @@ export type {
   PushFetch,
   PushKind,
   PushMessage,
+  SealedPushMessage,
   PushNotifyRequest,
   PushNotifyResponse,
   PushQueueItemRequest,
@@ -436,3 +437,19 @@ export type {
 } from './reminders.js';
 export { icsDuration, toICS } from './ics.js';
 export type { IcsItemKind, ToIcsOptions } from './ics.js';
+export {
+  SEALED_HORIZON_MS,
+  SEALED_PAD_TO,
+  diffSealedQueue,
+  digestInstants,
+  planSealedQueue,
+  sealedOccurrenceId,
+  sealedQueueSize,
+  syncedQueueOf,
+} from './sealed-queue.js';
+export type {
+  PlanSealedQueueOptions,
+  SealedItem,
+  SealedQueueDiff,
+  SyncedQueue,
+} from './sealed-queue.js';

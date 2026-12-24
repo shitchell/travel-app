@@ -404,18 +404,98 @@ export function decodeVersionResponse(v: unknown): PushDecoded<PushVersionRespon
 
 // ---------- push messages (C22b-03) ----------
 
-/** The kinds of push the sender sends today; C28 adds the sealed kind. */
+/**
+ * The kinds of push the sender itself encrypts and sends (data-updated, digest). A sealed queue
+ * item's ciphertext is the device's own (C28): the sender stores and sends it unchanged.
+ */
 export const PUSH_KINDS = Object.freeze(['data-updated', 'digest'] as const);
 export type PushKind = (typeof PUSH_KINDS)[number];
-/** A push's plaintext, as the sender encrypts it and the service worker decodes it. */
-export type PushMessage = { kind: 'data-updated' } | { kind: 'digest' };
 
-/** The exact bytes the sender encrypts: `{"kind":"…"}`. */
+/**
+ * The one `padTo` of every sealed and dummy ciphertext (C28 calls 3, 5): every queue item is one
+ * size, whatever its title. A sealed message's title and body are trimmed so its encoding, plus
+ * the delimiter byte, fits; the whole body (21 + 65 + 1024 + 16 bytes) stays far under the
+ * 4096-byte cap.
+ */
+export const SEALED_PAD_TO = 1024;
+
+/** A sealed queue item's plaintext (C28 call 5): one reminder, decrypted only on the device. */
+export interface SealedPushMessage {
+  kind: 'sealed';
+  /** The `DueReminder.id`: the notification tag. Never sent in the clear. */
+  id: string;
+  title: string;
+  body?: string;
+  /** The reminder instant, a UTC ISO instant. */
+  at: string;
+  /** The IANA zone the device computed it in. */
+  zone: string;
+}
+
+/** A push's plaintext, as the sender (or the device, for its queue) encrypts it. */
+export type PushMessage =
+  { kind: 'data-updated' } | { kind: 'digest' } | SealedPushMessage | { kind: 'dummy' };
+
+const utf8Length = (text: string): number => new TextEncoder().encode(text).length;
+
+/** The longest code-point prefix of `text` for which `fits(prefix)` holds (`fits('')` assumed). */
+function longestPrefix(text: string, fits: (prefix: string) => boolean): string {
+  const points = Array.from(text);
+  if (fits(text)) return text;
+  let lo = 0;
+  let hi = points.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (fits(points.slice(0, mid).join(''))) lo = mid;
+    else hi = mid - 1;
+  }
+  return points.slice(0, lo).join('');
+}
+
+function encodeSealed(m: SealedPushMessage): string {
+  const text = (title: string, body: string | undefined): string =>
+    JSON.stringify({
+      kind: 'sealed',
+      id: m.id,
+      title,
+      ...(body === undefined ? {} : { body }),
+      at: m.at,
+      zone: m.zone,
+    });
+  const fits = (t: string): boolean => utf8Length(t) <= SEALED_PAD_TO - 1;
+  if (fits(text(m.title, m.body))) return text(m.title, m.body);
+  // The title first, then what room is left for the body; an emptied body is dropped.
+  const title = longestPrefix(m.title, (t) => fits(text(t, undefined)));
+  const body = m.body === undefined ? '' : longestPrefix(m.body, (b) => fits(text(title, b)));
+  return text(title, body === '' ? undefined : body);
+}
+
+/**
+ * The exact bytes encrypted: `{"kind":"…"}`, or a sealed message's fields with its title (then
+ * body) trimmed, at code-point boundaries, so the encoding is at most `SEALED_PAD_TO − 1` bytes.
+ */
 export function encodePushMessage(message: PushMessage): string {
+  if (message.kind === 'sealed') return encodeSealed(message);
   return JSON.stringify({ kind: message.kind });
 }
 
-/** A push's plaintext as a `PushMessage`, or null for anything else (strict: one key, a known kind). */
+const SEALED_KEYS: ReadonlySet<string> = new Set(['kind', 'id', 'title', 'body', 'at', 'zone']);
+
+function decodeSealed(v: Obj): SealedPushMessage | null {
+  if (!Object.keys(v).every((k) => SEALED_KEYS.has(k))) return null;
+  const { id, title, body, at, zone } = v;
+  if (typeof id !== 'string' || id === '') return null;
+  if (typeof title !== 'string') return null;
+  if (body !== undefined && typeof body !== 'string') return null;
+  if (!isUtcInstant(at)) return null;
+  if (typeof zone !== 'string' || zone === '') return null;
+  return { kind: 'sealed', id, title, ...(body === undefined ? {} : { body }), at, zone };
+}
+
+/**
+ * A push's plaintext as a `PushMessage`, or null for anything else (strict: exactly a kind's
+ * keys; a sealed message's `at` a UTC instant).
+ */
 export function decodePushMessage(text: string): PushMessage | null {
   let v: unknown;
   try {
@@ -424,11 +504,13 @@ export function decodePushMessage(text: string): PushMessage | null {
     return null;
   }
   if (!isObj(v)) return null;
+  const kind = v['kind'];
+  if (kind === 'sealed') return decodeSealed(v);
   const keys = Object.keys(v);
   if (keys.length !== 1 || keys[0] !== 'kind') return null;
-  const kind = v['kind'];
   if (kind === 'data-updated') return { kind: 'data-updated' };
   if (kind === 'digest') return { kind: 'digest' };
+  if (kind === 'dummy') return { kind: 'dummy' };
   return null;
 }
 
