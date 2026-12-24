@@ -1499,10 +1499,20 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
   }
 
   /**
+   * The latest settings change's write and repaint (C28): the bridge's `sealedQueue.current()`
+   * waits for it, so a read after a toggle sees the sync that toggle started.
+   */
+  let settingsApplied: Promise<unknown> = Promise.resolve();
+  /**
    * A generated settings page's change (chunk 43 S4, S5): each `set` checked at the user level
    * against the param-extended registry; any problem refuses them all, and nothing is enqueued.
    */
-  async function applySettings(intents: readonly SettingIntent[]): Promise<string[]> {
+  function applySettings(intents: readonly SettingIntent[]): Promise<string[]> {
+    const run = applySettingsNow(intents);
+    settingsApplied = run.catch(() => undefined);
+    return run;
+  }
+  async function applySettingsNow(intents: readonly SettingIntent[]): Promise<string[]> {
     await ready;
     const changes: Record<string, unknown> = {};
     for (const i of intents) if (i.op === 'set') changes[i.field] = i.value;
@@ -1679,6 +1689,10 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       reminders: { current: () => reminders.current() },
       sealedQueue: {
         async current() {
+          // What the last settings change started: its repaint, then the sync it queued.
+          await settled();
+          await settingsApplied;
+          await sealedRun.catch(() => undefined);
           const secret = await getKv(SEALED_SECRET_KEY);
           return {
             secret: typeof secret === 'string' ? secret : null,

@@ -6,7 +6,10 @@
  * One sync record in kv (`SEALED_SYNC_KEY`): the `pushSub` and zone it last synced for, the
  * last-synced queue (`syncedQueueOf`, no plaintext; null while the sealed layer is off) and what
  * digest it last posted. Written, with the opaque-id secret, only after every sender call of the
- * run succeeded, so a failed run is retried whole by the next.
+ * run succeeded, so a failed run is retried whole by the next. Before a run sends queue calls it
+ * marks the record `unsettled`: a run that failed or was cut off (the page closed mid-sync) may
+ * have put items the record doesn't know of (new dummies, due inside two horizons), so the next
+ * run replaces the whole queue instead of a delta that would leave them stored.
  */
 import {
   SEALED_HORIZON_MS,
@@ -34,6 +37,8 @@ interface SealedSyncRecord {
   queue: SyncedQueue | null;
   /** The digest settings last posted (layer and times, as JSON) and how far that list reaches. */
   digest: { key: string; untilMs: number };
+  /** Set before a run's queue calls, cleared by its success: the next run must replace. */
+  unsettled?: true;
 }
 
 export interface SealedSyncDeps {
@@ -95,8 +100,8 @@ export interface SealedSyncOptions {
 
 /**
  * Brings the sender's sealed queue and digest schedule in line with this device's data, settings,
- * zone and subscription (calls 7, 8, 11). Resolves `{ok: false}` when a sender call failed (kv
- * untouched); `{ok: true}` when in line or with nothing to sync to. Never rejects.
+ * zone and subscription (calls 7, 8, 11). Resolves `{ok: false}` when a sender call failed (the
+ * record left `unsettled`, the secret untouched); `{ok: true}` when in line or with nothing to sync to. Never rejects.
  */
 export async function syncSealedQueue(
   deps: SealedSyncDeps,
@@ -153,15 +158,23 @@ async function run(deps: SealedSyncDeps, replace: boolean): Promise<{ ok: boolea
       secret: fromB64u(secretText) as Uint8Array,
       random: deps.random,
     });
-    diff = diffSealedQueue(sameSub && !replace ? (prev.queue ?? null) : null, plan, zone);
+    const base = sameSub && !replace && prev.unsettled !== true ? (prev.queue ?? null) : null;
+    diff = diffSealedQueue(base, plan, zone);
     nextQueue = syncedQueueOf(zone, plan);
   } else if (sameSub && prev.queue !== null) {
     diff = { kind: 'replace', items: [] };
   }
 
   const auth = { senderUrl: push.senderUrl, credential: push.token };
-  if (diff !== null && !(await sendDiff(deps.fetch, auth, sub, subscription.keys, diff))) {
-    return { ok: false };
+  if (diff !== null) {
+    const marked = prev !== null && prev.unsettled !== true;
+    if (marked) await deps.kv.set(SEALED_SYNC_KEY, { ...prev, unsettled: true });
+    const sent = await sendDiff(deps.fetch, auth, sub, subscription.keys, diff);
+    if (!sent.ok) {
+      // Refused before any call landed: the sender's queue is as the record says.
+      if (marked && sent.landed === 0) await deps.kv.set(SEALED_SYNC_KEY, prev);
+      return { ok: false };
+    }
   }
 
   // The digest: re-posted on a zone change, a digest-settings change, or running low.
@@ -200,14 +213,14 @@ async function sealed(
   return { deliverAt: item.deliverAt, ciphertext: toB64u(bytes) };
 }
 
-/** Sends a diff; true when the sender accepted every call. */
+/** Sends a diff: `ok` when the sender accepted every call; `landed`, how many it accepted. */
 async function sendDiff(
   fetch: PushFetch,
   auth: { senderUrl: string; credential: string },
   sub: string,
   keys: { p256dh: string; auth: string },
   diff: SealedQueueDiff,
-): Promise<boolean> {
+): Promise<{ ok: boolean; landed: number }> {
   if (diff.kind === 'replace') {
     const items = [];
     for (const i of diff.items)
@@ -218,8 +231,9 @@ async function sendDiff(
       params: { sub },
       body: { items },
     });
-    return res.ok;
+    return { ok: res.ok, landed: res.ok ? 1 : 0 };
   }
+  let landed = 0;
   for (const i of diff.put) {
     const res = await callPushSender(fetch, {
       ...auth,
@@ -227,7 +241,8 @@ async function sendDiff(
       params: { sub, occurrenceId: i.occurrenceId },
       body: await sealed(keys, i),
     });
-    if (!res.ok) return false;
+    if (!res.ok) return { ok: false, landed };
+    landed += 1;
   }
   for (const id of diff.delete) {
     const res = await callPushSender(fetch, {
@@ -235,7 +250,8 @@ async function sendDiff(
       route: 'queueDelete',
       params: { sub, occurrenceId: id },
     });
-    if (!res.ok) return false;
+    if (!res.ok) return { ok: false, landed };
+    landed += 1;
   }
-  return true;
+  return { ok: true, landed };
 }
