@@ -69,6 +69,7 @@ import {
   acceptInstallPrompt,
   dozeStep,
   notifications,
+  notificationsDump,
   packagePermission,
   typeText,
 } from './adapters.mjs';
@@ -628,6 +629,10 @@ async function sealedDozeSteps(pkg, ev, markForced) {
   await sleep(5_000);
   const after = await fresh();
   ev.notification = shown === undefined ? null : { ...noteOf(shown), text: shown.text };
+  if (shown !== undefined && (shown.title === null || shown.text === null)) {
+    // The parse found the notification but not its extras: keep the raw dump to see why.
+    writeFileSync(join(OUT, 'sealed-doze-notifications.txt'), await notificationsDump());
+  }
   ev.newNotifications = after.map((n) => ({ ...noteOf(n), text: n.text }));
   ev.sealedLines = sealedLines(sender.deliveryLog()).slice(logBefore);
   const queue = Array.isArray(stored) ? stored : [];
