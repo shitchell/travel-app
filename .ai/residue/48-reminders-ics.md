@@ -1,0 +1,75 @@
+# Residue: chunk 48-reminders-ics (plan item C27, reminders and ICS export; half A, `core`)
+
+The chunk's open choices and guesses. Each call is an implementer's (Claude's reasoning, given per
+row); none changes a guiding element or a requirement the owner stated. Residue R7-01 asks for the
+first as a Decision.
+
+## C27-01 · The location half is `remind_near` (residue R7-01; `design:D234`)
+
+- **Call (implementer):** a Task's `remind_near` is a one-key object: `{location}`, `{activity}`
+  or `{geo: {lat, lon, radius_m}}` (`schema/trips.json` `remindNear`). `where` never gates a
+  reminder. A Location's or Activity's radius is its own `geo.radius_m`, else
+  `checkin.max_accuracy_m`, as check-in detection reads it.
+- **Why:** a name apart from `where` keeps the two from being conflated; one radius rule for
+  check-ins and reminders.
+- **Cost if wrong:** a rename after data uses it is a schema migration across a deployment's data
+  and the fixtures.
+
+## C27-02 · Reminder and calendar settings (`design:D235`)
+
+- **Call (implementer):** `calendar.task_alarm_minutes` default 15; `calendar.add_on_items`
+  (default true) is DESIGN §14.2's "Add to calendar on every item"; every new `calendar.*` setting
+  is settable at built-in, catalog, user, trip and device, except `calendar.home_tz` (built-in,
+  catalog, user). `calendar.mode` declares only `export` until phase 3 (s7-r2).
+- **Cost if wrong:** one data-file edit per default or level.
+
+## C27-03 · Time-and-location states; `dueReminders` is stateless (`design:D236`)
+
+- **Call (implementer):** `missed` when the reminder time fell while the app was closed
+  (`(lastOpenMs, nowMs]`), `fire` when it came due while open and the user is inside the target,
+  `passed` when it came due while open and the user was elsewhere. Location-only reminders are
+  never missed.
+- **Open:** `dueReminders` keeps no record: it returns every unticked occurrence with its state
+  each call. The app half must hold the set of occurrence ids it has already decided (fired,
+  shown as missed, dismissed) and must persist it across restarts. **Cost if wrong:** without
+  that store the app re-fires or re-lists the same occurrence on every check; the guess is that
+  the store belongs in the app, next to its notification layer.
+- **Open:** "open throughout" is the default when the app passes no `lastOpenMs`; an app that
+  forgets to pass it never reports a missed reminder.
+
+## C27-04 · ICS choices DESIGN §14.2 leaves open (`design:D237`)
+
+- **Call (implementer):** a Task `VEVENT` (and an Activity with no `end`) gets
+  `DTEND = DTSTART + calendar.todo_window_minutes`; Activity and Scheduled UIDs are their entity
+  ids; an expanded occurrence's `VTODO` has `DTSTART` and `DUE`; `SEQUENCE` is the caller's
+  (default 0); `DTSTAMP` is `nowMs`; a date-only Activity's alarm rings at
+  `calendar.allday_alarm_time`; a recurring Scheduled Activity is one `TZID` series built with
+  `occurrences()`.
+- **Open:** `SEQUENCE` from the caller means a re-export of an edited item updates in a calendar
+  app only if the caller bumps it; the app half has no source for it yet. **Cost if wrong:** some
+  calendar apps ignore a changed item re-imported with the same `SEQUENCE`.
+
+## C27-05 · No golden covers a recurring Scheduled Activity
+
+- **Guess:** `scheduledSeries` reuses the Task series path (`occurrences()`, `seriesComps`), which
+  the Task goldens pin, so its output is taken as right without its own golden.
+- **Cost if wrong:** a bug in the Activity-only part (its zone from the entry's location, the first
+  leg's as fallback; its window from `at`) ships unseen until a user exports one. **Detection:** a
+  golden for a repeating calendar entry, parsed by both parsers like the rest.
+
+## C27-06 · `VTIMEZONE` comes from the platform's `Intl` zone data (residue C5-01)
+
+- **Guess:** each `VTIMEZONE` is derived from `Intl.DateTimeFormat` offsets over the years used,
+  not from a vendored tzdb table as DESIGN §5.5 names for ICS output.
+- **Cost if wrong:** the exported bytes depend on the platform's ICU data; a stale or trimmed zone
+  set gives a wrong or missing `VTIMEZONE`, and the goldens could differ between Node versions.
+  **Detection:** the golden test failing on a CI image with different tz data. Fix: a vendored
+  table behind `vtimezone`.
+
+## C27-07 · node-ical mis-reads floating times; the golden test allows for it
+
+- **Guess:** node-ical rewrites a floating `UNTIL` as UTC (the wall clock's digits, or that wall
+  clock read in the zone it anchored the floating `DTSTART` to), so the golden test's second
+  parser accepts either reading as agreeing with ical.js (`nodeUntil` in `ics.golden.test.ts`).
+- **Cost if wrong:** the allowance could hide a real floating-time bug that ical.js also misses.
+  The allowance covers node-ical only; the ical.js reading has no such relaxation.

@@ -8949,3 +8949,124 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D234
+    name: 'A Task''s location half is remind_near'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+      - location
+    maps_to:
+      - travel-app:U12
+      - design:D209
+      - design:D129
+    summary: 'A Task''s location half (DESIGN §14.1 "In the data") is the field remind_near, an object with exactly one key: location (a Location id), activity (an Activity id) or geo ({lat, lon, radius_m}). where keeps its meaning (zone and relevance) and never makes a reminder location-gated. A location or activity target''s radius is its own geo.radius_m, else checkin.max_accuracy_m (default 100), as check-in detection reads it. Settles residue R7-01; chunk 48 C27-01.'
+    rationale: 'Claude''s call (chunk 48-reminders-ics): a name that reads like where would invite the two to be conflated, and R7-01 asks for the field to stay apart from where; a one-key object lets the schema''s oneOf reject a Task that names two targets, and adding a target kind later is one more branch. Reusing check-in detection''s radius rule means "being at a place" means the same thing for a check-in and a reminder. Cost if wrong: a rename after data uses it is a schema migration across a deployment''s data and the fixtures.'
+    refs:
+      - file: schema/trips.json
+        identifier: remind_near
+        role: defines
+      - file: packages/core/src/reminders.ts
+        identifier: remindTarget
+        role: implements
+    origin:
+      - id: 6214c4c4-8583-46e8-bccc-04fe4739ed2e
+        date: '2026-12-24T01:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D235
+    name: 'Reminder and calendar settings: defaults, levels, export-only mode'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+      - settings
+    maps_to:
+      - travel-app:U7
+      - travel-app:G11
+      - design:D139
+      - design:D206
+    summary: 'defaults/settings/calendar.json: calendar.task_alarm_minutes (default 15) sets a timed Task''s reminder, in the app and in exported alarms; calendar.alarm_minutes (30) a scheduled event''s; calendar.allday_alarm_time (08:00) a date-only item''s; calendar.add_on_items (default true) is DESIGN §14.2''s "Add to calendar on every item"; calendar.task_component (vevent) and calendar.todo_window_minutes (60) shape exported Tasks. Each is settable at built-in, catalog, user, trip and device; calendar.home_tz at built-in, catalog and user only. calendar.mode declares only export until the phase-3 feed lands (s7-r2). Chunk 48 C27-02.'
+    rationale: 'Claude''s call (chunk 48-reminders-ics): 15 minutes is a short lead for a personal to-do, half the event alarm''s since a Task needs no travel time; add_on_items defaults on so the action is found without a settings visit. Alarm and window settings are per trip and per device because a trip or a phone may want quieter alarms; the home zone is a fact about the user, not a trip. An enum with only export keeps the settings page from offering a mode that does nothing yet (design:D206). Cost if wrong: a default or level change is one data-file edit.'
+    refs:
+      - file: defaults/settings/calendar.json
+        identifier: calendar.task_alarm_minutes
+        role: defines
+      - file: defaults/settings/calendar.json
+        identifier: calendar.add_on_items
+        role: defines
+      - file: defaults/settings/calendar.json
+        identifier: calendar.mode
+        role: defines
+      - file: packages/core/src/reminders.ts
+        identifier: reminderTime
+        role: uses
+    origin:
+      - id: bcc73736-530e-452c-a54f-bc53fd156a71
+        date: '2026-12-24T01:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D236
+    name: 'Time-and-location reminders are missed, fire or passed'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+      - location
+    maps_to:
+      - travel-app:U12
+      - design:D209
+      - design:D129
+      - design:D207
+    summary: 'dueReminders gives each reminder a state: pending before its time; then a time-only one fires; a time-and-location one is missed when its time fell while the app was closed ((lastOpenMs, nowMs]), fire when it came due while open and the location check places the user inside the target, passed when it came due while open and the user was elsewhere. A location-only reminder fires inside the target, else stays pending, and is never missed. dueReminders is stateless: one result per unticked occurrence, id <trip>.<task>.<occurrence>; the app records which occurrence ids it has already acted on. Chunk 48 C27-03.'
+    rationale: 'Claude''s call (chunk 48-reminders-ics): a closed web app can''t check location (design:D209), so a time-and-location reminder whose time fell while closed can''t be known to have been met and is shown as missed rather than fired or dropped; a location-only reminder has no time to miss. Keeping core stateless leaves it pure and testable with a clock and a fix as inputs; the occurrence id is the dedupe key design:D129 already uses. Cost if wrong: a state rule change is one function in reminders.ts; the app''s decided set is its own store.'
+    refs:
+      - file: packages/core/src/reminders.ts
+        identifier: dueReminders
+        role: implements
+      - file: packages/core/src/reminders.ts
+        identifier: ReminderState
+        role: defines
+    origin:
+      - id: d4ab48e6-4d3a-404f-bc73-42c1166a4af4
+        date: '2026-12-24T01:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D237
+    name: 'ICS export choices DESIGN §14.2 leaves open'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:C10
+      - travel-app:C11
+      - travel-app:P17
+      - design:D137
+      - design:D60
+      - design:D62
+      - design:D63
+    summary: 'toICS: a Task VEVENT, and an Activity with no end, lasts calendar.todo_window_minutes (DTEND = DTSTART + window); Scheduled and Optional Activity UIDs are their entity ids (entry id, Activity id); an expanded occurrence''s VTODO has DTSTART and DUE; SEQUENCE is the caller''s (default 0) and DTSTAMP is nowMs; one VTIMEZONE per TZID used, built from the platform''s Intl zone data (residue C5-01), a zone with no change in the years used as one STANDARD block; a date-only Activity''s alarm rings at calendar.allday_alarm_time on its date; a recurring Scheduled Activity is one TZID series in its location''s zone, its occurrences from occurrences(). Chunk 48 C27-04.'
+    rationale: 'Claude''s call (chunk 48-reminders-ics): a zero-length event hides in most calendar views, and the window setting already gives a Task its length; entity ids are already unique and stable, so a re-export updates rather than duplicates; DUE beside DTSTART keeps a to-do''s window the event''s; SEQUENCE and DTSTAMP as inputs keep toICS pure and its goldens byte-stable; Intl avoids shipping a tzdb in core; reusing occurrences() keeps an Activity series and a Task series bounded and expanded by one rule. Cost if wrong: each is local to ics.ts and pinned by a golden, so a change is a golden update plus one function.'
+    refs:
+      - file: packages/core/src/ics.ts
+        identifier: toICS
+        role: defines
+      - file: packages/core/src/ics.ts
+        identifier: vtimezone
+        role: implements
+      - file: packages/core/src/ics.ts
+        identifier: scheduledSeries
+        role: implements
+      - file: packages/core/src/ics.ts
+        identifier: seriesComps
+        role: implements
+    origin:
+      - id: 4129f896-29cf-40b1-9650-ad87b6265b61
+        date: '2026-12-24T01:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
