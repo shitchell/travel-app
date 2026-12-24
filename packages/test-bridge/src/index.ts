@@ -30,6 +30,42 @@ export const START_INFO_MESSAGE = 'trip:start-info';
 /** The message the bridge posts to the service worker to freeze its clock (`{type, at}`). */
 export const CLOCK_MESSAGE = 'trip:set-clock';
 
+/** The message the bridge posts to the service worker to override its zone (`{type, zone}`). */
+export const ZONE_MESSAGE = 'trip:set-zone';
+
+/**
+ * Where a scope's zone override lives: the app's `deviceZone()` reads this registered symbol, so
+ * the app needs nothing from the bridge (which stays out of production builds).
+ */
+const ZONE_OVERRIDE = Symbol.for('trip.zoneOverride');
+
+/**
+ * Overrides `scope`'s device zone (the page's window or the worker's scope) with `zone`, or clears
+ * it with null. Run in the page by `world.setZone` and in the service worker on `ZONE_MESSAGE`.
+ */
+export function setZoneOverride(scope: object, zone: string | null): void {
+  const slot = scope as Record<symbol, unknown>;
+  if (zone === null) Reflect.deleteProperty(slot, ZONE_OVERRIDE);
+  else slot[ZONE_OVERRIDE] = zone;
+}
+
+/** `scope`'s zone override, if one is set: what the app's `deviceZone()` returns first. */
+export function zoneOverride(scope: object): string | undefined {
+  const v = (scope as Record<symbol, unknown>)[ZONE_OVERRIDE];
+  return typeof v === 'string' ? v : undefined;
+}
+
+/** Whether `zone` is an IANA zone name Intl accepts. */
+function isZone(zone: string): boolean {
+  if (zone === '') return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** A realm whose `Date` the world clock patches: the page's window or the worker's scope. */
 export interface ClockScope {
   Date: DateConstructor;
@@ -128,6 +164,11 @@ export interface AppHooks {
   };
   /** The registered widgets, `[{name, version}]` (W1). */
   widgets: { list: () => Promise<unknown[]> };
+  /**
+   * The app's own zone check (the one it runs on open and on visibility): on a changed zone it
+   * replaces the sealed queue and re-posts the digest schedule (C28 call 13).
+   */
+  zoneCheck?: () => Promise<unknown>;
 }
 
 /** Control of the world (BUILD-v2 5.2; which calls ship: residue R4-26). */
@@ -145,6 +186,11 @@ export interface WorldCalls {
   setLocation(reading: FakeReading): Promise<void>;
   /** The fake geolocation's permission; under `prompt`, a request acts as accepting (S7). */
   setLocationPermission(state: FakePermission): Promise<void>;
+  /**
+   * Overrides the device zone (an IANA name Intl accepts) in the page and in the active service
+   * worker, then runs the app's zone check (C28 call 13; test builds only).
+   */
+  setZone(zone: string): Promise<void>;
 }
 
 /**
@@ -248,12 +294,13 @@ function askStartInfo(container: ServiceWorkerContainer | undefined): Promise<St
 }
 
 /**
- * Tells the active service worker (if any) to freeze its clock at `at`, resolving once it has.
- * The registration's active worker, not `controller`: a first visit's page is not controlled.
+ * Posts `message` to the active service worker (if any) with a reply port, resolving once it
+ * answers. The registration's active worker, not `controller`: a first visit's page is not
+ * controlled.
  */
-async function freezeWorkerClock(
+async function tellWorker(
   container: ServiceWorkerContainer | undefined,
-  at: number,
+  message: { type: string; [key: string]: unknown },
 ): Promise<void> {
   if (container === undefined) return;
   const reg = await container.getRegistration();
@@ -263,14 +310,14 @@ async function freezeWorkerClock(
     const channel = new MessageChannel();
     const timer = setTimeout(() => {
       channel.port1.close();
-      reject(new Error('the service worker did not answer the set-clock message'));
+      reject(new Error(`the service worker did not answer the ${message.type} message`));
     }, START_INFO_TIMEOUT_MS);
     channel.port1.onmessage = () => {
       clearTimeout(timer);
       channel.port1.close();
       resolve();
     };
-    worker.postMessage({ type: CLOCK_MESSAGE, at }, [channel.port2]);
+    worker.postMessage(message, [channel.port2]);
   });
 }
 
@@ -278,6 +325,7 @@ function worldCalls(
   win: BridgeHost,
   token: () => Promise<string | null>,
   geo: FakeGeolocation | undefined,
+  zoneCheck: (() => Promise<unknown>) | undefined,
 ): WorldCalls {
   const fake = (call: string): FakeGeolocation => {
     if (geo === undefined) throw new Error(`${call}: this page has no fake geolocation`);
@@ -285,7 +333,7 @@ function worldCalls(
   };
   const set = async (at: number): Promise<void> => {
     freezeClock(win, at);
-    await freezeWorkerClock(win.navigator.serviceWorker, at);
+    await tellWorker(win.navigator.serviceWorker, { type: CLOCK_MESSAGE, at });
   };
   return {
     setClock(iso: string): Promise<void> {
@@ -311,6 +359,12 @@ function worldCalls(
     async setLocationPermission(state: FakePermission): Promise<void> {
       fake('setLocationPermission').setPermission(state);
       await Promise.resolve();
+    },
+    async setZone(zone: string): Promise<void> {
+      if (!isZone(zone)) throw new Error(`not an IANA time zone: ${JSON.stringify(zone)}`);
+      setZoneOverride(win, zone);
+      await tellWorker(win.navigator.serviceWorker, { type: ZONE_MESSAGE, zone });
+      await zoneCheck?.();
     },
   };
 }
@@ -344,7 +398,7 @@ export function installBridge(win: BridgeHost, app?: AppHooks, geo?: FakeGeoloca
     sw: {
       startInfo: () => askStartInfo(win.navigator.serviceWorker),
     },
-    world: worldCalls(win, () => token.get(), geo),
+    world: worldCalls(win, () => token.get(), geo, app?.zoneCheck),
     ...(app === undefined
       ? {}
       : {
