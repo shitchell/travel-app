@@ -11,9 +11,23 @@
  *     data-updated (core's decodePushMessage): refreshBundle(), then
  *       tellPages({type: BUNDLE_UPDATED_MESSAGE}), then
  *       showNotification('trip updated', {tag: 'data-updated'}), shown even when the refresh fails;
- *     anything else (no data, undecodable, digest, unknown kind):
+ *     anything else (no data, undecodable, unknown kind):
  *       showNotification('trip', {body: 'Open the app', tag: 'trip-push'});
  *     never rejects.
+ *   C28 (chunk 49; spec `.ai/reports/49-sealed-queue-spec.md` calls 3, 9, 10, 11) adds to the deps
+ *     deviceZone(): string, syncSealed(opts?: {replace?: boolean}): Promise<unknown> (the
+ *     sealed-sync run; `replace: true` forces a whole-queue replace) and
+ *     digestToday(): Promise<{count: number; titles: string[]}> (today's due reminders in the
+ *     device zone, from local data), and handles three more kinds, each with exactly one
+ *     notification:
+ *     sealed: showNotification(title, {tag: id, body}); when its zone is not deviceZone() the
+ *       body carries a line saying it was set for another time zone, and then
+ *       syncSealed({replace: true});
+ *     dummy: one neutral notification, then syncSealed();
+ *     digest: showNotification(…, {tag: 'digest'}) with the count and the first titles, or a
+ *       "nothing due" text; this supersedes C22b's generic 'trip'/'Open the app' for a digest.
+ *   handleSubscriptionChange's deps gain an optional `schedule` ({nowMs, deviceZone, settings}),
+ *     passed to registerSubscription: the POST's digest is core's digestInstants under it.
  *   handleSubscriptionChange({newSubscription?, oldSubscription?}, {pushManager, config, joinPush, fetch, kv})
  *     -> Promise<void>: takes newSubscription, or subscribes again ({userVisibleOnly: true} with the
  *     old subscription's applicationServerKey, else the join code's vapidPublicKey), POSTs it to
@@ -23,6 +37,7 @@
  *     focuses an open window, else opens scopeUrl; never rejects.
  */
 import crypto from 'node:crypto';
+import { digestInstants } from '@trip/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as worker from './push-worker.js';
 
@@ -36,6 +51,9 @@ interface PushDeps {
   refreshBundle(): Promise<unknown>;
   tellPages(message: { type: string }): Promise<void>;
   showNotification(title: string, options: NotificationOpts): Promise<void>;
+  deviceZone(): string;
+  syncSealed(opts?: { replace?: boolean }): Promise<unknown>;
+  digestToday(): Promise<{ count: number; titles: string[] }>;
 }
 interface SubscribeOpts {
   userVisibleOnly: boolean;
@@ -93,16 +111,37 @@ function pushDeps(
     refresh?: () => Promise<unknown>;
     tell?: () => Promise<void>;
     show?: () => Promise<void>;
+    zone?: string;
+    sync?: () => Promise<unknown>;
+    today?: () => Promise<{ count: number; titles: string[] }>;
   } = {},
-): { deps: PushDeps; log: string[]; shown: [string, NotificationOpts][]; told: unknown[] } {
+): {
+  deps: PushDeps;
+  log: string[];
+  shown: [string, NotificationOpts][];
+  told: unknown[];
+  synced: ({ replace?: boolean } | undefined)[];
+} {
   const log: string[] = [];
   const shown: [string, NotificationOpts][] = [];
   const told: unknown[] = [];
+  const synced: ({ replace?: boolean } | undefined)[] = [];
   return {
     log,
     shown,
     told,
+    synced,
     deps: {
+      deviceZone: () => over.zone ?? 'UTC',
+      syncSealed: (opts) => {
+        log.push('sync');
+        synced.push(opts);
+        return over.sync?.() ?? Promise.resolve();
+      },
+      digestToday: () => {
+        log.push('today');
+        return over.today?.() ?? Promise.resolve({ count: 0, titles: [] });
+      },
       refreshBundle: async () => {
         log.push('refresh:start');
         try {
@@ -196,8 +235,8 @@ describe('handlePush: every push shows a notification (C22b-12; DESIGN-v25 §14.
     ['empty data', ''],
     ['not JSON', 'not json'],
     ['an empty object', '{}'],
-    ['a digest', '{"kind":"digest"}'],
-    ['an unknown kind', '{"kind":"sealed"}'],
+    ['a sealed kind missing its fields', '{"kind":"sealed"}'],
+    ['an unknown kind', '{"kind":"reminder"}'],
     ['data-updated with an extra key (strict decode)', '{"kind":"data-updated","x":1}'],
     ['a JSON string', '"data-updated"'],
   ])(
@@ -211,6 +250,169 @@ describe('handlePush: every push shows a notification (C22b-12; DESIGN-v25 §14.
       expect(p.log).not.toContain('refresh:start');
     },
   );
+});
+
+// ---------- C28: sealed, dummy and digest pushes (spec calls 3, 9, 10, 11) ----------
+
+const REMINDER_ID = '2026-11-harbor-visit.pills.2026-11-08T20:00';
+const sealedPush = (zone: string, extra: Record<string, unknown> = {}): string =>
+  JSON.stringify({
+    kind: 'sealed',
+    id: REMINDER_ID,
+    title: 'Take pills',
+    body: 'Harbor visit',
+    at: '2026-11-08T19:45:00.000Z',
+    zone,
+    ...extra,
+  });
+const textOf = ([title, o]: [string, NotificationOpts]): string => `${title}\n${o.body ?? ''}`;
+
+describe('handlePush: a sealed reminder (calls 9, 10)', () => {
+  it("shows the reminder's title, tagged with its DueReminder.id", async () => {
+    const p = pushDeps({ zone: 'UTC' });
+    await handlePush(sealedPush('UTC'), p.deps);
+    expect(p.shown).toHaveLength(1);
+    expect(p.shown[0]?.[0]).toBe('Take pills');
+    expect(p.shown[0]?.[1].tag).toBe(REMINDER_ID);
+  });
+
+  it('carries its body (the trip name) in the notification', async () => {
+    const p = pushDeps({ zone: 'UTC' });
+    await handlePush(sealedPush('UTC'), p.deps);
+    expect(p.shown[0]?.[1].body).toContain('Harbor visit');
+  });
+
+  it('in its own zone: no whole-queue replace', async () => {
+    const p = pushDeps({ zone: 'UTC' });
+    await handlePush(sealedPush('UTC'), p.deps);
+    expect(p.synced.filter((o) => o?.replace === true)).toEqual([]);
+  });
+
+  it('set for another zone: still its title and tag, with a line about the other time zone', async () => {
+    const same = pushDeps({ zone: 'Asia/Tokyo' });
+    await handlePush(sealedPush('Asia/Tokyo'), same.deps);
+    const old = pushDeps({ zone: 'Asia/Tokyo' });
+    await handlePush(sealedPush('Asia/Kolkata'), old.deps);
+    expect(old.shown).toHaveLength(1);
+    expect(old.shown[0]?.[0]).toBe('Take pills');
+    expect(old.shown[0]?.[1].tag).toBe(REMINDER_ID);
+    expect(old.shown[0]?.[1].body).not.toBe(same.shown[0]?.[1].body);
+    expect(old.shown[0]?.[1].body ?? '').toMatch(/zone/i);
+  });
+
+  it('set for another zone: then replaces the whole queue (syncSealed({replace: true}))', async () => {
+    const p = pushDeps({ zone: 'Asia/Tokyo' });
+    await handlePush(sealedPush('Asia/Kolkata'), p.deps);
+    expect(p.synced).toContainEqual(expect.objectContaining({ replace: true }));
+    expect(p.log.indexOf('show')).toBeLessThan(p.log.lastIndexOf('sync'));
+  });
+
+  it('set for another zone with the resync rejecting: still one notification, resolves', async () => {
+    const p = pushDeps({ zone: 'Asia/Tokyo', sync: () => Promise.reject(new Error('offline')) });
+    await expect(handlePush(sealedPush('Asia/Kolkata'), p.deps)).resolves.toBeUndefined();
+    expect(p.shown).toHaveLength(1);
+    expect(p.shown[0]?.[1].tag).toBe(REMINDER_ID);
+  });
+
+  it('a sealed payload with an extra key (strict decode) falls to the generic notification', async () => {
+    const p = pushDeps();
+    await handlePush(sealedPush('UTC', { trip: 'x' }), p.deps);
+    expect(p.shown).toEqual([['trip', expect.objectContaining({ tag: 'trip-push' })]]);
+  });
+});
+
+describe('handlePush: a dummy (call 3)', () => {
+  it('shows exactly one neutral notification', async () => {
+    const p = pushDeps();
+    await handlePush('{"kind":"dummy"}', p.deps);
+    expect(p.shown).toHaveLength(1);
+    expect(textOf(p.shown[0] as [string, NotificationOpts])).not.toMatch(/pills|harbor/i);
+  });
+
+  it('is not shown as the generic push nor as data-updated', async () => {
+    const p = pushDeps();
+    await handlePush('{"kind":"dummy"}', p.deps);
+    expect(p.shown[0]?.[1].tag).not.toBe('trip-push');
+    expect(p.shown[0]?.[1].tag).not.toBe('data-updated');
+  });
+
+  it('resyncs the sealed queue', async () => {
+    const p = pushDeps();
+    await handlePush('{"kind":"dummy"}', p.deps);
+    expect(p.synced).toHaveLength(1);
+  });
+
+  it('with the resync rejecting: still one notification, resolves', async () => {
+    const p = pushDeps({ sync: () => Promise.reject(new Error('offline')) });
+    await expect(handlePush('{"kind":"dummy"}', p.deps)).resolves.toBeUndefined();
+    expect(p.shown).toHaveLength(1);
+  });
+});
+
+describe("handlePush: a digest shows today's items from local data (call 11; supersedes C22b's generic digest)", () => {
+  it("tag 'digest'", async () => {
+    const p = pushDeps({
+      today: () => Promise.resolve({ count: 2, titles: ['Stretch', 'Take pills'] }),
+    });
+    await handlePush('{"kind":"digest"}', p.deps);
+    expect(p.shown).toHaveLength(1);
+    expect(p.shown[0]?.[1].tag).toBe('digest');
+  });
+
+  it('reads local data (digestToday), not the network bundle refresh', async () => {
+    const p = pushDeps();
+    await handlePush('{"kind":"digest"}', p.deps);
+    expect(p.log).toContain('today');
+  });
+
+  it('with items: the count and the first titles', async () => {
+    const p = pushDeps({
+      today: () => Promise.resolve({ count: 5, titles: ['Stretch', 'Take pills', 'Buy a SIM'] }),
+    });
+    await handlePush('{"kind":"digest"}', p.deps);
+    const text = textOf(p.shown[0] as [string, NotificationOpts]);
+    expect(text).toContain('5');
+    expect(text).toContain('Stretch');
+    expect(text).toContain('Take pills');
+  });
+
+  it('with nothing due: says nothing is due', async () => {
+    const p = pushDeps({ today: () => Promise.resolve({ count: 0, titles: [] }) });
+    await handlePush('{"kind":"digest"}', p.deps);
+    expect(p.shown).toHaveLength(1);
+    expect(textOf(p.shown[0] as [string, NotificationOpts])).toMatch(/nothing/i);
+    expect(p.shown[0]?.[1].tag).toBe('digest');
+  });
+
+  it("is no longer C22b's generic 'trip' / 'Open the app'", async () => {
+    const p = pushDeps({ today: () => Promise.resolve({ count: 1, titles: ['Stretch'] }) });
+    await handlePush('{"kind":"digest"}', p.deps);
+    expect(p.shown[0]?.[1].tag).not.toBe('trip-push');
+    expect(p.shown[0]?.[1].body).not.toBe('Open the app');
+  });
+
+  it('with local data unreadable (digestToday rejects): still one notification, tag digest', async () => {
+    const p = pushDeps({ today: () => Promise.reject(new Error('IndexedDB blocked')) });
+    await expect(handlePush('{"kind":"digest"}', p.deps)).resolves.toBeUndefined();
+    expect(p.shown).toHaveLength(1);
+    expect(p.shown[0]?.[1].tag).toBe('digest');
+  });
+});
+
+describe('handlePush: every push shows exactly one notification (DESIGN-v25 §14.1)', () => {
+  it.each([
+    ['data-updated', DATA_UPDATED],
+    ['digest', '{"kind":"digest"}'],
+    ['dummy', '{"kind":"dummy"}'],
+    ['sealed, same zone', sealedPush('UTC')],
+    ['sealed, another zone', sealedPush('Asia/Kolkata')],
+    ['junk', 'not json'],
+    ['no data', null],
+  ])('%s', async (_what, data) => {
+    const p = pushDeps({ zone: 'UTC' });
+    await handlePush(data, p.deps);
+    expect(p.shown).toHaveLength(1);
+  });
 });
 
 // ---------- pushsubscriptionchange (C22b-14, C22b-18) ----------
@@ -331,6 +533,24 @@ describe('handleSubscriptionChange: the worker re-POSTs the new subscription (C2
     expect(c.seen[0]?.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
     expect(endpointSent(c.seen[0])).toBe(fresh.endpoint);
     expect((c.seen[0]?.body as { digest?: unknown }).digest).toEqual([]);
+  });
+
+  it('with a schedule whose digest layer is on: posts digestInstants, not [] (C28 call 11)', async () => {
+    const c = changeDeps();
+    const settings = { 'reminders.layers.digest': true, 'reminders.digest_times': ['08:00'] };
+    const nowMs = Date.UTC(2026, 10, 7, 12);
+    const deps = {
+      ...c.deps,
+      schedule: {
+        nowMs: () => nowMs,
+        deviceZone: () => 'Asia/Tokyo',
+        settings: () => Promise.resolve(settings),
+      },
+    };
+    await handleSubscriptionChange({ newSubscription: fakeSub() }, deps);
+    const want = digestInstants({ nowMs, deviceZone: 'Asia/Tokyo', settings });
+    expect(want.length).toBeGreaterThan(0);
+    expect((c.seen[0]?.body as { digest?: unknown }).digest).toEqual(want);
   });
 
   it("stores the sender's sub as kv pushSub", async () => {
