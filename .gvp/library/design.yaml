@@ -8925,3 +8925,27 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D233
+    name: 'Now / next takes a start within next_hours either side of the clock'
+    status: active
+    tags:
+      - claude-call
+      - expressions
+    maps_to:
+      - travel-app:G11
+      - travel-app:P14
+      - travel-app:V1
+      - design:D153
+      - design:D232
+    summary: 'The now View''s Now / next section keeps a row whose starts_hours is within next_hours either side of the clock: starts_hours < next_hours and starts_hours > -next_hours. A row whose start is longer ago than next_hours (a tour from this morning, an Optional Activity dated weeks ago) is placed by the later sections instead. Refines DESIGN §15.2''s sketch (starts_hours < next_hours, no lower bound) and design:D232''s Now / next; chunk 47 review C26-COR-06.'
+    rationale: 'L0''s call (chunk 47-stuff-to-do review, C26-COR-06): a row whose start is long past is not "now or next"; one started within next_hours is likely still running. Reusing next_hours as the lower bound adds no new param. Cost if wrong: one string in a data file, editable per user like any View.'
+    refs:
+      - file: defaults/views/now.json
+        identifier: now
+        role: implements
+    origin:
+      - id: 810d8bc2-a5c3-4817-8baa-0b002afdc1cb
+        date: '2026-12-24T00:30:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com

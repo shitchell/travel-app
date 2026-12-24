@@ -1159,7 +1159,7 @@ export const defaultFiles = JSON.parse(`[
           {
             "id": "now-next",
             "label": "Now / next",
-            "where": "row.starts_hours != null && double(row.starts_hours) < params.next_hours"
+            "where": "row.starts_hours != null && double(row.starts_hours) < params.next_hours && double(row.starts_hours) > -params.next_hours"
           },
           {
             "id": "due",

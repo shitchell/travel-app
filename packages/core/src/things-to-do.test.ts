@@ -616,3 +616,28 @@ describe('a repeating Task row: its earliest unticked occurrence, overdue includ
     expect(r['done']).toBe(false);
   });
 });
+
+// ---------- Now / next has a lower bound (C26-COR-06) ----------
+
+describe('Now / next takes a start within next_hours either side of the clock', () => {
+  /** The boat tour row, its start moved to `hours` from the clock (and far away, out of Nearby). */
+  const boatAt = (hours: number): Row[] =>
+    rowsAt().map((r) =>
+      r['title'] === TITLE.boat ? { ...r, starts_hours: hours, distance_km: 50 } : r,
+    );
+
+  it('a tour that started 1 h ago is still in Now / next', () => {
+    expect(placements(evaluateNow(boatAt(-1)), TITLE.boat)).toEqual(['now-next']);
+  });
+
+  it('a tour that started 5 h ago (next_hours 3) is not in Now / next', () => {
+    expect(placements(evaluateNow(boatAt(-5)), TITLE.boat)).not.toContain('now-next');
+  });
+
+  it('an Optional Activity dated weeks ago is not in Now / next', () => {
+    const rows = rowsAt().map((r) =>
+      r['title'] === TITLE.deck ? { ...r, starts_hours: -170 } : r,
+    );
+    expect(placements(evaluateNow(rows), TITLE.deck)).not.toContain('now-next');
+  });
+});
