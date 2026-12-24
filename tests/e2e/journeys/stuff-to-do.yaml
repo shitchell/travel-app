@@ -13,6 +13,7 @@
 # (.ai/gates.md "Journey checkpoints"). The step forms are listed in tests/e2e/journeys.spec.ts.
 journey: stuff to do
 app: demo
+timezone: UTC
 data: ../fixtures/data-overlays/stuff-to-do
 steps:
   - pair
