@@ -10,9 +10,12 @@
  *   at its instant rounded down to `reminders.layers.slot_minutes`; padded with dummies to
  *   `sealedQueueSize`. Each item's plaintext is encrypted by the caller at `SEALED_PAD_TO`.
  *   Given the last-synced queue (`keep`), its dummies stay until their time nears, and a real
- *   item whose rounded `deliverAt` is at or before now is left out (sent already).
+ *   item `keep` already holds at the same rounded `deliverAt`, now at or before now, is left out
+ *   (put already: the sender has sent it or is sending it). Any other real item past its
+ *   `deliverAt` is queued, and the sender sends it at once (review R2-C5a).
  * - `syncedQueueOf` / `diffSealedQueue`: the last-synced map (no plaintext) and the put/delete
- *   delta to the next plan, or a whole replace (first sync, zone change).
+ *   delta to the next plan, or a whole replace (first sync, zone change). Given now, the delta
+ *   never deletes an id whose synced `deliverAt` is past, and the map carries such ids on.
  * - `digestInstants`: the UTC instants of each `reminders.digest_times` local time over the
  *   same horizon, for the subscribe call's `digest`.
  */
@@ -187,18 +190,30 @@ export async function planSealedQueue(
     return t > nowMs && t <= end;
   });
   const names = due.length === 0 ? new Map<string, Label>() : labels(load, opts);
+  const keep = opts.keep ?? null;
+  const sameZoneKeep = keep !== null && keep.zone === deviceZone ? keep : null;
   const items: SealedItem[] = [];
   for (const r of due) {
     const at = Date.parse(r.remindAt as string);
     const label = names.get(r.id.slice(0, r.id.length - r.occurrence.length));
     const title = label?.occurrences.get(r.occurrence) ?? label?.text ?? r.id;
-    // Rounded down, never later. One whose deliverAt is at or before now is left out: the sender
-    // has sent (and dropped) it, a re-put would send it twice; the in-app layer covers it.
+    // Rounded down, never later. One whose deliverAt is at or before now is left out only when the
+    // last sync put it at that deliverAt: the sender has sent (and dropped) it or is still sending
+    // it, and a re-put would send it twice. Never put before (added inside its slot, say): queued,
+    // the sender sends it at once. With no `keep` (a replace) a sent one is put again: a rare
+    // double within one slot beats a reminder that never fires (review R2-C5a).
     const deliverAt = slot > 0 ? Math.floor(at / slot) * slot : at;
-    if (deliverAt <= nowMs) continue;
+    const occurrenceId = await sealedOccurrenceId(opts.secret, r.id);
+    const deliverIso = new Date(deliverAt).toISOString();
+    if (deliverAt <= nowMs && sameZoneKeep !== null) {
+      const was = Object.hasOwn(sameZoneKeep.items, occurrenceId)
+        ? sameZoneKeep.items[occurrenceId]
+        : undefined;
+      if (was?.deliverAt === deliverIso) continue;
+    }
     items.push({
-      occurrenceId: await sealedOccurrenceId(opts.secret, r.id),
-      deliverAt: new Date(deliverAt).toISOString(),
+      occurrenceId,
+      deliverAt: deliverIso,
       plaintext: encodePushMessage({
         kind: 'sealed',
         id: r.id,
@@ -216,10 +231,9 @@ export async function planSealedQueue(
   // The last sync's dummies still in (now + horizon, now + 2·horizon] on the grid stay as they are;
   // any over the count are dropped at random, any short are drawn fresh.
   const kept: SealedItem[] = [];
-  const keep = opts.keep ?? null;
-  if (keep !== null && keep.zone === deviceZone) {
+  if (sameZoneKeep !== null) {
     const dummyHash = contentHash(dummy);
-    for (const [id, v] of Object.entries(keep.items)) {
+    for (const [id, v] of Object.entries(sameZoneKeep.items)) {
       const t = Date.parse(v.deliverAt);
       if (v.hash !== dummyHash || taken.has(id)) continue;
       if (!(t > end && t <= end + SEALED_HORIZON_MS && t % grid === 0)) continue;
@@ -271,9 +285,25 @@ function contentHash(text: string): string {
   return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
 }
 
-/** The map the device keeps after syncing `items` for `zone`: no plaintext, only time and hash. */
-export function syncedQueueOf(zone: string, items: readonly SealedItem[]): SyncedQueue {
+/**
+ * The map the device keeps after syncing `items` for `zone`: no plaintext, only time and hash.
+ * With `carry`, the entries of `carry.prev` (same zone) absent from `items` whose `deliverAt` is in
+ * `(now - horizon, now]` stay too: put already and not deleted (`diffSealedQueue` given now), so
+ * the next plan still knows them and leaves them out (review R2-C5a). Older ones drop off.
+ */
+export function syncedQueueOf(
+  zone: string,
+  items: readonly SealedItem[],
+  carry?: { prev: SyncedQueue | null; nowMs: number },
+): SyncedQueue {
   const out: SyncedQueue['items'] = {};
+  const prev = carry?.prev ?? null;
+  if (carry !== undefined && prev !== null && prev.zone === zone) {
+    for (const [id, v] of Object.entries(prev.items)) {
+      const t = Date.parse(v.deliverAt);
+      if (t <= carry.nowMs && t > carry.nowMs - SEALED_HORIZON_MS) out[id] = v;
+    }
+  }
   for (const i of items)
     out[i.occurrenceId] = { deliverAt: i.deliverAt, hash: contentHash(i.plaintext) };
   return { zone, items: out };
@@ -282,12 +312,15 @@ export function syncedQueueOf(zone: string, items: readonly SealedItem[]): Synce
 /**
  * What to send to move the sender's queue from `prev` to `next`: the whole plan (replace) with no
  * previous sync or after a zone change; else the new and changed items (time or content) to put
- * and the gone ids to delete.
+ * and the gone ids to delete. Given `nowMs`, a gone id whose synced `deliverAt` is at or before it
+ * is not deleted: the sender has sent it or may still be retrying it, which a DELETE would cancel
+ * (review R2-C5a).
  */
 export function diffSealedQueue(
   prev: SyncedQueue | null,
   next: readonly SealedItem[],
   zone: string,
+  nowMs?: number,
 ): SealedQueueDiff {
   if (prev === null || prev.zone !== zone) return { kind: 'replace', items: [...next] };
   const put = next.filter((i) => {
@@ -297,7 +330,10 @@ export function diffSealedQueue(
     );
   });
   const keep = new Set(next.map((i) => i.occurrenceId));
-  return { kind: 'delta', put, delete: Object.keys(prev.items).filter((id) => !keep.has(id)) };
+  const gone = Object.entries(prev.items).filter(
+    ([id, v]) => !keep.has(id) && (nowMs === undefined || Date.parse(v.deliverAt) > nowMs),
+  );
+  return { kind: 'delta', put, delete: gone.map(([id]) => id) };
 }
 
 /** `reminders.digest_times` as minutes of the day, deduplicated; entries not `HH:MM` dropped. */

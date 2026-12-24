@@ -580,7 +580,8 @@ describe('syncSealedQueue: a zone change (call 8)', () => {
 
 describe('syncSealedQueue: kv is written after success only (call 7)', () => {
   it.each([
-    ['a 500', 500],
+    ['a 400', 400],
+    ['a 409', 409],
     ['a 401', 401],
   ] as const)('a delta refused (%s): resolves ok false, kv unchanged', async (_what, status) => {
     const d = await synced();
@@ -630,10 +631,26 @@ describe('syncSealedQueue: kv is written after success only (call 7)', () => {
     expect(routes(queueCalls(d.seen))).toEqual(['replace']);
   });
 
-  it('a failed delta: the next sync sends the same change again', async () => {
+  // Review R2-C2a: a 5xx (a gateway's 502/503/504 above all) may come after the write landed.
+  it.each([500, 502, 503, 504])(
+    'a delta answered %i: ok false, the record unsettled, the next sync replaces',
+    async (status) => {
+      const d = await synced();
+      d.set({ data: moved });
+      d.failWith(status);
+      expect((await syncSealedQueue(d.deps)).ok).toBe(false);
+      expect((d.kv.get('sealedSync') as { unsettled?: boolean }).unsettled).toBe(true);
+      d.failWith(null);
+      d.seen.length = 0;
+      expect((await syncSealedQueue(d.deps)).ok).toBe(true);
+      expect(routes(queueCalls(d.seen))).toEqual(['replace']);
+    },
+  );
+
+  it('a failed delta (refused, 4xx): the next sync sends the same change again', async () => {
     const d = await synced();
     d.set({ data: moved });
-    d.failWith(500);
+    d.failWith(409);
     await syncSealedQueue(d.deps);
     d.failWith(null);
     d.seen.length = 0;
@@ -989,5 +1006,48 @@ describe('clearSealedQueue: empties the queue and the digest at the sender (revi
     d.kv.delete('pushSub');
     expect((await clear(d.deps)).ok).toBe(true);
     expect(d.seen).toEqual([]);
+  });
+
+  // Review R2-PS3a: a sync queued on the lock behind the clear runs after it; it must see
+  // notifications off (disable() sets that first) and send nothing, though the subscription is
+  // still held.
+  it('a sync queued behind the clear, notifications off: sends nothing after the clear', async () => {
+    const d = await synced({ settings: { ...ON, 'reminders.layers.digest': true } });
+    d.deps.lock = mutex();
+    d.kv.set('notifications', false);
+    const [cleared, sync] = await Promise.all([clear(d.deps), syncSealedQueue(d.deps)]);
+    expect(cleared.ok && sync.ok).toBe(true);
+    expect(routes(d.seen)).toEqual(['replace', 'subscribe']);
+    expect(d.queue.size).toBe(0);
+    expect(d.kv.get('sealedSync') ?? null).toBeNull();
+  });
+});
+
+// ---------- review R2-C5a: a slot-rounded reminder past its deliverAt ----------
+
+describe('syncSealedQueue: a slot-rounded reminder past its deliverAt (review R2-C5a)', () => {
+  const SLOT60: Obj = { ...ON, 'reminders.layers.slot_minutes': 60 };
+  // Take pills late reminds 21:15Z, delivered at 21:00Z.
+  const BEFORE = Date.UTC(2026, 10, 7, 20, 55);
+  const AFTER = Date.UTC(2026, 10, 7, 21, 5);
+
+  it('first synced inside its slot: queued, the sender sends it at once', async () => {
+    const d = device({ settings: SLOT60, nowMs: AFTER });
+    expect((await syncSealedQueue(d.deps)).ok).toBe(true);
+    expect(readQueue(d).real.get(PILLS_7)?.msg.title).toBe('Take pills late');
+  });
+
+  it('put before its deliverAt: later syncs neither put it again nor delete it', async () => {
+    const d = await synced({ settings: SLOT60, nowMs: BEFORE });
+    const opaque = readQueue(d).real.get(PILLS_7)?.opaque;
+    expect(opaque).toBeDefined();
+    d.set({ nowMs: AFTER });
+    expect((await syncSealedQueue(d.deps)).ok).toBe(true);
+    d.set({ nowMs: Date.UTC(2026, 10, 7, 21, 10) });
+    expect((await syncSealedQueue(d.deps)).ok).toBe(true);
+    const touched = queueCalls(d.seen).filter((s) => lastSegment(s) === opaque);
+    expect(touched).toEqual([]);
+    expect(routes(queueCalls(d.seen))).not.toContain('replace');
+    expect(d.queue.has(opaque as string)).toBe(true);
   });
 });

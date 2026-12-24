@@ -40,6 +40,8 @@ export const SEALED_SECRET_KEY = 'sealedSecret';
 export const SEALED_SYNC_KEY = 'sealedSync';
 /** kv: the sender's id for this device's subscription (as `platform.ts` `PUSH_SUB_KEY`). */
 const PUSH_SUB_KEY = 'pushSub';
+/** kv: notifications switched on (as `platform.ts` `NOTIFICATIONS_KEY`); a run needs it true. */
+const NOTIFICATIONS_KEY = 'notifications';
 const SECRET_BYTES = 32;
 /** The Web Lock every sync run (and the clear) holds, in the page and the service worker. */
 export const SEALED_SYNC_LOCK = 'trip-sealed-sync';
@@ -148,9 +150,15 @@ export async function syncSealedQueue(
 const locked = (deps: { lock?: RunLocked | undefined }): RunLocked =>
   deps.lock ?? ((work) => work());
 
-/** A sender refusal that certainly didn't apply the call (a fetch that threw may have). */
-const definite = (kind: PushCallFailureKind): boolean =>
-  kind === 'refused' || kind === 'unauthorized';
+/**
+ * A sender refusal that certainly didn't apply the call: a 401, another 4xx, or the client's own
+ * refusal before sending (no status). A fetch that threw, a bad reply or a 5xx may have: a gateway's
+ * 502/503/504 can come after the write landed (review R2-C2a).
+ */
+const definite = (res: { kind: PushCallFailureKind; status?: number | undefined }): boolean =>
+  res.kind === 'unauthorized' ||
+  (res.kind === 'refused' &&
+    (res.status === undefined || (res.status >= 400 && res.status <= 499)));
 
 /**
  * Notifications turned off (review PS3): empties this subscription's sealed queue (a replace with
@@ -196,6 +204,9 @@ export async function clearSealedQueue(
 }
 
 async function run(deps: SealedSyncDeps, replace: boolean): Promise<{ ok: boolean }> {
+  // Read inside the lock: a run queued behind a clear (notifications being turned off, kv set
+  // false first) sends nothing, though the subscription is still held (review R2-PS3a).
+  if ((await deps.kv.get(NOTIFICATIONS_KEY)) !== true) return { ok: true };
   const sub = await deps.kv.get(PUSH_SUB_KEY);
   if (typeof sub !== 'string' || sub === '') return { ok: true };
   const push = await deps.joinPush();
@@ -253,8 +264,10 @@ async function run(deps: SealedSyncDeps, replace: boolean): Promise<{ ok: boolea
       random: deps.random,
       keep: base,
     });
-    diff = diffSealedQueue(base, plan, zone);
-    nextQueue = syncedQueueOf(zone, plan);
+    // Given now: an item put before and past its deliverAt is neither deleted nor forgotten, so
+    // the next plan still leaves it out (review R2-C5a).
+    diff = diffSealedQueue(base, plan, zone, nowMs);
+    nextQueue = syncedQueueOf(zone, plan, { prev: base, nowMs });
   } else if (sameSub && prev.queue !== null) {
     diff = { kind: 'replace', items: [] };
   }
@@ -329,7 +342,7 @@ async function sendDiff(
       body: { items },
     });
     if (res.ok) return { ok: true, landed: 1, definite: true };
-    return { ok: false, landed: 0, definite: definite(res.kind) };
+    return { ok: false, landed: 0, definite: definite(res) };
   }
   let landed = 0;
   for (const i of diff.put) {
@@ -339,7 +352,7 @@ async function sendDiff(
       params: { sub, occurrenceId: i.occurrenceId },
       body: await sealed(keys, i),
     });
-    if (!res.ok) return { ok: false, landed, definite: definite(res.kind) };
+    if (!res.ok) return { ok: false, landed, definite: definite(res) };
     landed += 1;
   }
   for (const id of diff.delete) {
@@ -348,7 +361,7 @@ async function sendDiff(
       route: 'queueDelete',
       params: { sub, occurrenceId: id },
     });
-    if (!res.ok) return { ok: false, landed, definite: definite(res.kind) };
+    if (!res.ok) return { ok: false, landed, definite: definite(res) };
     landed += 1;
   }
   return { ok: true, landed, definite: true };

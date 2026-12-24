@@ -34,8 +34,11 @@
  *     // plaintext = encodePushMessage(sealed | dummy); [] when the sealed layer is off
  *
  *   SyncedQueue = { zone: string; items: Record<occurrenceId, { deliverAt: string; hash: string }> }
- *   syncedQueueOf(zone: string, items: SealedItem[]): SyncedQueue
- *   diffSealedQueue(prev: SyncedQueue | null, next: SealedItem[], zone: string):
+ *   syncedQueueOf(zone: string, items: SealedItem[],
+ *                 carry?: { prev: SyncedQueue | null; nowMs: number }): SyncedQueue
+ *     // carry: prev's entries (same zone) absent from items, deliverAt in (now - horizon, now]
+ *   diffSealedQueue(prev: SyncedQueue | null, next: SealedItem[], zone: string, nowMs?: number):
+ *     // with nowMs, a gone id whose synced deliverAt is at or before nowMs is not deleted
  *     | { kind: 'replace'; items: SealedItem[] }
  *     | { kind: 'delta'; put: SealedItem[]; delete: string[] }
  *
@@ -772,41 +775,111 @@ describe('planSealedQueue: `keep` reuses the last-synced dummies (call 3; review
   });
 });
 
-describe('planSealedQueue: a slot-rounded item past its deliverAt is left out (review C5)', () => {
+describe('planSealedQueue: a slot-rounded item past its deliverAt (review C5, R2-C5a)', () => {
   const SLOT60 = { ...ON, 'reminders.layers.slot_minutes': 60 };
-  // pills 11-07 reminds 21:15Z, delivered at 21:00Z; at 21:05Z it has been sent already.
+  // pills 11-07 reminds 21:15Z, delivered at 21:00Z.
+  const PILLS = rid('pills', '2026-11-07T20:00');
   const AFTER = ms(2026, 11, 7, 21, 5);
   const BEFORE = ms(2026, 11, 7, 20, 55);
+  const diffAt = (prev: unknown, next: Item[], zone: string, nowMs: number): Diff =>
+    exported('diffSealedQueue')(prev, next, zone, nowMs) as Diff;
+  const carried = (zone: string, items: Item[], prev: unknown, nowMs: number): unknown =>
+    exported('syncedQueueOf')(zone, items, { prev, nowMs });
 
-  it('not in the plan once now reaches its deliverAt, though its reminder is ahead', async () => {
-    expect(realIds(await plan({ settings: SLOT60, nowMs: BEFORE }))).toContain(
-      rid('pills', '2026-11-07T20:00'),
-    );
-    expect(realIds(await plan({ settings: SLOT60, nowMs: AFTER }))).not.toContain(
-      rid('pills', '2026-11-07T20:00'),
-    );
-    expect(realIds(await plan({ settings: SLOT60, nowMs: ms(2026, 11, 7, 21) }))).not.toContain(
-      rid('pills', '2026-11-07T20:00'),
-    );
+  it('a new reminder whose rounded deliverAt is already past is queued (never put before)', async () => {
+    // Added at 21:05Z for 21:15Z: deliverAt 21:00Z is past, but nothing was ever put.
+    const fresh = await plan({ settings: SLOT60, nowMs: AFTER });
+    expect(realIds(fresh)).toContain(PILLS);
+    const id = await oid(SECRET, PILLS);
+    const pills = fresh.find((i) => i.occurrenceId === id);
+    expect(pills?.deliverAt).toBe(iso(ms(2026, 11, 7, 21)));
+    // A last sync that holds other items, not this one, queues it too.
+    const other = await plan({ settings: SLOT60, nowMs: ms(2026, 11, 7, 22) });
+    const later = await plan({ settings: SLOT60, nowMs: AFTER, keep: synced(UTC, other) });
+    expect(realIds(later)).toContain(PILLS);
   });
 
-  it('not re-put on a replace, nor on a content change in a delta (only deleted)', async () => {
-    const id = await oid(SECRET, rid('pills', '2026-11-07T20:00'));
+  it('left out once now reaches its deliverAt only when the last sync put it at that deliverAt', async () => {
+    const prev = synced(UTC, await plan({ settings: SLOT60, nowMs: BEFORE }));
+    expect(realIds(await plan({ settings: SLOT60, nowMs: AFTER, keep: prev }))).not.toContain(
+      PILLS,
+    );
+    const atSlot = ms(2026, 11, 7, 21);
+    expect(realIds(await plan({ settings: SLOT60, nowMs: atSlot, keep: prev }))).not.toContain(
+      PILLS,
+    );
+    // Before its deliverAt it stays in the plan.
+    expect(realIds(await plan({ settings: SLOT60, nowMs: BEFORE, keep: prev }))).toContain(PILLS);
+    // Kept at another deliverAt (it moved): queued again.
+    const id = await oid(SECRET, PILLS);
+    const moved = prev as { zone: string; items: Record<string, { deliverAt: string }> };
+    const items = {
+      ...moved.items,
+      [id]: { ...moved.items[id], deliverAt: iso(ms(2026, 11, 7, 20)) },
+    };
+    const movedPrev = { ...moved, items };
+    expect(realIds(await plan({ settings: SLOT60, nowMs: AFTER, keep: movedPrev }))).toContain(
+      PILLS,
+    );
+    // Kept from another zone: ignored, queued.
+    expect(
+      realIds(
+        await plan({ settings: SLOT60, nowMs: AFTER, keep: { ...moved, zone: 'Asia/Tokyo' } }),
+      ),
+    ).toContain(PILLS);
+  });
+
+  it('a kept one past its deliverAt is neither put nor deleted, even with stale content', async () => {
+    const id = await oid(SECRET, PILLS);
     const prev = await plan({ settings: SLOT60, nowMs: BEFORE });
     expect(prev.map((i) => i.occurrenceId)).toContain(id);
-    const next = await plan({ settings: SLOT60, nowMs: AFTER });
-    const replaced = diff(null, next, UTC);
-    expect(replaced.kind === 'replace' && replaced.items.map((i) => i.occurrenceId)).not.toContain(
-      id,
-    );
     // A rename changes every real item's hash: the synced map below says "old content".
     const stale = synced(UTC, prev) as { zone: string; items: Record<string, { hash: string }> };
     for (const v of Object.values(stale.items)) v.hash = 'stale';
-    const delta = diff(stale, next, UTC);
+    const next = await plan({ settings: SLOT60, nowMs: AFTER, keep: stale });
+    const delta = diffAt(stale, next, UTC, AFTER);
     expect(delta.kind).toBe('delta');
     if (delta.kind !== 'delta') return;
     expect(delta.put.map((i) => i.occurrenceId)).not.toContain(id);
-    expect(delta.delete).toContain(id);
+    expect(delta.delete).not.toContain(id);
+  });
+
+  it('a gone item still ahead is deleted; one past its deliverAt is left alone', () => {
+    const A = item('aaaaaaaaaaaaaaaaaaaaaa', iso(ms(2026, 11, 7, 21)), 'A');
+    const B = item('bbbbbbbbbbbbbbbbbbbbbb', iso(ms(2026, 11, 8, 8)), 'B');
+    const d = diffAt(synced(UTC, [A, B]), [], UTC, AFTER);
+    expect(d).toEqual({ kind: 'delta', put: [], delete: [B.occurrenceId] });
+  });
+
+  it('the synced map carries a left-out item, so the sync after leaves it out too', async () => {
+    const id = await oid(SECRET, PILLS);
+    const first = await plan({ settings: SLOT60, nowMs: BEFORE });
+    const prev = synced(UTC, first);
+    const next = await plan({ settings: SLOT60, nowMs: AFTER, keep: prev });
+    const map = carried(UTC, next, prev, AFTER) as { items: Record<string, unknown> };
+    expect(Object.keys(map.items)).toContain(id);
+    const third = ms(2026, 11, 7, 21, 10);
+    const again = await plan({ settings: SLOT60, nowMs: third, keep: map });
+    expect(realIds(again)).not.toContain(PILLS);
+    expect(diffAt(map, again, UTC, third)).toEqual({ kind: 'delta', put: [], delete: [] });
+  });
+
+  it('the carry drops an entry past its deliverAt by more than the horizon, and another zone', () => {
+    const H = constant('SEALED_HORIZON_MS');
+    const old = item('aaaaaaaaaaaaaaaaaaaaaa', iso(AFTER - H - MIN), 'A');
+    const recent = item('bbbbbbbbbbbbbbbbbbbbbb', iso(AFTER - MIN), 'B');
+    const prev = synced(UTC, [old, recent]);
+    const map = carried(UTC, [], prev, AFTER) as { items: Record<string, unknown> };
+    expect(Object.keys(map.items)).toEqual([recent.occurrenceId]);
+    const tokyo = carried('Asia/Tokyo', [], prev, AFTER) as { items: Record<string, unknown> };
+    expect(Object.keys(tokyo.items)).toEqual([]);
+  });
+
+  it('on a replace a past item is put again (a rare double within one slot, never a miss)', async () => {
+    const id = await oid(SECRET, PILLS);
+    const next = await plan({ settings: SLOT60, nowMs: AFTER, keep: null });
+    const replaced = diffAt(null, next, UTC, AFTER);
+    expect(replaced.kind === 'replace' && replaced.items.map((i) => i.occurrenceId)).toContain(id);
   });
 });
 

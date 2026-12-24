@@ -23,8 +23,10 @@ Residue R7-07 and R7P-04 ask for the first two as Decisions.
 ## C28-03 · Dummy padding (`design:D246`)
 
 - **Call:** pad to the next multiple of 16 (minimum 16); dummy `deliverAt` uniform over
-  whole-minute (or whole-slot) instants in `(now + horizon, now + 2·horizon]`, re-drawn every
-  sync; dummy ids are an HMAC of a random nonce (a real id's shape); the queue is ordered by
+  whole-minute (or whole-slot) instants in `(now + horizon, now + 2·horizon]`; a sync keeps a
+  dummy (id and time) while its time is still in that range and on the grid, and re-draws it
+  otherwise (review round 1, PS2: re-drawing all at every sync made each paint a burst of calls);
+  dummy ids are an HMAC of a random nonce (a real id's shape); the queue is ordered by
   opaque id; randomness defaults to `crypto.getRandomValues`.
 - **Why:** hides the count from a store reader who doesn't know the horizon; grid-aligned times
   don't stand out against real items.
@@ -40,7 +42,10 @@ Residue R7-07 and R7P-04 ask for the first two as Decisions.
 - **Call:** `{kind:'sealed', id, title, body?, at, zone}` and `{kind:'dummy'}`; `SEALED_PAD_TO` =
   1024 bytes; title then body trimmed at code points to fit. Title is the Task text (an
   override's text for an occurrence), body the trip name. A slot-rounded `deliverAt` at or before
-  now is kept (the sender sends it at once; L0).
+  now is kept (the sender sends it at once; L0), unless the last synced queue already holds that
+  id at that time: then it is neither put again nor deleted (the sender has sent it or is
+  retrying), so it can't fire twice (review rounds 1-2, C5, R2-C5a). A whole-queue replace puts
+  it again: a rare second firing within one slot, rather than a reminder never sent.
 - **Guess:** a `DueReminder.id` so long that even an empty title doesn't fit (over ~950 bytes)
   is encoded unpadded-to-size rather than dropped; its ciphertext is then longer than the rest.
   Ids that long aren't expected from real trip and Task ids.
@@ -57,8 +62,8 @@ Residue R7-07 and R7P-04 ask for the first two as Decisions.
 
 ## C28-R1 · Dummies are distinguishable by a sender that knows the rule (spec call 3; stage 3)
 
-- A dummy's `deliverAt` lies past put time + horizon, and every sync deletes the old dummies and
-  puts new ones (fresh ids, re-drawn times) while unchanged real items stay put, so a sender that
+- A dummy's `deliverAt` lies past put time + horizon, and a dummy is re-drawn (deleted, a fresh
+  one put) once its time leaves that range while real items stay put until they're sent, so a sender that
   knows the horizon, or watches successive syncs, can tell dummies from real items. Padding hides
   the count only from a store reader without that knowledge (DESIGN 14.1 already says dummies
   "pad what the sender stores, not what it sends"). For stage 3.

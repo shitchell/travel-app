@@ -507,6 +507,20 @@ describe('disable(): unsubscribes in the browser and turns kv off; no sender rou
     expect(w.kv.get('notifications')).toBe(false);
   });
 
+  // Review R2-PS3a: a sealed sync queued behind the clear must see notifications off.
+  it('kv notifications is already false while beforeDisable runs', async () => {
+    const w = world({ permission: 'granted', kv: ON });
+    w.current = fakeSub();
+    const seen: unknown[] = [];
+    w.parts.beforeDisable = () => {
+      seen.push(w.kv.get('notifications'));
+      return Promise.resolve();
+    };
+    await webPushDoorbell(w.parts).disable();
+    expect(seen).toEqual([false]);
+    expect(w.kv.get('notifications')).toBe(false);
+  });
+
   it('no subscription held: beforeDisable is not run', async () => {
     const w = world({ permission: 'granted', kv: ON });
     let ran = false;

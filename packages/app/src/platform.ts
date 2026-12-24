@@ -309,6 +309,9 @@ export function webPushDoorbell(parts: WebPushParts): Doorbell {
       return holdAndRegister(g);
     },
     async disable() {
+      // Off first: a sealed sync queued behind the clear reads it inside the lock and sends
+      // nothing, though the subscription is still held (review R2-PS3a).
+      await parts.kv.set(NOTIFICATIONS_KEY, false);
       const held = await parts.pushManager?.getSubscription().catch(() => null);
       if (held !== null && held !== undefined && parts.beforeDisable !== undefined) {
         const clear = parts.beforeDisable;
@@ -318,7 +321,6 @@ export function webPushDoorbell(parts: WebPushParts): Doorbell {
         );
       }
       await held?.unsubscribe().catch(() => false);
-      await parts.kv.set(NOTIFICATIONS_KEY, false);
     },
     async resync() {
       const g = await gate();
