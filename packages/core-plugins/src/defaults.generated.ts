@@ -309,6 +309,130 @@ export const defaultFiles = JSON.parse(`[
           "user"
         ],
         "section": "Notifications & calendar"
+      },
+      "calendar.mode": {
+        "label": "Calendar output",
+        "type": "string",
+        "default": "export",
+        "enum": [
+          "export"
+        ],
+        "enum_labels": {
+          "export": "Export a calendar file"
+        },
+        "tier": "advanced",
+        "description": "How trip items reach your calendar app. For now only an exported calendar file, which stays on this device; a subscribed feed comes later.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "Notifications & calendar"
+      },
+      "calendar.add_on_items": {
+        "label": "Add to calendar on every item",
+        "type": "boolean",
+        "default": true,
+        "tier": "basic",
+        "description": "Shows an Add to calendar action on each event and task, as well as on the whole trip.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "Notifications & calendar"
+      },
+      "calendar.alarm_minutes": {
+        "label": "Event alarm (minutes before)",
+        "type": "number",
+        "default": 30,
+        "min": 0,
+        "tier": "basic",
+        "description": "How long before a scheduled event its calendar alarm rings. Some calendar apps replace imported alarms with their own.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "Notifications & calendar"
+      },
+      "calendar.task_alarm_minutes": {
+        "label": "Task reminder (minutes before)",
+        "type": "number",
+        "default": 15,
+        "min": 0,
+        "tier": "basic",
+        "description": "How long before a timed task is due its reminder fires, in the app and in exported calendar alarms.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "Notifications & calendar"
+      },
+      "calendar.allday_alarm_time": {
+        "label": "Reminder time for all-day tasks",
+        "type": "string",
+        "default": "08:00",
+        "tier": "advanced",
+        "description": "The time of day, as HH:MM, a task due on a date with no time reminds you.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "Notifications & calendar"
+      },
+      "calendar.task_component": {
+        "label": "Export tasks as",
+        "type": "string",
+        "default": "vevent",
+        "enum": [
+          "vevent",
+          "vtodo",
+          "both"
+        ],
+        "enum_labels": {
+          "vevent": "Calendar events",
+          "vtodo": "To-dos",
+          "both": "Events and to-dos"
+        },
+        "tier": "advanced",
+        "description": "Many calendar apps ignore to-dos on import, so events are the default. With both, only the event carries the alarm.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "Notifications & calendar"
+      },
+      "calendar.todo_window_minutes": {
+        "label": "Exported task length (minutes)",
+        "type": "number",
+        "default": 60,
+        "min": 1,
+        "tier": "advanced",
+        "description": "How long an exported task lasts: the gap between its start and when it is due, or its event's end.",
+        "levels": [
+          "built-in",
+          "catalog",
+          "user",
+          "trip",
+          "device"
+        ],
+        "section": "Notifications & calendar"
       }
     }
   },

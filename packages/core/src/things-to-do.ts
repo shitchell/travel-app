@@ -98,7 +98,8 @@ const addDays = (day: string, days: number): string =>
 const dayDiff = (a: string, b: string): number =>
   Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY_MS);
 
-function resolvedAll(load: LoadOk, opts: ThingsToDoOptions): Record<string, ResolvedTrip> {
+/** Every trip resolved as of the options' clock and zones (shared with `reminders.ts`). */
+export function resolvedAll(load: LoadOk, opts: ThingsToDoOptions): Record<string, ResolvedTrip> {
   return resolveTrips({
     load,
     nowMs: opts.nowMs,
@@ -126,7 +127,7 @@ function duesOf(task: ResolvedTask, ticks: unknown): { ms: number; done: boolean
 }
 
 /** The tick of the Task itself (no instance, no occurrence): `/<trip>/task/<id>/_/_/done`. */
-function taskTicked(ticks: unknown, id: string): boolean {
+export function taskTicked(ticks: unknown, id: string): boolean {
   return child(child(child(child(child(ticks, 'task'), id), '_'), '_'), 'done') === true;
 }
 
@@ -161,7 +162,8 @@ export function taskRelevantTrips(load: LoadOk, opts: ThingsToDoOptions): string
   return relevantFrom(load, opts, resolvedAll(load, opts));
 }
 
-function relevantFrom(
+/** `taskRelevantTrips` over trips already resolved (shared with `reminders.ts`). */
+export function relevantFrom(
   load: LoadOk,
   opts: ThingsToDoOptions,
   resolved: Record<string, ResolvedTrip>,
