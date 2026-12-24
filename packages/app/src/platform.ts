@@ -3,6 +3,7 @@
  * the Doorbell, each typed here with one implementation, so the shell never reaches a platform
  * API directly.
  */
+import { digestInstants } from '@trip/core';
 import type { PushCallFailureKind, PushFetch } from '@trip/core';
 import { postSubscription } from './push-client.js';
 
@@ -79,7 +80,10 @@ export interface Doorbell {
   state(): Promise<DoorbellStatus>;
   /** From a user gesture: asks permission, subscribes, registers with the sender, turns kv on. */
   enable(): Promise<DoorbellStatus>;
-  /** Unsubscribes in the browser and turns kv off; no sender call (C22b-23). */
+  /**
+   * Unsubscribes in the browser and turns kv off; no sender call of its own (C22b-23), only the
+   * part's best-effort `beforeDisable` (the sealed queue cleared, review PS3).
+   */
   disable(): Promise<void>;
   /** On start and after a join code is stored: holds a subscription only when all is set (C22b-11). */
   resync(): Promise<DoorbellStatus>;
@@ -127,6 +131,14 @@ export interface WebPushParts {
   joinPush: () => Promise<JoinPush | null>;
   fetch: PushFetch;
   kv: DoorbellKv;
+  /** What each POST's digest schedule is computed from (C28 call 11); none posts `[]`. */
+  schedule?: DigestSchedule | undefined;
+  /**
+   * Run by `disable()` while the subscription is still held, before it is unsubscribed (review
+   * PS3: the sealed queue and digest emptied at the sender). Best effort: a failure, or no answer
+   * within `DOORBELL_WAIT_LIMIT_MS`, doesn't stop the disable.
+   */
+  beforeDisable?: (() => Promise<unknown>) | undefined;
 }
 
 /** The kv keys: the device-local switch (C22b-15) and the sender's id for the subscription. */
@@ -146,13 +158,21 @@ function callError(kind: PushCallFailureKind): DoorbellStatus {
   return { state: 'error', reason };
 }
 
+/** What the digest schedule is computed from (chunk 49 call 11). */
+export interface DigestSchedule {
+  nowMs(): number;
+  deviceZone(): string;
+  settings(): Promise<Readonly<Record<string, unknown>>>;
+}
+
 /**
  * POSTs `sub` to the sender with the join code's token (through core's one client) and stores the
  * returned `sub` as kv `pushSub`. Shared by the page's Doorbell and the worker's
- * `pushsubscriptionchange`.
+ * `pushsubscriptionchange`. With `schedule`, the POST carries the digest instants
+ * (`digestInstants`, `[]` with the digest layer off; chunk 49 call 11); without it `[]`.
  */
 export async function registerSubscription(
-  parts: { fetch: PushFetch; kv: DoorbellKv },
+  parts: { fetch: PushFetch; kv: DoorbellKv; schedule?: DigestSchedule | undefined },
   push: JoinPush,
   sub: PushSubscriptionLike,
 ): Promise<DoorbellStatus> {
@@ -162,7 +182,16 @@ export async function registerSubscription(
   } catch {
     return { state: 'error', reason: 'subscribe-failed' };
   }
-  const res = await postSubscription(parts.fetch, push, json);
+  let digest: string[] = [];
+  if (parts.schedule !== undefined) {
+    const { schedule } = parts;
+    digest = digestInstants({
+      nowMs: schedule.nowMs(),
+      deviceZone: schedule.deviceZone(),
+      settings: await schedule.settings(),
+    });
+  }
+  const res = await postSubscription(parts.fetch, push, json, digest);
   if (!res.ok) return callError(res.kind);
   await parts.kv.set(PUSH_SUB_KEY, res.value.sub);
   return { state: 'on' };
@@ -280,9 +309,18 @@ export function webPushDoorbell(parts: WebPushParts): Doorbell {
       return holdAndRegister(g);
     },
     async disable() {
-      const held = await parts.pushManager?.getSubscription().catch(() => null);
-      await held?.unsubscribe().catch(() => false);
+      // Off first: a sealed sync queued behind the clear reads it inside the lock and sends
+      // nothing, though the subscription is still held (review R2-PS3a).
       await parts.kv.set(NOTIFICATIONS_KEY, false);
+      const held = await parts.pushManager?.getSubscription().catch(() => null);
+      if (held !== null && held !== undefined && parts.beforeDisable !== undefined) {
+        const clear = parts.beforeDisable;
+        await withinLimit(
+          Promise.resolve().then(() => clear()),
+          DOORBELL_WAIT_LIMIT_MS,
+        );
+      }
+      await held?.unsubscribe().catch(() => false);
     },
     async resync() {
       const g = await gate();

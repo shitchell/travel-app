@@ -27,6 +27,7 @@ import {
   emptySectionText,
   enumText,
   modifiedRows,
+  PUSH_ONLY_KEYS,
   resetIntents,
   searchSettings,
   searchTools,
@@ -48,6 +49,17 @@ type Ctx = WidgetProps['ctx'];
 /** Settings' link to the pairing screen, naming notifications once a push block is stored. */
 export function pairLinkText(pushPaired: boolean): string {
   return pushPaired ? 'Pair, live updates and notifications' : 'Pair or add live updates';
+}
+
+/**
+ * What the pages leave out: the push-only settings until push is paired and notifications are on
+ * (C28 call 1; UX-01: the sync does nothing while notifications are off).
+ */
+export function hiddenKeys(ctx: {
+  pushPaired?: boolean | undefined;
+  notificationsOn?: boolean | undefined;
+}): ReadonlySet<string> {
+  return ctx.pushPaired === true && ctx.notificationsOn === true ? new Set() : PUSH_ONLY_KEYS;
 }
 
 /** The link to the pairing screen, on the Settings index and the notifications section page. */
@@ -642,7 +654,7 @@ function IndexView({
   let tools: SettingsTool[] = [];
   let status: string | undefined;
   if (q !== '') {
-    results = searchSettings(sp.registry, q);
+    results = searchSettings(sp.registry, q, hiddenKeys(ctx));
     if (modifiedOnly) {
       const stale = modifiedRows(sp.registry, user).filter(
         (r) => r.stale === true && r.key.toLowerCase().includes(q.toLowerCase()),
@@ -1080,7 +1092,7 @@ export function SettingsPages({ id, ctx }: WidgetProps): ComponentChildren {
   const sp = ctx.settingsPages;
   if (sp === undefined) return h('p', { role: 'alert' }, 'Settings are not available here.');
   const sub = settingsSubRoute(ctx.route) ?? { view: 'index' as const };
-  const pages = settingsPages(sp.registry);
+  const pages = settingsPages(sp.registry, hiddenKeys(ctx));
   if (sub.view === 'section') {
     const page = pages.find((p) => p.slug === sub.slug);
     if (page === undefined) {

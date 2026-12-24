@@ -38,6 +38,9 @@
  *                                         // a missing key takes its built-in default
  *     sequence?: number;                  // SEQUENCE on every component; default 0
  *     builtinTasks?: Record<string, unknown>;
+ *     sealedQueue?: boolean;              // chunk 49 (C28 call 12): no VALARM on an event for
+ *                                         // a reminder the sealed queue covers (a time-only
+ *                                         // Task, any horizon); Activities keep theirs
  *   }): string                            // CRLF-terminated lines
  *
  * The byte layout the goldens pin (choices L2 made where §14.2 is silent; record as Decisions):
@@ -192,7 +195,13 @@ type Item = { kind: 'task' | 'scheduled' | 'activity'; id: string };
 const task = (id: string): Item => ({ kind: 'task', id });
 
 const toICS = (
-  opts: { trip?: string; items?: Item[]; settings?: Obj; sequence?: number } = {},
+  opts: {
+    trip?: string;
+    items?: Item[];
+    settings?: Obj;
+    sequence?: number;
+    sealedQueue?: boolean;
+  } = {},
 ): string =>
   exported('toICS')(loaded, {
     trip: TRIP,
@@ -202,7 +211,14 @@ const toICS = (
   }) as string;
 
 /** One golden per §14.2 mapping case: the file, and the `toICS` options that produce it. */
-const CASES: { file: string; what: string; trip?: string; items?: Item[]; settings?: Obj }[] = [
+const CASES: {
+  file: string;
+  what: string;
+  trip?: string;
+  items?: Item[];
+  settings?: Obj;
+  sealedQueue?: boolean;
+}[] = [
   {
     file: 'task-timed.ics',
     what: 'a one-off timed Task: UTC instant, VALARM task_alarm_minutes before',
@@ -274,6 +290,13 @@ const CASES: { file: string; what: string; trip?: string; items?: Item[]; settin
     what: 'a recurring Scheduled Activity with no location: the covering Leg zone, its own end',
     trip: WINTER,
     items: [{ kind: 'scheduled', id: 'evt-class' }],
+  },
+  {
+    // chunk 49 (plan-v0.2 C28, spec call 12): the sealed queue carries these Tasks' reminders.
+    file: 'sealed-queue.ics',
+    what: 'sealedQueue: covered Task events (timed, date-only, series) lose VALARM; a Scheduled Activity keeps its',
+    items: [{ kind: 'scheduled', id: 'evt-boat' }, task('ferry'), task('bikes'), task('stretch')],
+    sealedQueue: true,
   },
 ];
 
@@ -571,11 +594,12 @@ describe('the goldens on disk', () => {
 });
 
 describe('toICS(): byte-equal to each golden, compared as CRLF (§14.2 Mapping)', () => {
-  it.each(CASES)('$file: $what', ({ file, trip, items, settings }) => {
+  it.each(CASES)('$file: $what', ({ file, trip, items, settings, sealedQueue }) => {
     const out = toICS({
       ...(trip === undefined ? {} : { trip }),
       ...(items === undefined ? {} : { items }),
       ...(settings === undefined ? {} : { settings }),
+      ...(sealedQueue === undefined ? {} : { sealedQueue }),
     });
     expect(out).toBe(crlf(golden(file)));
   });

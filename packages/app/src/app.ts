@@ -63,8 +63,18 @@ import type { CheckinActions, CheckinPrompt, ManualVisit } from './checkin-ui.js
 import { LocationService, browserLocation } from './location.js';
 import type { LocationParts, LocationSnapshot } from './location.js';
 import { serialCapture } from './capture.js';
-import { combineView, outboxOps } from './combine.js';
 import { getKv, getStoredBundle, outboxRecords, readJoinCode, setKv, storeJoinCode } from './db.js';
+import {
+  REMINDER_SNAPSHOT_KEY,
+  SEALED_SETTING_KEYS,
+  SEALED_SYNC_PERIODIC_TAG,
+  currentView,
+  runSealedClear,
+  runSealedSync,
+  snapshotSchedule,
+} from './device-view.js';
+import type { ReminderSnapshot } from './device-view.js';
+import { SEALED_SECRET_KEY, SEALED_SYNC_KEY } from './sealed-sync.js';
 import { fieldRegistry } from './builtins.js';
 import { diagnosticsOf, diagnosticsRows } from './diagnostics.js';
 import type { Diagnostics, DiagnosticsTransport } from './diagnostics.js';
@@ -92,6 +102,7 @@ import {
   unackedOps,
 } from './outbox.js';
 import {
+  NOTIFICATIONS_KEY,
   PUSH_SUB_KEY,
   askInGesture,
   background,
@@ -135,10 +146,12 @@ import { exportTheme, planThemeImport } from './theme-transfer.js';
 import type { ThemeImportPlan } from './theme-transfer.js';
 import type { ThemePageContext } from './host/types.js';
 import { appView, ratingFiles, tripPage } from './trip-data.js';
-import { deviceZone, homeTzOf, loadFiles, resolveOne } from './view.js';
+import { deviceZone, homeTzOf, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
 
 const HOME_TZ_KEY = 'calendar.home_tz';
+/** The periodic refresh's minimum interval (a browser may run it less often). */
+const PERIODIC_MS = 12 * 60 * 60 * 1000;
 
 /** The pairing route, or a pairing link to it (`#/pair/<text>`, chunk 25). */
 function isPairHash(hash: string): boolean {
@@ -188,6 +201,11 @@ export interface Shell {
     reminders: {
       current(): Promise<{ lastOpenMs: number | null; notified: string[]; checks: number }>;
     };
+    /**
+     * The sealed queue's device side (chunk 49): the opaque-id secret (base64url, null before the
+     * first sync with the layer on) and the kv sync record.
+     */
+    sealedQueue: { current(): Promise<{ secret: string | null; sync: unknown }> };
     /** The device's theme (chunk 44 S9): what is applied, and the device selectors' writer. */
     theme: {
       current(): Promise<ThemeNow>;
@@ -195,6 +213,8 @@ export interface Shell {
     };
   };
   sync: { flush(): Promise<unknown> };
+  /** The zone check run on open and on visibility: a changed zone replaces the sealed queue. */
+  zoneCheck(): Promise<unknown>;
   layout: {
     instances(): Promise<LayoutInstance[]>;
     source(): Promise<ResolvedLayout['source']>;
@@ -217,34 +237,6 @@ function appPlugins(): PluginHost {
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-type CurrentView =
-  | { kind: 'not-paired' }
-  | { kind: 'no-data' }
-  | {
-      kind: 'view';
-      user: string;
-      files: Record<string, unknown>;
-      loaded: Awaited<ReturnType<typeof loadFiles>>;
-    };
-
-/** The combined view, loaded: what the list and the bridge read. */
-async function currentView(): Promise<CurrentView> {
-  const src = toSource(await getKv('source'));
-  if (src === null) return { kind: 'not-paired' };
-  const stored = await getStoredBundle();
-  if (stored === undefined) return { kind: 'no-data' };
-  const device = await getKv('device');
-  const view = combineView({
-    bundle: stored.bundle,
-    user: src.user,
-    outbox: outboxOps(await outboxRecords(), stored.bundle, src.user),
-    device: typeof device === 'string' ? device : '',
-    nowMs: Date.now(),
-  });
-  const loaded = await loadFiles(view.files, src.user);
-  return { kind: 'view', user: src.user, files: view.files, loaded };
-}
 
 /**
  * The resolved `calendar.home_tz` for a view's files (chunk 46 S1), as the drawn data resolves it
@@ -350,6 +342,8 @@ interface Data {
   authFailed: boolean;
   /** The stored join code has a push block: Settings' pairing link names notifications. */
   pushPaired: boolean;
+  /** Notifications are on on this device: Settings offers the push-only settings (C28 UX-01). */
+  notificationsOn: boolean;
 }
 
 /** Each data read's name index, built once per folded bundle, not per draw (chunk 26 B1). */
@@ -370,6 +364,7 @@ async function readData(): Promise<Data> {
   const v = await currentView();
   const authFailed = (await getKv('authFailed')) === true;
   const pushPaired = (await readJoinCode())?.push !== undefined;
+  const notificationsOn = (await getKv(NOTIFICATIONS_KEY)) === true;
   if (v.kind === 'not-paired') {
     return {
       status: 'not-paired',
@@ -378,11 +373,20 @@ async function readData(): Promise<Data> {
       collections: {},
       authFailed,
       pushPaired,
+      notificationsOn,
     };
   }
   if (v.kind === 'no-data' || !v.loaded.ok) {
     const user = v.kind === 'view' ? v.user : undefined;
-    return { status: 'no-data', user, files: {}, collections: {}, authFailed, pushPaired };
+    return {
+      status: 'no-data',
+      user,
+      files: {},
+      collections: {},
+      authFailed,
+      pushPaired,
+      notificationsOn,
+    };
   }
   return {
     status: 'view',
@@ -392,6 +396,7 @@ async function readData(): Promise<Data> {
     loaded: v.loaded,
     authFailed,
     pushPaired,
+    notificationsOn,
   };
 }
 
@@ -711,6 +716,69 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
   });
   reminders.start();
   /**
+   * The sealed queue and the digest schedule (chunk 49, C28 calls 7, 8, 11): the page writes a
+   * snapshot of the resolved reminder settings (the service worker can't resolve them), then
+   * runs one sync (`device-view.ts`). Runs one at a time; a call while one runs queues one more.
+   * On open, on visibility, after each data or settings change, and from the bridge's zone check.
+   */
+  let sealedRun: Promise<{ ok: boolean }> = Promise.resolve({ ok: true });
+  function sealedSync(): Promise<{ ok: boolean }> {
+    // A run that rejected (say setKv) doesn't stop the later ones (review C3).
+    sealedRun = sealedRun
+      .catch(() => ({ ok: false }))
+      .then(async () => {
+        const d = data;
+        if (d?.loaded === undefined || !d.pushPaired) return { ok: true };
+        const { stack } = resolved(d);
+        const homeTz = homeTzOf(stack);
+        const snapshot: ReminderSnapshot = {
+          settings: Object.fromEntries(
+            SEALED_SETTING_KEYS.map((k) => [k, resolveSetting(stack, k)?.value]),
+          ),
+          ...(homeTz === undefined ? {} : { homeTz }),
+        };
+        await setKv(REMINDER_SNAPSHOT_KEY, snapshot);
+        void registerPeriodic(snapshot);
+        return runSealedSync({
+          fetch: (url, init) => fetch(url, init),
+          pushManager: pagePushManager,
+          nowMs: () => Date.now(),
+        });
+      });
+    return sealedRun.catch(() => ({ ok: false }));
+  }
+  /** Best effort (call 8): a periodic refresh while the digest or sealed layer is on. */
+  async function registerPeriodic(snapshot: ReminderSnapshot): Promise<void> {
+    try {
+      const on =
+        snapshot.settings['reminders.layers.digest'] === true ||
+        snapshot.settings['reminders.layers.sealed'] === true;
+      const reg = await (navigator as Partial<Navigator>).serviceWorker?.getRegistration();
+      const periodic = (
+        reg as
+          | {
+              periodicSync?: {
+                register(tag: string, opts: { minInterval: number }): Promise<void>;
+                unregister(tag: string): Promise<void>;
+              };
+            }
+          | undefined
+      )?.periodicSync;
+      if (periodic === undefined) return;
+      if (on) await periodic.register(SEALED_SYNC_PERIODIC_TAG, { minInterval: PERIODIC_MS });
+      else await periodic.unregister(SEALED_SYNC_PERIODIC_TAG);
+    } catch {
+      // Unsupported or refused: the sync on open and on push still runs.
+    }
+  }
+  /** Whether the calendar export leaves reminder alarms to the sealed queue (call 12). */
+  const sealedCovers = async (stack: Resolved['stack']): Promise<boolean> => {
+    if (resolveSetting(stack, 'reminders.layers.sealed')?.value !== true) return false;
+    if ((await loadedConfig).config.push === undefined) return false;
+    if ((await readJoinCode())?.push === undefined) return false;
+    return (await getKv(NOTIFICATIONS_KEY)) === true;
+  };
+  /**
    * "Add to calendar" (chunk 48; DESIGN §14.2 In-app, §5.2 "When trip dates change"): the `.ics`
    * from `toICS()` as of now, the resolved `calendar.*` settings and the trip's export record
    * (kept in kv: its dates and SEQUENCE when last exported), shared or downloaded.
@@ -740,6 +808,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     if (d?.loaded === undefined || dates === undefined) return;
     const { stack } = resolved(d);
     const plan = planExport(exportState, trip, dates, item === undefined ? mode : 'item');
+    const sealedQueue = await sealedCovers(stack);
     const text = toICS(d.loaded, {
       trip,
       ...(item === undefined ? {} : { items: [item] }),
@@ -751,6 +820,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       ),
       sequence: plan.sequence,
       builtinTasks: meta.tasks,
+      ...(sealedQueue ? { sealedQueue: true } : {}),
     });
     const nav = navigator as Partial<Navigator>;
     const name = icsFileName(trip, item?.id);
@@ -846,7 +916,9 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     },
   };
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void reminders.check().catch(() => undefined);
+    if (document.visibilityState !== 'visible') return;
+    void reminders.check().catch(() => undefined);
+    void sealedSync();
   });
   /**
    * The hook the service calls when a prompt is due (S5): holds the prompt and draws the sheet.
@@ -1092,6 +1164,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
             },
           },
           pushPaired: current.pushPaired,
+          notificationsOn: current.notificationsOn,
           trip: (id) => {
             const { loaded, user } = current;
             if (loaded === undefined || user === undefined) return undefined;
@@ -1168,6 +1241,8 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     draw();
     // A check on open and after each data change (a tick drops a due one).
     void reminders.check().catch(() => undefined);
+    // The sealed queue and digest follow the data and settings (C28 call 7).
+    void sealedSync();
     await readDiagnosticsPage();
   };
   // Mode auto follows the system live (S3).
@@ -1272,6 +1347,15 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       joinPush: async () => (await readJoinCode())?.push ?? null,
       fetch: (url, init) => fetch(url, init),
       kv: { get: getKv, set: setKv },
+      // Each (re-)POST carries the digest schedule from the last settings snapshot (C28 call 11).
+      schedule: snapshotSchedule(() => Date.now()),
+      // Turned off: the sender's sealed queue and digest emptied first (review PS3).
+      beforeDisable: () =>
+        runSealedClear({
+          fetch: (url, init) => fetch(url, init),
+          pushManager: pagePushManager,
+          nowMs: () => Date.now(),
+        }),
     });
   /**
    * The Doorbell's calls in order, the latest one's status kept so an error's reason outlives the
@@ -1321,11 +1405,16 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
         // The permission prompt first, while the tap still counts as a user gesture (C22b round 1).
         await askInGesture(pagePermission());
         await ready;
-        return bell.enable();
+        const status = await bell.enable();
+        // Settings offers the push-only settings with notifications on (C28 UX-01): read again.
+        void paint().catch(() => undefined);
+        return status;
       },
       async disable() {
         await ready;
-        return bell.disable();
+        const status = await bell.disable();
+        void paint().catch(() => undefined);
+        return status;
       },
     },
     async finish({ src, token, expires }) {
@@ -1440,10 +1529,20 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
   }
 
   /**
+   * The latest settings change's write and repaint (C28): the bridge's `sealedQueue.current()`
+   * waits for it, so a read after a toggle sees the sync that toggle started.
+   */
+  let settingsApplied: Promise<unknown> = Promise.resolve();
+  /**
    * A generated settings page's change (chunk 43 S4, S5): each `set` checked at the user level
    * against the param-extended registry; any problem refuses them all, and nothing is enqueued.
    */
-  async function applySettings(intents: readonly SettingIntent[]): Promise<string[]> {
+  function applySettings(intents: readonly SettingIntent[]): Promise<string[]> {
+    const run = applySettingsNow(intents);
+    settingsApplied = run.catch(() => undefined);
+    return run;
+  }
+  async function applySettingsNow(intents: readonly SettingIntent[]): Promise<string[]> {
     await ready;
     const changes: Record<string, unknown> = {};
     for (const i of intents) if (i.op === 'set') changes[i.field] = i.value;
@@ -1618,6 +1717,19 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       },
       location: { current: () => locationService.current() },
       reminders: { current: () => reminders.current() },
+      sealedQueue: {
+        async current() {
+          // What the last settings change started: its repaint, then the sync it queued.
+          await settled();
+          await settingsApplied;
+          await sealedRun.catch(() => undefined);
+          const secret = await getKv(SEALED_SECRET_KEY);
+          return {
+            secret: typeof secret === 'string' ? secret : null,
+            sync: (await getKv(SEALED_SYNC_KEY)) ?? null,
+          };
+        },
+      },
       async viewSections(viewId: string) {
         const r = viewOf(await settled(), viewId, false);
         if (r === undefined) throw new Error(`no data to evaluate ${viewId} on`);
@@ -1662,6 +1774,10 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       },
     },
     sync: { flush: () => flush() },
+    zoneCheck: async () => {
+      await settled();
+      return sealedSync();
+    },
     layout: {
       instances: async () => resolved(await settled()).layout.instances,
       source: async () => resolved(await settled()).layout.source,

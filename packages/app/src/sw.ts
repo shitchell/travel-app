@@ -8,14 +8,28 @@
  * notification, a data-updated one after the shared bundle refresh (`refresh.ts`); a changed
  * subscription is re-POSTed to the push sender; a tapped notification focuses or opens the app.
  */
-import { CLOCK_MESSAGE, START_INFO_MESSAGE, freezeClock } from '@trip/test-bridge';
+import {
+  CLOCK_MESSAGE,
+  START_INFO_MESSAGE,
+  ZONE_MESSAGE,
+  freezeClock,
+  setZoneOverride,
+} from '@trip/test-bridge';
+import { decodePushMessage } from '@trip/core';
 import { cleanupOutdatedCaches, precacheAndRoute } from 'workbox-precaching';
 import { getKv, readJoinCode, setKv } from './db.js';
+import {
+  SEALED_SYNC_PERIODIC_TAG,
+  runSealedSync,
+  snapshotSchedule,
+  storedDigestToday,
+} from './device-view.js';
 import { FLUSHED_MESSAGE, SYNC_TAG, ensureDevice, flush } from './outbox.js';
 import type { PushManagerLike, PushSubscriptionLike } from './platform.js';
 import { handleNotificationClick, handlePush, handleSubscriptionChange } from './push-worker.js';
 import { refreshBundle } from './refresh.js';
 import { loadConfig } from './runtime-config.js';
+import { deviceZone } from './view.js';
 
 /** The worker-scope events this file handles (the program's lib is DOM, not WebWorker). */
 interface ExtendableEvent extends Event {
@@ -45,7 +59,7 @@ interface WorkerScope {
     showNotification(title: string, options?: { body?: string; tag?: string }): Promise<void>;
   };
   __WB_MANIFEST: Parameters<typeof precacheAndRoute>[0];
-  addEventListener(type: 'sync', listener: (event: SyncEvent) => void): void;
+  addEventListener(type: 'sync' | 'periodicsync', listener: (event: SyncEvent) => void): void;
   addEventListener(type: 'push', listener: (event: PushEvent) => void): void;
   addEventListener(
     type: 'pushsubscriptionchange',
@@ -106,6 +120,18 @@ async function joinPush(): Promise<{
 /** The kv store, as the push handlers use it. */
 const kv = { get: getKv, set: setKv };
 
+/** One sealed-queue and digest sync from the worker (`device-view.ts`), on the worker's clock. */
+function syncSealed(opts: { replace?: boolean } = {}): Promise<{ ok: boolean }> {
+  return runSealedSync(
+    {
+      fetch: (url, init) => fetch(url, init),
+      pushManager: () => Promise.resolve(scope.registration.pushManager),
+      nowMs: () => Date.now(),
+    },
+    opts,
+  );
+}
+
 /** `event.waitUntil(work)`, tolerating a synthetic event that can't be extended (C22b-18). */
 function keepAlive(event: ExtendableEvent, work: Promise<void>): void {
   try {
@@ -123,6 +149,8 @@ scope.addEventListener('push', (event) => {
   } catch {
     data = null;
   }
+  // A data-updated push changed the data: the sealed queue follows it (call 7).
+  const dataChanged = data !== null && decodePushMessage(data)?.kind === 'data-updated';
   keepAlive(
     event,
     handlePush(data, {
@@ -131,6 +159,11 @@ scope.addEventListener('push', (event) => {
       },
       tellPages,
       showNotification: (title, options) => scope.registration.showNotification(title, options),
+      deviceZone,
+      syncSealed,
+      digestToday: () => storedDigestToday(Date.now()),
+    }).then(async () => {
+      if (dataChanged) await syncSealed();
     }),
   );
 });
@@ -151,8 +184,26 @@ scope.addEventListener('pushsubscriptionchange', (event) => {
         joinPush,
         fetch: (url, init) => fetch(url, init),
         kv,
+        schedule: snapshotSchedule(() => Date.now()),
       },
-    ),
+    ).then(async () => {
+      // A new subscription is a new sealed queue: the sync replaces it (call 7), also when the
+      // sender's sub id (from the endpoint) is unchanged but the keys are new (review C4).
+      await syncSealed({ replace: true });
+    }),
+  );
+});
+
+// C28 (spec call 8): the best-effort periodic refresh: the bundle, then the zone check and sync.
+// Background refresh only, never a reminder carrier (DESIGN §14.1).
+scope.addEventListener('periodicsync', (event) => {
+  if (event.tag !== SEALED_SYNC_PERIODIC_TAG) return;
+  keepAlive(
+    event,
+    (async () => {
+      await refreshBundle(await ensureDevice()).catch(() => undefined);
+      await syncSealed();
+    })(),
   );
 });
 
@@ -177,6 +228,12 @@ if (__TRIP_TEST__) {
     if (data?.type === CLOCK_MESSAGE && typeof data.at === 'number') {
       freezeClock(self, data.at);
       event.ports[0]?.postMessage('clock-set');
+    }
+    // C28 call 13: the world's zone, behind the worker's own deviceZone().
+    const zone = (data as { zone?: unknown } | null)?.zone;
+    if (data?.type === ZONE_MESSAGE && typeof zone === 'string') {
+      setZoneOverride(self, zone);
+      event.ports[0]?.postMessage('zone-set');
     }
   });
 }

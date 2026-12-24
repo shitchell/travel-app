@@ -41,8 +41,17 @@ export function loadFiles(
   });
 }
 
-/** The device's time zone, as the resolver evaluates in it. */
+/** Where a test build's `world.setZone` keeps its override on `globalThis` (chunk 49 call 13). */
+const ZONE_OVERRIDE = Symbol.for('trip.zoneOverride');
+
+/**
+ * The device's time zone, as the resolver evaluates in it: a test build's zone override when one
+ * is set (`@trip/test-bridge` `setZoneOverride`; read here by its symbol, so production imports
+ * no bridge code), else `Intl`'s.
+ */
 export function deviceZone(): string {
+  const override = (globalThis as Record<symbol, unknown>)[ZONE_OVERRIDE];
+  if (typeof override === 'string' && override !== '') return override;
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 

@@ -232,22 +232,6 @@ test.describe('the Doorbell, through the page and the service worker', () => {
     }
   });
 
-  test('a push of another kind (digest) still shows a notification, "trip" / "Open the app" with tag trip-push, and fetches no bundle', async ({
-    browser,
-  }, testInfo) => {
-    const w = await openWorld(browser, testInfo);
-    try {
-      await turnOn(w);
-      const before = bundleFetches(w.server);
-      await w.s.firePush('{"kind":"digest"}');
-      const shown = await w.s.notifications();
-      expect(shown).toContainEqual({ title: 'trip', body: 'Open the app', tag: 'trip-push' });
-      expect(bundleFetches(w.server)).toBe(before);
-    } finally {
-      await w.close();
-    }
-  });
-
   test("pushsubscriptionchange dispatched in the worker re-POSTs: a second subscription lands in the sender's store", async ({
     browser,
   }, testInfo) => {

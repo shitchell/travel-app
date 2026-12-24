@@ -37,6 +37,7 @@ import {
   foldRefusals,
   modifiedRows,
   problemText,
+  PUSH_ONLY_KEYS,
   RowWrites,
   resetIntents,
   searchSettings,
@@ -735,5 +736,36 @@ describe("C25a: RowWrites, a row's writes not yet drawn", () => {
     r.tap(false);
     r.w.reset();
     expect(r.shown()).toBe(true);
+  });
+});
+
+// ---------- chunk 49 call 1: the push-only toggles ----------
+
+describe('C28: the push-only settings are left out until push is paired and notifications are on', () => {
+  const NOTIFY = 'Notifications & calendar';
+  const keysOn = (hidden?: ReadonlySet<string>): string[] =>
+    (settingsPages(stock(), hidden).find((p) => p.section === NOTIFY)?.rows ?? []).map(
+      (r) => r.key,
+    );
+
+  it('shows both on the notifications page with nothing hidden', () => {
+    expect(keysOn()).toEqual(
+      expect.arrayContaining(['reminders.layers.digest', 'reminders.layers.sealed']),
+    );
+  });
+
+  it('leaves both out of the page and the search under PUSH_ONLY_KEYS', () => {
+    const keys = keysOn(PUSH_ONLY_KEYS);
+    expect(keys).not.toContain('reminders.layers.digest');
+    expect(keys).not.toContain('reminders.layers.sealed');
+    // UX-02: the rounding and the digest times do nothing without push either.
+    expect(keys).not.toContain('reminders.layers.slot_minutes');
+    expect(keys).not.toContain('reminders.digest_times');
+    expect(keys).toContain('calendar.alarm_minutes');
+    const found = searchSettings(stock(), 'reminders.layers', PUSH_ONLY_KEYS).map((r) => r.key);
+    expect(found).not.toContain('reminders.layers.sealed');
+    expect(searchSettings(stock(), 'reminders.layers').map((r) => r.key)).toContain(
+      'reminders.layers.sealed',
+    );
   });
 });

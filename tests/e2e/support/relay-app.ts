@@ -81,7 +81,10 @@ export async function buildRelayApp(broker: Mosquitto): Promise<RelayBuild> {
   const res = await new Promise<{ code: number; out: string }>((resolve) => {
     execFile(
       'pnpm',
-      ['--filter', '@trip/app', 'exec', 'vite', 'build', '--mode', 'test'],
+      // `--bypass-lock`: each build writes its own temp `TRIP_OUT_DIR`, but Vite's per-project
+      // build lock would refuse a second concurrent `vite build --mode test` (the push, sealed
+      // queue and relay specs build in parallel workers).
+      ['--filter', '@trip/app', 'exec', 'vite', 'build', '--mode', 'test', '--bypass-lock'],
       { cwd: ROOT, env, timeout: 240_000, maxBuffer: 64 * 1024 * 1024 },
       (error, stdout, stderr) => {
         const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1;

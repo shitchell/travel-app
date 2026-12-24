@@ -13,6 +13,7 @@ export const PAIRED_ITEMS = Object.freeze([
   'offline-render',
   'flush-on-reconnect',
   'push-notify',
+  'sealed-doze',
   'location-checkin',
 ]);
 

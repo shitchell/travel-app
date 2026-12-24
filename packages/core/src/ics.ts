@@ -49,6 +49,12 @@ export interface ToIcsOptions {
   /** `SEQUENCE` on every component; default 0. */
   sequence?: number | undefined;
   builtinTasks?: Record<string, unknown> | undefined;
+  /**
+   * The sealed queue carries the device's Task reminders (C28 call 12): an event for a Task
+   * whose reminder the queue covers (a time-only Task, no `remind_near`; any horizon) gets no
+   * `VALARM`, so the calendar and the push don't both ring. Activities keep theirs.
+   */
+  sealedQueue?: boolean | undefined;
 }
 
 const MIN_MS = 60_000;
@@ -353,14 +359,15 @@ function seriesComps(
   zones: Zones,
   vs: readonly Variant[],
   leadMinutes: number,
-  extra: { placed?: boolean; lengthMinutes?: number | undefined } = {},
+  extra: { placed?: boolean; lengthMinutes?: number | undefined; noAlarm?: boolean } = {},
 ): Comp[] {
   const repeat = str(task['repeat']);
   const rule = repeat === undefined ? undefined : readRule(repeat);
   if (repeat === undefined || rule === undefined) return [];
   const placed = extra.placed ?? whereList(task['where']).length > 0;
   const lengthMinutes = extra.lengthMinutes;
-  const alarm = placed; // a routine (no place) carries no alarm (design:D63)
+  // A routine (no place) carries no alarm (design:D63); nor does one the sealed queue covers.
+  const alarm = placed && extra.noAlarm !== true;
   const whenOfOcc = (o: Occurrence): When =>
     placed
       ? { form: 'tzid', zone: o.zone, wall: wallOfText(o.at) }
@@ -422,20 +429,26 @@ function taskComps(
   ctx: TimeContext,
   s: Settings,
   zones: Zones,
+  sealedQueue: boolean,
 ): Comp[] {
   const uid = `${trip}.${task.id}`;
+  // The sealed queue carries a time-only Task's reminder (C28 call 12), never a remind_near one.
+  const near = task['remind_near'];
+  const covered = sealedQueue && (near === undefined || near === null);
   const summary = typeof task.text === 'string' && task.text !== '' ? task.text : task.id;
   const vs = variants(s.component);
   if (typeof task['repeat'] === 'string') {
     const occs = Array.isArray(task['occurrences']) ? (task['occurrences'] as Occurrence[]) : [];
-    return seriesComps(task, uid, summary, occs, ctx, s, zones, vs, s.taskAlarm);
+    return seriesComps(task, uid, summary, occs, ctx, s, zones, vs, s.taskAlarm, {
+      noAlarm: covered,
+    });
   }
   const due = task.due;
   if (due === undefined || due === null) return [];
   const start = oneOffWhen(due);
   if (start === undefined) return [];
   return vs.map((v) =>
-    taskComp(v, uid, summary, start, s, zones, { alarm: true, leadMinutes: s.taskAlarm }),
+    taskComp(v, uid, summary, start, s, zones, { alarm: !covered, leadMinutes: s.taskAlarm }),
   );
 }
 
@@ -561,7 +574,7 @@ export function toICS(load: LoadOk, opts: ToIcsOptions): string {
 
   for (const task of resolved.derived.tasks) {
     if (!want('task', task.id)) continue;
-    comps.push(...taskComps(opts.trip, task, ctx, s, zones));
+    comps.push(...taskComps(opts.trip, task, ctx, s, zones, opts.sealedQueue === true));
   }
 
   const stamp = utcText(opts.nowMs);

@@ -41,7 +41,7 @@ js() {
     node -e '
       const { sel, def, paired } = JSON.parse(process.argv[1]);
       if (JSON.stringify(sel) !== JSON.stringify(def)) throw new Error("no --items is not the default: " + JSON.stringify(sel));
-      for (const i of ["offline-render", "flush-on-reconnect", "push-notify", "location-checkin"]) {
+      for (const i of ["offline-render", "flush-on-reconnect", "push-notify", "sealed-doze", "location-checkin"]) {
         if (!def.includes(i)) throw new Error("default lacks " + i);
         if (!paired.includes(i)) throw new Error("paired lacks " + i);
       }

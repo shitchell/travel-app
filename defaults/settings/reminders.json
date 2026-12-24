@@ -1,0 +1,39 @@
+{
+  "reminders.layers.digest": {
+    "label": "Daily reminder digest",
+    "type": "boolean",
+    "default": false,
+    "tier": "basic",
+    "description": "At the digest times, this device lists the day's reminders. The push server learns only the times, never what is due. Needs notifications turned on.",
+    "levels": ["built-in", "user", "device"],
+    "section": "Notifications & calendar"
+  },
+  "reminders.layers.sealed": {
+    "label": "Reminders while the app is closed",
+    "type": "boolean",
+    "default": false,
+    "tier": "basic",
+    "description": "Task reminders for the next two weeks arrive even when the app is closed. The push server holds them encrypted and can't read them. Exported calendar files then leave those alarms out. Needs notifications turned on.",
+    "levels": ["built-in", "user", "device"],
+    "section": "Notifications & calendar"
+  },
+  "reminders.layers.slot_minutes": {
+    "label": "Reminder time rounding (minutes)",
+    "type": "number",
+    "default": 0,
+    "min": 0,
+    "tier": "advanced",
+    "description": "Rounds each queued reminder down to a multiple of this many minutes, so the push server sees coarser times. A reminder is never late, at most this much early. 0: exact times.",
+    "levels": ["built-in", "user", "device"],
+    "section": "Notifications & calendar"
+  },
+  "reminders.digest_times": {
+    "label": "Digest times",
+    "type": "array",
+    "default": ["08:00"],
+    "tier": "advanced",
+    "description": "The local times the daily digest arrives, as a list of HH:MM, for example [\"08:00\", \"18:00\"].",
+    "levels": ["built-in", "user", "device"],
+    "section": "Notifications & calendar"
+  }
+}

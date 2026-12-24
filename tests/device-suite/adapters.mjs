@@ -155,8 +155,12 @@ export async function typeText(text) {
  * in its order: `{pkg, id, tag, key, title, text}` (`title`/`text` null when absent).
  */
 export async function notifications() {
-  const out = await shell(['dumpsys', 'notification', '--noredact']);
-  return parseNotifications(out);
+  return parseNotifications(await notificationsDump());
+}
+
+/** The raw `dumpsys notification --noredact` text, kept as evidence when a parse comes up short. */
+export async function notificationsDump() {
+  return shell(['dumpsys', 'notification', '--noredact']);
 }
 
 export function parseNotifications(out) {
@@ -182,8 +186,9 @@ export function parseNotifications(out) {
       list.push(cur);
       continue;
     }
-    // The list ends at the next section, indented no deeper than its own heading.
-    if (/^ {0,2}\S/.test(line)) break;
+    // The list ends at the next section, indented one or two spaces like its own heading. A line
+    // at column 0 is a multi-line value's continuation (a two-line tickerText), not a section.
+    if (/^ {1,2}\S/.test(line)) break;
     if (!cur) continue;
     const extra = /^\s*android\.(title|text)=\S+ \((.*)\)\s*$/.exec(line);
     if (extra && cur[extra[1]] === null) cur[extra[1]] = extra[2];

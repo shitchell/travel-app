@@ -26,10 +26,19 @@
 #
 # Settings (environment): TEST_DEVICE_WAIT (avd-run --wait, default 900 s), TEST_DEVICE_TIMEOUT
 # (avd-run --timeout, default 1500 s).
+#
+# `--items a,b` (or `--items=a,b`) runs only those items (run.mjs's own `--items`, passed on as
+# given; it rejects an unknown one), e.g. one chunk's device part (chunk 49: `--items sealed-doze`).
+# Any other argument is a usage error.
 set -uo pipefail
 
-if (($# > 0)); then
-    echo "usage: test-device" >&2
+items=()
+if (($# == 2)) && [[ $1 == --items && -n $2 ]]; then
+    items=(--items "$2")
+elif (($# == 1)) && [[ $1 == --items=?* ]]; then
+    items=("$1")
+elif (($# > 0)); then
+    echo "usage: test-device [--items a,b]" >&2
     exit 2
 fi
 
@@ -74,7 +83,7 @@ export TRIP_DEVICE_BUILD=$scratch/dist
 
 TRIP_VAPID_PRIVATE_KEY=$vapid_private \
     scripts/avd-run trip-main --task 'test:device' --wait "$wait_s" --timeout "$timeout_s" \
-    -- node "$root/tests/device-suite/run.mjs"
+    -- node "$root/tests/device-suite/run.mjs" ${items[@]+"${items[@]}"}
 code=$?
 unset vapid_private
 

@@ -46,6 +46,7 @@ const SHIPPED = [
   'state.ready',
   'state.reminders.current', // chunk 48 (C27: the in-app reminder layer)
   'state.resolvedTrip',
+  'state.sealedQueue.current', // chunk 49 (C28: the device secret and sync record)
   'state.settings.resolve', // C13
   'state.theme.current', // C24 (S9)
   'state.theme.set', // C24 (S9)
@@ -62,6 +63,7 @@ const SHIPPED = [
   'world.setClock',
   'world.setLocation', // chunk 45 (S7)
   'world.setLocationPermission', // chunk 45 (S7)
+  'world.setZone', // chunk 49 (C28: a zone override for deviceZone())
 ];
 
 const CLOCK = '2026-11-08T09:30:00.000Z';
