@@ -56,6 +56,9 @@ steps:
       visible: { role: link, name: Stuff To Do, in: { role: region, name: Settings } }
   - expect:
       visible: { role: link, name: Data & sync }
+  # Chunk 50 S4: Privacy is listed with no settings, as Data & sync is.
+  - expect:
+      visible: { role: link, name: Privacy }
   - expect:
       visible: { role: button, name: Reset all settings }
   - expect:
@@ -120,11 +123,14 @@ steps:
   - expect:
       visible: { role: link, name: Edit all your settings as JSON }
       within: 5000
-  # A section with nothing to show, and a slug that names no section.
+  # Privacy has no settings of its own, but is a page: it holds the link to "How we use your
+  # data" (chunk 50 S4), in place of the "has no settings" line. Then a slug that names no section.
   - open: '#/p/settings/privacy'
   - expect:
-      screen: Privacy has no settings with your data.
+      visible: { role: heading, name: Privacy }
       within: 5000
+  - expect:
+      visible: { role: link, name: How we use your data, in: { role: region, name: Settings } }
   - open: '#/p/settings/no-such-page'
   - expect:
       screen: No such settings page.

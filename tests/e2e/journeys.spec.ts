@@ -16,7 +16,7 @@
  *   matrix: theme-variants  # app only (chunk 44 S10): each checkpoint also runs in the theme
  *                        # variants (packages/trip-drive/src/theme-matrix.ts), set through the
  *                        # bridge's state.theme.set and restored after; the representative
- *                        # journey, first-run.yaml, is the one that names it
+ *                        # journey, first-run.yaml, names it, and data-use.yaml (chunk 50)
  *   timezone: <IANA zone>   # app only (chunk 46 S3): the browser context's `timezoneId`, so a
  *                        # checkpoint showing the device zone (the first-run page's home time
  *                        # zone prefill) is the same on every host; absent: the host's zone
@@ -435,22 +435,25 @@ test.describe('a11y checkpoints (axe, serious+ blocks)', () => {
     for (const n of names) expect(gates, n).toContain(`\`${n}\``);
   });
 
-  test('the theme matrix (chunk 44 S10): first-run.yaml alone names it, gates.md names it and every variant, and each of its checkpoints has a baseline per scheme and variant', () => {
+  test('the theme matrix (chunk 44 S10; chunk 50): data-use.yaml and first-run.yaml alone name it, gates.md names it and every variant, and each of their checkpoints has a baseline per scheme and variant', () => {
     const matrix = readdirSync(JOURNEYS)
       .filter((f) => f.endsWith('.yaml'))
       .filter((f) => /^matrix: theme-variants$/m.test(readFileSync(join(JOURNEYS, f), 'utf8')));
-    expect(matrix).toEqual(['first-run.yaml']);
+    expect(matrix).toEqual(['data-use.yaml', 'first-run.yaml']);
     const gates = readFileSync(join(ROOT, '.ai', 'gates.md'), 'utf8');
     expect(gates).toContain('representative journey is `first-run`');
     for (const v of THEME_VARIANTS) expect(gates, v.name).toContain(`\`${v.name}\``);
-    const names = checkpointNames(join(JOURNEYS, 'first-run.yaml'));
-    expect(names.length).toBeGreaterThan(0);
-    const missing = names
-      .flatMap((n) =>
-        [...SCHEMES, ...THEME_VARIANTS.map((v) => v.name)].map((v) => `${n}-${v}.png`),
-      )
-      .filter((f) => !existsSync(join(ROOT, 'tests', 'e2e', 'visual', 'first-run', f)));
-    expect(missing).toEqual([]);
+    for (const file of matrix) {
+      const base = file.replace(/\.yaml$/, '');
+      const names = checkpointNames(join(JOURNEYS, file));
+      expect(names.length, file).toBeGreaterThan(0);
+      const missing = names
+        .flatMap((n) =>
+          [...SCHEMES, ...THEME_VARIANTS.map((v) => v.name)].map((v) => `${n}-${v}.png`),
+        )
+        .filter((f) => !existsSync(join(ROOT, 'tests', 'e2e', 'visual', base, f)));
+      expect(missing, file).toEqual([]);
+    }
   });
 });
 

@@ -7,7 +7,8 @@
  * `SettingsRaw`, `TripList`; chunk 43: `SettingsPages` (the generated settings pages); chunk 26 A4: `PageLink` (Home's "All data"). C14 (`.ai/c14-spec.md` GAP-B3-GAP-B7; design:D125, design:D146,
  * design:D163): `QueryList` (a View's sections, with the rating steppers behind
  * `ui.rating_steppers`) and `TaskList` (the trip's Tasks as ticks), both on the trip page; chunk 26
- * C3: `TripRatings` (the items the trip has ratings for).
+ * C3: `TripRatings` (the items the trip has ratings for); chunk 50: `DataUse` (the "how we use
+ * your data" page).
  */
 import { DEFAULT_PREP_HORIZON_DAYS } from '@trip/core';
 import type { PluginApi, WidgetSpec } from '@trip/core';
@@ -24,6 +25,7 @@ import { ADD_ON_ITEMS_KEY } from '../calendar-export.js';
 import type { RatedItem, Stepper, TripPage } from '../trip-data.js';
 import { RawSettingsForm, SettingsPages, pairLinkText } from './settings-pages.js';
 import { Search } from './search.js';
+import { DataUse } from './data-use.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -949,6 +951,8 @@ const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
   ],
   [{ name: 'WhereYouAre', version: 1, consumes: ['route'], propsSchema: NONE }, WhereYouAre],
   [{ name: 'Search', version: 1, consumes: ['route'], propsSchema: NONE }, Search],
+  // Chunk 50 (C29): the "how we use your data" page, generated from the build's list.
+  [{ name: 'DataUse', version: 1, consumes: [], propsSchema: NONE }, DataUse],
   [{ name: 'TaskList', version: 1, consumes: ['route'], propsSchema: TITLED }, TaskList],
   [{ name: 'TripRatings', version: 1, consumes: ['route'], propsSchema: TITLED }, TripRatings],
 ];

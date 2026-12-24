@@ -31,6 +31,12 @@ export const SECTIONS: readonly string[] = [
 /** The page holding the raw JSON, export and import: listed even with no entries (S2). */
 export const DATA_SYNC = 'Data & sync';
 
+/** The page holding the "How we use your data" link: listed even with no entries (chunk 50 S4). */
+export const PRIVACY = 'Privacy';
+
+/** The pages listed even with no shown entry: their content is more than settings rows. */
+const ALWAYS_LISTED: ReadonlySet<string> = new Set([DATA_SYNC, PRIVACY]);
+
 /** Where an entry whose section names no S2 page goes, so a plugin's setting never vanishes. */
 export const OTHER = 'Other';
 
@@ -198,8 +204,8 @@ export const PUSH_ONLY_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The section pages (S2): the S2 pages holding a shown entry (Data & sync always), then Other;
- * on each, basic rows before advanced ones. Keys in `hidden` are left out.
+ * The section pages (S2): the S2 pages holding a shown entry (Data & sync and, from chunk 50,
+ * Privacy always), then Other; on each, basic rows before advanced ones. Keys in `hidden` are left out.
  */
 export function settingsPages(
   registry: SettingsRegistry,
@@ -209,7 +215,7 @@ export function settingsPages(
   const pages: SectionPage[] = [];
   for (const section of [...SECTIONS, OTHER]) {
     const mine = rows.filter((r) => r.section === section);
-    if (mine.length === 0 && section !== DATA_SYNC) continue;
+    if (mine.length === 0 && !ALWAYS_LISTED.has(section)) continue;
     pages.push({
       section,
       slug: sectionSlug(section),

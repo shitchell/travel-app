@@ -196,7 +196,7 @@ column above), as part of its acceptance.
 
 ## Journey checkpoints
 
-C12's list, extended by C13 for its new screens, by C15 for the pairing screen and the diagnostics page, by chunk 26 for the first run's home, trip and settings pages, by chunk 43 for the generated settings pages, by chunk 44 for the theme editor, by chunk 45 for check-ins, by chunk 46 for the first-run page, and by chunk 47 for Stuff To Do, Active trips and Search (BUILD §5.3; residue R-02: one checkpoint per
+C12's list, extended by C13 for its new screens, by C15 for the pairing screen and the diagnostics page, by chunk 26 for the first run's home, trip and settings pages, by chunk 43 for the generated settings pages, by chunk 44 for the theme editor, by chunk 45 for check-ins, by chunk 46 for the first-run page, by chunk 47 for Stuff To Do, Active trips and Search, and by chunk 50 for the "how we use your data" page (BUILD §5.3; residue R-02: one checkpoint per
 screen a journey reaches; spec-gate digest `.ai/c13-spec.md` G4). The a11y gate
 (`scripts/gates/a11y`) runs axe at each, in light and dark (the schemes v0.1 has, one density),
 blocking on serious and critical. From v0.2 the matrix is not the full cross product (BUILD v55
@@ -221,44 +221,48 @@ the checkpoint waits until `state.theme.current()` reports it; axe (serious+ blo
 screenshot run, baseline `<checkpoint>-<variant>.png`, then the theme is restored as it was. The
 a11y gate names the variant in place of the scheme; the visual gate also fails on a committed
 baseline the run didn't produce (NOT RUN), so a variant that stops running isn't a silent pass.
-Snapshots: 94 (the 37 checkpoints below × light and dark, plus `first-run`'s 4 × 5 variants).
+Chunk 50's `data-use` (`tests/e2e/journeys/data-use.yaml`) also names the matrix: the generated
+list is a new kind of screen (grouped headings and description lists), so its one checkpoint runs
+in the five variants too. Snapshots: 101 (the 38 checkpoints below × light and dark, plus
+`first-run`'s 4 × 5 variants and `data-use`'s 1 × 5).
 
-| Checkpoint                        | Journey file                                 | Screen                                                                                      |
-| --------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `not-paired`                      | `tests/e2e/journeys/offline-render.yaml`     | the shell with no source ("Not paired")                                                     |
-| `trips`                           | `tests/e2e/journeys/offline-render.yaml`     | the paired shell's trip list ("Trips")                                                      |
-| `layout-fallback`                 | `tests/e2e/journeys/bad-layout.yaml`         | the default layout's start page under the invalid-layout banner                             |
-| `safe-mode`                       | `tests/e2e/journeys/safe-route.yaml`         | the `#/safe` start page with "Safe mode: defaults only"                                     |
-| `collections`                     | `tests/e2e/journeys/browse-collections.yaml` | the "All data" page's list of every collection ("Collections")                              |
-| `collection-list`                 | `tests/e2e/journeys/browse-collections.yaml` | a collection's list page (`field-notes`)                                                    |
-| `record-detail`                   | `tests/e2e/journeys/browse-collections.yaml` | a record's detail page (`note.harbor-fog`)                                                  |
-| `collection-empty`                | `tests/e2e/journeys/browse-collections.yaml` | an empty collection ("Nothing here yet")                                                    |
-| `settings-raw`                    | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view under Data & sync › Advanced ("Settings JSON", "Save")                |
-| `settings-invalid`                | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view refusing invalid JSON (alert)                                         |
-| `trip-page`                       | `tests/e2e/journeys/rate-trip-item.yaml`     | the trip page: loadout by kit, steppers on, Tasks                                           |
-| `pair-screen`                     | `tests/e2e/journeys/pair-screen.yaml`        | the pairing screen, unpaired (`#/pair`, "Pair this device")                                 |
-| `diagnostics`                     | `tests/e2e/journeys/diagnostics.yaml`        | the diagnostics page (`#/p/diagnostics`), clock frozen (R6-03)                              |
-| `first-run-page`                  | `tests/e2e/journeys/first-run.yaml`          | the first-run page after on-screen pairing (`#/p/first-run`), zone fixed by `timezone:`     |
-| `home`                            | `tests/e2e/journeys/first-run.yaml`          | the paired home page, reached by taps from the not-paired guide                             |
-| `trip-from-home`                  | `tests/e2e/journeys/first-run.yaml`          | the trip page ("Harbor visit"), opened from its home link                                   |
-| `settings`                        | `tests/e2e/journeys/first-run.yaml`          | the menu's Settings page (the settings index, chunk 43)                                     |
-| `settings-index`                  | `tests/e2e/journeys/settings-pages.yaml`     | the settings index (`#/p/settings`): search, Changed only, section links                    |
-| `settings-search`                 | `tests/e2e/journeys/settings-pages.yaml`     | the search results for "density" (`#/p/settings/search/density`), one row, its section line |
-| `settings-ui-theme`               | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Theme section page (`#/p/settings/ui-theme`)                                       |
-| `settings-ui-layout`              | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Layout section page, Advanced open by default (no basic rows)                      |
-| `settings-notifications-calendar` | `tests/e2e/journeys/settings-pages.yaml`     | the Notifications & calendar section page: Home time zone and the pairing link (chunk 46)   |
-| `settings-stuff-to-do`            | `tests/e2e/journeys/settings-pages.yaml`     | the Stuff To Do section page, Advanced open by default (a View's param slider)              |
-| `settings-data-sync`              | `tests/e2e/journeys/settings-pages.yaml`     | the Data & sync section page (`#/p/settings/data-sync`): export, import, the Advanced line  |
-| `settings-data-sync-raw`          | `tests/e2e/journeys/settings-pages.yaml`     | Data & sync with Advanced open: the raw settings view                                       |
-| `settings-ui-theme-advanced`      | `tests/e2e/journeys/themes.yaml`             | UI › Theme with Advanced open: the token editor on the default scheme, mode auto (chunk 44) |
-| `theme-contrast-warning`          | `tests/e2e/journeys/themes.yaml`             | the token editor with Focus ring at #aaaaaa: the low-contrast warning (role status)         |
-| `settings-location`               | `tests/e2e/journeys/checkins.yaml`           | the Location & check-ins section page (`#/p/settings/location-check-ins`, chunk 45)         |
-| `checkin-sheet`                   | `tests/e2e/journeys/checkins.yaml`           | the check-in sheet open over the home page: Check in, Not now, Don't ask, the rating        |
-| `activity-checkin`                | `tests/e2e/journeys/checkins.yaml`           | an Activity's record page with Visits: Check in, Add visit, the visit line                  |
-| `stuff-to-do`                     | `tests/e2e/journeys/stuff-to-do.yaml`        | Stuff To Do (`#/p/active-todos`): "Where you are", the `now` View's sections, the tab bar   |
-| `active-trips`                    | `tests/e2e/journeys/stuff-to-do.yaml`        | the Active trips page (`#/p/active-trips`): the trips on today                              |
-| `search`                          | `tests/e2e/journeys/search.yaml`             | Search (`#/p/search`) after "lodging": the search box and a Task result (its trip named)    |
-| `settings-calendar`               | `tests/e2e/journeys/reminders.yaml`          | Notifications & calendar with Advanced open: the one-option "Calendar output" (chunk 48)    |
-| `reexport-prompt`                 | `tests/e2e/journeys/reminders.yaml`          | the trip page after an export and a dates change: "Trip dates changed: re-export"           |
-| `reminders-banner`                | `tests/e2e/journeys/reminders.yaml`          | the region "Reminders" with a Task due while the app was open                               |
-| `reminder-missed`                 | `tests/e2e/journeys/reminders.yaml`          | the Reminders banner after a closed gap: "Missed: Collect laundry"                          |
+| Checkpoint                        | Journey file                                 | Screen                                                                                                |
+| --------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `not-paired`                      | `tests/e2e/journeys/offline-render.yaml`     | the shell with no source ("Not paired")                                                               |
+| `trips`                           | `tests/e2e/journeys/offline-render.yaml`     | the paired shell's trip list ("Trips")                                                                |
+| `layout-fallback`                 | `tests/e2e/journeys/bad-layout.yaml`         | the default layout's start page under the invalid-layout banner                                       |
+| `safe-mode`                       | `tests/e2e/journeys/safe-route.yaml`         | the `#/safe` start page with "Safe mode: defaults only"                                               |
+| `collections`                     | `tests/e2e/journeys/browse-collections.yaml` | the "All data" page's list of every collection ("Collections")                                        |
+| `collection-list`                 | `tests/e2e/journeys/browse-collections.yaml` | a collection's list page (`field-notes`)                                                              |
+| `record-detail`                   | `tests/e2e/journeys/browse-collections.yaml` | a record's detail page (`note.harbor-fog`)                                                            |
+| `collection-empty`                | `tests/e2e/journeys/browse-collections.yaml` | an empty collection ("Nothing here yet")                                                              |
+| `settings-raw`                    | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view under Data & sync › Advanced ("Settings JSON", "Save")                          |
+| `settings-invalid`                | `tests/e2e/journeys/settings-raw.yaml`       | the raw settings view refusing invalid JSON (alert)                                                   |
+| `trip-page`                       | `tests/e2e/journeys/rate-trip-item.yaml`     | the trip page: loadout by kit, steppers on, Tasks                                                     |
+| `pair-screen`                     | `tests/e2e/journeys/pair-screen.yaml`        | the pairing screen, unpaired (`#/pair`, "Pair this device")                                           |
+| `diagnostics`                     | `tests/e2e/journeys/diagnostics.yaml`        | the diagnostics page (`#/p/diagnostics`), clock frozen (R6-03)                                        |
+| `first-run-page`                  | `tests/e2e/journeys/first-run.yaml`          | the first-run page after on-screen pairing (`#/p/first-run`), zone fixed by `timezone:`               |
+| `home`                            | `tests/e2e/journeys/first-run.yaml`          | the paired home page, reached by taps from the not-paired guide                                       |
+| `trip-from-home`                  | `tests/e2e/journeys/first-run.yaml`          | the trip page ("Harbor visit"), opened from its home link                                             |
+| `settings`                        | `tests/e2e/journeys/first-run.yaml`          | the menu's Settings page (the settings index, chunk 43)                                               |
+| `settings-index`                  | `tests/e2e/journeys/settings-pages.yaml`     | the settings index (`#/p/settings`): search, Changed only, section links                              |
+| `settings-search`                 | `tests/e2e/journeys/settings-pages.yaml`     | the search results for "density" (`#/p/settings/search/density`), one row, its section line           |
+| `settings-ui-theme`               | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Theme section page (`#/p/settings/ui-theme`)                                                 |
+| `settings-ui-layout`              | `tests/e2e/journeys/settings-pages.yaml`     | the UI › Layout section page, Advanced open by default (no basic rows)                                |
+| `settings-notifications-calendar` | `tests/e2e/journeys/settings-pages.yaml`     | the Notifications & calendar section page: Home time zone and the pairing link (chunk 46)             |
+| `settings-stuff-to-do`            | `tests/e2e/journeys/settings-pages.yaml`     | the Stuff To Do section page, Advanced open by default (a View's param slider)                        |
+| `settings-data-sync`              | `tests/e2e/journeys/settings-pages.yaml`     | the Data & sync section page (`#/p/settings/data-sync`): export, import, the Advanced line            |
+| `settings-data-sync-raw`          | `tests/e2e/journeys/settings-pages.yaml`     | Data & sync with Advanced open: the raw settings view                                                 |
+| `settings-ui-theme-advanced`      | `tests/e2e/journeys/themes.yaml`             | UI › Theme with Advanced open: the token editor on the default scheme, mode auto (chunk 44)           |
+| `theme-contrast-warning`          | `tests/e2e/journeys/themes.yaml`             | the token editor with Focus ring at #aaaaaa: the low-contrast warning (role status)                   |
+| `settings-location`               | `tests/e2e/journeys/checkins.yaml`           | the Location & check-ins section page (`#/p/settings/location-check-ins`, chunk 45)                   |
+| `checkin-sheet`                   | `tests/e2e/journeys/checkins.yaml`           | the check-in sheet open over the home page: Check in, Not now, Don't ask, the rating                  |
+| `activity-checkin`                | `tests/e2e/journeys/checkins.yaml`           | an Activity's record page with Visits: Check in, Add visit, the visit line                            |
+| `stuff-to-do`                     | `tests/e2e/journeys/stuff-to-do.yaml`        | Stuff To Do (`#/p/active-todos`): "Where you are", the `now` View's sections, the tab bar             |
+| `active-trips`                    | `tests/e2e/journeys/stuff-to-do.yaml`        | the Active trips page (`#/p/active-trips`): the trips on today                                        |
+| `search`                          | `tests/e2e/journeys/search.yaml`             | Search (`#/p/search`) after "lodging": the search box and a Task result (its trip named)              |
+| `settings-calendar`               | `tests/e2e/journeys/reminders.yaml`          | Notifications & calendar with Advanced open: the one-option "Calendar output" (chunk 48)              |
+| `reexport-prompt`                 | `tests/e2e/journeys/reminders.yaml`          | the trip page after an export and a dates change: "Trip dates changed: re-export"                     |
+| `reminders-banner`                | `tests/e2e/journeys/reminders.yaml`          | the region "Reminders" with a Task due while the app was open                                         |
+| `reminder-missed`                 | `tests/e2e/journeys/reminders.yaml`          | the Reminders banner after a closed gap: "Missed: Collect laundry"                                    |
+| `data-use`                        | `tests/e2e/journeys/data-use.yaml`           | "How we use your data" (`#/p/data-use`), reached from Settings › Privacy: the three groups (chunk 50) |

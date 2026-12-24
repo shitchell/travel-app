@@ -6,7 +6,8 @@
  * outside-sends list, validates both and checks the list covers the allowlist, all before vite
  * bundles anything, so a bad config or an unlisted host fails the build in its first second.
  * `deployPlugin` then writes what the config decides into the build: the CSP `<meta>` and the
- * one inline boot script, `config.json`, `manifest.webmanifest` and `version.json`. The
+ * one inline boot script, `config.json`, `manifest.webmanifest`, `version.json` and the checked
+ * `outside-sends.json` (chunk 50). The
  * production and the test build both go through it (residue R6-04).
  *
  * Node-side, used by `vite.config.ts` and the deploy gates; never by the browser bundle.
@@ -92,6 +93,8 @@ export interface DeployBuild {
   allowlist: AllowlistEntry[];
   csp: string;
   manifest: WebManifest;
+  /** The validated outside-sends list the build checked, emitted as `outside-sends.json` (C29). */
+  outsideSends: OutsideSendsEntry[];
 }
 
 /**
@@ -104,12 +107,14 @@ export function prepareDeployBuild(options: {
 }): DeployBuild {
   const config = readDeployConfigFile(options.configFile);
   const allowlist = buildAllowlist(config, BUILTIN_PLUGINS);
-  assertOutsideSends(allowlist, readOutsideSendsList(options.listFile ?? DEFAULT_OUTSIDE_SENDS));
+  const outsideSends = readOutsideSendsList(options.listFile ?? DEFAULT_OUTSIDE_SENDS);
+  assertOutsideSends(allowlist, outsideSends);
   return {
     config,
     allowlist,
     csp: buildCsp(allowlist, hashBootScript(BOOT_SCRIPT)),
     manifest: buildManifest(config),
+    outsideSends,
   };
 }
 
@@ -154,6 +159,13 @@ export function deployPlugin(build: DeployBuild, gitCwd: string): Plugin {
         source: json(build.manifest),
       });
       this.emitFile({ type: 'asset', fileName: 'version.json', source: json(version) });
+      // Chunk 50 (C29): the list the build checked, unchanged, for the "how we use your data"
+      // page (DESIGN §10.2: generated from the build, never hand-written).
+      this.emitFile({
+        type: 'asset',
+        fileName: 'outside-sends.json',
+        source: json(build.outsideSends),
+      });
     },
   };
 }

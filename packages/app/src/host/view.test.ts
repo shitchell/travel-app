@@ -166,6 +166,8 @@ describe('A1: the menu is every page but trip, in the layout menu order, then Di
       'Search',
       'All data',
       'Settings',
+      // Chunk 50: not in the layout's menu, so listed after its entries (DESIGN §15.3).
+      'How we use your data',
       'Diagnostics',
     ]);
   });
