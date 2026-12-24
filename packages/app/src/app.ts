@@ -69,6 +69,7 @@ import {
   SEALED_SETTING_KEYS,
   SEALED_SYNC_PERIODIC_TAG,
   currentView,
+  runSealedClear,
   runSealedSync,
   snapshotSchedule,
 } from './device-view.js';
@@ -722,25 +723,28 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
    */
   let sealedRun: Promise<{ ok: boolean }> = Promise.resolve({ ok: true });
   function sealedSync(): Promise<{ ok: boolean }> {
-    sealedRun = sealedRun.then(async () => {
-      const d = data;
-      if (d?.loaded === undefined || !d.pushPaired) return { ok: true };
-      const { stack } = resolved(d);
-      const homeTz = homeTzOf(stack);
-      const snapshot: ReminderSnapshot = {
-        settings: Object.fromEntries(
-          SEALED_SETTING_KEYS.map((k) => [k, resolveSetting(stack, k)?.value]),
-        ),
-        ...(homeTz === undefined ? {} : { homeTz }),
-      };
-      await setKv(REMINDER_SNAPSHOT_KEY, snapshot);
-      void registerPeriodic(snapshot);
-      return runSealedSync({
-        fetch: (url, init) => fetch(url, init),
-        pushManager: pagePushManager,
-        nowMs: () => Date.now(),
+    // A run that rejected (say setKv) doesn't stop the later ones (review C3).
+    sealedRun = sealedRun
+      .catch(() => ({ ok: false }))
+      .then(async () => {
+        const d = data;
+        if (d?.loaded === undefined || !d.pushPaired) return { ok: true };
+        const { stack } = resolved(d);
+        const homeTz = homeTzOf(stack);
+        const snapshot: ReminderSnapshot = {
+          settings: Object.fromEntries(
+            SEALED_SETTING_KEYS.map((k) => [k, resolveSetting(stack, k)?.value]),
+          ),
+          ...(homeTz === undefined ? {} : { homeTz }),
+        };
+        await setKv(REMINDER_SNAPSHOT_KEY, snapshot);
+        void registerPeriodic(snapshot);
+        return runSealedSync({
+          fetch: (url, init) => fetch(url, init),
+          pushManager: pagePushManager,
+          nowMs: () => Date.now(),
+        });
       });
-    });
     return sealedRun.catch(() => ({ ok: false }));
   }
   /** Best effort (call 8): a periodic refresh while the digest or sealed layer is on. */
@@ -1345,6 +1349,13 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       kv: { get: getKv, set: setKv },
       // Each (re-)POST carries the digest schedule from the last settings snapshot (C28 call 11).
       schedule: snapshotSchedule(() => Date.now()),
+      // Turned off: the sender's sealed queue and digest emptied first (review PS3).
+      beforeDisable: () =>
+        runSealedClear({
+          fetch: (url, init) => fetch(url, init),
+          pushManager: pagePushManager,
+          nowMs: () => Date.now(),
+        }),
     });
   /**
    * The Doorbell's calls in order, the latest one's status kept so an error's reason outlives the

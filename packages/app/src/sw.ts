@@ -187,8 +187,9 @@ scope.addEventListener('pushsubscriptionchange', (event) => {
         schedule: snapshotSchedule(() => Date.now()),
       },
     ).then(async () => {
-      // A new subscription is a new sealed queue: the sync replaces it (call 7).
-      await syncSealed();
+      // A new subscription is a new sealed queue: the sync replaces it (call 7), also when the
+      // sender's sub id (from the endpoint) is unchanged but the keys are new (review C4).
+      await syncSealed({ replace: true });
     }),
   );
 });

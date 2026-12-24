@@ -80,7 +80,10 @@ export interface Doorbell {
   state(): Promise<DoorbellStatus>;
   /** From a user gesture: asks permission, subscribes, registers with the sender, turns kv on. */
   enable(): Promise<DoorbellStatus>;
-  /** Unsubscribes in the browser and turns kv off; no sender call (C22b-23). */
+  /**
+   * Unsubscribes in the browser and turns kv off; no sender call of its own (C22b-23), only the
+   * part's best-effort `beforeDisable` (the sealed queue cleared, review PS3).
+   */
   disable(): Promise<void>;
   /** On start and after a join code is stored: holds a subscription only when all is set (C22b-11). */
   resync(): Promise<DoorbellStatus>;
@@ -130,6 +133,12 @@ export interface WebPushParts {
   kv: DoorbellKv;
   /** What each POST's digest schedule is computed from (C28 call 11); none posts `[]`. */
   schedule?: DigestSchedule | undefined;
+  /**
+   * Run by `disable()` while the subscription is still held, before it is unsubscribed (review
+   * PS3: the sealed queue and digest emptied at the sender). Best effort: a failure, or no answer
+   * within `DOORBELL_WAIT_LIMIT_MS`, doesn't stop the disable.
+   */
+  beforeDisable?: (() => Promise<unknown>) | undefined;
 }
 
 /** The kv keys: the device-local switch (C22b-15) and the sender's id for the subscription. */
@@ -301,6 +310,13 @@ export function webPushDoorbell(parts: WebPushParts): Doorbell {
     },
     async disable() {
       const held = await parts.pushManager?.getSubscription().catch(() => null);
+      if (held !== null && held !== undefined && parts.beforeDisable !== undefined) {
+        const clear = parts.beforeDisable;
+        await withinLimit(
+          Promise.resolve().then(() => clear()),
+          DOORBELL_WAIT_LIMIT_MS,
+        );
+      }
       await held?.unsubscribe().catch(() => false);
       await parts.kv.set(NOTIFICATIONS_KEY, false);
     },

@@ -10,6 +10,10 @@
  * marks the record `unsettled`: a run that failed or was cut off (the page closed mid-sync) may
  * have put items the record doesn't know of (new dummies, due inside two horizons), so the next
  * run replaces the whole queue instead of a delta that would leave them stored.
+ *
+ * The page and the service worker both sync (a data-updated push makes both run): each whole run
+ * holds one lock (`SEALED_SYNC_LOCK`, a Web Lock across both contexts), so no two runs read the same
+ * record and send different dummies, or each draw a fresh secret (review C1).
  */
 import {
   SEALED_HORIZON_MS,
@@ -21,7 +25,14 @@ import {
   planSealedQueue,
   syncedQueueOf,
 } from '@trip/core';
-import type { LoadOk, PushFetch, SealedItem, SealedQueueDiff, SyncedQueue } from '@trip/core';
+import type {
+  LoadOk,
+  PushCallFailureKind,
+  PushFetch,
+  SealedItem,
+  SealedQueueDiff,
+  SyncedQueue,
+} from '@trip/core';
 
 /** kv: the per-subscription opaque-id secret, base64url (call 4). */
 export const SEALED_SECRET_KEY = 'sealedSecret';
@@ -30,6 +41,24 @@ export const SEALED_SYNC_KEY = 'sealedSync';
 /** kv: the sender's id for this device's subscription (as `platform.ts` `PUSH_SUB_KEY`). */
 const PUSH_SUB_KEY = 'pushSub';
 const SECRET_BYTES = 32;
+/** The Web Lock every sync run (and the clear) holds, in the page and the service worker. */
+export const SEALED_SYNC_LOCK = 'trip-sealed-sync';
+
+/** Runs `work` while holding the sealed-sync lock. */
+export type RunLocked = <T>(work: () => Promise<T>) => Promise<T>;
+/** `navigator.locks`, as far as the sync uses it. */
+export interface LockManagerLike {
+  request<T>(name: string, callback: () => Promise<T>): Promise<T>;
+}
+
+/**
+ * The sealed-sync lock over `locks` (`navigator.locks` in the page and the worker); where the
+ * browser has none, runs the work unlocked.
+ */
+export function sealedLock(locks: LockManagerLike | undefined): RunLocked {
+  if (locks === undefined) return (work) => work();
+  return (work) => locks.request(SEALED_SYNC_LOCK, work);
+}
 
 interface SealedSyncRecord {
   sub: string;
@@ -53,6 +82,8 @@ export interface SealedSyncDeps {
   homeTz?: string | undefined;
   builtinTasks?: Record<string, unknown> | undefined;
   random?: (() => number) | undefined;
+  /** Holds the sealed-sync lock around a whole run (`sealedLock`); none: unlocked. */
+  lock?: RunLocked | undefined;
 }
 
 function toB64u(bytes: Uint8Array): string {
@@ -108,7 +139,57 @@ export async function syncSealedQueue(
   opts: SealedSyncOptions = {},
 ): Promise<{ ok: boolean }> {
   try {
-    return await run(deps, opts.replace === true);
+    return await locked(deps)(() => run(deps, opts.replace === true));
+  } catch {
+    return { ok: false };
+  }
+}
+
+const locked = (deps: { lock?: RunLocked | undefined }): RunLocked =>
+  deps.lock ?? ((work) => work());
+
+/** A sender refusal that certainly didn't apply the call (a fetch that threw may have). */
+const definite = (kind: PushCallFailureKind): boolean =>
+  kind === 'refused' || kind === 'unauthorized';
+
+/**
+ * Notifications turned off (review PS3): empties this subscription's sealed queue (a replace with
+ * `items: []`) and posts an empty digest, so neither stays at the sender for weeks. Drops the record
+ * once both landed (a later sync replaces from scratch); else marks it unsettled. Best effort,
+ * under the sync lock; resolves `{ok: false}` when a call failed. Never rejects.
+ */
+export async function clearSealedQueue(
+  deps: Pick<SealedSyncDeps, 'fetch' | 'kv' | 'joinPush' | 'subscription' | 'lock'>,
+): Promise<{ ok: boolean }> {
+  try {
+    return await locked(deps)(async () => {
+      const sub = await deps.kv.get(PUSH_SUB_KEY);
+      if (typeof sub !== 'string' || sub === '') return { ok: true };
+      const push = await deps.joinPush();
+      if (push === null) return { ok: true };
+      const auth = { senderUrl: push.senderUrl, credential: push.token };
+      const stored = await deps.kv.get(SEALED_SYNC_KEY);
+      const prev = isRecord(stored) ? stored : null;
+      if (prev !== null) await deps.kv.set(SEALED_SYNC_KEY, { ...prev, unsettled: true });
+      const queue = await callPushSender(deps.fetch, {
+        ...auth,
+        route: 'queueReplace',
+        params: { sub },
+        body: { items: [] },
+      });
+      const subscription = await deps.subscription();
+      const digest =
+        subscription === null
+          ? { ok: true }
+          : await callPushSender(deps.fetch, {
+              ...auth,
+              route: 'subscribe',
+              body: { subscription, digest: [] },
+            });
+      if (!queue.ok || !digest.ok) return { ok: false };
+      await deps.kv.set(SEALED_SYNC_KEY, null);
+      return { ok: true };
+    });
   } catch {
     return { ok: false };
   }
@@ -128,6 +209,16 @@ async function run(deps: SealedSyncDeps, replace: boolean): Promise<{ ok: boolea
   const storedRecord = await deps.kv.get(SEALED_SYNC_KEY);
   const prev = isRecord(storedRecord) ? storedRecord : null;
   const sameSub = prev !== null && prev.sub === sub;
+  const auth = { senderUrl: push.senderUrl, credential: push.token };
+  // A new subscription (review PS3): the old one's queue is emptied first, best effort.
+  if (prev !== null && !sameSub && prev.queue !== null) {
+    await callPushSender(deps.fetch, {
+      ...auth,
+      route: 'queueReplace',
+      params: { sub: prev.sub },
+      body: { items: [] },
+    });
+  }
   const sealedOn = settings['reminders.layers.sealed'] === true;
 
   // The secret: kept per subscription, new with a new one.
@@ -168,14 +259,14 @@ async function run(deps: SealedSyncDeps, replace: boolean): Promise<{ ok: boolea
     diff = { kind: 'replace', items: [] };
   }
 
-  const auth = { senderUrl: push.senderUrl, credential: push.token };
   if (diff !== null) {
     const marked = prev !== null && prev.unsettled !== true;
     if (marked) await deps.kv.set(SEALED_SYNC_KEY, { ...prev, unsettled: true });
     const sent = await sendDiff(deps.fetch, auth, sub, subscription.keys, diff);
     if (!sent.ok) {
-      // Refused before any call landed: the sender's queue is as the record says.
-      if (marked && sent.landed === 0) await deps.kv.set(SEALED_SYNC_KEY, prev);
+      // Refused outright before any call landed: the sender's queue is as the record says. A call
+      // that may have landed (unreachable, a bad reply) leaves the record unsettled (review C2).
+      if (marked && sent.landed === 0 && sent.definite) await deps.kv.set(SEALED_SYNC_KEY, prev);
       return { ok: false };
     }
   }
@@ -216,14 +307,17 @@ async function sealed(
   return { deliverAt: item.deliverAt, ciphertext: toB64u(bytes) };
 }
 
-/** Sends a diff: `ok` when the sender accepted every call; `landed`, how many it accepted. */
+/**
+ * Sends a diff: `ok` when the sender accepted every call; `landed`, how many it accepted;
+ * `definite`, whether the failed call was certainly not applied (a refusal, not a lost reply).
+ */
 async function sendDiff(
   fetch: PushFetch,
   auth: { senderUrl: string; credential: string },
   sub: string,
   keys: { p256dh: string; auth: string },
   diff: SealedQueueDiff,
-): Promise<{ ok: boolean; landed: number }> {
+): Promise<{ ok: boolean; landed: number; definite: boolean }> {
   if (diff.kind === 'replace') {
     const items = [];
     for (const i of diff.items)
@@ -234,7 +328,8 @@ async function sendDiff(
       params: { sub },
       body: { items },
     });
-    return { ok: res.ok, landed: res.ok ? 1 : 0 };
+    if (res.ok) return { ok: true, landed: 1, definite: true };
+    return { ok: false, landed: 0, definite: definite(res.kind) };
   }
   let landed = 0;
   for (const i of diff.put) {
@@ -244,7 +339,7 @@ async function sendDiff(
       params: { sub, occurrenceId: i.occurrenceId },
       body: await sealed(keys, i),
     });
-    if (!res.ok) return { ok: false, landed };
+    if (!res.ok) return { ok: false, landed, definite: definite(res.kind) };
     landed += 1;
   }
   for (const id of diff.delete) {
@@ -253,8 +348,8 @@ async function sendDiff(
       route: 'queueDelete',
       params: { sub, occurrenceId: id },
     });
-    if (!res.ok) return { ok: false, landed };
+    if (!res.ok) return { ok: false, landed, definite: definite(res.kind) };
     landed += 1;
   }
-  return { ok: true, landed };
+  return { ok: true, landed, definite: true };
 }

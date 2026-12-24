@@ -89,3 +89,15 @@ Residue R7-07 and R7P-04 ask for the first two as Decisions.
   its empty form is titled just "Today".
 - Tapping a sealed reminder or the digest focuses or opens the app's home, not the Task or today's
   list (the spec asks for no deep link).
+
+## C28-10 · Leaving the sender clean (review round 1: C1, PS3; L0's call)
+
+- **Call:** a sealed sync (page or worker) runs under the Web Lock `trip-sealed-sync`, unlocked
+  where a browser has no locks. On a subscription change the old sub's queue is emptied first (best
+  effort). Turning notifications off empties the queue and posts an empty digest before
+  unsubscribing (`beforeDisable`, 10 s limit, best effort): C22b-23 left a sender call on disable
+  to this chunk, and a switched-off device's opaque ids and times would otherwise stay stored for
+  up to 28 days.
+- A failed sync restores the settled record only when nothing landed and every failure was a
+  refusal (`refused`, `unauthorized`); an unreachable or bad-reply call may have landed, so the
+  record stays `unsettled` and the next sync replaces the queue.

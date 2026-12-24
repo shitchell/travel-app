@@ -13,8 +13,8 @@ import { getKv, getStoredBundle, outboxRecords, readJoinCode, setKv } from './db
 import { NOTIFICATIONS_KEY } from './platform.js';
 import type { DigestSchedule, PushManagerLike } from './platform.js';
 import { REMINDER_SETTING_KEYS, reminderLabel } from './reminder-layer.js';
-import { syncSealedQueue } from './sealed-sync.js';
-import type { SealedSyncOptions } from './sealed-sync.js';
+import { clearSealedQueue, sealedLock, syncSealedQueue } from './sealed-sync.js';
+import type { LockManagerLike, SealedSyncOptions } from './sealed-sync.js';
 import { toSource } from './source-github.js';
 import { deviceZone, loadFiles } from './view.js';
 
@@ -165,6 +165,39 @@ export interface DeviceSyncParts {
 }
 
 /**
+ * The sealed-sync lock over this context's `navigator.locks` (the page's or the worker's; one
+ * origin, so one lock across both); unlocked where the browser has none (review C1).
+ */
+function contextLock(): ReturnType<typeof sealedLock> {
+  const nav = (globalThis as { navigator?: { locks?: LockManagerLike } }).navigator;
+  return sealedLock(nav?.locks);
+}
+
+/** The sender parts both runs share: kv, the join code's push block, the held subscription. */
+function senderParts(parts: DeviceSyncParts) {
+  return {
+    fetch: parts.fetch,
+    kv: { get: getKv, set: setKv },
+    joinPush: async () => (await readJoinCode())?.push ?? null,
+    subscription: async () =>
+      subscriptionJson(await (await parts.pushManager())?.getSubscription()),
+    lock: contextLock(),
+  };
+}
+
+/**
+ * Notifications being turned off (review PS3): empties the sender's sealed queue and digest for
+ * the held subscription (`clearSealedQueue`), before it is unsubscribed. Never rejects.
+ */
+export async function runSealedClear(parts: DeviceSyncParts): Promise<{ ok: boolean }> {
+  try {
+    return await clearSealedQueue(senderParts(parts));
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
  * One sealed-queue and digest sync (`syncSealedQueue`) over this device's stored data, its push
  * pairing and the page's settings snapshot: the page's and the service worker's one entry. Nothing
  * with notifications off or before the page wrote a snapshot (the worker can't resolve settings,
@@ -180,11 +213,7 @@ export async function runSealedSync(
     if (snap === null) return { ok: true };
     return await syncSealedQueue(
       {
-        fetch: parts.fetch,
-        kv: { get: getKv, set: setKv },
-        joinPush: async () => (await readJoinCode())?.push ?? null,
-        subscription: async () =>
-          subscriptionJson(await (await parts.pushManager())?.getSubscription()),
+        ...senderParts(parts),
         nowMs: () => parts.nowMs(),
         deviceZone,
         load: currentLoad,

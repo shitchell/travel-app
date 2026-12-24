@@ -61,6 +61,8 @@ interface Parts {
   joinPush: () => Promise<{ senderUrl: string; vapidPublicKey: string; token: string } | null>;
   fetch: Fetch;
   kv: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> };
+  /** Review PS3: run by disable() before it unsubscribes (the sealed queue and digest cleared). */
+  beforeDisable?: () => Promise<unknown>;
 }
 
 function exported(name: string): unknown {
@@ -479,6 +481,41 @@ describe('disable(): unsubscribes in the browser and turns kv off; no sender rou
     expect(await bell.resync()).toEqual({ state: 'off' });
     expect(w.subscribeCalls).toEqual([]);
     expect(w.seen).toEqual([]);
+  });
+
+  it('runs beforeDisable (review PS3) while the subscription is still held, then unsubscribes', async () => {
+    const w = world({ permission: 'granted', kv: ON });
+    w.current = fakeSub();
+    const held = w.current;
+    const order: string[] = [];
+    w.parts.beforeDisable = () => {
+      order.push(held.unsubscribed ? 'after' : 'before');
+      return Promise.resolve();
+    };
+    await webPushDoorbell(w.parts).disable();
+    expect(order).toEqual(['before']);
+    expect(held.unsubscribed).toBe(true);
+  });
+
+  it('a rejecting beforeDisable: still unsubscribes and turns kv off', async () => {
+    const w = world({ permission: 'granted', kv: ON });
+    w.current = fakeSub();
+    const held = w.current;
+    w.parts.beforeDisable = () => Promise.reject(new Error('sender down'));
+    await webPushDoorbell(w.parts).disable();
+    expect(held.unsubscribed).toBe(true);
+    expect(w.kv.get('notifications')).toBe(false);
+  });
+
+  it('no subscription held: beforeDisable is not run', async () => {
+    const w = world({ permission: 'granted', kv: ON });
+    let ran = false;
+    w.parts.beforeDisable = () => {
+      ran = true;
+      return Promise.resolve();
+    };
+    await webPushDoorbell(w.parts).disable();
+    expect(ran).toBe(false);
   });
 });
 

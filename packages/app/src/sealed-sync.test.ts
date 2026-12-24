@@ -71,6 +71,8 @@ interface SyncDeps {
   load(): Promise<LoadOk | null>;
   settings(): Promise<Readonly<Obj>>;
   random?: () => number;
+  /** Runs one whole sync under a lock (the page's and the worker's runs one at a time). */
+  lock?: <T>(work: () => Promise<T>) => Promise<T>;
 }
 
 const MODULE = './sealed-sync.js';
@@ -485,13 +487,37 @@ describe('syncSealedQueue: later syncs send only the delta (call 7)', () => {
     expect(d.queue.size).toBe(0);
   });
 
-  it('a subscription change (kv pushSub): one replace, to the new sub', async () => {
+  it('a subscription change (kv pushSub): the old sub emptied, then one replace to the new sub', async () => {
     const d = await synced();
     d.kv.set('pushSub', SUB_B);
     await syncSealedQueue(d.deps);
     const q = queueCalls(d.seen);
-    expect(routes(q)).toEqual(['replace']);
-    expect(q[0]?.path).toBe(`/v1/subscriptions/${SUB_B}/queue`);
+    expect(routes(q)).toEqual(['replace', 'replace']);
+    expect(q[0]?.path).toBe(`/v1/subscriptions/${SUB_A}/queue`);
+    expect(q[0]?.body).toEqual({ items: [] });
+    expect(q[1]?.path).toBe(`/v1/subscriptions/${SUB_B}/queue`);
+    expect((q[1]?.body as { items: unknown[] }).items).toHaveLength(16);
+  });
+
+  it("a subscription change: emptying the old sub's queue failing doesn't stop the new sub's sync", async () => {
+    const d = await synced();
+    d.kv.set('pushSub', SUB_B);
+    const send = d.deps.fetch;
+    d.deps.fetch = async (url, init) => {
+      if (new URL(url).pathname.includes(`/${SUB_A}/`)) throw new TypeError('Failed to fetch');
+      return send(url, init);
+    };
+    expect((await syncSealedQueue(d.deps)).ok).toBe(true);
+    const q = queueCalls(d.seen);
+    expect(q.at(-1)?.path).toBe(`/v1/subscriptions/${SUB_B}/queue`);
+    expect((d.kv.get('sealedSync') as { sub: string }).sub).toBe(SUB_B);
+  });
+
+  it('a subscription change with no queue synced (sealed off): nothing sent to the old sub', async () => {
+    const d = await synced({ settings: { 'reminders.layers.digest': true } });
+    d.kv.set('pushSub', SUB_B);
+    await syncSealedQueue(d.deps);
+    expect(d.seen.some((s) => s.path.includes(`/${SUB_A}/`))).toBe(false);
   });
 });
 
@@ -556,7 +582,6 @@ describe('syncSealedQueue: kv is written after success only (call 7)', () => {
   it.each([
     ['a 500', 500],
     ['a 401', 401],
-    ['an unreachable sender', 'throw'],
   ] as const)('a delta refused (%s): resolves ok false, kv unchanged', async (_what, status) => {
     const d = await synced();
     const snapshot = structuredClone(new Map(d.kv));
@@ -565,6 +590,23 @@ describe('syncSealedQueue: kv is written after success only (call 7)', () => {
     const res = await syncSealedQueue(d.deps);
     expect(res.ok).toBe(false);
     expect(new Map(d.kv)).toEqual(snapshot);
+  });
+
+  // Review C2: a thrown fetch may have reached the sender (applied, the reply lost), so it is not
+  // a definite refusal: the record is left unsettled (was: kv unchanged), and the next run
+  // replaces.
+  it('a delta whose call may have landed (an unreachable sender): ok false, the record unsettled, the next sync replaces', async () => {
+    const d = await synced();
+    const secret = d.kv.get('sealedSecret');
+    d.set({ data: moved });
+    d.failWith('throw');
+    expect((await syncSealedQueue(d.deps)).ok).toBe(false);
+    expect((d.kv.get('sealedSync') as { unsettled?: boolean }).unsettled).toBe(true);
+    expect(d.kv.get('sealedSecret')).toBe(secret);
+    d.failWith(null);
+    d.seen.length = 0;
+    expect((await syncSealedQueue(d.deps)).ok).toBe(true);
+    expect(routes(queueCalls(d.seen))).toEqual(['replace']);
   });
 
   it('a failed first replace: the next sync replaces again', async () => {
@@ -842,5 +884,110 @@ describe('syncSealedQueue: the replace option (the service worker, calls 3, 9)',
     expect(res.ok).toBe(true);
     expect(routes(queueCalls(d.seen))).toEqual(['replace']);
     expect(readQueue(d).real.size).toBe(REAL.length);
+  });
+});
+
+// ---------- review C1: one sync at a time, across the page and the service worker ----------
+
+/** A lock as navigator.locks gives one name: each run waits for the one before. */
+function mutex(): <T>(work: () => Promise<T>) => Promise<T> {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(work: () => Promise<T>): Promise<T> => {
+    const run = tail.then(work, work);
+    tail = run.catch(() => undefined);
+    return run;
+  };
+}
+
+describe('syncSealedQueue: runs under the injected lock (review C1)', () => {
+  it('two first syncs at once: one replace; the record, secret and sender queue agree', async () => {
+    const d = device();
+    d.deps.lock = mutex();
+    const [a, b] = await Promise.all([syncSealedQueue(d.deps), syncSealedQueue(d.deps)]);
+    expect(a.ok && b.ok).toBe(true);
+    expect(routes(queueCalls(d.seen))).toEqual(['replace']);
+    const rec = d.kv.get('sealedSync') as { queue: { items: Record<string, unknown> } };
+    expect(Object.keys(rec.queue.items).sort()).toEqual([...d.queue.keys()].sort());
+  });
+
+  it('a delta and a replace at once: the sender ends with exactly the recorded queue', async () => {
+    const d = await synced();
+    d.deps.lock = mutex();
+    d.set({ data: ticked });
+    const fn = (await sealedSync())['syncSealedQueue'] as (
+      deps: SyncDeps,
+      opts?: { replace?: boolean },
+    ) => Promise<{ ok: boolean }>;
+    await Promise.all([fn(d.deps), fn(d.deps, { replace: true })]);
+    const rec = d.kv.get('sealedSync') as { queue: { items: Record<string, unknown> } };
+    expect(Object.keys(rec.queue.items).sort()).toEqual([...d.queue.keys()].sort());
+    expect(d.queue.size).toBe(16);
+  });
+});
+
+describe('sealedLock: navigator.locks when there, else unlocked (review C1)', () => {
+  type SealedLock = (locks: unknown) => <T>(work: () => Promise<T>) => Promise<T>;
+  it('requests SEALED_SYNC_LOCK and runs the work inside it', async () => {
+    const mod = await sealedSync();
+    const names: string[] = [];
+    const locks = {
+      request: <T>(name: string, cb: () => Promise<T>): Promise<T> => {
+        names.push(name);
+        return cb();
+      },
+    };
+    const res = await (mod['sealedLock'] as SealedLock)(locks)(() => Promise.resolve(7));
+    expect(res).toBe(7);
+    expect(names).toEqual([mod['SEALED_SYNC_LOCK']]);
+    expect(typeof mod['SEALED_SYNC_LOCK']).toBe('string');
+  });
+
+  it('with no lock manager, runs the work as is', async () => {
+    const mod = await sealedSync();
+    expect(await (mod['sealedLock'] as SealedLock)(undefined)(() => Promise.resolve('x'))).toBe(
+      'x',
+    );
+  });
+});
+
+// ---------- review PS3: notifications turned off clear the sender's queue and digest ----------
+
+describe('clearSealedQueue: empties the queue and the digest at the sender (review PS3)', () => {
+  type Clear = (deps: SyncDeps) => Promise<{ ok: boolean }>;
+  const clear = async (deps: SyncDeps): Promise<{ ok: boolean }> =>
+    ((await sealedSync())['clearSealedQueue'] as Clear)(deps);
+
+  it('sends a replace with items [] and a subscribe with digest []; the record is dropped', async () => {
+    const d = await synced({ settings: { ...ON, 'reminders.layers.digest': true } });
+    expect((await clear(d.deps)).ok).toBe(true);
+    const replace = d.seen.find((s) => routeOf(s) === 'replace');
+    expect(replace?.path).toBe(`/v1/subscriptions/${SUB_A}/queue`);
+    expect(replace?.body).toEqual({ items: [] });
+    expect((d.seen.find((s) => routeOf(s) === 'subscribe')?.body as Obj)['digest']).toEqual([]);
+    expect(d.queue.size).toBe(0);
+    expect(d.kv.get('sealedSync') ?? null).toBeNull();
+  });
+
+  it('then turned on again: the next sync replaces the whole queue', async () => {
+    const d = await synced();
+    await clear(d.deps);
+    d.seen.length = 0;
+    await syncSealedQueue(d.deps);
+    expect(routes(queueCalls(d.seen))).toEqual(['replace']);
+    expect(d.queue.size).toBe(16);
+  });
+
+  it('a failing sender: resolves ok false, never rejects, and the record is left unsettled', async () => {
+    const d = await synced();
+    d.failWith('throw');
+    expect((await clear(d.deps)).ok).toBe(false);
+    expect((d.kv.get('sealedSync') as { unsettled?: boolean }).unsettled).toBe(true);
+  });
+
+  it('nothing paired (no pushSub): sends nothing', async () => {
+    const d = device();
+    d.kv.delete('pushSub');
+    expect((await clear(d.deps)).ok).toBe(true);
+    expect(d.seen).toEqual([]);
   });
 });
