@@ -444,11 +444,15 @@ async function sealedLayer(session, on) {
     return true;
   })()`);
   return waitFor(
-    async () => ((await session.evaluate(`${SEALED_SWITCH}?.checked`, 5_000)) === on ? on : false),
+    // A truthy value for a match either way: waitFor reads a falsy one as "not yet" (C28-12).
+    async () => (await session.evaluate(`${SEALED_SWITCH}?.checked`, 5_000)) === on,
     15_000,
     `the switch reading ${on ? 'on' : 'off'}`,
   ).then(() => on);
 }
+
+/** Android's auto-group summary for an app's notifications (its tag ends `|g:Aggregate_…`), not the app's. */
+const isSystemGroupSummary = (n) => /(^|\|)g:Aggregate_/.test(n.tag ?? '');
 
 /** The device's sealed sync record and secret, through the bridge (`state.sealedQueue.current`). */
 const sealedState = () => page.evaluate(`window.__trip.state.sealedQueue.current()`, 10_000);
@@ -493,8 +497,11 @@ async function sealedDoze(pkg) {
       restore.battery = (await shell(['dumpsys', 'battery', 'reset'], { check: false })).trim();
     }
     try {
-      await launchWebApk(pkg);
+      // A fresh launch, as in the steps: an earlier page may be frozen behind the new one.
       page?.close();
+      page = undefined;
+      await shell(['am', 'force-stop', 'com.android.chrome']);
+      await launchWebApk(pkg);
       page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
       await bridgeReady(page);
       restore.sealedOff = (await sealedLayer(page, false)) === false;
@@ -517,14 +524,14 @@ async function sealedDozeSteps(pkg, ev, markForced) {
   const task = await addSealedTask(served, remindMs + leadMs);
   ev.task = { ...task, remindAt: remindIso, leadMinutes: leadMs / 60_000 };
   ev.phase = 'launch';
-  if (page === undefined) {
-    ev.launched = await launchWebApk(pkg);
-    page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
-  }
-  // The reload's start-up fetch takes the rebuilt bundle.
-  await page.evaluate(`(location.reload(), true)`).catch(() => undefined);
-  await sleep(2_000);
-  page.close();
+  // Always a fresh launch, as location-checkin does: an earlier item's relaunches (push-notify)
+  // can leave the page this suite holds frozen behind a newer one, so a reload sent to it never
+  // lands and the page in front keeps the bundle from before the rebuild (#51). Chrome stopped
+  // first; the launch's start-up fetch takes the rebuilt bundle.
+  page?.close();
+  page = undefined;
+  await shell(['am', 'force-stop', 'com.android.chrome']);
+  ev.launched = await launchWebApk(pkg);
   page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
   await bridgeReady(page);
   ev.phase = 'sealed on';
@@ -667,7 +674,9 @@ async function sealedDozeSteps(pkg, ev, markForced) {
     titleIsTask: ev.notification?.title === SEALED_TASK_TEXT,
     textIsTrip: ev.notification?.text === NOW_TRIP_NAME,
     tagIsReminderId: (ev.notification?.tag ?? '').endsWith(task.reminderId),
-    noOtherNotification: after.length === 1,
+    // Android's own group summary (tag `…|g:Aggregate_…`), posted when an earlier item's
+    // notification is still showing, isn't one the app sent (#51); it stays in the evidence.
+    noOtherNotification: after.filter((n) => !isSystemGroupSummary(n)).length === 1,
     noDummyShown: after.every((n) => !(n.tag ?? '').endsWith('reminders-refreshed')),
   };
   ev.checks = checks;

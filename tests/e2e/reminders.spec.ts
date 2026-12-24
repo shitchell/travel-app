@@ -271,6 +271,10 @@ test("a skipped occurrence raises nothing on its day; the next day's occurrence 
   const s = await boot(browser, '2026-11-06T16:30:00.000Z');
   try {
     const p = s.page;
+    // The check on open can run before the service worker is active, and its notify then fails
+    // and waits for the 30 s periodic retry (CI flake, #51): a 5 s jump forces a check now that
+    // boot has waited for the worker. 16:30:05 changes nothing below.
+    await changed(p, () => bridge(p, 'world.advance', 5_000));
     // Past where 11-06's (skipped) plants reminder would be (15:45Z): ferry fires, plants does not.
     await expect.poll(() => tags(s), { timeout: 10_000 }).toContain(ID.ferry);
     expect((await tags(s)).filter((t) => t.startsWith(`${TRIP}.plants.`))).toEqual([]);
