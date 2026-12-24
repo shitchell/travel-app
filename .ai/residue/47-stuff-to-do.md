@@ -44,3 +44,30 @@ as Decisions.
 - **Call (L0):** registered as an `authored` `lww` `array` field; capture sets the whole list. Two
   devices capturing at once keep only the later list (plain HLC LWW, accepted for v0). No fold,
   merge or op-shape change.
+
+## C26-05 · Capture plans on the merged trip and refuses list operators (review COR-01, COR-03)
+
+- **Call (L0, review fix round):** `captureOptional` builds the new list from the merged trip
+  (presets applied), so a preset's Optional Activities survive the `set`; a trip whose record
+  edits `optional_activities` with list operators is refused, and its Activity page says the list
+  is edited in its data. Captures run one at a time, each on a fresh read. Two devices capturing
+  at once still keep only the later list (C26-04).
+
+## C26-06 · Now / next has a lower bound (review COR-06; `design:D233`)
+
+- **Call (L0):** `now-next` also needs `starts_hours > -next_hours`: a row whose start is long
+  past isn't "now or next"; one that started within `next_hours` is likely still running. Refines
+  the DESIGN §15.2 sketch.
+
+## C26-07 · The `test:e2e` budget is 426 s
+
+- **Call (L0):** two full runs took 347 s and 341 s (354 tests), over chunk 44's 336 s. The 54
+  new tests account for it (0.90 s to 0.96 s per test), so the budget is 1.25 x 341 s, still a
+  warning.
+
+## C26-08 · Setting the bridge clock doesn't redraw Stuff To Do
+
+- **Open:** `world.setClock` changes the rows' inputs, but the page redraws only on the next
+  navigation; `stuff-to-do.spec` navigates away and back. A user's page goes stale the same way
+  as time passes while it stays open. Candidate: redraw the `now` View on a minute tick or on
+  `visibilitychange`.
