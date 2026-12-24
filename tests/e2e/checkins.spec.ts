@@ -876,6 +876,8 @@ test.describe('check-in review 1: notices, busy buttons, Visits heading, rating'
         name: 'How was it? (optional)',
         exact: true,
       });
+      // The radios render after the dialog opens: wait for all six before reading them (C26 CI race).
+      await expect(rating.getByRole('radio')).toHaveCount(6);
       const names = await rating
         .getByRole('radio')
         .evaluateAll((rs) => rs.map((r) => (r.closest('label')?.textContent ?? '').trim()));

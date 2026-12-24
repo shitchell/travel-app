@@ -6,6 +6,8 @@
  */
 import {
   MqttTransport,
+  activeTripIds,
+  captureOptional,
   bundleOrderKey,
   dontAskIntent,
   nextUlid,
@@ -18,6 +20,7 @@ import {
 } from '@trip/core';
 import type {
   ImportOpIntent,
+  LatLon,
   LayoutInstance,
   LoadOk,
   Op,
@@ -27,6 +30,7 @@ import type {
   Fix,
   ResolvedSetting,
   SettingsRegistry,
+  ViewSection,
   StaleTick,
 } from '@trip/core';
 import { register as corePlugins } from '@trip/core-plugins';
@@ -43,6 +47,7 @@ import {
 import type { CheckinActions, CheckinPrompt, ManualVisit } from './checkin-ui.js';
 import { LocationService, browserLocation } from './location.js';
 import type { LocationParts, LocationSnapshot } from './location.js';
+import { serialCapture } from './capture.js';
 import { combineView, outboxOps } from './combine.js';
 import { getKv, getStoredBundle, outboxRecords, readJoinCode, setKv, storeJoinCode } from './db.js';
 import { fieldRegistry } from './builtins.js';
@@ -52,7 +57,7 @@ import { exportOutbox } from './export.js';
 import { resolveFor } from './host/model.js';
 import type { DeviceInput, Resolved } from './host/model.js';
 import { parseRoute } from './host/route.js';
-import type { TripRow } from './host/types.js';
+import type { CaptureStatus, TripRow } from './host/types.js';
 import { BUILTIN_PAGES, DIAGNOSTICS_PAGE, shellVNode } from './host/view.js';
 import { buildNameIndex, displayName } from './names.js';
 import type { NameIndex } from './names.js';
@@ -113,7 +118,7 @@ import type { DeviceTheme, Selector, ThemeNow, ThemeState } from './theme-device
 import { exportTheme, planThemeImport } from './theme-transfer.js';
 import type { ThemeImportPlan } from './theme-transfer.js';
 import type { ThemePageContext } from './host/types.js';
-import { ratingFiles, tripPage } from './trip-data.js';
+import { appView, ratingFiles, tripPage } from './trip-data.js';
 import { deviceZone, homeTzOf, loadFiles, resolveOne } from './view.js';
 import { register as appWidgets } from './widgets/index.js';
 
@@ -161,6 +166,8 @@ export interface Shell {
     settings: { resolve(key: string): Promise<ResolvedSetting | null> };
     /** The Location Service's state (chunk 45 S7). */
     location: { current(): Promise<LocationSnapshot> };
+    /** A View's evaluated sections as the app shows them (chunk 47, spec call 11). */
+    viewSections(viewId: string): Promise<{ sections: ViewSection[]; hidden: number }>;
     /** The device's theme (chunk 44 S9): what is applied, and the device selectors' writer. */
     theme: {
       current(): Promise<ThemeNow>;
@@ -532,6 +539,73 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     void exportNow();
   };
   let data: Data | undefined;
+  /**
+   * Stuff To Do's "Where you are" (chunk 47, spec call 7): a Location id chosen as the context
+   * location, or undefined (the Location Service's fix). Held for this app session only: a stale
+   * "I'm over there" never outlives a reload.
+   */
+  let whereOverride: string | undefined;
+  /** A Location's `geo` as a point, when it has one. */
+  const placeGeo = (d: Data, id: string): LatLon | undefined => {
+    const geo = (d.collections['locations']?.[id] as Record<string, unknown> | undefined)?.['geo'];
+    if (!isObj(geo)) return undefined;
+    const { lat, lon } = geo;
+    return typeof lat === 'number' && typeof lon === 'number' ? { lat, lon } : undefined;
+  };
+  /** The context location: the override's place while set, else the Location Service's last fix. */
+  const hereNow = (d: Data): LatLon | undefined => {
+    if (whereOverride !== undefined) return placeGeo(d, whereOverride);
+    if (!locationService.enabledNow()) return undefined;
+    const last = locationService.keptFixes().at(-1);
+    return last === undefined ? undefined : { lat: last.lat, lon: last.lon };
+  };
+  /** A View evaluated outside a trip page (chunk 47): undefined with no loaded data. */
+  const viewOf = (d: Data, viewName: string, showAll: boolean) => {
+    if (d.loaded === undefined) return undefined;
+    const host = appPlugins();
+    const records = (c: string): Record<string, unknown> => ({
+      ...host.defaults(c),
+      ...(d.collections[c] ?? {}),
+    });
+    return appView({
+      loaded: d.loaded,
+      views: records('views'),
+      scorers: records('scorers'),
+      viewName,
+      nowMs: Date.now(),
+      deviceZone: deviceZone(),
+      stack: resolved(d).stack,
+      location: hereNow(d),
+      showAll,
+    });
+  };
+  /**
+   * Capture (chunk 47, spec call 8): one `set` of the trip's `optional_activities`, its merged list
+   * (presets included) plus the Activity, through the outbox (core `captureOptional`; C26-COR-01).
+   * Captures run one at a time, each on a fresh read (C26-COR-03).
+   */
+  const capture = serialCapture({
+    read: readData,
+    plan: (d: Data, trip: string, activity: string) => {
+      if (d.loaded === undefined) return undefined;
+      const p = captureOptional(d.loaded, trip, activity);
+      if (!p.ok) return undefined;
+      return {
+        target: { collection: 'trips', key: { id: trip } },
+        field: 'optional_activities',
+        op: 'set',
+        value: p.value,
+        ...('base' in p ? { base: p.base } : {}),
+      };
+    },
+    enqueue: (intent) => enqueueOne(intent),
+  });
+  /** Whether an Activity can be captured into a trip on the drawn data (the widget's offer). */
+  const captureStatus = (d: Data, trip: string, activity: string): CaptureStatus => {
+    if (d.loaded === undefined) return 'refused';
+    const p = captureOptional(d.loaded, trip, activity);
+    return p.ok ? 'open' : p.reason === 'listed' ? 'listed' : 'refused';
+  };
   let diagnostics: Diagnostics | undefined;
   let mounted = false;
   /** The pairing form's prefill from `config.json` (C16-R10), once it has arrived. */
@@ -762,6 +836,28 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
         widgets: host.widgets(),
         ctx: {
           trips: tripRows(current.collections),
+          activeTrips:
+            current.loaded === undefined
+              ? []
+              : activeTripIds(current.loaded, {
+                  nowMs: Date.now(),
+                  deviceZone: deviceZone(),
+                  homeTz: homeTzOf(stack),
+                }),
+          view: (viewName, showAll = false) => viewOf(current, viewName, showAll),
+          where: {
+            places: Object.keys(current.collections['locations'] ?? {})
+              .filter((id) => placeGeo(current, id) !== undefined)
+              .map((id) => ({ id, name: names.record('locations', id) ?? id }))
+              .sort((a, b) => a.name.localeCompare(b.name)),
+            override: whereOverride,
+            set: (id) => {
+              whereOverride = id;
+              drawSoon();
+            },
+          },
+          capture,
+          captureStatus: (trip, activity) => captureStatus(current, trip, activity),
           collections: Object.keys(current.collections).sort(),
           records,
           names,
@@ -1309,6 +1405,12 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
         },
       },
       location: { current: () => locationService.current() },
+      async viewSections(viewId: string) {
+        const r = viewOf(await settled(), viewId, false);
+        if (r === undefined) throw new Error(`no data to evaluate ${viewId} on`);
+        if (!r.ok) throw new Error(`${r.error.code} at ${r.error.path}: ${r.error.message}`);
+        return { sections: r.sections, hidden: r.hidden };
+      },
       theme: {
         async current(): Promise<ThemeNow> {
           const d = await settled();

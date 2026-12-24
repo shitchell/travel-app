@@ -53,7 +53,7 @@ steps:
   - expect:
       visible: { role: link, name: UI › Layout }
   - expect:
-      visible: { role: link, name: Stuff To Do }
+      visible: { role: link, name: Stuff To Do, in: { role: region, name: Settings } }
   - expect:
       visible: { role: link, name: Data & sync }
   - expect:
@@ -182,7 +182,7 @@ steps:
   - checkpoint: settings-ui-layout
   # The View-param leg: Stuff To Do, the View's group, its slider's number field.
   - open: '#/p/settings'
-  - tap: { role: link, name: Stuff To Do }
+  - tap: { role: link, name: Stuff To Do, in: { role: region, name: Settings } }
   - expect:
       visible: { role: heading, name: Stuff To Do }
       within: 5000

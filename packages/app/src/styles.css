@@ -493,3 +493,43 @@ dialog.sheet {
   background-color: var(--color-alert-bg);
   color: var(--color-alert-text);
 }
+
+/*
+ * The bottom tab bar (chunk 47, DESIGN §15.3): held at the foot of the screen while the page
+ * scrolls under it, the tabs spread across, the current one marked by a bar above it. The shell
+ * holding it is at least the screen's height, its main taking the slack, so on a short page the
+ * bar still sits at the screen's foot (UX47-4); being sticky, not fixed, it keeps its own place
+ * in the flow and hides nothing at the end of a long page.
+ */
+div:has(> nav.tab-bar) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+div:has(> nav.tab-bar) > main {
+  flex: 1 0 auto;
+  width: 100%;
+}
+
+nav.tab-bar {
+  position: sticky;
+  bottom: 0;
+  border-top: var(--size-border) solid var(--color-border);
+  border-bottom: 0;
+}
+
+nav.tab-bar .tabs {
+  flex-wrap: nowrap;
+  justify-content: space-around;
+}
+
+nav.tab-bar .tab {
+  border-top: var(--size-focus) solid transparent;
+  border-bottom: 0;
+}
+
+nav.tab-bar .tab[aria-current] {
+  border-top-color: var(--color-accent);
+}

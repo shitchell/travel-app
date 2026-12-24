@@ -1,0 +1,9 @@
+{
+  "$schema": "urn:trip:schema:scorers",
+  "relevance": {
+    "name": "Relevance",
+    "description": "The spiked default: soon-due Tasks, nearby rows, priority and Scheduled Activities starting soon score higher. A missing or null field adds 0.",
+    "dir": "desc",
+    "expression": "((has(row.due_hours) && row.due_hours != null && double(row.due_hours) < 24.0) ? 50.0 : 0.0) + ((has(row.distance_km) && row.distance_km != null) ? (double(row.distance_km) < 1.0 ? 30.0 : double(row.distance_km) < 5.0 ? 15.0 : 0.0) : 0.0) + ((has(row.priority) && row.priority != null) ? double(row.priority) * 10.0 : 0.0) + ((has(row.kind) && row.kind == 'scheduled' && has(row.starts_hours) && row.starts_hours != null && double(row.starts_hours) < 3.0) ? 40.0 : 0.0)"
+  }
+}
