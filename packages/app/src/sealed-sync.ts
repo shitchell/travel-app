@@ -149,6 +149,9 @@ async function run(deps: SealedSyncDeps, replace: boolean): Promise<{ ok: boolea
   if (sealedOn && secretText !== null) {
     const data = await deps.load();
     if (data === null) return { ok: true };
+    // A replace (first sync, new sub, unsettled, asked for) draws fresh dummies; a delta keeps the
+    // synced ones, so an unchanged plan sends nothing (review PS2). A zone change: core ignores it.
+    const base = sameSub && !replace && prev.unsettled !== true ? (prev.queue ?? null) : null;
     const plan = await planSealedQueue(data, {
       nowMs,
       deviceZone: zone,
@@ -157,8 +160,8 @@ async function run(deps: SealedSyncDeps, replace: boolean): Promise<{ ok: boolea
       builtinTasks: deps.builtinTasks,
       secret: fromB64u(secretText) as Uint8Array,
       random: deps.random,
+      keep: base,
     });
-    const base = sameSub && !replace && prev.unsettled !== true ? (prev.queue ?? null) : null;
     diff = diffSealedQueue(base, plan, zone);
     nextQueue = syncedQueueOf(zone, plan);
   } else if (sameSub && prev.queue !== null) {

@@ -407,6 +407,40 @@ describe('syncSealedQueue: later syncs send only the delta (call 7)', () => {
     expect(d.seen).toEqual([]);
   });
 
+  // Review PS2: a real random source (a new draw every run) must not make every paint churn the
+  // dummies; the fixed `random` of `device()` would hide that.
+  const dummyIdsOf = (d: Device): string[] =>
+    [...d.queue]
+      .filter(([, i]) => decodePushMessage(d.open(i.ciphertext))?.kind === 'dummy')
+      .map(([id]) => id)
+      .sort();
+
+  it('nothing changed, with the CSPRNG: the second sync sends no queue call at all', async () => {
+    const d = device();
+    delete d.deps.random;
+    expect((await syncSealedQueue(d.deps)).ok).toBe(true);
+    d.seen.length = 0;
+    expect((await syncSealedQueue(d.deps)).ok).toBe(true);
+    expect(queueCalls(d.seen)).toEqual([]);
+    expect(d.seen).toEqual([]);
+  });
+
+  it('a ticked reminder, with the CSPRNG: still 16 items, every untouched dummy keeps its id', async () => {
+    const d = device();
+    delete d.deps.random;
+    await syncSealedQueue(d.deps);
+    const before = dummyIdsOf(d);
+    d.seen.length = 0;
+    d.set({ data: ticked });
+    await syncSealedQueue(d.deps);
+    const { real, dummies } = readQueue(d);
+    expect(real.size + dummies).toBe(16);
+    const after = dummyIdsOf(d);
+    expect(after).toHaveLength(before.length + 1);
+    for (const id of before) expect(after).toContain(id);
+    expect(routes(queueCalls(d.seen)).sort()).toEqual(['delete', 'put']);
+  });
+
   it('one reminder moved: one PUT of that reminder, nothing else', async () => {
     const d = await synced();
     const before = readQueue(d).real.get(PILLS_8)?.opaque;

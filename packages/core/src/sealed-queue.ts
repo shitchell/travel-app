@@ -9,6 +9,8 @@
  *   `(now, now + SEALED_HORIZON_MS]`, each under an opaque id (`sealedOccurrenceId`), delivered
  *   at its instant rounded down to `reminders.layers.slot_minutes`; padded with dummies to
  *   `sealedQueueSize`. Each item's plaintext is encrypted by the caller at `SEALED_PAD_TO`.
+ *   Given the last-synced queue (`keep`), its dummies stay until their time nears, and a real
+ *   item whose rounded `deliverAt` is at or before now is left out (sent already).
  * - `syncedQueueOf` / `diffSealedQueue`: the last-synced map (no plaintext) and the put/delete
  *   delta to the next plan, or a whole replace (first sync, zone change).
  * - `digestInstants`: the UTC instants of each `reminders.digest_times` local time over the
@@ -66,6 +68,12 @@ export interface PlanSealedQueueOptions {
   secret: Uint8Array;
   /** A [0, 1) source for dummy times and ids; default `crypto.getRandomValues`. */
   random?: (() => number) | undefined;
+  /**
+   * The last-synced queue: its dummies are kept (same id and time) while their time is past this
+   * sync's `now + horizon` and on the slot grid, so an unchanged plan diffs to nothing (review
+   * PS2). Ignored for another zone. Null or absent: every dummy is drawn fresh.
+   */
+  keep?: SyncedQueue | null | undefined;
 }
 
 function toB64u(bytes: Uint8Array): string {
@@ -184,8 +192,10 @@ export async function planSealedQueue(
     const at = Date.parse(r.remindAt as string);
     const label = names.get(r.id.slice(0, r.id.length - r.occurrence.length));
     const title = label?.occurrences.get(r.occurrence) ?? label?.text ?? r.id;
-    // Rounded down, never later; one landing at or before now is kept: the sender sends it at once.
+    // Rounded down, never later. One whose deliverAt is at or before now is left out: the sender
+    // has sent (and dropped) it, a re-put would send it twice; the in-app layer covers it.
     const deliverAt = slot > 0 ? Math.floor(at / slot) * slot : at;
+    if (deliverAt <= nowMs) continue;
     items.push({
       occurrenceId: await sealedOccurrenceId(opts.secret, r.id),
       deliverAt: new Date(deliverAt).toISOString(),
@@ -203,7 +213,27 @@ export async function planSealedQueue(
   const grid = slot > 0 ? slot : MIN_MS;
   const taken = new Set(items.map((i) => i.occurrenceId));
   const count = sealedQueueSize(items.length) - items.length;
-  for (let i = 0; i < count; i += 1) {
+  // The last sync's dummies still in (now + horizon, now + 2·horizon] on the grid stay as they are;
+  // any over the count are dropped at random, any short are drawn fresh.
+  const kept: SealedItem[] = [];
+  const keep = opts.keep ?? null;
+  if (keep !== null && keep.zone === deviceZone) {
+    const dummyHash = contentHash(dummy);
+    for (const [id, v] of Object.entries(keep.items)) {
+      const t = Date.parse(v.deliverAt);
+      if (v.hash !== dummyHash || taken.has(id)) continue;
+      if (!(t > end && t <= end + SEALED_HORIZON_MS && t % grid === 0)) continue;
+      kept.push({ occurrenceId: id, deliverAt: v.deliverAt, plaintext: dummy });
+    }
+    kept.sort((a, b) => (a.occurrenceId < b.occurrenceId ? -1 : 1));
+    while (kept.length > count)
+      kept.splice(Math.min(kept.length - 1, Math.floor(random() * kept.length)), 1);
+  }
+  for (const k of kept) {
+    taken.add(k.occurrenceId);
+    items.push(k);
+  }
+  for (let i = kept.length; i < count; i += 1) {
     const nonce = Array.from({ length: SEALED_ID_LENGTH }, () =>
       B64U.charAt(Math.min(63, Math.floor(random() * 64))),
     ).join('');

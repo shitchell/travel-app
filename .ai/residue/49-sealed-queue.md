@@ -72,3 +72,20 @@ Residue R7-07 and R7P-04 ask for the first two as Decisions.
 
 - The page writes kv `reminderSettings` (resolved reminder settings and `calendar.home_tz`); the
   worker reads it and skips its sync with none. Periodic Background Sync tag `reminders-refresh`.
+
+## C28-R3 · The sender can infer the device's UTC offset (privacy lens PS1; stage 3)
+
+- The digest schedule is posted as UTC instants of local round times (`08:00` in Paris is 07:00Z,
+  06:00Z after the EU spring change), and real items' exact `deliverAt` cluster on local round
+  times the same way; a re-post or a whole-queue replace also marks when the zone changed. So
+  DESIGN's "the sender learns no zone" (DESIGN 821, 1123, 1135; `design:D132`, `design:D207`
+  summaries) holds for the zone's name only: offset and DST rule leak, as part of the delivery
+  timing DESIGN 821 already names. Inherent to a sender-timed digest; slot rounding narrows it
+  for queue items only. For stage 3: correct the claim, or decide a mitigation.
+
+## C28-R4 · Notification polish (UX lens UX-06, UX-07; later)
+
+- The digest lists Task titles without their trip, so same-titled Tasks on two trips look alike;
+  its empty form is titled just "Today".
+- Tapping a sealed reminder or the digest focuses or opens the app's home, not the Task or today's
+  list (the spec asks for no deep link).

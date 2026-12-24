@@ -28,6 +28,7 @@
  *     builtinTasks?: Record<string, unknown>;
  *     secret: Uint8Array;
  *     random?: () => number;                // [0, 1); drives dummy times and dummy ids
+ *     keep?: SyncedQueue | null;            // the last sync: its dummies kept while still in range
  *   }): Promise<SealedItem[]>
  *   SealedItem = { occurrenceId: string; deliverAt: string /* UTC ISO *\/; plaintext: string }
  *     // plaintext = encodePushMessage(sealed | dummy); [] when the sealed layer is off
@@ -688,6 +689,124 @@ describe('diffSealedQueue: last-synced map to the next plan (call 7)', () => {
     expect(Object.keys(map.items)).toEqual([A.occurrenceId]);
     expect(Object.keys(map.items[A.occurrenceId] ?? {}).sort()).toEqual(['deliverAt', 'hash']);
     expect(JSON.stringify(map)).not.toContain(SEALED.id);
+  });
+});
+
+// ---------- 3, 7. keeping the synced dummies (review PS2) ----------
+
+const dummyIds = (items: Item[]): string[] => dummiesOf(items).map((i) => i.occurrenceId);
+
+describe('planSealedQueue: `keep` reuses the last-synced dummies (call 3; review PS2)', () => {
+  it('unchanged data with a different random source: the same plan, an empty delta', async () => {
+    const first = await plan({ random: seeded(1) });
+    const prev = synced(UTC, first);
+    const again = await plan({ random: seeded(2), keep: prev });
+    expect(again).toEqual(first);
+    expect(diff(prev, again, UTC)).toEqual({ kind: 'delta', put: [], delete: [] });
+  });
+
+  it('without keep a different random source draws different dummies (the old behaviour)', async () => {
+    const a = dummyIds(await plan({ random: seeded(1) }));
+    const b = dummyIds(await plan({ random: seeded(2) }));
+    expect(a.filter((id) => b.includes(id))).toEqual([]);
+  });
+
+  it('a later sync redraws only the dummies at or before its now + horizon; all stay in range', async () => {
+    const H = constant('SEALED_HORIZON_MS');
+    const first = await plan({ random: seeded(1) });
+    const later = NOW + 5 * DAY;
+    const next = await plan({ nowMs: later, random: seeded(2), keep: synced(UTC, first) });
+    const stays = dummiesOf(first).filter((d) => Date.parse(d.deliverAt) > later + H);
+    expect(stays.length).toBeGreaterThan(0);
+    expect(stays.length).toBeLessThan(dummiesOf(first).length);
+    const nextDummies = dummiesOf(next);
+    for (const d of stays) expect(nextDummies).toContainEqual(d);
+    expect(next).toHaveLength(16);
+    for (const d of nextDummies) {
+      const t = Date.parse(d.deliverAt);
+      expect(t).toBeGreaterThan(later + H);
+      expect(t).toBeLessThanOrEqual(later + 2 * H);
+    }
+  });
+
+  it('a real item gone: one dummy added, every kept dummy unchanged', async () => {
+    const first = await plan({ random: seeded(1) });
+    // 21:20Z: pills 11-07 (21:15Z) is past; still within the first sync's dummies' range.
+    const now = ms(2026, 11, 7, 21, 20);
+    const next = await plan({ nowMs: now, random: seeded(2), keep: synced(UTC, first) });
+    expect(realIds(next)).toHaveLength(EXPECTED_REAL.length - 1);
+    expect(next).toHaveLength(16);
+    const H = constant('SEALED_HORIZON_MS');
+    const before = dummiesOf(first).filter((d) => Date.parse(d.deliverAt) > now + H);
+    const after = dummiesOf(next);
+    expect(after).toHaveLength(dummiesOf(first).length + 1);
+    expect(before.length).toBeGreaterThan(0);
+    for (const d of before) expect(after).toContainEqual(d);
+  });
+
+  it('more real items: dummies dropped to keep 16, the rest unchanged', async () => {
+    const after = await plan({ nowMs: ms(2026, 11, 9, 12), random: seeded(1) });
+    expect(realIds(after)).toEqual([]);
+    const next = await plan({ random: seeded(2), keep: synced(UTC, after) });
+    expect(next).toHaveLength(16);
+    expect(realIds(next)).toEqual(EXPECTED_REAL);
+    const kept = dummyIds(next);
+    expect(kept).toHaveLength(16 - EXPECTED_REAL.length);
+    const old = dummyIds(after);
+    for (const id of kept) expect(old).toContain(id);
+  });
+
+  it('a keep from another zone is ignored: fresh dummies', async () => {
+    const first = await plan({ random: seeded(1) });
+    const next = await plan({ random: seeded(2), keep: synced('Asia/Tokyo', first) });
+    expect(dummyIds(next).filter((id) => dummyIds(first).includes(id))).toEqual([]);
+  });
+
+  it('a kept dummy off the current slot grid is redrawn', async () => {
+    const first = await plan({ random: seeded(1) });
+    const slotted = { ...ON, 'reminders.layers.slot_minutes': 7 };
+    const next = await plan({ settings: slotted, random: seeded(2), keep: synced(UTC, first) });
+    for (const d of dummiesOf(next)) expect(Date.parse(d.deliverAt) % (7 * MIN)).toBe(0);
+    const offGrid = dummiesOf(first).filter((d) => Date.parse(d.deliverAt) % (7 * MIN) !== 0);
+    for (const d of offGrid) expect(dummyIds(next)).not.toContain(d.occurrenceId);
+  });
+});
+
+describe('planSealedQueue: a slot-rounded item past its deliverAt is left out (review C5)', () => {
+  const SLOT60 = { ...ON, 'reminders.layers.slot_minutes': 60 };
+  // pills 11-07 reminds 21:15Z, delivered at 21:00Z; at 21:05Z it has been sent already.
+  const AFTER = ms(2026, 11, 7, 21, 5);
+  const BEFORE = ms(2026, 11, 7, 20, 55);
+
+  it('not in the plan once now reaches its deliverAt, though its reminder is ahead', async () => {
+    expect(realIds(await plan({ settings: SLOT60, nowMs: BEFORE }))).toContain(
+      rid('pills', '2026-11-07T20:00'),
+    );
+    expect(realIds(await plan({ settings: SLOT60, nowMs: AFTER }))).not.toContain(
+      rid('pills', '2026-11-07T20:00'),
+    );
+    expect(realIds(await plan({ settings: SLOT60, nowMs: ms(2026, 11, 7, 21) }))).not.toContain(
+      rid('pills', '2026-11-07T20:00'),
+    );
+  });
+
+  it('not re-put on a replace, nor on a content change in a delta (only deleted)', async () => {
+    const id = await oid(SECRET, rid('pills', '2026-11-07T20:00'));
+    const prev = await plan({ settings: SLOT60, nowMs: BEFORE });
+    expect(prev.map((i) => i.occurrenceId)).toContain(id);
+    const next = await plan({ settings: SLOT60, nowMs: AFTER });
+    const replaced = diff(null, next, UTC);
+    expect(replaced.kind === 'replace' && replaced.items.map((i) => i.occurrenceId)).not.toContain(
+      id,
+    );
+    // A rename changes every real item's hash: the synced map below says "old content".
+    const stale = synced(UTC, prev) as { zone: string; items: Record<string, { hash: string }> };
+    for (const v of Object.values(stale.items)) v.hash = 'stale';
+    const delta = diff(stale, next, UTC);
+    expect(delta.kind).toBe('delta');
+    if (delta.kind !== 'delta') return;
+    expect(delta.put.map((i) => i.occurrenceId)).not.toContain(id);
+    expect(delta.delete).toContain(id);
   });
 });
 
