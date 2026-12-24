@@ -17,6 +17,7 @@ import {
   staleTicks,
   validateSettingsChange,
   withParamSettings,
+  toICS,
 } from '@trip/core';
 import type {
   ImportOpIntent,
@@ -36,6 +37,17 @@ import type {
 import { register as corePlugins, meta } from '@trip/core-plugins';
 import { h, render } from 'preact';
 import { checkBundle } from './bundle-check.js';
+import {
+  CALENDAR_SETTING_KEYS,
+  EXPORT_STATE_KEY,
+  datesChanged,
+  handOver,
+  icsFileName,
+  planExport,
+  readExportState,
+} from './calendar-export.js';
+import type { ExportState, TripDates } from './calendar-export.js';
+import type { CalendarActions } from './host/types.js';
 import {
   CheckinSheet,
   localInstant,
@@ -420,8 +432,8 @@ const SYNCED_LAYERS: ReadonlySet<string> = new Set([
   'trip',
 ]);
 
-function download(fileName: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+function download(fileName: string, text: string, type = 'application/json'): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = fileName;
@@ -695,6 +707,70 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     onChange: drawSoon,
   });
   reminders.start();
+  /**
+   * "Add to calendar" (chunk 48; DESIGN §14.2 In-app, §5.2 "When trip dates change"): the `.ics`
+   * from `toICS()` as of now, the resolved `calendar.*` settings and the trip's export record
+   * (kept in kv: its dates and SEQUENCE when last exported), shared or downloaded.
+   */
+  let exportState: ExportState = {};
+  // An export waits for the stored record: one taken before it is read would restart SEQUENCE.
+  const exportsRead = getKv(EXPORT_STATE_KEY)
+    .then((v) => {
+      exportState = readExportState(v);
+      drawSoon();
+    })
+    .catch(() => undefined);
+  const tripDates = (d: Data, trip: string): TripDates | undefined => {
+    const r = d.loaded?.collections['trips']?.[trip];
+    if (!isObj(r)) return undefined;
+    const { start, end } = r;
+    return typeof start === 'string' && typeof end === 'string' ? { start, end } : undefined;
+  };
+  const exportIcs = async (trip: string, task: string | undefined, reexport: boolean) => {
+    await exportsRead;
+    const d = data;
+    const dates = d === undefined ? undefined : tripDates(d, trip);
+    if (d?.loaded === undefined || dates === undefined) return;
+    const { stack } = resolved(d);
+    const plan = planExport(exportState, trip, dates, reexport);
+    const text = toICS(d.loaded, {
+      trip,
+      ...(task === undefined ? {} : { items: [{ kind: 'task' as const, id: task }] }),
+      nowMs: Date.now(),
+      deviceZone: deviceZone(),
+      homeTz: homeTzOf(stack),
+      settings: Object.fromEntries(
+        CALENDAR_SETTING_KEYS.map((k) => [k, resolveSetting(stack, k)?.value]),
+      ),
+      sequence: plan.sequence,
+      builtinTasks: meta.tasks,
+    });
+    const nav = navigator as Partial<Navigator>;
+    const handed = await handOver(
+      { name: icsFileName(trip, task), text },
+      {
+        share: typeof nav.share === 'function' ? nav.share.bind(navigator) : undefined,
+        canShare: typeof nav.canShare === 'function' ? nav.canShare.bind(navigator) : undefined,
+        download,
+      },
+    );
+    if (!handed || plan.next === exportState) return;
+    exportState = plan.next;
+    await setKv(EXPORT_STATE_KEY, exportState);
+    drawSoon();
+  };
+  const calendarActions: CalendarActions = {
+    datesChanged: (trip) => {
+      const dates = data === undefined ? undefined : tripDates(data, trip);
+      return dates !== undefined && datesChanged(exportState, trip, dates);
+    },
+    exportTrip: (trip, reexport = false) => {
+      void exportIcs(trip, undefined, reexport).catch(() => undefined);
+    },
+    exportTask: (trip, task) => {
+      void exportIcs(trip, task, false).catch(() => undefined);
+    },
+  };
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void reminders.check().catch(() => undefined);
   });
@@ -961,6 +1037,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
             await enqueueOne(intent);
           },
           checkins: checkinActions,
+          calendar: calendarActions,
         },
         onExport,
         authFailed: current.authFailed,

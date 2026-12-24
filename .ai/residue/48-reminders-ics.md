@@ -89,3 +89,11 @@ first as a Decision.
   `reminders` section; the location half reads the Location Service's fix, not the override.
 - **Open:** granting notifications later raises every still-`fire` time-only reminder at once
   (they were never recorded). **Cost if wrong:** a burst of old notifications on the first grant.
+
+## C27-10 · The export record, SEQUENCE and the re-export prompt (`design:D240`; half B)
+
+- **Call (implementer):** per-trip record in kv (dates, SEQUENCE); first export records at 0; a
+  plain export keeps both; Re-export bumps SEQUENCE and takes the new dates; "dates changed"
+  compares `start`/`end` only; share sheet with a file, else a download.
+- **Cost if wrong:** a plain export while the prompt shows writes the new dates under the old
+  SEQUENCE, which some calendar apps ignore; the prompt stays until Re-export.

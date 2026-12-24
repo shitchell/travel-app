@@ -16,7 +16,7 @@ import { inline, plain } from '../inline.js';
 import { HOST_TEXT, failureText, planInstance, unknownWidgetText } from './boundary.js';
 import { HOME_PAGE, pageDrawsTitle, routeHref } from './route.js';
 import type { Route } from './route.js';
-import type { HostContext, InstanceRef, WidgetProps } from './types.js';
+import type { CalendarActions, HostContext, InstanceRef, WidgetProps } from './types.js';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -311,11 +311,54 @@ function routePage(model: ShellModel, ctx: HostContext): ComponentChildren {
       if (page === undefined || trip === undefined) return missing();
       // Its dates under its heading, as the trip list shows them (chunk 26 C1).
       const dates = h('p', { class: 'muted' }, `${trip.start} – ${trip.end}`);
-      return draw('trip', trip.name, page.widgets, trip.name, dates);
+      const under =
+        ctx.calendar === undefined ? dates : [dates, calendarBar(ctx.calendar, trip.id)];
+      return draw('trip', trip.name, page.widgets, trip.name, under);
     }
     case 'unknown':
       return missing();
   }
+}
+
+/**
+ * The trip page's "Add to calendar" (chunk 48; DESIGN §14.2 In-app) and, after an export when the
+ * trip's dates changed, "Trip dates changed: re-export" with its Re-export (§5.2).
+ */
+function calendarBar(cal: CalendarActions, trip: string): ComponentChildren {
+  const prompt = cal.datesChanged(trip)
+    ? h('p', { role: 'status', class: 'reexport' }, [
+        h('span', null, 'Trip dates changed: re-export'),
+        ' ',
+        h(
+          'button',
+          {
+            type: 'button',
+            onClick: () => {
+              cal.exportTrip(trip, true);
+            },
+          },
+          'Re-export',
+        ),
+      ])
+    : null;
+  return [
+    prompt,
+    h(
+      'p',
+      { class: 'trip-actions' },
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'secondary',
+          onClick: () => {
+            cal.exportTrip(trip);
+          },
+        },
+        'Add to calendar',
+      ),
+    ),
+  ];
 }
 
 /**

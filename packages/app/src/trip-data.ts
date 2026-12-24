@@ -31,6 +31,8 @@ export interface TripTask {
   id: string;
   text: string;
   done: boolean;
+  /** Whether `toICS()` writes it: it has a `due` or a `repeat` (DESIGN §14.2 Mapping; chunk 48). */
+  calendar: boolean;
 }
 
 /** One rating stepper on a loadout row (GAP-B6, GAP-B7). */
@@ -230,6 +232,7 @@ export function tripPage(input: {
     text: typeof t.text === 'string' && t.text !== '' ? t.text : t.id,
     // The tick of the Task itself (no instance, no occurrence): /<trip>/task/<id>/_/_/done.
     done: child(path(ticks, ['task', t.id, '_', '_']), 'done') === true,
+    calendar: typeof t['repeat'] === 'string' || (t.due !== undefined && t.due !== null),
   }));
   const dims = gearDimensions(files, user);
   const ratings = ratingFiles(files, user);

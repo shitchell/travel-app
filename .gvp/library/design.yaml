@@ -9126,3 +9126,28 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D240
+    name: 'In-app Add to calendar: the per-trip export record, SEQUENCE and the re-export prompt'
+    status: active
+    tags:
+      - claude-call
+      - calendar
+    maps_to:
+      - travel-app:U12
+      - design:D235
+      - design:D237
+    summary: 'The app keeps, per trip and on the device only (kv calendar-exports), the trip start and end it was last exported with and the SEQUENCE it carried. The first export of a trip (whole or one Task) records its dates at SEQUENCE 0; a plain export keeps SEQUENCE and leaves the record; "Trip dates changed: re-export" shows on the trip page while the trip start or end differs from the record; Re-export writes the whole trip with SEQUENCE + 1 and records the new dates. "Dates changed" compares start and end only. The .ics goes through navigator.share with a file when canShare allows it, else a download; a dismissed share sheet hands nothing over and records nothing; any other share failure falls back to the download. Per-Task buttons show only on Tasks toICS writes (a due or a repeat). Chunk 48 C27-10.'
+    rationale: 'Claude''s call (chunk 48-reminders-ics, half B): toICS takes SEQUENCE from its caller (design:D237, C27-04), so the caller that knows about past exports keeps it, locally, as export is local by default (design:D206). Bumping only on Re-export keeps the prompt meaningful until the user acts on it. Cost if wrong: a few lines in calendar-export.ts.'
+    refs:
+      - file: packages/app/src/calendar-export.ts
+        identifier: planExport
+        role: implements
+      - file: packages/app/src/calendar-export.ts
+        identifier: handOver
+        role: implements
+    origin:
+      - id: 5c1e7f0a-0b6e-4d8c-9f3a-2d7b8e4a1c40
+        date: '2026-12-24T06:30:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com

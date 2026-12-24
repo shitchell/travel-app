@@ -20,6 +20,7 @@ import { inline, plain } from '../inline.js';
 import { KEY_FIELDS, MACHINE_COLLECTIONS, collectionLabel, displayName } from '../names.js';
 import type { CaptureStatus, InstanceRef, TripRow, WidgetProps } from '../host/types.js';
 import { ActivityVisits } from '../checkin-ui.js';
+import { ADD_ON_ITEMS_KEY } from '../calendar-export.js';
 import type { RatedItem, Stepper, TripPage } from '../trip-data.js';
 import { RawSettingsForm, SettingsPages, pairLinkText } from './settings-pages.js';
 import { Search } from './search.js';
@@ -664,6 +665,36 @@ function TripQueryList({ id, props, ctx }: WidgetProps, trip: TripPage): Compone
   return heading === null ? body : [heading, body];
 }
 
+/**
+ * A Task row's "Add to calendar: <text>" (chunk 48; DESIGN §14.2): that Task alone, on a Task
+ * `toICS()` writes, while `calendar.add_on_items` is on.
+ */
+function calendarButton(
+  trip: string,
+  t: TripPage['tasks'][number],
+  ctx: WidgetProps['ctx'],
+): ComponentChildren {
+  const cal = ctx.calendar;
+  if (cal === undefined || !t.calendar || ctx.setting(ADD_ON_ITEMS_KEY) === false) {
+    return null;
+  }
+  return [
+    ' ',
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'secondary',
+        'aria-label': `Add to calendar: ${plain(t.text)}`,
+        onClick: () => {
+          cal.exportTask(trip, t.id);
+        },
+      },
+      'Add to calendar',
+    ),
+  ];
+}
+
 /** The trip's Tasks as ticks (GAP-B5, GAP-B7; design:D125: a tick targets the Task's id). */
 function TaskList({ id, props, ctx }: WidgetProps): ComponentChildren {
   const trip = routeTrip(ctx);
@@ -702,6 +733,7 @@ function TaskList({ id, props, ctx }: WidgetProps): ComponentChildren {
         }),
         ' ',
         h('label', { for: box }, inline(t.text)),
+        calendarButton(trip.id, t, ctx),
       ]);
     }),
   );

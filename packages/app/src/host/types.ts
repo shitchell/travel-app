@@ -152,11 +152,23 @@ export interface HostContext {
   setting(key: string): unknown;
   /** Enqueues one intent through the outbox (stamped, stored, flush asked, repainted). */
   enqueue(intent: unknown): Promise<void>;
+  /** The trip page's "Add to calendar" and re-export prompt (chunk 48); absent where none. */
+  calendar?: CalendarActions;
   /** The Activity record page's Check in and Add visit… (chunk 45 S6); absent where none. */
   checkins?: CheckinActions;
   /** The host's own rendering of child instances (containers) and of the empty state. */
   renderInstances(page: string, items: readonly InstanceRef[]): ComponentChildren;
   empty(): ComponentChildren;
+}
+
+/** The in-app "Add to calendar" (chunk 48; DESIGN §14.2, §5.2 "When trip dates change"). */
+export interface CalendarActions {
+  /** The trip was exported and its dates changed since: "Trip dates changed: re-export". */
+  datesChanged(trip: string): boolean;
+  /** Exports the whole trip (`reexport`: with the next SEQUENCE, clearing the prompt). */
+  exportTrip(trip: string, reexport?: boolean): void;
+  /** Exports one Task of the trip. */
+  exportTask(trip: string, task: string): void;
 }
 
 /** A widget component's input. */
