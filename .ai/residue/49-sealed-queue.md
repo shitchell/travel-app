@@ -106,3 +106,21 @@ Residue R7-07 and R7P-04 ask for the first two as Decisions.
 - A failed sync restores the settled record only when nothing landed and every failure was a
   refusal (`refused`, `unauthorized`); an unreachable or bad-reply call may have landed, so the
   record stays `unsettled` and the next sync replaces the queue.
+
+## C28-11 · No theme-matrix checkpoint for the push-only settings (plan acceptance; later)
+
+- The plan's acceptance adds the chunk's screens to C24's theme matrix. The new toggles show only
+  with a push block in the join code and notifications on, and no journey step form reaches that
+  state (pairing with push, the permission grant, "Turn on"), so the a11y/visual gates still sample
+  19 journeys and 94 checkpoints. The settings page with the toggles shown has its axe check in
+  `tests/e2e/sealed-queue.spec.ts`; it has no visual sample in any theme.
+- **Next:** a journey step that pairs with a push block and turns notifications on, then a
+  checkpoint on Settings › Notifications & calendar with the toggles shown.
+- **Why later (L0):** a new journey step form is its own small feature; the fix loop was used up,
+  and the page's a11y is checked already.
+
+## C28-12 · sealed-doze's restore can't read the switch back within 15 s (device run 3)
+
+- Run 3 passed 18/18, but its restore step reported `the switch reading off: not within 15000 ms
+  (last: false)` after the un-force had put light and deep Doze back to ACTIVE; `cleanup.json` was
+  clean. The restore's wait (or what it reads) needs a look before the item runs in a longer suite.
