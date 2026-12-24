@@ -1150,10 +1150,25 @@ export const defaultFiles = JSON.parse(`[
           }
         ],
         "params": {
-          "nearby_km": 2,
-          "due_hours": 48,
-          "next_hours": 3,
-          "undated_last": true
+          "nearby_km": {
+            "default": 2,
+            "min": 0,
+            "description": "Nearby distance (km). How close a place must be to show under Nearby."
+          },
+          "due_hours": {
+            "default": 48,
+            "min": 0,
+            "description": "Due window (hours). How soon a to-do must be due to show under Due."
+          },
+          "next_hours": {
+            "default": 3,
+            "min": 0,
+            "description": "Now / next window (hours). How long before and after its start a scheduled item shows under Now / next."
+          },
+          "undated_last": {
+            "default": true,
+            "description": "Show undated items last. Items with a date or time come before those without one."
+          }
         },
         "sections": [
           {

@@ -39,6 +39,7 @@ import {
   createAjv,
   load,
   memorySource,
+  paramSettings,
   tripEvaluator,
   tripTimeContext,
 } from './index.js';
@@ -384,6 +385,20 @@ describe('defaults/views/now.json (DESIGN §15.2 sketch; call 6)', () => {
       next_hours: 3,
       undated_last: true,
     });
+  });
+
+  it('labels each param in plain words: its Settings row is not named by the param id (UX47-1)', () => {
+    const params = nowView()['params'] as Obj;
+    const fragment = paramSettings('view', 'now', params, 'Stuff To Do');
+    for (const param of Object.keys(params)) {
+      const decl = fragment[`view.now.${param}`] as Obj | undefined;
+      const own = decl?.['description'];
+      const description = typeof own === 'string' ? own : '';
+      // The Settings row's label is the description's first sentence.
+      const label = /^(.*?)\.(?:\s|$)/s.exec(description)?.[1] ?? description;
+      expect(label, param).not.toContain(param);
+      expect(label, param).not.toMatch(/ param of /);
+    }
   });
 
   it('is valid against schema/views.json', () => {
