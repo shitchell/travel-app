@@ -444,7 +444,8 @@ async function sealedLayer(session, on) {
     return true;
   })()`);
   return waitFor(
-    async () => ((await session.evaluate(`${SEALED_SWITCH}?.checked`, 5_000)) === on ? on : false),
+    // A truthy value for a match either way: waitFor reads a falsy one as "not yet" (C28-12).
+    async () => (await session.evaluate(`${SEALED_SWITCH}?.checked`, 5_000)) === on,
     15_000,
     `the switch reading ${on ? 'on' : 'off'}`,
   ).then(() => on);
@@ -493,8 +494,11 @@ async function sealedDoze(pkg) {
       restore.battery = (await shell(['dumpsys', 'battery', 'reset'], { check: false })).trim();
     }
     try {
-      await launchWebApk(pkg);
+      // A fresh launch, as in the steps: an earlier page may be frozen behind the new one.
       page?.close();
+      page = undefined;
+      await shell(['am', 'force-stop', 'com.android.chrome']);
+      await launchWebApk(pkg);
       page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
       await bridgeReady(page);
       restore.sealedOff = (await sealedLayer(page, false)) === false;
@@ -517,14 +521,14 @@ async function sealedDozeSteps(pkg, ev, markForced) {
   const task = await addSealedTask(served, remindMs + leadMs);
   ev.task = { ...task, remindAt: remindIso, leadMinutes: leadMs / 60_000 };
   ev.phase = 'launch';
-  if (page === undefined) {
-    ev.launched = await launchWebApk(pkg);
-    page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
-  }
-  // The reload's start-up fetch takes the rebuilt bundle.
-  await page.evaluate(`(location.reload(), true)`).catch(() => undefined);
-  await sleep(2_000);
-  page.close();
+  // Always a fresh launch, as location-checkin does: an earlier item's relaunches (push-notify)
+  // can leave the page this suite holds frozen behind a newer one, so a reload sent to it never
+  // lands and the page in front keeps the bundle from before the rebuild (#51). Chrome stopped
+  // first; the launch's start-up fetch takes the rebuilt bundle.
+  page?.close();
+  page = undefined;
+  await shell(['am', 'force-stop', 'com.android.chrome']);
+  ev.launched = await launchWebApk(pkg);
   page = await standalonePage(60_000, { origin: ORIGIN, cdpPort: CDP_PORT });
   await bridgeReady(page);
   ev.phase = 'sealed on';
