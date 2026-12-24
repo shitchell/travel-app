@@ -221,7 +221,7 @@ the checkpoint waits until `state.theme.current()` reports it; axe (serious+ blo
 screenshot run, baseline `<checkpoint>-<variant>.png`, then the theme is restored as it was. The
 a11y gate names the variant in place of the scheme; the visual gate also fails on a committed
 baseline the run didn't produce (NOT RUN), so a variant that stops running isn't a silent pass.
-Snapshots: 86 (the 33 checkpoints below × light and dark, plus `first-run`'s 4 × 5 variants).
+Snapshots: 94 (the 37 checkpoints below × light and dark, plus `first-run`'s 4 × 5 variants).
 
 | Checkpoint                        | Journey file                                 | Screen                                                                                      |
 | --------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -258,3 +258,7 @@ Snapshots: 86 (the 33 checkpoints below × light and dark, plus `first-run`'s 4 
 | `stuff-to-do`                     | `tests/e2e/journeys/stuff-to-do.yaml`        | Stuff To Do (`#/p/active-todos`): "Where you are", the `now` View's sections, the tab bar   |
 | `active-trips`                    | `tests/e2e/journeys/stuff-to-do.yaml`        | the Active trips page (`#/p/active-trips`): the trips on today                              |
 | `search`                          | `tests/e2e/journeys/search.yaml`             | Search (`#/p/search`) after "lodging": the search box and a Task result (its trip named)    |
+| `settings-calendar`               | `tests/e2e/journeys/reminders.yaml`          | Notifications & calendar with Advanced open: the one-option "Calendar output" (chunk 48)    |
+| `reexport-prompt`                 | `tests/e2e/journeys/reminders.yaml`          | the trip page after an export and a dates change: "Trip dates changed: re-export"           |
+| `reminders-banner`                | `tests/e2e/journeys/reminders.yaml`          | the region "Reminders" with a Task due while the app was open                               |
+| `reminder-missed`                 | `tests/e2e/journeys/reminders.yaml`          | the Reminders banner after a closed gap: "Missed: Collect laundry"                          |
