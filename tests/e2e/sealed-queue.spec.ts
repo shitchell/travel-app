@@ -86,6 +86,10 @@ const DAY_MS = 86_400_000;
 const SETTINGS = '#/p/settings/notifications-calendar';
 const SEALED = 'Reminders while the app is closed';
 const DIGEST = 'Daily reminder digest';
+const LAYER_KEY: Record<string, string> = {
+  [SEALED]: 'reminders.layers.sealed',
+  [DIGEST]: 'reminders.layers.digest',
+};
 const FERRY_ID = `${TRIP}.ferry.2026-11-06T16:00`;
 const TEXT = {
   ferry: 'Confirm ferry tickets',
@@ -247,6 +251,13 @@ async function setLayers(page: Page, names: string[], on = true): Promise<void> 
     await expect(box).toBeVisible({ timeout: 10_000 });
     await box.setChecked(on);
     await expect(box).toBeChecked({ checked: on });
+    // The box shows checked before the settings write lands; wait for the resolved value so a
+    // step that reads the stack next (an export, a sync) sees it.
+    await expect
+      .poll(() => bridge<{ value: unknown }>(page, 'state.settings.resolve', LAYER_KEY[name]), {
+        timeout: 5_000,
+      })
+      .toMatchObject({ value: on });
   }
 }
 
