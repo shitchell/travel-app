@@ -89,14 +89,24 @@ assert_score_line() {
     assert_score_line "mutation-floor: score 40 floor 50"
 }
 
-@test "the repo's own .ai/mutation-floor.json (non-blocking) passes even below its floor: record-only v0.1 is not red" {
+@test "the repo's own .ai/mutation-floor.json (blocking from v0.2) blocks a score far below its floor" {
     cp "$ROOT/.ai/mutation-floor.json" .ai/
     local floor
     floor=$(jq -r .floor .ai/mutation-floor.json)
     run --separate-stderr env TRIP_MUTATION_SCORE=1.5 scripts/gates/mutation-floor
     echo "$output"; echo "$stderr"
-    [ "$status" -eq 0 ]
+    [ "$status" -ne 0 ]
     assert_score_line "mutation-floor: score 1.5 floor $floor"
+}
+
+@test "the repo's own .ai/mutation-floor.json passes a score at its floor" {
+    cp "$ROOT/.ai/mutation-floor.json" .ai/
+    local floor
+    floor=$(jq -r .floor .ai/mutation-floor.json)
+    run --separate-stderr env TRIP_MUTATION_SCORE="$floor" scripts/gates/mutation-floor
+    echo "$output"; echo "$stderr"
+    [ "$status" -eq 0 ]
+    assert_score_line "mutation-floor: score $floor floor $floor"
 }
 
 # --- the score seam ---------------------------------------------------------------------------
