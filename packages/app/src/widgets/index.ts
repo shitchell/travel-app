@@ -9,6 +9,7 @@
  * `ui.rating_steppers`) and `TaskList` (the trip's Tasks as ticks), both on the trip page; chunk 26
  * C3: `TripRatings` (the items the trip has ratings for).
  */
+import { DEFAULT_PREP_HORIZON_DAYS } from '@trip/core';
 import type { PluginApi, WidgetSpec } from '@trip/core';
 import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
@@ -348,6 +349,10 @@ const EMPTY_TEXT = {
   ratings: 'No ratings for this trip yet.',
   // Chunk 47: a View outside a trip page with nothing to show, and no trip on today.
   view: 'Nothing to show here right now.',
+  // UX47-2: Stuff To Do (the `now` View) empty: what is empty, and when a trip's to-dos show.
+  todos: 'Nothing due, nearby or on today.',
+  todosWhen: (days: number): string =>
+    `To-dos show from ${String(days)} ${days === 1 ? 'day' : 'days'} before a trip starts.`,
   activeTrips: 'No trip is on today.',
 };
 
@@ -527,7 +532,26 @@ function ViewList({ id, props, ctx }: WidgetProps): ComponentChildren {
           ),
         )
       : null;
-  if (sections.length === 0) return [heading, h('p', null, EMPTY_TEXT.view), toggle];
+  if (sections.length === 0) {
+    if (str(props['view']) !== 'now') return [heading, h('p', null, EMPTY_TEXT.view), toggle];
+    const horizon = ctx.setting('todo.prep_horizon_days');
+    const days = typeof horizon === 'number' ? horizon : DEFAULT_PREP_HORIZON_DAYS;
+    return [
+      heading,
+      h('p', null, EMPTY_TEXT.todos),
+      h('p', null, EMPTY_TEXT.todosWhen(days)),
+      h(
+        'p',
+        null,
+        h(
+          'a',
+          { href: routeHref({ kind: 'page', safe: ctx.route.safe, page: 'trips' }) },
+          'All trips',
+        ),
+      ),
+      toggle,
+    ];
+  }
   const sectionTag = heading === null ? 'h3' : 'h4';
   const body = h(
     'div',
@@ -564,16 +588,19 @@ const VIEW_TEXT = {
   showAll: 'Show all',
   showLess: 'Show less',
   /** "Where you are"'s first option: no override. */
-  here: 'Where I am now (location)',
+  here: 'Where I am now',
 };
 
 /**
  * Stuff To Do's "Where you are" (chunk 47, spec call 7): the context location's override, a
  * select of the places with a `geo`; its first option is no override (the Location Service's fix).
+ * Not drawn when no place has a `geo` (UX47-3).
  */
 function WhereYouAre({ id, ctx }: WidgetProps): ComponentChildren {
   const where = ctx.where;
-  if (where === undefined) return null;
+  // UX47-3: with no place that has coordinates the select would offer only "Where I am now",
+  // so it is left out.
+  if (where === undefined || where.places.length === 0) return null;
   const select = `${id}-select`;
   return h('p', { class: 'where-you-are' }, [
     h('label', { for: select }, 'Where you are'),

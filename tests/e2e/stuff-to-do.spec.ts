@@ -177,3 +177,23 @@ test('the manual location override ("Where you are") moves Nearby to that place,
   await expect.poll(async () => titlesIn(await sections(p), 'nearby')).toContain(TITLE.near);
   expect(titlesIn(await sections(p), 'nearby')).not.toContain(TITLE.far);
 });
+
+test('with nothing to show, the page says what is empty, when to-dos show, and links to Trips (UX47-2)', async () => {
+  const p = page();
+  // Years past every trip and calendar entry in the data: nothing is due, nearby or on.
+  await bridge(p, 'world.setClock', '2031-06-15T15:00:00.000Z');
+  try {
+    await expect.poll(async () => everywhere(await sections(p)), { timeout: 10_000 }).toEqual([]);
+    // The page draws as of the clock when it is opened.
+    await open(p, '#/p/home');
+    await open(p, PAGE);
+    await expect(p.getByText('Nothing due, nearby or on today.')).toBeVisible();
+    await expect(p.getByText('To-dos show from 30 days before a trip starts.')).toBeVisible();
+    await expect(p.getByRole('main').getByRole('link', { name: 'All trips' })).toBeVisible();
+  } finally {
+    await bridge(p, 'world.setClock', CLOCK);
+    await open(p, '#/p/home');
+    await open(p, PAGE);
+  }
+  await expect.poll(async () => titlesIn(await sections(p), 'due')).toContain(TITLE.due47);
+});
