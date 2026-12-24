@@ -298,7 +298,8 @@ dd {
 
 /* Banners: an alert in the alert colours, a status on the raised surface. */
 [role='alert'],
-[role='status'] {
+[role='status'],
+.reminders {
   max-width: var(--content-max);
   margin: var(--space-2) auto;
   padding: var(--space-1) var(--space-2);
@@ -311,9 +312,25 @@ dd {
   color: var(--color-alert-text);
 }
 
-[role='status'] {
+[role='status'],
+.reminders {
   background-color: var(--color-surface-raised);
   color: var(--color-text);
+}
+
+/* The reminder banner (chunk 48): one item per line, its Dismiss beside the text. */
+.reminders ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reminders li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  justify-content: space-between;
 }
 
 /* The pairing screen's camera view fits the page (C15). */

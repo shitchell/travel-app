@@ -1,0 +1,13 @@
+{
+  "$schema": "urn:trip:schema:locations",
+  "example.harbor": {
+    "name": "Harbor",
+    "tz": "America/New_York",
+    "geo": { "lat": 10, "lon": -40 }
+  },
+  "example.market": {
+    "name": "Night market",
+    "tz": "America/New_York",
+    "geo": { "lat": 10.02, "lon": -40, "radius_m": 200 }
+  }
+}

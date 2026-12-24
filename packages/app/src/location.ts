@@ -152,6 +152,8 @@ export interface LocationServiceOptions {
   onPrompt: (candidate: CheckinCandidate, fix: Fix) => void;
   /** Anything shown changed (permission, watching, fixes, sheet). */
   onChange: () => void;
+  /** A fix was kept (chunk 48: the reminder layer checks on each fix). */
+  onFix?: (fix: Fix) => void;
 }
 
 /** The snoozes' kv key: activity → the instant (ms) "Not now" lasts until. */
@@ -347,5 +349,6 @@ export class LocationService {
       }
     }
     this.o.onChange();
+    this.o.onFix?.(fix);
   }
 }

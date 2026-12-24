@@ -33,7 +33,7 @@ import type {
   ViewSection,
   StaleTick,
 } from '@trip/core';
-import { register as corePlugins } from '@trip/core-plugins';
+import { register as corePlugins, meta } from '@trip/core-plugins';
 import { h, render } from 'preact';
 import { checkBundle } from './bundle-check.js';
 import {
@@ -91,6 +91,7 @@ import type { Doorbell, DoorbellStatus } from './platform.js';
 import { BUNDLE_UPDATED_MESSAGE } from './push-worker.js';
 import { loadConfig, prefillOf } from './runtime-config.js';
 import { refreshBundle } from './refresh.js';
+import { REMINDER_SETTING_KEYS, ReminderLayer, raiseReminders } from './reminder-layer.js';
 import { foldRefusals, problemText } from './settings-pages.js';
 import { planRawEdit } from './settings-raw.js';
 import type { SettingIntent } from './settings-raw.js';
@@ -168,6 +169,10 @@ export interface Shell {
     location: { current(): Promise<LocationSnapshot> };
     /** A View's evaluated sections as the app shows them (chunk 47, spec call 11). */
     viewSections(viewId: string): Promise<{ sections: ViewSection[]; hidden: number }>;
+    /** The in-app reminder layer (chunk 48): its record and how many checks ran since load. */
+    reminders: {
+      current(): Promise<{ lastOpenMs: number | null; notified: string[]; checks: number }>;
+    };
     /** The device's theme (chunk 44 S9): what is applied, and the device selectors' writer. */
     theme: {
       current(): Promise<ThemeNow>;
@@ -567,9 +572,10 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       ...host.defaults(c),
       ...(d.collections[c] ?? {}),
     });
-    return appView({
+    const views = records('views');
+    const r = appView({
       loaded: d.loaded,
-      views: records('views'),
+      views,
       scorers: records('scorers'),
       viewName,
       nowMs: Date.now(),
@@ -578,6 +584,10 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       location: hereNow(d),
       showAll,
     });
+    // Due reminders rise to the top of a things-to-do View (chunk 48; DESIGN §14.1 In-app).
+    const view = views[viewName];
+    if (!r.ok || !isObj(view) || view['source'] !== 'things-to-do') return r;
+    return { ...r, sections: raiseReminders(r.sections, reminders.dueItems()) };
   };
   /**
    * Capture (chunk 47, spec call 8): one `set` of the trip's `optional_activities`, its merged list
@@ -646,6 +656,47 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
       openCheckinSheet(candidate, fix);
     },
     onChange: drawSoon,
+    onFix: () => {
+      void reminders.check().catch(() => undefined);
+    },
+  });
+  /**
+   * The in-app reminder layer (chunk 48; DESIGN §14.1): checks on open, on each fix, on a clock
+   * change and every 30 s; notifies through the service worker's registration, tagged with the
+   * occurrence id.
+   */
+  const reminders = new ReminderLayer({
+    kv: { get: getKv, set: setKv },
+    input: () => {
+      const d = data;
+      if (d?.loaded === undefined) return undefined;
+      const { stack } = resolved(d);
+      const last = locationService.enabledNow() ? locationService.keptFixes().at(-1) : undefined;
+      return {
+        load: d.loaded,
+        deviceZone: deviceZone(),
+        homeTz: homeTzOf(stack),
+        location: last === undefined ? null : { lat: last.lat, lon: last.lon },
+        settings: Object.fromEntries(
+          REMINDER_SETTING_KEYS.map((k) => [k, resolveSetting(stack, k)?.value]),
+        ),
+        builtinTasks: meta.tasks,
+      };
+    },
+    notify: async ({ tag, title, body }) => {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+        return false;
+      }
+      const reg = await (navigator as Partial<Navigator>).serviceWorker?.getRegistration();
+      if (reg === undefined) return false;
+      await reg.showNotification(title, { body, tag });
+      return true;
+    },
+    onChange: drawSoon,
+  });
+  reminders.start();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void reminders.check().catch(() => undefined);
   });
   /**
    * The hook the service calls when a prompt is due (S5): holds the prompt and draws the sheet.
@@ -922,6 +973,14 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
               ),
             }),
         ...(notice === undefined ? {} : { notice }),
+        reminders: {
+          items: reminders
+            .bannerItems()
+            .map((i) => ({ id: i.id, text: i.title, missed: i.missed })),
+          dismiss: (id) => {
+            void reminders.dismiss(id);
+          },
+        },
         overlay:
           checkin === undefined
             ? null
@@ -956,6 +1015,8 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
     if (mine !== reading) return;
     data = next;
     draw();
+    // A check on open and after each data change (a tick drops a due one).
+    void reminders.check().catch(() => undefined);
     await readDiagnosticsPage();
   };
   // Mode auto follows the system live (S3).
@@ -1405,6 +1466,7 @@ export function startShell(root: HTMLElement, opts: ShellOptions = {}): Shell {
         },
       },
       location: { current: () => locationService.current() },
+      reminders: { current: () => reminders.current() },
       async viewSections(viewId: string) {
         const r = viewOf(await settled(), viewId, false);
         if (r === undefined) throw new Error(`no data to evaluate ${viewId} on`);

@@ -44,6 +44,7 @@ const SHIPPED = [
   'state.location.current', // chunk 45 (S7)
   'state.outbox',
   'state.ready',
+  'state.reminders.current', // chunk 48 (C27: the in-app reminder layer)
   'state.resolvedTrip',
   'state.settings.resolve', // C13
   'state.theme.current', // C24 (S9)

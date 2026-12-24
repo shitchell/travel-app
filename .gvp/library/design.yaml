@@ -9070,3 +9070,59 @@ decisions:
         by:
           name: maintainer
           email: maintainer@example.com
+  - id: D238
+    name: 'The in-app reminder check: a 120 s gap is closed; checks on open, fix, clock change, 30 s'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D209
+      - design:D236
+    summary: 'The app runs a reminder check on open (each data read and when the page becomes visible), on each kept location fix, within 2 s of a clock change (a 1 s tick; the clock more than 1.5 s off what the ticks account for) and at least every 30 ticks. It stores the last check''s clock in the device''s kv as the last instant the app was known open. The next check hands dueReminders lastOpenMs = that record when the gap to now is over 120 s (the app counts as closed over it), else none (open throughout); no record, or a clock that moved backwards, counts as no record. Chunk 48 C27-08.'
+    rationale: 'Claude''s call (chunk 48-reminders-ics): a web page has no closed event it can trust, and a hidden page''s timers are throttled or frozen, so a gap between checks is the only evidence it was not checking; 120 s is four periodic checks, so ordinary timer jitter never reads as closed, while minutes away do. A backwards clock (a zone or test clock set back, or an app first opened at real time) gives no interval to call closed, so nothing is missed rather than everything. The tick watches the clock so a changed clock is checked promptly without a full dueReminders pass every second. Cost if wrong: the constants are in reminder-layer.ts and pinned by its unit test.'
+    refs:
+      - file: packages/app/src/reminder-layer.ts
+        identifier: lastOpenFor
+        role: implements
+      - file: packages/app/src/reminder-layer.ts
+        identifier: OPEN_GAP_MS
+        role: defines
+      - file: packages/app/src/reminder-layer.ts
+        identifier: ReminderLayer
+        role: implements
+    origin:
+      - id: 9a42547b-4cc8-4753-8aaf-c28f59dc4f29
+        date: '2026-12-24T02:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com
+  - id: D239
+    name: 'What the in-app reminder layer records, notifies, bans and raises'
+    status: active
+    tags:
+      - claude-call
+      - reminders
+    maps_to:
+      - travel-app:U12
+      - design:D129
+      - design:D236
+    summary: 'The app keeps one kv record: the last check''s clock, the occurrence ids notified, the ids shown as missed and the ids dismissed, each pruned to the ids dueReminders still returns. A fire reminder not yet notified is shown through the service worker registration, tagged with its occurrence id, the Task''s text as title and the trip''s name as body, and recorded only once shown (no permission: not recorded). A missed id is decided: it stays missed after later checks call it passed, and is never notified. The banner (a region named Reminders above main, on every shell page) lists the due items not dismissed, missed ones first as "Missed: <text>", each with a Dismiss button; dismissal is per occurrence and persisted. A things-to-do View gets a leading reminders section with each due Task''s row (fire or missed, dismissed or not), taken out of the section it was in. The location half reads the Location Service''s last fix, never Stuff To Do''s "Where you are" override. Chunk 48 C27-09.'
+    rationale: 'Claude''s call (chunk 48-reminders-ics): dueReminders is stateless (design:D236), so what has been acted on lives beside the notification layer that acts; recording only what was shown means a reminder is not silently lost to a missing permission. Missed reminders wait on the user, so they lead the banner; dismissing clears the banner, not the to-do, which still rises in Stuff To Do until ticked. The override is a what-if for browsing, not evidence the user is there (design:D209 fires on the location check). Cost if wrong: each rule is a few lines in reminder-layer.ts or the banner in host/view.ts.'
+    refs:
+      - file: packages/app/src/reminder-layer.ts
+        identifier: toNotify
+        role: implements
+      - file: packages/app/src/reminder-layer.ts
+        identifier: raiseReminders
+        role: implements
+      - file: packages/app/src/host/view.ts
+        identifier: reminderBanner
+        role: implements
+    origin:
+      - id: e2ec26a4-a132-44b6-b785-de2202a50b0b
+        date: '2026-12-24T02:00:00.000Z'
+        by:
+          name: maintainer
+          email: maintainer@example.com

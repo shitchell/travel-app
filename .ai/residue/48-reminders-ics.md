@@ -73,3 +73,19 @@ first as a Decision.
   parser accepts either reading as agreeing with ical.js (`nodeUntil` in `ics.golden.test.ts`).
 - **Cost if wrong:** the allowance could hide a real floating-time bug that ical.js also misses.
   The allowance covers node-ical only; the ical.js reading has no such relaxation.
+
+## C27-08 · The in-app check's cadence and the closed gap (`design:D238`; half B)
+
+- **Call (implementer):** a check on open, on each location fix, within 2 s of a clock change (a
+  1 s tick) and every 30 s; a gap over 120 s between checks is closed; no record or a backwards
+  clock is no record.
+- **Cost if wrong:** a throttled background tab whose timers stop for over 120 s while the user
+  still has the page visible would mark a time-and-location reminder missed instead of passed.
+
+## C27-09 · The layer's record, the banner and the raised section (`design:D239`; half B)
+
+- **Call (implementer):** notified ids are recorded only once shown; missed ones lead the banner,
+  are never notified, and stay until dismissed; dismissal clears the banner, not Stuff To Do's
+  `reminders` section; the location half reads the Location Service's fix, not the override.
+- **Open:** granting notifications later raises every still-`fire` time-only reminder at once
+  (they were never recorded). **Cost if wrong:** a burst of old notifications on the first grant.

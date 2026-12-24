@@ -39,6 +39,11 @@ export interface ShellModel {
   overlay?: ComponentChildren;
   /** A confirmation (role status) above `<main>`, e.g. "Checked in at …" (chunk 45 UX-02). */
   notice?: string;
+  /** The reminder banner's items (chunk 48; DESIGN §14.1 In-app) and its dismiss. */
+  reminders?: {
+    items: readonly { id: string; text: string; missed: boolean }[];
+    dismiss: (id: string) => void;
+  };
   /** The data repo `config.json` names (C16-R10), once it has arrived: the first-run guide's. */
   repo?: { owner: string; repo: string };
   /** The not-paired guide's "Install the app" (chunk 46 S2): set when the browser offered it. */
@@ -358,6 +363,40 @@ function firstRunGuide(
   ]);
 }
 
+/**
+ * The reminder banner (chunk 48; DESIGN §14.1 In-app "a banner shows on open"): a region named
+ * "Reminders" listing the due items, a missed one as "Missed: <text>", each with a Dismiss button.
+ */
+function reminderBanner(r: NonNullable<ShellModel['reminders']>): ComponentChildren {
+  return h(
+    'section',
+    { 'aria-label': 'Reminders', class: 'reminders' },
+    h(
+      'ul',
+      null,
+      r.items.map((item) => {
+        const text = item.missed ? `Missed: ${item.text}` : item.text;
+        return h('li', { key: item.id }, [
+          h('span', null, text),
+          ' ',
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'secondary',
+              'aria-label': `Dismiss ${text}`,
+              onClick: () => {
+                r.dismiss(item.id);
+              },
+            },
+            'Dismiss',
+          ),
+        ]);
+      }),
+    ),
+  );
+}
+
 function Shell({ model }: { model: ShellModel }): ComponentChildren {
   // The h1 sits in a header (a banner landmark), so all content is in a landmark (chunk 27; axe
   // "region"). The host's alert and status banners are live regions, which axe counts as regions.
@@ -394,6 +433,9 @@ function Shell({ model }: { model: ShellModel }): ComponentChildren {
   }
   if (model.notice !== undefined) {
     nodes.push(h('p', { role: 'status', class: 'notice' }, model.notice));
+  }
+  if (model.reminders !== undefined && model.reminders.items.length > 0) {
+    nodes.push(reminderBanner(model.reminders));
   }
   nodes.push(
     h(
