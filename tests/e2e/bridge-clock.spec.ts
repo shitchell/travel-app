@@ -49,6 +49,7 @@ const SHIPPED = [
   'state.theme.current', // C24 (S9)
   'state.theme.set', // C24 (S9)
   'state.transport', // C20 (H14)
+  'state.viewSections', // chunk 47 (C26: a View's evaluated sections)
   'sw.startInfo',
   'sync.flush',
   'token.get',

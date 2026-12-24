@@ -1,0 +1,10 @@
+{
+  "$schema": "urn:trip:schema:trips",
+  "2026-10-old-trip": {
+    "name": "Old trip",
+    "start": "2026-10-01",
+    "end": "2026-10-05",
+    "legs": [{ "location": "example.harbor", "from": "2026-10-01", "to": "2026-10-05" }],
+    "tasks": [{ "id": "expense", "text": "File expense report", "due": "2026-11-09" }]
+  }
+}

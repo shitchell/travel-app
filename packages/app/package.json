@@ -12,6 +12,7 @@
     "@trip/core-plugins": "workspace:*",
     "@trip/test-bridge": "workspace:*",
     "jsqr": "1.4.0",
+    "minisearch": "7.2.0",
     "mqtt": "5.16.1",
     "preact": "11.3.0"
   },
