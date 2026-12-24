@@ -11,6 +11,25 @@ import { checkTarget, describeTarget, type Target } from './target.js';
 
 export { checkTarget, describeTarget, type Target } from './target.js';
 
+/**
+ * The control `target` names, by role and exact name. Strict: two matches fail an action, except
+ * links that all go to one address (chunk 47: the tab bar's and the menu's "Home", the menu's and
+ * Home's "All data"), which are one destination to the user; the first visible one is taken.
+ */
+export async function resolveTarget(page: Page, target: Target): Promise<Locator> {
+  const t = checkTarget(target);
+  const l = page.getByRole(t.role as Parameters<Page['getByRole']>[0], {
+    name: t.name,
+    exact: true,
+  });
+  if (t.role !== 'link') return l;
+  const hrefs = await l.evaluateAll((els) =>
+    els.map((e) => (e instanceof HTMLAnchorElement ? e.href : null)),
+  );
+  if (hrefs.length < 2 || hrefs.some((h) => h === null || h !== hrefs[0])) return l;
+  return l.filter({ visible: true }).first();
+}
+
 /** Package identity for `@trip/trip-drive`. */
 export const packageName = '@trip/trip-drive';
 
@@ -632,19 +651,10 @@ class DriveSession implements Session {
     }
   }
 
-  /** The one control with `target`'s role and exact name (strict: two matches fail an action). */
-  private find(target: Target): Locator {
-    const t = checkTarget(target);
-    return this.current.getByRole(t.role as Parameters<Page['getByRole']>[0], {
-      name: t.name,
-      exact: true,
-    });
-  }
-
   /** Runs `act` on the target, naming the target in any failure. */
   private async on<T>(target: Target, verb: string, act: (l: Locator) => Promise<T>): Promise<T> {
-    const locator = this.find(target);
     try {
+      const locator = await resolveTarget(this.current, target);
       return await act(locator);
     } catch (err) {
       const why = err instanceof Error ? err.message.split('\n')[0] : String(err);

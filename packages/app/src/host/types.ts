@@ -4,7 +4,7 @@
  * and the page context. The host renders loading, empty and error states; a widget renders only
  * its data.
  */
-import type { ResolvedSetting, SettingsRegistry } from '@trip/core';
+import type { ResolvedSetting, SettingsRegistry, ViewResult } from '@trip/core';
 import type { ComponentChildren } from 'preact';
 import type { CheckinActions } from '../checkin-ui.js';
 import type { SettingIntent } from '../settings-raw.js';
@@ -99,11 +99,31 @@ export interface ThemePageContext {
   applyImport(plan: ThemeImportPlan): Promise<void>;
 }
 
+/** The manual location override: the places it offers and the one chosen, if any. */
+export interface WhereContext {
+  /** The Locations with a `geo`, by name. */
+  places: readonly { id: string; name: string }[];
+  /** The chosen Location id; undefined: the Location Service's fix. */
+  override: string | undefined;
+  set(id: string | undefined): void;
+}
+
 /** The page context (signals `route`, `trips`, the loaded collections, the settings). */
 export interface HostContext {
   route: Route;
   /** The trips, sorted by id; `[]` with no data. */
   trips: TripRow[];
+  /** The ids of the trips whose range contains today (core `activeTripIds`; chunk 47). */
+  activeTrips?: readonly string[];
+  /**
+   * A View evaluated outside a trip page (chunk 47): its sections as of now, the context location
+   * and the settings; with `showAll`, the rows its `where` drops too. Undefined with no data.
+   */
+  view?(viewName: string, showAll?: boolean): ViewResult | undefined;
+  /** Stuff To Do's "Where you are" override (chunk 47, spec call 7). */
+  where?: WhereContext;
+  /** Capture (chunk 47, spec call 8): adds an Activity to a trip's `optional_activities`. */
+  capture?: (trip: string, activity: string) => Promise<void>;
   /** Every collection in the effective manifest, sorted. */
   collections: string[];
   /** A collection's records, the loaded view's over the built-in level's: id → record. */

@@ -493,3 +493,28 @@ dialog.sheet {
   background-color: var(--color-alert-bg);
   color: var(--color-alert-text);
 }
+
+/*
+ * The bottom tab bar (chunk 47, DESIGN §15.3): held at the foot of the screen while the page
+ * scrolls under it, the tabs spread across, the current one marked by a bar above it.
+ */
+nav.tab-bar {
+  position: sticky;
+  bottom: 0;
+  border-top: var(--size-border) solid var(--color-border);
+  border-bottom: 0;
+}
+
+nav.tab-bar .tabs {
+  flex-wrap: nowrap;
+  justify-content: space-around;
+}
+
+nav.tab-bar .tab {
+  border-top: var(--size-focus) solid transparent;
+  border-bottom: 0;
+}
+
+nav.tab-bar .tab[aria-current] {
+  border-top-color: var(--color-accent);
+}

@@ -49,6 +49,39 @@ export const defaultFiles = JSON.parse(`[
             }
           ]
         },
+        "active-trips": {
+          "title": "Active trips",
+          "widgets": [
+            {
+              "id": "active-trips",
+              "w": "TripList",
+              "props": {
+                "active": true
+              }
+            }
+          ]
+        },
+        "active-todos": {
+          "title": "Things to do",
+          "widgets": [
+            {
+              "id": "where",
+              "w": "WhereYouAre",
+              "props": {}
+            },
+            {
+              "id": "now",
+              "w": "QueryList",
+              "props": {
+                "view": "now"
+              }
+            }
+          ]
+        },
+        "search": {
+          "title": "Search",
+          "widgets": []
+        },
         "settings": {
           "title": "Settings",
           "widgets": [
@@ -88,12 +121,17 @@ export const defaultFiles = JSON.parse(`[
         }
       },
       "tabs": [
+        "active-trips",
         "home",
-        "trips"
+        "active-todos"
       ],
       "menu": [
         "home",
+        "active-trips",
+        "active-todos",
         "trips",
+        "search",
+        "data",
         "settings"
       ]
     }

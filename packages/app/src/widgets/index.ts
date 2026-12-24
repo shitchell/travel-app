@@ -12,6 +12,8 @@
 import type { PluginApi, WidgetSpec } from '@trip/core';
 import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
+import type { ViewRow, ViewSection } from '@trip/core';
 import { pageDrawsTitle, routeHref } from '../host/route.js';
 import { inline, plain } from '../inline.js';
 import { KEY_FIELDS, MACHINE_COLLECTIONS, collectionLabel, displayName } from '../names.js';
@@ -51,11 +53,32 @@ function TripList({ id, page, props, ctx }: WidgetProps): ComponentChildren {
   // Under the page's h2 an h3; on home, which draws no title, an h2 (chunk 31 B4).
   const tag = pageDrawsTitle(page) ? 'h3' : 'h2';
   const heading = title === '' ? null : h(tag, { id: `${id}-heading` }, title);
-  if (ctx.trips.length === 0) return heading === null ? ctx.empty() : [heading, ctx.empty()];
+  // `active: true` (chunk 47, the Active trips page): only the trips whose range contains today.
+  const active = props['active'] === true;
+  const shown = active
+    ? ctx.trips.filter((t) => (ctx.activeTrips ?? []).includes(t.id))
+    : ctx.trips;
+  if (active && shown.length === 0 && ctx.trips.length > 0) {
+    // The way on to every trip, so the page is not a dead end (walk's empty-main).
+    const none = [
+      h('p', null, EMPTY_TEXT.activeTrips),
+      h(
+        'p',
+        null,
+        h(
+          'a',
+          { href: routeHref({ kind: 'page', safe: ctx.route.safe, page: 'trips' }) },
+          'All trips',
+        ),
+      ),
+    ];
+    return heading === null ? none : [heading, ...none];
+  }
+  if (shown.length === 0) return heading === null ? ctx.empty() : [heading, ctx.empty()];
   const list = h(
     'ul',
     { 'aria-label': 'Trips' },
-    ctx.trips.map((t) =>
+    shown.map((t) =>
       h('li', { key: t.id, 'data-trip': t.id }, [
         h(
           'a',
@@ -241,6 +264,7 @@ function RecordDetail({ props, ctx }: WidgetProps): ComponentChildren {
           actions: ctx.checkins,
         })
       : null,
+    collection === 'activities' && record !== undefined ? captureNode(id, ctx) : null,
     body,
     // The way to the record's collection (not named as the collection alone: the menu may be;
     // ruling R-B2).
@@ -249,6 +273,49 @@ function RecordDetail({ props, ctx }: WidgetProps): ComponentChildren {
 }
 
 export { pairLinkText };
+
+/**
+ * Capture (chunk 47, spec call 8): per active trip, "Add to <trip name>", which adds the Activity
+ * to the trip's `optional_activities` (one op through the outbox); a trip already listing it says
+ * so instead.
+ */
+function captureNode(activity: string, ctx: WidgetProps['ctx']): ComponentChildren {
+  const add = ctx.capture;
+  const active = ctx.activeTrips ?? [];
+  if (add === undefined || active.length === 0) return null;
+  const trips = ctx.records('trips');
+  const listed = (trip: string): boolean => {
+    const rec = trips[trip];
+    const list = isObj(rec) ? rec['optional_activities'] : undefined;
+    return (
+      Array.isArray(list) && list.some((e: unknown) => (isObj(e) ? e['activity'] : e) === activity)
+    );
+  };
+  return h(
+    'ul',
+    { class: 'capture', 'aria-label': 'Add to a trip' },
+    ctx.trips
+      .filter((t) => active.includes(t.id))
+      .map((t) =>
+        h(
+          'li',
+          { key: t.id },
+          listed(t.id)
+            ? `On ${plain(t.name)}'s optional list`
+            : h(
+                'button',
+                {
+                  type: 'button',
+                  onClick: () => {
+                    void add(t.id, activity);
+                  },
+                },
+                `Add to ${plain(t.name)}`,
+              ),
+        ),
+      ),
+  );
+}
 
 /**
  * C13's raw-JSON settings widget, kept registered for layouts that name it: the pairing link and
@@ -289,6 +356,9 @@ const EMPTY_TEXT = {
   // Chunk 31 UX31-2: the template ids are shown on the task templates' own pages.
   tasksUnlistedLink: 'See your task templates and their ids',
   ratings: 'No ratings for this trip yet.',
+  // Chunk 47: a View outside a trip page with nothing to show, and no trip on today.
+  view: 'Nothing to show here right now.',
+  activeTrips: 'No trip is on today.',
 };
 
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -390,13 +460,154 @@ function stepperNode(s: Stepper, roleName: string, ctx: WidgetProps['ctx']): Com
 }
 
 /**
- * A View's rows in sections (design:D146; DESIGN §15.2): one list per section, named by the
- * section's record (a kit's name for the loadout's `kit`), one item per row naming its role.
- * Phase 1 reads the trip page's trip; `template` and `show_all` are accepted and not yet used.
+ * A View's rows in sections (design:D146; DESIGN §15.2). On a trip page, the trip's View (the
+ * loadout): one list per section, named by the section's record (a kit's name for the loadout's
+ * `kit`), one item per row naming its role. Elsewhere (chunk 47), the View over every trip
+ * (`ctx.view`, e.g. Stuff To Do's `now`): `ViewList`.
  */
-function QueryList({ id, props, ctx }: WidgetProps): ComponentChildren {
-  const trip = routeTrip(ctx);
-  if (trip === undefined) return ctx.empty();
+function QueryList(input: WidgetProps): ComponentChildren {
+  const trip = routeTrip(input.ctx);
+  if (trip === undefined) return h(ViewList, input);
+  return TripQueryList(input, trip);
+}
+
+/** The label of a section outside the trip page: the View's own, else its group value. */
+function sectionLabel(sec: ViewSection): string {
+  if (sec.hidden === true) return VIEW_TEXT.hidden;
+  if (typeof sec.label === 'string') return sec.label;
+  if (sec.section === null) return VIEW_TEXT.later;
+  return typeof sec.section === 'string' ? sec.section : JSON.stringify(sec.section);
+}
+
+const hoursText = (h: number): string => {
+  const abs = Math.abs(h);
+  const n = abs < 1 ? `${String(Math.round(abs * 60))} min` : `${String(Math.round(abs))} h`;
+  return h < 0 ? `${n} ago` : `in ${n}`;
+};
+
+/** A things-to-do row's when and where, short: "due in 47 h · 1.5 km · Harbor visit". */
+function rowFacts(row: ViewRow): string {
+  const out: string[] = [];
+  const due = row['due_hours'];
+  const starts = row['starts_hours'];
+  if (typeof due === 'number') out.push(`due ${hoursText(due)}`);
+  else if (typeof starts === 'number') out.push(`starts ${hoursText(starts)}`);
+  const km = row['distance_km'];
+  if (typeof km === 'number') out.push(`${km < 10 ? km.toFixed(1) : String(Math.round(km))} km`);
+  const tripName = row['trip_name'];
+  if (typeof tripName === 'string' && tripName !== '') out.push(tripName);
+  return out.join(' · ');
+}
+
+/** A row's link: its `record` (a Task's is its trip, opened as the trip page). */
+function rowHref(row: ViewRow, safe: boolean): string | undefined {
+  const rec = row['record'];
+  if (!isObj(rec)) return undefined;
+  const collection = str(rec['collection']);
+  const rid = str(rec['id']);
+  if (collection === '' || rid === '') return undefined;
+  if (collection === 'trips') return routeHref({ kind: 'trip', safe, trip: rid });
+  return routeHref({ kind: 'record', safe, collection, id: rid });
+}
+
+/** A View outside a trip page, its sections, and "Show all (N)" for the rows its `where` drops. */
+function ViewList({ id, props, ctx }: WidgetProps): ComponentChildren {
+  const [showAll, setShowAll] = useState(props['show_all'] === true);
+  const heading = titleNode(id, props);
+  const result = ctx.view?.(str(props['view']), showAll);
+  if (result === undefined) return ctx.empty();
+  if (!result.ok) return [heading, h('p', { role: 'alert' }, result.error.message)];
+  const sections = result.sections.filter((sec) => sec.items.length > 0);
+  const toggle =
+    result.hidden > 0 || showAll
+      ? h(
+          'p',
+          null,
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'secondary',
+              'aria-pressed': showAll,
+              onClick: () => {
+                setShowAll(!showAll);
+              },
+            },
+            showAll ? VIEW_TEXT.showLess : `${VIEW_TEXT.showAll} (${String(result.hidden)})`,
+          ),
+        )
+      : null;
+  if (sections.length === 0) return [heading, h('p', null, EMPTY_TEXT.view), toggle];
+  const sectionTag = heading === null ? 'h3' : 'h4';
+  const body = h(
+    'div',
+    { class: 'query-list' },
+    sections.map((sec, i) => {
+      const head = `${id}-s${String(i)}`;
+      return h('section', { key: head, class: 'query-section' }, [
+        h(sectionTag, { id: head }, sectionLabel(sec)),
+        h(
+          'ul',
+          { 'aria-labelledby': head },
+          sec.items.map((row, j) => {
+            const title = str(row['title']) || displayName(row) || str(row['id']);
+            const href = rowHref(row, ctx.route.safe);
+            const facts = rowFacts(row);
+            return h('li', { key: `${str(row['id'])}:${String(j)}` }, [
+              href === undefined ? h('span', null, inline(title)) : nameLink(href, title),
+              facts === '' ? null : [' ', h('span', { class: 'muted' }, facts)],
+            ]);
+          }),
+        ),
+      ]);
+    }),
+  );
+  return [heading, body, toggle];
+}
+
+/** The text of a View outside a trip page (chunk 47). */
+const VIEW_TEXT = {
+  /** The trailing section of rows no section of the View takes. */
+  later: 'Later',
+  /** Under "Show all": the rows the View's `where` drops. */
+  hidden: 'Everything else',
+  showAll: 'Show all',
+  showLess: 'Show less',
+  /** "Where you are"'s first option: no override. */
+  here: 'Where I am now (location)',
+};
+
+/**
+ * Stuff To Do's "Where you are" (chunk 47, spec call 7): the context location's override, a
+ * select of the places with a `geo`; its first option is no override (the Location Service's fix).
+ */
+function WhereYouAre({ id, ctx }: WidgetProps): ComponentChildren {
+  const where = ctx.where;
+  if (where === undefined) return null;
+  const select = `${id}-select`;
+  return h('p', { class: 'where-you-are' }, [
+    h('label', { for: select }, 'Where you are'),
+    ' ',
+    h(
+      'select',
+      {
+        id: select,
+        value: where.override ?? '',
+        onChange: (e: Event) => {
+          const v = (e.currentTarget as HTMLSelectElement).value;
+          where.set(v === '' ? undefined : v);
+        },
+      },
+      [
+        h('option', { key: '', value: '' }, VIEW_TEXT.here),
+        ...where.places.map((p) => h('option', { key: p.id, value: p.id }, plain(p.name))),
+      ],
+    ),
+  ]);
+}
+
+/** The trip page's QueryList: the trip's View (the loadout), with its steppers. */
+function TripQueryList({ id, props, ctx }: WidgetProps, trip: TripPage): ComponentChildren {
   const heading = titleNode(id, props);
   const result = trip.view(str(props['view']));
   if (!result.ok) return [heading, h('p', { role: 'alert' }, result.error.message)];
@@ -608,7 +819,10 @@ const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
       name: 'TripList',
       version: 1,
       consumes: ['trips'],
-      propsSchema: { ...NONE, properties: { title: { type: 'string' } } },
+      propsSchema: {
+        ...NONE,
+        properties: { title: { type: 'string' }, active: { type: 'boolean' } },
+      },
     },
     TripList,
   ],
@@ -643,6 +857,7 @@ const WIDGETS: [WidgetSpec, (p: WidgetProps) => ComponentChildren][] = [
     },
     QueryList,
   ],
+  [{ name: 'WhereYouAre', version: 1, consumes: ['route'], propsSchema: NONE }, WhereYouAre],
   [{ name: 'TaskList', version: 1, consumes: ['route'], propsSchema: TITLED }, TaskList],
   [{ name: 'TripRatings', version: 1, consumes: ['route'], propsSchema: TITLED }, TripRatings],
 ];

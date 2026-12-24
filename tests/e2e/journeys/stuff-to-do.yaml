@@ -1,0 +1,45 @@
+# Chunk 47's Stuff To Do and Active trips journey (plan-v0.2 C26; spec
+# .ai/reports/47-stuff-to-do-spec.md calls 6, 7, 9, 11, 12; DESIGN-v25 §15.2-15.4). The
+# `stuff-to-do` overlay is the unit test's synthetic set (packages/core/src/things-to-do.test.ts):
+# the active trip 2026-11-harbor-visit with Tasks due T+47h ("Confirm ferry tickets") and T+49h
+# ("Pay harbor fees") and Optional Activities 1.5 km ("Near cove") and 2.5 km ("Far ridge") from
+# (10, -40); the permission is granted through the bridge, location turned on by Settings' "Use
+# location" (as in checkins.yaml) and one fix delivered at (10, -40), with the clock frozen at
+# T = 2026-11-08 15:00Z after pairing.
+# Stuff To Do is the layout page active-todos, Active trips the page active-trips (opened by route:
+# each is linked from both the tab bar and the menu, so a tap by role and name would be ambiguous).
+# The thresholds, ordering, horizon and override are asserted in tests/e2e/stuff-to-do.spec.ts;
+# this journey is the screens' a11y and visual samples. Checkpoints: stuff-to-do, active-trips
+# (.ai/gates.md "Journey checkpoints"). The step forms are listed in tests/e2e/journeys.spec.ts.
+journey: stuff to do
+app: demo
+data: ../fixtures/data-overlays/stuff-to-do
+steps:
+  - pair
+  - call: world.setClock
+    args: ['2026-11-08T15:00:00.000Z']
+  - call: world.setLocationPermission
+    args: [granted]
+  - open: '#/p/settings/location-check-ins'
+  - tap: { role: checkbox, name: Use location }
+  - expect:
+      bridge: state.location.current
+      match: { enabled: true, watching: true }
+      within: 10000
+  - call: world.setLocation
+    args: [{ lat: 10, lon: -40, acc_m: 20 }]
+  - open: '#/p/active-todos'
+  - expect:
+      screen: Confirm ferry tickets
+      within: 5000
+  - expect:
+      screen: Near cove
+      within: 5000
+  - expect:
+      visible: { role: combobox, name: Where you are }
+  - checkpoint: stuff-to-do
+  - open: '#/p/active-trips'
+  - expect:
+      visible: { role: link, name: Harbor visit }
+      within: 5000
+  - checkpoint: active-trips

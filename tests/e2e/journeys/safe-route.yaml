@@ -22,6 +22,9 @@ steps:
         - { page: home, id: trips-on-home, w: TripList, props: {} }
         - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
+        - { page: active-trips, id: active-trips, w: TripList, props: { active: true } }
+        - { page: active-todos, id: where, w: WhereYouAre, props: {} }
+        - { page: active-todos, id: now, w: QueryList, props: { view: now } }
         - { page: settings, id: settings, w: SettingsPages, props: {} }
         - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
         - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }
@@ -46,6 +49,9 @@ steps:
         - { page: home, id: all-data, w: PageLink, props: { page: data, label: All data } }
         - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
+        - { page: active-trips, id: active-trips, w: TripList, props: { active: true } }
+        - { page: active-todos, id: where, w: WhereYouAre, props: {} }
+        - { page: active-todos, id: now, w: QueryList, props: { view: now } }
         - { page: settings, id: settings, w: SettingsPages, props: {} }
         - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
         - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }
@@ -78,6 +84,9 @@ steps:
         - { page: home, id: trips-on-home, w: TripList, props: {} }
         - { page: data, id: collections, w: CollectionIndex, props: {} }
         - { page: trips, id: trips, w: TripList, props: {} }
+        - { page: active-trips, id: active-trips, w: TripList, props: { active: true } }
+        - { page: active-todos, id: where, w: WhereYouAre, props: {} }
+        - { page: active-todos, id: now, w: QueryList, props: { view: now } }
         - { page: settings, id: settings, w: SettingsPages, props: {} }
         - { page: trip, id: loadout, w: QueryList, props: { view: loadout, title: Packing list } }
         - { page: trip, id: tasks, w: TaskList, props: { title: To-dos } }

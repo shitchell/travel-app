@@ -178,6 +178,8 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     'TripRatings',
     // Chunk 43 (C23a): the generated settings pages, the stock layout's settings page.
     'SettingsPages',
+    // Chunk 47 (C26): Stuff To Do's "Where you are" override.
+    'WhereYouAre',
   ];
 
   it('is a layouts document the schema accepts', () => {
@@ -199,9 +201,11 @@ describe('defaults/layouts/default.json (design:D143, design:D144; GAP-W1)', () 
     expect(r.instances).toEqual(layoutInstances(layout()));
   });
 
-  it('the menu is home, trips, settings (chunk 26 A1: no trip, no data); every tab is a page', () => {
+  it('the menu orders every page but trip (chunk 47, DESIGN §15.3); every tab is a page', () => {
     const pages = Object.keys(layout()['pages'] as Obj);
-    expect(layout()['menu']).toEqual(['home', 'trips', 'settings']);
+    expect([...(layout()['menu'] as string[])].sort()).toEqual(
+      pages.filter((p) => p !== 'trip').sort(),
+    );
     for (const tab of layout()['tabs'] as string[]) expect(pages).toContain(tab);
   });
 

@@ -196,7 +196,7 @@ column above), as part of its acceptance.
 
 ## Journey checkpoints
 
-C12's list, extended by C13 for its new screens, by C15 for the pairing screen and the diagnostics page, by chunk 26 for the first run's home, trip and settings pages, by chunk 43 for the generated settings pages, by chunk 44 for the theme editor, by chunk 45 for check-ins, and by chunk 46 for the first-run page (BUILD §5.3; residue R-02: one checkpoint per
+C12's list, extended by C13 for its new screens, by C15 for the pairing screen and the diagnostics page, by chunk 26 for the first run's home, trip and settings pages, by chunk 43 for the generated settings pages, by chunk 44 for the theme editor, by chunk 45 for check-ins, by chunk 46 for the first-run page, and by chunk 47 for Stuff To Do and Active trips (BUILD §5.3; residue R-02: one checkpoint per
 screen a journey reaches; spec-gate digest `.ai/c13-spec.md` G4). The a11y gate
 (`scripts/gates/a11y`) runs axe at each, in light and dark (the schemes v0.1 has, one density),
 blocking on serious and critical. From v0.2 the matrix is not the full cross product (BUILD v55
@@ -221,7 +221,7 @@ the checkpoint waits until `state.theme.current()` reports it; axe (serious+ blo
 screenshot run, baseline `<checkpoint>-<variant>.png`, then the theme is restored as it was. The
 a11y gate names the variant in place of the scheme; the visual gate also fails on a committed
 baseline the run didn't produce (NOT RUN), so a variant that stops running isn't a silent pass.
-Snapshots: 78 (the 29 checkpoints below × light and dark, plus `first-run`'s 4 × 5 variants).
+Snapshots: 84 (the 32 checkpoints below × light and dark, plus `first-run`'s 4 × 5 variants).
 
 | Checkpoint                        | Journey file                                 | Screen                                                                                      |
 | --------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -255,3 +255,5 @@ Snapshots: 78 (the 29 checkpoints below × light and dark, plus `first-run`'s 4 
 | `settings-location`               | `tests/e2e/journeys/checkins.yaml`           | the Location & check-ins section page (`#/p/settings/location-check-ins`, chunk 45)         |
 | `checkin-sheet`                   | `tests/e2e/journeys/checkins.yaml`           | the check-in sheet open over the home page: Check in, Not now, Don't ask, the rating        |
 | `activity-checkin`                | `tests/e2e/journeys/checkins.yaml`           | an Activity's record page with Visits: Check in, Add visit, the visit line                  |
+| `stuff-to-do`                     | `tests/e2e/journeys/stuff-to-do.yaml`        | Stuff To Do (`#/p/active-todos`): "Where you are", the `now` View's sections, the tab bar   |
+| `active-trips`                    | `tests/e2e/journeys/stuff-to-do.yaml`        | the Active trips page (`#/p/active-trips`): the trips on today                              |

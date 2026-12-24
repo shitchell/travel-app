@@ -105,6 +105,12 @@ export interface AppHooks {
      * fixes: [{atMs, acc_m, nearest?: {activity, dist_m}}], sheet: null | {activity}}`.
      */
     location?: { current: () => Promise<unknown> };
+    /**
+     * A View's evaluated sections as the app shows them (chunk 47, plan-v0.2 C26):
+     * `{sections: [{section, label?, hidden?, items}], hidden}`, as of the clock, the current or
+     * overridden location and the resolved settings; rejects when the View is refused.
+     */
+    viewSections?: (viewId: string) => Promise<unknown>;
   };
   /** The app's outbox flush, the UI's own; rejects when the ops stay unsent. */
   sync: { flush(): Promise<unknown> };

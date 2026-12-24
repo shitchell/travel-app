@@ -1,0 +1,13 @@
+{
+  "$schema": "urn:trip:schema:locations",
+  "example.harbor": {
+    "name": "Harbor",
+    "tz": "America/New_York",
+    "geo": { "lat": 10, "lon": -40 }
+  },
+  "example.lighthouse-point": {
+    "name": "Lighthouse point",
+    "tz": "America/New_York",
+    "geo": { "lat": 10.04, "lon": -40 }
+  }
+}
