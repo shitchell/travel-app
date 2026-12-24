@@ -256,6 +256,8 @@ describe('EDITABLE_FIELDS (C7-03, as amended by C7-13)', () => {
       'trips notes string authored lww',
       'trips start date authored lww',
       'trips end date authored lww',
+      // chunk 47 (C26 amendment "Capture"): one tap adds an Activity, one set of the list.
+      'trips optional_activities array authored lww',
       // C13 (C7-04 hand-off, GAP-S4): each widget's position is its own field.
       'layouts widgets@.* position editable lww',
     ].sort();

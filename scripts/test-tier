@@ -41,9 +41,10 @@ esac
 # e2e is timed and held to a budget, as scripts/test-bats is (BUILD 5.3; residue R-02): a run
 # longer than TEST_E2E_BUDGET seconds ends with a loud "OVER BUDGET" line, a warning by default
 # (a machine with other work is slow without anything being wrong); TEST_E2E_BUDGET_STRICT=1 makes
-# it fail. The budget: 256 s, 1.25 x the full suite's measured 205 s (177 tests, 4 workers,
-# 2026-12-12, chunk 24); serial, it had grown to 336 s against the earlier 333 s (1.25 x C13's 266 s).
-budget=${TEST_E2E_BUDGET:-336}
+# it fail. The budget: 426 s, 1.25 x the full suite's measured 341 s (354 tests, 4 workers,
+# 2026-12-23, chunk 47: search, Stuff To Do and the tab bar added 54 tests at about the same
+# time per test); before it 336 s (1.25 x chunk 44's 269 s).
+budget=${TEST_E2E_BUDGET:-426}
 start=$(date +%s%N)
 rc=0
 pnpm exec playwright test "$@" || rc=$?

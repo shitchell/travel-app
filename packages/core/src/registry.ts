@@ -155,6 +155,15 @@ export const EDITABLE_FIELDS: readonly FieldRegistration[] = Object.freeze([
     kind: 'authored',
     required: true,
   },
+  // Capture (chunk 47, plan-v0.2 C26 amendment "Capture"): one `set` of the whole list, the
+  // current one plus the Activity, deduped by `activity`; plain HLC LWW, no new op kind.
+  {
+    collection: 'trips',
+    field: 'optional_activities',
+    type: 'array',
+    policy: 'lww',
+    kind: 'authored',
+  },
   editable('layouts', 'widgets@.*', 'position'),
 ]);
 

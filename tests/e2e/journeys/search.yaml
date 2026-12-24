@@ -1,0 +1,25 @@
+# Chunk 47's search journey (plan-v0.2 C26 acceptance: "lodging" -> the Task row; spec
+# .ai/reports/47-stuff-to-do-spec.md calls 10, 12; DESIGN-v25 §10 "Search"). The `stuff-to-do`
+# overlay gives the later trip 2026-11-island-hop ("Island hop") the inline Task "Book island
+# lodging". Search is the layout page `search`, reached from the menu; a searchbox "Search", each
+# result a link named by the record's title; a Task result opens its trip's page. Capture and the
+# tabs are asserted in tests/e2e/search.spec.ts. Checkpoint: search (.ai/gates.md "Journey
+# checkpoints"). The step forms are listed in tests/e2e/journeys.spec.ts.
+journey: search
+app: demo
+data: ../fixtures/data-overlays/stuff-to-do
+steps:
+  - pair
+  - call: world.setClock
+    args: ['2026-11-08T15:00:00.000Z']
+  - open: '#/'
+  - tap: { role: link, name: Search }
+  - fill: { role: searchbox, name: Search, value: lodging }
+  - expect:
+      visible: { role: link, name: Book island lodging }
+      within: 10000
+  - checkpoint: search
+  - tap: { role: link, name: Book island lodging }
+  - expect:
+      visible: { role: heading, name: Island hop }
+      within: 5000
